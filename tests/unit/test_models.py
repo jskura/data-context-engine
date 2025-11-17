@@ -203,7 +203,7 @@ class TestExtractedEntity:
 
         repr_str = repr(entity)
         assert "test:entity:1" in repr_str
-        assert EntityType.TABLE in repr_str
+        assert "TABLE" in repr_str or "table" in repr_str
 
 
 class TestExtractedRelationship:
