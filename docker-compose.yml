@@ -1,0 +1,85 @@
+version: '3.8'
+
+services:
+  neo4j:
+    image: neo4j:5.14-community
+    container_name: knowledge-graph-neo4j
+    ports:
+      - "7474:7474"  # HTTP
+      - "7687:7687"  # Bolt
+    environment:
+      - NEO4J_AUTH=neo4j/knowledge_graph_password
+      - NEO4J_PLUGINS=["apoc"]
+      - NEO4J_dbms_memory_pagecache_size=1G
+      - NEO4J_dbms_memory_heap_initial__size=1G
+      - NEO4J_dbms_memory_heap_max__size=2G
+      - NEO4J_dbms_security_procedures_unrestricted=apoc.*
+      - NEO4J_dbms_security_procedures_allowlist=apoc.*
+    volumes:
+      - neo4j_data:/data
+      - neo4j_logs:/logs
+      - neo4j_import:/var/lib/neo4j/import
+      - neo4j_plugins:/plugins
+    networks:
+      - knowledge_network
+    healthcheck:
+      test: ["CMD", "cypher-shell", "-u", "neo4j", "-p", "knowledge_graph_password", "RETURN 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # Optional: Neo4j test instance for integration tests
+  neo4j-test:
+    image: neo4j:5.14-community
+    container_name: knowledge-graph-neo4j-test
+    ports:
+      - "7475:7474"  # HTTP
+      - "7688:7687"  # Bolt
+    environment:
+      - NEO4J_AUTH=neo4j/test_password
+      - NEO4J_dbms_memory_pagecache_size=512M
+      - NEO4J_dbms_memory_heap_initial__size=512M
+      - NEO4J_dbms_memory_heap_max__size=1G
+    networks:
+      - knowledge_network
+    profiles:
+      - test
+    tmpfs:
+      - /data  # Use tmpfs for faster test execution
+
+volumes:
+  neo4j_data:
+    driver: local
+  neo4j_logs:
+    driver: local
+  neo4j_import:
+    driver: local
+  neo4j_plugins:
+    driver: local
+
+networks:
+  knowledge_network:
+    driver: bridge
+
+# Usage:
+#
+# Start main Neo4j database:
+#   docker-compose up -d
+#
+# Start with test database:
+#   docker-compose --profile test up -d
+#
+# View logs:
+#   docker-compose logs -f neo4j
+#
+# Stop all services:
+#   docker-compose down
+#
+# Stop and remove volumes (CAUTION: deletes all data):
+#   docker-compose down -v
+#
+# Access Neo4j Browser:
+#   http://localhost:7474
+#   Username: neo4j
+#   Password: knowledge_graph_password
