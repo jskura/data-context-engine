@@ -23,11 +23,12 @@ knowledge_extraction/
 │   │   ├── plugin_base.py         # ✅ Plugin interface
 │   │   └── storage_adapter.py     # ✅ Storage interface
 │   ├── plugins/                   # Plugin implementations
-│   │   ├── bigquery_extractor.py  # ⏳ BigQuery plugin
-│   │   ├── dbt_extractor.py       # ⏳ dbt plugin
-│   │   ├── dataform_extractor.py  # ⏳ Dataform plugin
-│   │   ├── dataplex_extractor.py  # ⏳ Dataplex lineage plugin
-│   │   └── dataplex_glossary_extractor.py  # ⏳ Dataplex glossary plugin
+│   │   ├── bigquery_extractor.py  # ⏳ BigQuery plugin (Physical layer)
+│   │   ├── dbt_extractor.py       # ⏳ dbt plugin (Transformation layer)
+│   │   ├── dataform_extractor.py  # ⏳ Dataform plugin (Transformation layer)
+│   │   ├── dataplex_catalog_extractor.py  # ⏳ Dataplex Universal Catalog (Physical + metadata)
+│   │   ├── dataplex_lineage_extractor.py  # ⏳ Dataplex lineage plugin (System lineage)
+│   │   └── dataplex_glossary_extractor.py  # ⏳ Dataplex glossary plugin (Logical layer)
 │   ├── storage/                   # Storage adapters
 │   │   └── neo4j_adapter.py       # ⏳ Neo4j adapter
 │   ├── manager/                   # Orchestration
@@ -166,7 +167,66 @@ Legend: ✅ Done | ⏳ Pending
 - `tests/integration/test_e2e_bigquery.py`
 - `tests/fixtures/sample_bigquery_metadata.json`
 
-### Phase 4: dbt Extractor (Week 4)
+### Phase 4: Dataplex Universal Catalog Extractor (Week 4)
+
+**Objective**: Implement Google Cloud Dataplex Universal Catalog metadata extraction
+
+**Why this matters**: While BigQuery provides basic metadata, Dataplex Universal Catalog adds:
+- **Aspects**: Custom metadata schemas (business context, operational metrics)
+- **Overviews**: Rich descriptions and documentation
+- **Entry Groups**: Logical organization of data assets
+- **Tags**: Structured metadata (data classification, quality scores)
+- **Unified view**: Consistent metadata across BigQuery, GCS, and other sources
+
+**Entities to Extract**:
+- Entry Groups (logical containers for data assets)
+- Entries (data assets: BigQuery tables, GCS buckets, Pub/Sub topics)
+- Aspects (custom metadata schemas attached to entries)
+- Tags (structured classifications)
+- Tag Templates (metadata schemas)
+
+**Relationships to Extract**:
+- Entry Group CONTAINS Entry
+- Entry HAS_ASPECT Aspect
+- Entry HAS_TAG Tag
+- Tag INSTANCE_OF Tag Template
+- Entry SAME_AS BigQuery Table (linking physical to catalog entry)
+
+**Tasks**:
+1. Implement DataplexCatalogExtractor
+   - Connect to Dataplex Catalog API
+   - List entry groups and entries
+   - Extract aspects (custom metadata)
+   - Extract tags and tag templates
+   - Map entries to BigQuery tables
+   - Handle nested aspect structures
+
+2. Unit tests
+   - Mock Dataplex Catalog client
+   - Test aspect parsing (nested structures)
+   - Test tag extraction and template mapping
+   - Test entry-to-BigQuery linking
+   - Test error handling
+
+3. Integration tests
+   - Test with sample Dataplex Catalog
+   - Verify aspect completeness
+   - Test tag template inheritance
+   - Validate entry-to-physical mapping
+
+4. Test fixtures
+   - Sample entry group structures
+   - Sample aspect definitions (business, operational)
+   - Sample tag templates and instances
+   - Various entry types (BigQuery, GCS, Pub/Sub)
+
+**Deliverables**:
+- `knowledge_extraction/plugins/dataplex_catalog_extractor.py`
+- `tests/unit/test_dataplex_catalog_extractor.py`
+- `tests/integration/test_e2e_dataplex_catalog.py`
+- `tests/fixtures/sample_dataplex_catalog.json`
+
+### Phase 5: dbt Extractor (Week 5)
 
 **Objective**: Implement dbt project metadata extraction
 
@@ -214,7 +274,7 @@ Legend: ✅ Done | ⏳ Pending
 - `tests/fixtures/sample_dbt_manifest.json`
 - `tests/fixtures/sample_dbt_catalog.json`
 
-### Phase 5: Dataform Extractor (Week 5)
+### Phase 6: Dataform Extractor (Week 6)
 
 **Objective**: Implement Google Cloud Dataform metadata extraction
 
@@ -264,7 +324,7 @@ Legend: ✅ Done | ⏳ Pending
 - `tests/integration/test_e2e_dataform.py`
 - `tests/fixtures/sample_dataform_sqlx.sql`
 
-### Phase 6: Dataplex Lineage Extractor (Week 6)
+### Phase 7: Dataplex Lineage Extractor (Week 7)
 
 **Objective**: Implement Google Cloud Dataplex lineage extraction
 
@@ -308,7 +368,7 @@ Legend: ✅ Done | ⏳ Pending
 - `tests/integration/test_e2e_dataplex.py`
 - `tests/fixtures/sample_dataplex_lineage.json`
 
-### Phase 7: Dataplex Glossary Extractor (Week 7)
+### Phase 8: Dataplex Glossary Extractor (Week 8)
 
 **Objective**: Implement Google Cloud Dataplex Data Catalog glossary extraction
 
@@ -358,7 +418,7 @@ Legend: ✅ Done | ⏳ Pending
 - `tests/integration/test_e2e_dataplex_glossary.py`
 - `tests/fixtures/sample_dataplex_glossary.json`
 
-### Phase 8: Plugin Manager & CLI (Week 8)
+### Phase 9: Plugin Manager & CLI (Week 9)
 
 **Objective**: Implement plugin orchestration and command-line interface
 
@@ -429,8 +489,11 @@ Legend: ✅ Done | ⏳ Pending
 ### Test Data
 
 - **BigQuery Fixtures**: Sample API responses for tables, datasets
+- **Dataplex Catalog Fixtures**: Sample entries, aspects, tags
 - **dbt Fixtures**: Complete manifest with complex dependencies
-- **Dataplex Fixtures**: Various lineage event types
+- **Dataform Fixtures**: Sample SQLX files and workflow configs
+- **Dataplex Lineage Fixtures**: Various lineage event types
+- **Dataplex Glossary Fixtures**: Sample terms, categories, tag templates
 
 ## Configuration Management
 
@@ -455,18 +518,29 @@ BATCH_SIZE=500
 
 ```yaml
 plugins:
+  # Physical Layer: Raw metadata from data sources
   - name: BigQueryExtractor
     enabled: true
     config:
       project_id: "${GCP_PROJECT_ID}"
       dataset_filter: ["analytics", "raw"]
 
+  # Physical Layer: Enhanced metadata with aspects and overviews
+  - name: DataplexCatalogExtractor
+    enabled: true
+    config:
+      project_id: "${GCP_PROJECT_ID}"
+      location: "us-central1"
+      entry_group_filter: ["dataplex"]
+
+  # Transformation Layer: dbt models and lineage
   - name: DBTExtractor
     enabled: true
     config:
       project_path: "/path/to/dbt"
       manifest_path: "target/manifest.json"
 
+  # Transformation Layer: Dataform models and lineage
   - name: DataformExtractor
     enabled: true
     config:
@@ -474,12 +548,14 @@ plugins:
       location: "us-central1"
       repository_filter: ["main-repo"]
 
-  - name: DataplexExtractor
+  # System Lineage: Runtime lineage from Dataplex
+  - name: DataplexLineageExtractor
     enabled: true
     config:
       project_id: "${GCP_PROJECT_ID}"
       location: "us-central1"
 
+  # Logical Layer: Business glossary terms and relationships
   - name: DataplexGlossaryExtractor
     enabled: true
     config:
@@ -561,31 +637,37 @@ knowledge-extract stats
 - ⏳ Pagination working correctly
 - ⏳ Error handling robust
 
-### Phase 4 (dbt)
+### Phase 4 (Dataplex Catalog)
+- ⏳ Extract entry groups and entries
+- ⏳ Parse aspects (custom metadata schemas)
+- ⏳ Extract tags and tag templates
+- ⏳ Map entries to BigQuery tables
+
+### Phase 5 (dbt)
 - ⏳ Parse complex manifests
 - ⏳ Build accurate lineage graph
 - ⏳ Handle all resource types
 - ⏳ Documentation extraction working
 
-### Phase 5 (Dataform)
+### Phase 6 (Dataform)
 - ⏳ Extract Dataform repositories and workflows
 - ⏳ Parse SQLX files for table definitions
 - ⏳ Build accurate dependency graph
 - ⏳ Handle incremental tables and assertions
 
-### Phase 6 (Dataplex Lineage)
+### Phase 7 (Dataplex Lineage)
 - ⏳ Extract lineage events from Dataplex API
 - ⏳ Map to standard entity model
 - ⏳ Handle all lineage event types
 - ⏳ Integration with BigQuery entities
 
-### Phase 7 (Dataplex Glossary)
+### Phase 8 (Dataplex Glossary)
 - ⏳ Extract glossary terms and categories
 - ⏳ Map tags to data assets
 - ⏳ Handle term relationships
 - ⏳ Extract policy attachments
 
-### Phase 8 (Plugin Manager & CLI)
+### Phase 9 (Plugin Manager & CLI)
 - ⏳ All plugins working together
 - ⏳ CLI fully functional
 - ⏳ Configuration management robust
