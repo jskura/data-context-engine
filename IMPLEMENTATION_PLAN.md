@@ -25,7 +25,9 @@ knowledge_extraction/
 │   ├── plugins/                   # Plugin implementations
 │   │   ├── bigquery_extractor.py  # ⏳ BigQuery plugin
 │   │   ├── dbt_extractor.py       # ⏳ dbt plugin
-│   │   └── dataplex_extractor.py  # ⏳ Dataplex plugin
+│   │   ├── dataform_extractor.py  # ⏳ Dataform plugin
+│   │   ├── dataplex_extractor.py  # ⏳ Dataplex lineage plugin
+│   │   └── dataplex_glossary_extractor.py  # ⏳ Dataplex glossary plugin
 │   ├── storage/                   # Storage adapters
 │   │   └── neo4j_adapter.py       # ⏳ Neo4j adapter
 │   ├── manager/                   # Orchestration
@@ -212,7 +214,57 @@ Legend: ✅ Done | ⏳ Pending
 - `tests/fixtures/sample_dbt_manifest.json`
 - `tests/fixtures/sample_dbt_catalog.json`
 
-### Phase 5: Dataplex Extractor (Week 5)
+### Phase 5: Dataform Extractor (Week 5)
+
+**Objective**: Implement Google Cloud Dataform metadata extraction
+
+**Entities to Extract**:
+- Dataform repositories (with Git integration details)
+- Workflows (compilation and execution configs)
+- Tables (SQLX definitions)
+- Assertions (data quality tests)
+- Operations (custom SQL operations)
+- Declarations (external data references)
+
+**Relationships to Extract**:
+- Repository CONTAINS Workflow
+- Workflow CONTAINS Table/Assertion/Operation
+- Table DEPENDS_ON Table/Declaration
+- Table HAS_ASSERTION Assertion
+
+**Tasks**:
+1. Implement DataformExtractor
+   - Authenticate with Dataform API
+   - List repositories and workflows
+   - Extract SQLX file metadata
+   - Parse dependencies from SQLX files
+   - Extract incremental table configs
+   - Handle pre/post operations
+
+2. Unit tests
+   - Mock Dataform API client
+   - Test SQLX parsing logic
+   - Test dependency extraction
+   - Test incremental table handling
+   - Test error handling
+
+3. Integration tests
+   - Test with sample Dataform repository
+   - Verify lineage accuracy vs dbt
+   - Test with complex dependency graphs
+
+4. Test fixtures
+   - Sample SQLX files (tables, assertions, operations)
+   - Sample workflow configurations
+   - Various dependency patterns
+
+**Deliverables**:
+- `knowledge_extraction/plugins/dataform_extractor.py`
+- `tests/unit/test_dataform_extractor.py`
+- `tests/integration/test_e2e_dataform.py`
+- `tests/fixtures/sample_dataform_sqlx.sql`
+
+### Phase 6: Dataplex Lineage Extractor (Week 6)
 
 **Objective**: Implement Google Cloud Dataplex lineage extraction
 
@@ -256,7 +308,57 @@ Legend: ✅ Done | ⏳ Pending
 - `tests/integration/test_e2e_dataplex.py`
 - `tests/fixtures/sample_dataplex_lineage.json`
 
-### Phase 6: Plugin Manager & CLI (Week 6)
+### Phase 7: Dataplex Glossary Extractor (Week 7)
+
+**Objective**: Implement Google Cloud Dataplex Data Catalog glossary extraction
+
+**Entities to Extract**:
+- Glossary categories (business domains)
+- Glossary terms (business definitions)
+- Data assets (tables, columns with attached terms)
+- Tags (classifications, PII markers, quality scores)
+- Policies (access control, masking rules)
+
+**Relationships to Extract**:
+- Category CONTAINS Term
+- Term RELATED_TO Term (synonyms, related concepts)
+- Asset HAS_TAG Tag
+- Asset HAS_TERM Term (semantic tagging)
+- Term APPLIES_TO Column (column-level business glossary)
+
+**Tasks**:
+1. Implement DataplexGlossaryExtractor
+   - Connect to Dataplex Catalog API
+   - Fetch glossary hierarchies
+   - Extract terms with definitions and owners
+   - Map tags to data assets
+   - Extract policy attachments
+   - Handle term relationships
+
+2. Unit tests
+   - Mock Dataplex Catalog client
+   - Test glossary parsing
+   - Test tag extraction
+   - Test term relationship mapping
+   - Test policy extraction
+
+3. Integration tests
+   - Test with sample Dataplex Catalog
+   - Verify term-to-asset mappings
+   - Test tag propagation
+
+4. Test fixtures
+   - Sample glossary structures
+   - Sample tag templates
+   - Various term relationships
+
+**Deliverables**:
+- `knowledge_extraction/plugins/dataplex_glossary_extractor.py`
+- `tests/unit/test_dataplex_glossary_extractor.py`
+- `tests/integration/test_e2e_dataplex_glossary.py`
+- `tests/fixtures/sample_dataplex_glossary.json`
+
+### Phase 8: Plugin Manager & CLI (Week 8)
 
 **Objective**: Implement plugin orchestration and command-line interface
 
@@ -365,11 +467,25 @@ plugins:
       project_path: "/path/to/dbt"
       manifest_path: "target/manifest.json"
 
+  - name: DataformExtractor
+    enabled: true
+    config:
+      project_id: "${GCP_PROJECT_ID}"
+      location: "us-central1"
+      repository_filter: ["main-repo"]
+
   - name: DataplexExtractor
     enabled: true
     config:
       project_id: "${GCP_PROJECT_ID}"
       location: "us-central1"
+
+  - name: DataplexGlossaryExtractor
+    enabled: true
+    config:
+      project_id: "${GCP_PROJECT_ID}"
+      location: "us-central1"
+      glossary_filter: ["business-glossary"]
 ```
 
 ## Development Workflow
@@ -451,13 +567,25 @@ knowledge-extract stats
 - ⏳ Handle all resource types
 - ⏳ Documentation extraction working
 
-### Phase 5 (Dataplex)
-- ⏳ Extract lineage events
-- ⏳ Map to standard model
-- ⏳ Handle all event types
-- ⏳ Integration working
+### Phase 5 (Dataform)
+- ⏳ Extract Dataform repositories and workflows
+- ⏳ Parse SQLX files for table definitions
+- ⏳ Build accurate dependency graph
+- ⏳ Handle incremental tables and assertions
 
-### Phase 6 (Integration)
+### Phase 6 (Dataplex Lineage)
+- ⏳ Extract lineage events from Dataplex API
+- ⏳ Map to standard entity model
+- ⏳ Handle all lineage event types
+- ⏳ Integration with BigQuery entities
+
+### Phase 7 (Dataplex Glossary)
+- ⏳ Extract glossary terms and categories
+- ⏳ Map tags to data assets
+- ⏳ Handle term relationships
+- ⏳ Extract policy attachments
+
+### Phase 8 (Plugin Manager & CLI)
 - ⏳ All plugins working together
 - ⏳ CLI fully functional
 - ⏳ Configuration management robust
