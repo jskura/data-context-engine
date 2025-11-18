@@ -549,13 +549,159 @@ class TestEnums:
         assert EntityType.COLUMN == "column"
         assert EntityType.DBT_MODEL == "dbt_model"
 
+    def test_entity_type_physical_layer(self):
+        """Test Physical Layer entity types."""
+        assert EntityType.DATASET == "dataset"
+        assert EntityType.TABLE == "table"
+        assert EntityType.VIEW == "view"
+        assert EntityType.COLUMN == "column"
+        assert EntityType.GCS_BUCKET == "gcs_bucket"
+        assert EntityType.GCS_FILE == "gcs_file"
+
+    def test_entity_type_catalog_layer(self):
+        """Test Catalog/Metadata Layer entity types."""
+        assert EntityType.ENTRY_GROUP == "entry_group"
+        assert EntityType.CATALOG_ENTRY == "catalog_entry"
+        assert EntityType.ASPECT == "aspect"
+        assert EntityType.TAG == "tag"
+        assert EntityType.TAG_TEMPLATE == "tag_template"
+
+    def test_entity_type_transformation_layer(self):
+        """Test Transformation Layer entity types."""
+        # dbt types
+        assert EntityType.DBT_MODEL == "dbt_model"
+        assert EntityType.DBT_SOURCE == "dbt_source"
+        assert EntityType.DBT_SEED == "dbt_seed"
+        assert EntityType.DBT_SNAPSHOT == "dbt_snapshot"
+        assert EntityType.DBT_TEST == "dbt_test"
+        assert EntityType.DBT_MACRO == "dbt_macro"
+        assert EntityType.DBT_EXPOSURE == "dbt_exposure"
+        # Dataform types
+        assert EntityType.DATAFORM_REPOSITORY == "dataform_repository"
+        assert EntityType.DATAFORM_WORKFLOW == "dataform_workflow"
+        assert EntityType.DATAFORM_TABLE == "dataform_table"
+        assert EntityType.DATAFORM_ASSERTION == "dataform_assertion"
+        assert EntityType.DATAFORM_OPERATION == "dataform_operation"
+        assert EntityType.DATAFORM_DECLARATION == "dataform_declaration"
+
+    def test_entity_type_lineage_layer(self):
+        """Test System Lineage Layer entity types."""
+        assert EntityType.PROCESS == "process"
+        assert EntityType.JOB == "job"
+        assert EntityType.QUERY == "query"
+        assert EntityType.PIPELINE == "pipeline"
+
+    def test_entity_type_logical_layer(self):
+        """Test Logical Layer entity types."""
+        assert EntityType.GLOSSARY_CATEGORY == "glossary_category"
+        assert EntityType.GLOSSARY_TERM == "glossary_term"
+
+    def test_entity_type_quality_layer(self):
+        """Test Quality Layer entity types."""
+        assert EntityType.ASSERTION == "assertion"
+        assert EntityType.QUALITY_METRIC == "quality_metric"
+        assert EntityType.POLICY == "policy"
+
     def test_relationship_type_enum(self):
         """Test RelationshipType enum values."""
         assert RelationshipType.CONTAINS == "CONTAINS"
         assert RelationshipType.DERIVES_FROM == "DERIVES_FROM"
         assert RelationshipType.HAS_COLUMN == "HAS_COLUMN"
 
+    def test_relationship_type_structural(self):
+        """Test structural relationship types."""
+        assert RelationshipType.CONTAINS == "CONTAINS"
+        assert RelationshipType.PART_OF == "PART_OF"
+        assert RelationshipType.HAS_COLUMN == "HAS_COLUMN"
+
+    def test_relationship_type_lineage(self):
+        """Test lineage relationship types."""
+        # Table-level
+        assert RelationshipType.DERIVES_FROM == "DERIVES_FROM"
+        assert RelationshipType.DEPENDS_ON == "DEPENDS_ON"
+        assert RelationshipType.SOURCES_FROM == "SOURCES_FROM"
+        assert RelationshipType.TRANSFORMS_TO == "TRANSFORMS_TO"
+        # Column-level
+        assert RelationshipType.DERIVED_FROM == "DERIVED_FROM"
+
+    def test_relationship_type_referential(self):
+        """Test referential relationship types."""
+        assert RelationshipType.REFERENCES == "REFERENCES"
+        assert RelationshipType.FOREIGN_KEY == "FOREIGN_KEY"
+
+    def test_relationship_type_semantic(self):
+        """Test semantic/glossary relationship types."""
+        assert RelationshipType.APPLIES_TO == "APPLIES_TO"
+        assert RelationshipType.RELATED_TO == "RELATED_TO"
+
+    def test_relationship_type_metadata(self):
+        """Test metadata relationship types."""
+        assert RelationshipType.HAS_TAG == "HAS_TAG"
+        assert RelationshipType.HAS_ASPECT == "HAS_ASPECT"
+        assert RelationshipType.INSTANCE_OF == "INSTANCE_OF"
+        assert RelationshipType.SAME_AS == "SAME_AS"
+
+    def test_relationship_type_quality(self):
+        """Test quality relationship types."""
+        assert RelationshipType.HAS_TEST == "HAS_TEST"
+        assert RelationshipType.TESTS == "TESTS"
+        assert RelationshipType.HAS_ASSERTION == "HAS_ASSERTION"
+        assert RelationshipType.HAS_QUALITY_METRIC == "HAS_QUALITY_METRIC"
+        assert RelationshipType.HAS_POLICY == "HAS_POLICY"
+
+    def test_relationship_type_execution(self):
+        """Test execution relationship types."""
+        assert RelationshipType.READS_FROM == "READS_FROM"
+        assert RelationshipType.WRITES_TO == "WRITES_TO"
+        assert RelationshipType.EXECUTES == "EXECUTES"
+        assert RelationshipType.PRODUCED_BY == "PRODUCED_BY"
+
     def test_enum_string_comparison(self):
         """Test that enums can be compared with strings."""
         assert EntityType.TABLE == "table"
         assert RelationshipType.CONTAINS == "CONTAINS"
+
+    def test_column_node_creation(self):
+        """Test creating a column entity (critical for column-as-nodes architecture)."""
+        column = ExtractedEntity(
+            id="bigquery:project.dataset.table.column_name",
+            type=EntityType.COLUMN,
+            source_plugin="BigQueryExtractor",
+            properties={
+                "name": "customer_id",
+                "data_type": "INT64",
+                "mode": "REQUIRED",
+                "ordinal_position": 1,
+                "is_nullable": False,
+            },
+        )
+
+        assert column.type == EntityType.COLUMN
+        assert column.properties["name"] == "customer_id"
+        assert column.properties["data_type"] == "INT64"
+
+    def test_column_level_lineage_relationship(self):
+        """Test column-to-column lineage relationship."""
+        lineage = ExtractedRelationship(
+            source_id="bigquery:project.staging.customers.email",
+            target_id="bigquery:project.raw.customers.email_address",
+            type=RelationshipType.DERIVED_FROM,
+            properties={"transformation_logic": "SELECT email_address AS email"},
+            confidence=1.0,
+        )
+
+        assert lineage.type == RelationshipType.DERIVED_FROM
+        assert lineage.properties["transformation_logic"]
+
+    def test_glossary_term_to_column_relationship(self):
+        """Test business glossary term mapped to column."""
+        mapping = ExtractedRelationship(
+            source_id="glossary:term:customer_identifier",
+            target_id="bigquery:project.analytics.customers.customer_id",
+            type=RelationshipType.APPLIES_TO,
+            properties={"approved_by": "data_steward", "approved_date": "2024-01-01"},
+            confidence=0.95,
+        )
+
+        assert mapping.type == RelationshipType.APPLIES_TO
+        assert mapping.confidence == 0.95

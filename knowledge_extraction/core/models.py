@@ -13,25 +13,66 @@ import json
 
 
 class EntityType(str, Enum):
-    """Standard entity types across all extractors."""
+    """
+    Standard entity types across all extractors.
 
-    # BigQuery entities
+    Organized by graph layers:
+    - Physical Layer: Raw technical metadata (DATASET, TABLE, COLUMN)
+    - Catalog/Metadata Layer: Enhanced metadata (CATALOG_ENTRY, ASPECT, TAG)
+    - Transformation Layer: Data transformations (DBT_MODEL, DATAFORM_TABLE)
+    - System Lineage Layer: Runtime lineage (PROCESS, JOB)
+    - Logical Layer: Business concepts (GLOSSARY_TERM, GLOSSARY_CATEGORY)
+    - Quality Layer: Data quality metadata (ASSERTION, QUALITY_METRIC)
+    """
+
+    # Physical Layer: BigQuery entities
     DATASET = "dataset"
     TABLE = "table"
     VIEW = "view"
-    COLUMN = "column"
+    COLUMN = "column"  # Columns as separate nodes for granular lineage & glossary mapping
 
-    # dbt entities
+    # Physical Layer: GCS entities
+    GCS_BUCKET = "gcs_bucket"
+    GCS_FILE = "gcs_file"
+
+    # Catalog/Metadata Layer: Dataplex Universal Catalog
+    ENTRY_GROUP = "entry_group"  # Logical containers for catalog entries
+    CATALOG_ENTRY = "catalog_entry"  # Universal catalog entry (BigQuery, GCS, etc.)
+    ASPECT = "aspect"  # Custom metadata schemas attached to entries
+    TAG = "tag"  # Structured classification/metadata
+    TAG_TEMPLATE = "tag_template"  # Schema definition for tags
+
+    # Transformation Layer: dbt entities
     DBT_MODEL = "dbt_model"
     DBT_SOURCE = "dbt_source"
     DBT_SEED = "dbt_seed"
     DBT_SNAPSHOT = "dbt_snapshot"
     DBT_TEST = "dbt_test"
+    DBT_MACRO = "dbt_macro"
+    DBT_EXPOSURE = "dbt_exposure"
 
-    # Dataplex entities
-    PROCESS = "process"
-    JOB = "job"
-    QUERY = "query"
+    # Transformation Layer: Dataform entities
+    DATAFORM_REPOSITORY = "dataform_repository"
+    DATAFORM_WORKFLOW = "dataform_workflow"
+    DATAFORM_TABLE = "dataform_table"
+    DATAFORM_ASSERTION = "dataform_assertion"
+    DATAFORM_OPERATION = "dataform_operation"
+    DATAFORM_DECLARATION = "dataform_declaration"
+
+    # System Lineage Layer: Dataplex lineage
+    PROCESS = "process"  # Generic process (job, query, pipeline)
+    JOB = "job"  # Specific job execution
+    QUERY = "query"  # SQL query execution
+    PIPELINE = "pipeline"  # Data pipeline
+
+    # Logical Layer: Business glossary (connects business terms to physical columns)
+    GLOSSARY_CATEGORY = "glossary_category"  # Business domain/category
+    GLOSSARY_TERM = "glossary_term"  # Business term with definition
+
+    # Quality Layer: Data quality metadata
+    ASSERTION = "assertion"  # Data quality assertion/test
+    QUALITY_METRIC = "quality_metric"  # Quality score/metric over time
+    POLICY = "policy"  # Access control or data masking policy
 
     # Generic entities
     FILE = "file"
@@ -40,34 +81,66 @@ class EntityType(str, Enum):
 
 
 class RelationshipType(str, Enum):
-    """Standard relationship types across all extractors."""
+    """
+    Standard relationship types across all extractors.
 
-    # Hierarchical relationships
-    CONTAINS = "CONTAINS"
-    PART_OF = "PART_OF"
-    HAS_COLUMN = "HAS_COLUMN"
+    Organized by purpose:
+    - Structural: Physical containment (CONTAINS, HAS_COLUMN)
+    - Lineage: Data derivation and transformation (DERIVED_FROM, DEPENDS_ON)
+    - Referential: Foreign keys and references (FOREIGN_KEY, REFERENCES)
+    - Semantic: Business glossary mapping (APPLIES_TO, RELATED_TO)
+    - Metadata: Tags, aspects, quality (HAS_TAG, HAS_ASPECT, HAS_ASSERTION)
+    - Execution: Process and runtime relationships (EXECUTES, READS_FROM, WRITES_TO)
+    """
 
-    # Lineage relationships
-    DERIVES_FROM = "DERIVES_FROM"
-    DEPENDS_ON = "DEPENDS_ON"
-    SOURCES_FROM = "SOURCES_FROM"
-    TRANSFORMS_TO = "TRANSFORMS_TO"
+    # Structural: Hierarchical containment relationships
+    CONTAINS = "CONTAINS"  # Dataset → Table, Entry Group → Entry, Category → Term
+    PART_OF = "PART_OF"  # Inverse of CONTAINS
+    HAS_COLUMN = "HAS_COLUMN"  # Table → Column (enables column-level lineage!)
 
-    # Data flow relationships
-    READS_FROM = "READS_FROM"
-    WRITES_TO = "WRITES_TO"
+    # Lineage: Table-level lineage
+    DERIVES_FROM = "DERIVES_FROM"  # Table → Table (high-level derivation)
+    DEPENDS_ON = "DEPENDS_ON"  # Model → Model/Source (dbt/Dataform dependencies)
+    SOURCES_FROM = "SOURCES_FROM"  # Model → Source
+    TRANSFORMS_TO = "TRANSFORMS_TO"  # Source → Target transformation
 
-    # Reference relationships
-    REFERENCES = "REFERENCES"
-    FOREIGN_KEY = "FOREIGN_KEY"
+    # Lineage: Column-level lineage (critical for impact analysis!)
+    DERIVED_FROM = "DERIVED_FROM"  # Column → Column (granular lineage)
+    # Example: dbt_model.customer_id DERIVED_FROM bigquery.raw_customers.id
 
-    # dbt specific
-    HAS_TEST = "HAS_TEST"
-    TESTS = "TESTS"
+    # Data flow: Runtime execution relationships
+    READS_FROM = "READS_FROM"  # Process → Table, Job → Column
+    WRITES_TO = "WRITES_TO"  # Process → Table, Job → Column
 
-    # Process relationships
-    EXECUTES = "EXECUTES"
-    PRODUCED_BY = "PRODUCED_BY"
+    # Referential: Foreign keys and cross-references
+    REFERENCES = "REFERENCES"  # Generic reference
+    FOREIGN_KEY = "FOREIGN_KEY"  # Column → Column (FK relationship)
+    # Example: orders.customer_id FOREIGN_KEY customers.id
+
+    # Semantic: Business glossary mapping (Logical Layer!)
+    APPLIES_TO = "APPLIES_TO"  # Term → Column/Table (business term to physical data)
+    # Example: "Customer Identifier" APPLIES_TO customers.customer_id
+    RELATED_TO = "RELATED_TO"  # Term → Term (synonyms, related concepts)
+    # Example: "Revenue" RELATED_TO "Sales", "Customer" RELATED_TO "Client"
+
+    # Metadata: Catalog and tagging relationships
+    HAS_TAG = "HAS_TAG"  # Column/Table → Tag (PII, quality, classification)
+    # Example: email_column HAS_TAG PII_High
+    HAS_ASPECT = "HAS_ASPECT"  # Catalog Entry → Aspect (custom metadata schemas)
+    INSTANCE_OF = "INSTANCE_OF"  # Tag → Tag Template (tag schema)
+    SAME_AS = "SAME_AS"  # Catalog Entry → BigQuery Table (linking)
+
+    # Quality: Data quality relationships
+    HAS_TEST = "HAS_TEST"  # Table/Column → Test (dbt tests)
+    TESTS = "TESTS"  # Inverse of HAS_TEST
+    HAS_ASSERTION = "HAS_ASSERTION"  # Column → Assertion (data quality checks)
+    # Example: revenue_column HAS_ASSERTION not_null_assertion
+    HAS_QUALITY_METRIC = "HAS_QUALITY_METRIC"  # Column → Quality Metric
+    HAS_POLICY = "HAS_POLICY"  # Column/Table → Policy (access control, masking)
+
+    # Execution: Process relationships
+    EXECUTES = "EXECUTES"  # Job → Query
+    PRODUCED_BY = "PRODUCED_BY"  # Table → Job/Process
 
 
 @dataclass
