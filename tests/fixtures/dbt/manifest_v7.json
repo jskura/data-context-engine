@@ -1,0 +1,331 @@
+{
+  "metadata": {
+    "dbt_schema_version": "https://schemas.getdbt.com/dbt/manifest/v7/index.html",
+    "dbt_version": "1.5.0",
+    "generated_at": "2024-01-15T10:30:00.000000Z",
+    "adapter_type": "bigquery",
+    "project_name": "analytics"
+  },
+  "nodes": {
+    "model.analytics.stg_customers": {
+      "unique_id": "model.analytics.stg_customers",
+      "resource_type": "model",
+      "name": "stg_customers",
+      "schema": "analytics_staging",
+      "database": "my_project",
+      "alias": "stg_customers",
+      "package_name": "analytics",
+      "path": "staging/stg_customers.sql",
+      "original_file_path": "models/staging/stg_customers.sql",
+      "description": "Staging model for customer data",
+      "tags": ["pii", "staging"],
+      "config": {
+        "enabled": true,
+        "materialized": "view"
+      },
+      "raw_sql": "SELECT customer_id, email, created_at FROM {{ source('raw', 'customers') }}",
+      "compiled_sql": "SELECT customer_id, email, created_at FROM `my_project.raw.customers`",
+      "depends_on": {
+        "nodes": ["source.analytics.raw.customers"],
+        "macros": []
+      },
+      "columns": {
+        "customer_id": {
+          "name": "customer_id",
+          "description": "Unique customer identifier",
+          "tags": [],
+          "lineage": {
+            "columns": [
+              {
+                "unique_id": "source.analytics.raw.customers.customer_id"
+              }
+            ]
+          }
+        },
+        "email": {
+          "name": "email",
+          "description": "Customer email address",
+          "tags": ["pii"],
+          "lineage": {
+            "columns": [
+              {
+                "unique_id": "source.analytics.raw.customers.email"
+              }
+            ]
+          }
+        },
+        "created_at": {
+          "name": "created_at",
+          "description": "Account creation timestamp",
+          "tags": [],
+          "lineage": {
+            "columns": [
+              {
+                "unique_id": "source.analytics.raw.customers.created_at"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "model.analytics.fct_orders": {
+      "unique_id": "model.analytics.fct_orders",
+      "resource_type": "model",
+      "name": "fct_orders",
+      "schema": "analytics_production",
+      "database": "my_project",
+      "alias": "fct_orders",
+      "package_name": "analytics",
+      "path": "marts/fct_orders.sql",
+      "original_file_path": "models/marts/fct_orders.sql",
+      "description": "Orders fact table",
+      "tags": ["production", "fact"],
+      "config": {
+        "enabled": true,
+        "materialized": "table"
+      },
+      "raw_sql": "SELECT order_id, customer_id, order_date, total FROM {{ ref('stg_orders') }}",
+      "compiled_sql": "SELECT order_id, customer_id, order_date, total FROM `my_project.analytics_staging.stg_orders`",
+      "depends_on": {
+        "nodes": ["model.analytics.stg_orders"],
+        "macros": ["macro.dbt.ref"]
+      },
+      "columns": {
+        "order_id": {
+          "name": "order_id",
+          "description": "Unique order identifier",
+          "tags": []
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "description": "FK to customer",
+          "tags": []
+        }
+      }
+    },
+    "model.analytics.stg_orders": {
+      "unique_id": "model.analytics.stg_orders",
+      "resource_type": "model",
+      "name": "stg_orders",
+      "schema": "analytics_staging",
+      "database": "my_project",
+      "alias": "stg_orders",
+      "package_name": "analytics",
+      "path": "staging/stg_orders.sql",
+      "original_file_path": "models/staging/stg_orders.sql",
+      "description": "Staging model for orders",
+      "tags": ["staging"],
+      "config": {
+        "enabled": true,
+        "materialized": "view"
+      },
+      "raw_sql": "SELECT * FROM {{ source('raw', 'orders') }}",
+      "compiled_sql": "SELECT * FROM `my_project.raw.orders`",
+      "depends_on": {
+        "nodes": ["source.analytics.raw.orders"],
+        "macros": []
+      },
+      "columns": {}
+    },
+    "seed.analytics.country_codes": {
+      "unique_id": "seed.analytics.country_codes",
+      "resource_type": "seed",
+      "name": "country_codes",
+      "schema": "analytics_seeds",
+      "database": "my_project",
+      "alias": "country_codes",
+      "package_name": "analytics",
+      "path": "seeds/country_codes.csv",
+      "original_file_path": "seeds/country_codes.csv",
+      "description": "ISO country codes lookup",
+      "tags": ["reference"],
+      "columns": {
+        "code": {
+          "name": "code",
+          "description": "Two-letter country code",
+          "tags": []
+        },
+        "name": {
+          "name": "name",
+          "description": "Country name",
+          "tags": []
+        }
+      }
+    },
+    "snapshot.analytics.customers_snapshot": {
+      "unique_id": "snapshot.analytics.customers_snapshot",
+      "resource_type": "snapshot",
+      "name": "customers_snapshot",
+      "schema": "analytics_snapshots",
+      "database": "my_project",
+      "alias": "customers_snapshot",
+      "package_name": "analytics",
+      "path": "snapshots/customers_snapshot.sql",
+      "original_file_path": "snapshots/customers_snapshot.sql",
+      "description": "SCD Type 2 table for customer history",
+      "tags": ["snapshot"],
+      "config": {
+        "enabled": true,
+        "strategy": "timestamp",
+        "unique_key": "customer_id",
+        "target_database": "my_project",
+        "target_schema": "analytics_snapshots"
+      },
+      "depends_on": {
+        "nodes": ["source.analytics.raw.customers"],
+        "macros": []
+      },
+      "columns": {
+        "customer_id": {
+          "name": "customer_id",
+          "description": "Customer ID",
+          "tags": []
+        }
+      }
+    },
+    "test.analytics.unique_stg_customers_customer_id": {
+      "unique_id": "test.analytics.unique_stg_customers_customer_id",
+      "resource_type": "test",
+      "name": "unique_stg_customers_customer_id",
+      "tags": [],
+      "description": "",
+      "test_metadata": {
+        "name": "unique",
+        "kwargs": {
+          "column_name": "customer_id",
+          "model": "{{ ref('stg_customers') }}"
+        }
+      },
+      "depends_on": {
+        "nodes": ["model.analytics.stg_customers"],
+        "macros": []
+      }
+    },
+    "test.analytics.not_null_stg_customers_email": {
+      "unique_id": "test.analytics.not_null_stg_customers_email",
+      "resource_type": "test",
+      "name": "not_null_stg_customers_email",
+      "tags": [],
+      "description": "",
+      "test_metadata": {
+        "name": "not_null",
+        "kwargs": {
+          "column_name": "email",
+          "model": "{{ ref('stg_customers') }}"
+        }
+      },
+      "depends_on": {
+        "nodes": ["model.analytics.stg_customers"],
+        "macros": []
+      }
+    },
+    "test.analytics.custom_test_order_totals": {
+      "unique_id": "test.analytics.custom_test_order_totals",
+      "resource_type": "test",
+      "name": "custom_test_order_totals",
+      "tags": [],
+      "description": "Custom test for order totals",
+      "depends_on": {
+        "nodes": ["model.analytics.fct_orders"],
+        "macros": []
+      }
+    }
+  },
+  "sources": {
+    "source.analytics.raw.customers": {
+      "unique_id": "source.analytics.raw.customers",
+      "resource_type": "source",
+      "name": "customers",
+      "source_name": "raw",
+      "schema": "raw",
+      "database": "my_project",
+      "identifier": "customers",
+      "description": "Raw customer data from production database",
+      "tags": ["raw", "pii"],
+      "loaded_at_field": "updated_at",
+      "freshness": {
+        "warn_after": {"count": 12, "period": "hour"},
+        "error_after": {"count": 24, "period": "hour"}
+      },
+      "config": {
+        "enabled": true
+      },
+      "columns": {
+        "customer_id": {
+          "name": "customer_id",
+          "description": "Primary key",
+          "tags": []
+        },
+        "email": {
+          "name": "email",
+          "description": "Email address",
+          "tags": ["pii"]
+        },
+        "created_at": {
+          "name": "created_at",
+          "description": "Creation timestamp",
+          "tags": []
+        }
+      }
+    },
+    "source.analytics.raw.orders": {
+      "unique_id": "source.analytics.raw.orders",
+      "resource_type": "source",
+      "name": "orders",
+      "source_name": "raw",
+      "schema": "raw",
+      "database": "my_project",
+      "identifier": "orders",
+      "description": "Raw orders data",
+      "tags": ["raw"],
+      "config": {
+        "enabled": true
+      },
+      "columns": {}
+    }
+  },
+  "macros": {
+    "macro.dbt.ref": {
+      "unique_id": "macro.dbt.ref",
+      "name": "ref",
+      "package_name": "dbt",
+      "path": "macros/ref.sql",
+      "original_file_path": "macros/ref.sql",
+      "description": "Reference another model",
+      "macro_sql": "{% macro ref(model_name) %}...",
+      "arguments": [
+        {"name": "model_name"}
+      ]
+    },
+    "macro.analytics.cents_to_dollars": {
+      "unique_id": "macro.analytics.cents_to_dollars",
+      "name": "cents_to_dollars",
+      "package_name": "analytics",
+      "path": "macros/cents_to_dollars.sql",
+      "original_file_path": "macros/cents_to_dollars.sql",
+      "description": "Convert cents to dollars",
+      "macro_sql": "{% macro cents_to_dollars(column_name) %} ({{ column_name }} / 100.0)::numeric(16,2) {% endmacro %}",
+      "arguments": [
+        {"name": "column_name"}
+      ]
+    }
+  },
+  "exposures": {
+    "exposure.analytics.weekly_sales_dashboard": {
+      "unique_id": "exposure.analytics.weekly_sales_dashboard",
+      "name": "weekly_sales_dashboard",
+      "type": "dashboard",
+      "description": "Weekly sales performance dashboard",
+      "owner": {
+        "name": "Sales Team",
+        "email": "sales@company.com"
+      },
+      "url": "https://dashboards.company.com/sales/weekly",
+      "maturity": "high",
+      "tags": ["sales", "production"],
+      "depends_on": {
+        "nodes": ["model.analytics.fct_orders"]
+      }
+    }
+  }
+}
