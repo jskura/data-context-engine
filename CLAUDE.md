@@ -567,3 +567,4 @@ Start with knowledge extraction and graph building. Once we have a rich, explora
 
 **The key insight:** A modular, plugin-based architecture allows us to start small and grow organically based on actual needs.
 - Always describe in big detail the plans, and when writing any code document separately each file. Also each part of code requries to have dedicated tests
+- implementation is always preceded with broad TDD
