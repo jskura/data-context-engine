@@ -1,0 +1,121 @@
+{
+  "metadata": {
+    "dbt_schema_version": "https://schemas.getdbt.com/dbt/catalog/v1/index.html",
+    "dbt_version": "1.5.0",
+    "generated_at": "2024-01-15T10:30:00.000000Z"
+  },
+  "nodes": {
+    "model.analytics.stg_customers": {
+      "unique_id": "model.analytics.stg_customers",
+      "stats": {
+        "row_count": {
+          "id": "row_count",
+          "label": "Row Count",
+          "value": 1250,
+          "include": true,
+          "description": "Number of rows"
+        },
+        "bytes": {
+          "id": "bytes",
+          "label": "Approximate Size",
+          "value": 52000,
+          "include": true,
+          "description": "Approximate size in bytes"
+        },
+        "last_modified": {
+          "id": "last_modified",
+          "label": "Last Modified",
+          "value": "2024-01-15T09:00:00.000000Z",
+          "include": true,
+          "description": "Last modified timestamp"
+        }
+      },
+      "columns": {
+        "customer_id": {
+          "type": "INT64",
+          "index": 1,
+          "name": "customer_id"
+        },
+        "email": {
+          "type": "STRING",
+          "index": 2,
+          "name": "email"
+        },
+        "created_at": {
+          "type": "TIMESTAMP",
+          "index": 3,
+          "name": "created_at"
+        }
+      }
+    },
+    "model.analytics.fct_orders": {
+      "unique_id": "model.analytics.fct_orders",
+      "stats": {
+        "row_count": {
+          "id": "row_count",
+          "label": "Row Count",
+          "value": 5500,
+          "include": true,
+          "description": "Number of rows"
+        },
+        "bytes": {
+          "id": "bytes",
+          "label": "Approximate Size",
+          "value": 180000,
+          "include": true,
+          "description": "Approximate size in bytes"
+        }
+      },
+      "columns": {
+        "order_id": {
+          "type": "INT64",
+          "index": 1,
+          "name": "order_id"
+        },
+        "customer_id": {
+          "type": "INT64",
+          "index": 2,
+          "name": "customer_id"
+        }
+      }
+    }
+  },
+  "sources": {
+    "source.analytics.raw.customers": {
+      "unique_id": "source.analytics.raw.customers",
+      "stats": {
+        "row_count": {
+          "id": "row_count",
+          "label": "Row Count",
+          "value": 1300,
+          "include": true,
+          "description": "Number of rows"
+        },
+        "bytes": {
+          "id": "bytes",
+          "label": "Approximate Size",
+          "value": 55000,
+          "include": true,
+          "description": "Approximate size in bytes"
+        }
+      },
+      "columns": {
+        "customer_id": {
+          "type": "INT64",
+          "index": 1,
+          "name": "customer_id"
+        },
+        "email": {
+          "type": "STRING",
+          "index": 2,
+          "name": "email"
+        },
+        "created_at": {
+          "type": "TIMESTAMP",
+          "index": 3,
+          "name": "created_at"
+        }
+      }
+    }
+  }
+}
