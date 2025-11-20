@@ -1,0 +1,170 @@
+{
+  "name": "projects/analytics-prod-123/locations/us-central1/repositories/analytics-dataform/compilationResults/12345",
+  "code_compilation_config": {
+    "default_database": "analytics_prod",
+    "default_schema": "dataform",
+    "default_location": "us-central1",
+    "assertion_schema": "assertions",
+    "vars": {
+      "environment": "production",
+      "data_retention_days": "90"
+    }
+  },
+  "relations": [
+    {
+      "relation_type": "TABLE",
+      "target": {
+        "database": "analytics",
+        "schema": "staging",
+        "name": "stg_customers"
+      },
+      "canonical_target": {
+        "database": "analytics_prod",
+        "schema": "staging",
+        "name": "stg_customers"
+      },
+      "relation_descriptor": {
+        "query": "SELECT * FROM ${ref('raw_customers')} WHERE created_at >= CURRENT_DATE() - 90",
+        "bigquery_options": {
+          "partition_by": "DATE(created_at)",
+          "cluster_by": ["customer_id", "country"],
+          "partition_expiration_days": 90,
+          "require_partition_filter": true
+        }
+      },
+      "disabled": false,
+      "tags": ["staging", "pii"],
+      "dependency_targets": [
+        {
+          "database": "raw_data",
+          "schema": "imports",
+          "name": "raw_customers"
+        }
+      ],
+      "pre_operations": [
+        "DELETE FROM ${self()} WHERE created_at < CURRENT_DATE() - 90"
+      ],
+      "post_operations": [
+        "GRANT SELECT ON ${self()} TO 'analytics@company.com'"
+      ]
+    },
+    {
+      "relation_type": "INCREMENTAL",
+      "target": {
+        "database": "analytics",
+        "schema": "staging",
+        "name": "stg_orders_incremental"
+      },
+      "canonical_target": {
+        "database": "analytics_prod",
+        "schema": "staging",
+        "name": "stg_orders_incremental"
+      },
+      "relation_descriptor": {
+        "query": "SELECT * FROM ${ref('raw_orders')}",
+        "bigquery_options": {
+          "partition_by": "DATE(order_date)",
+          "cluster_by": ["customer_id"]
+        }
+      },
+      "disabled": false,
+      "tags": ["staging", "incremental"],
+      "dependency_targets": [
+        {
+          "database": "raw_data",
+          "schema": "imports",
+          "name": "raw_orders"
+        }
+      ],
+      "incremental_table_config": {
+        "incremental_select_query": "SELECT * FROM ${ref('raw_orders')} WHERE order_date >= CURRENT_DATE() - 7",
+        "incremental_pre_operations": [],
+        "incremental_post_operations": [],
+        "unique_key_parts": ["order_id"],
+        "update_partition_filter": "order_date >= CURRENT_DATE() - 7"
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "target": {
+        "database": "analytics",
+        "schema": "assertions",
+        "name": "assertion_unique_customer_id"
+      },
+      "canonical_target": {
+        "database": "analytics_prod",
+        "schema": "assertions",
+        "name": "assertion_unique_customer_id"
+      },
+      "query": "SELECT customer_id, COUNT(*) as count FROM ${ref('stg_customers')} GROUP BY 1 HAVING count > 1",
+      "dependency_targets": [
+        {
+          "database": "analytics",
+          "schema": "staging",
+          "name": "stg_customers"
+        }
+      ],
+      "disabled": false,
+      "tags": ["data_quality", "uniqueness"]
+    },
+    {
+      "target": {
+        "database": "analytics",
+        "schema": "assertions",
+        "name": "assertion_revenue_positive"
+      },
+      "canonical_target": {
+        "database": "analytics_prod",
+        "schema": "assertions",
+        "name": "assertion_revenue_positive"
+      },
+      "query": "SELECT * FROM ${ref('stg_orders_incremental')} WHERE revenue < 0",
+      "dependency_targets": [
+        {
+          "database": "analytics",
+          "schema": "staging",
+          "name": "stg_orders_incremental"
+        }
+      ],
+      "disabled": false,
+      "tags": ["data_quality", "business_rule"]
+    }
+  ],
+  "operations": [
+    {
+      "target": {
+        "database": "analytics",
+        "schema": "udfs",
+        "name": "create_revenue_udf"
+      },
+      "canonical_target": {
+        "database": "analytics_prod",
+        "schema": "udfs",
+        "name": "create_revenue_udf"
+      },
+      "queries": [
+        "CREATE OR REPLACE FUNCTION analytics.udfs.calculate_revenue(amount FLOAT64, tax_rate FLOAT64) AS (amount * (1 + tax_rate))"
+      ],
+      "has_output": false,
+      "dependency_targets": [],
+      "disabled": false,
+      "tags": ["udf"]
+    }
+  ],
+  "declarations": [
+    {
+      "target": {
+        "database": "raw_data",
+        "schema": "imports",
+        "name": "external_customers"
+      },
+      "canonical_target": {
+        "database": "raw_data",
+        "schema": "imports",
+        "name": "external_customers"
+      }
+    }
+  ],
+  "compilation_errors": []
+}

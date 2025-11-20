@@ -26,6 +26,7 @@ classifiers = [
 dependencies = [
     "google-cloud-bigquery>=3.13.0",
     "google-cloud-dataplex>=1.10.0",
+    "google-cloud-dataform>=0.2.0",
     "google-auth>=2.23.0",
     "google-api-core>=2.11.0",
     "neo4j>=5.14.0",
