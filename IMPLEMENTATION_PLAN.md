@@ -436,56 +436,517 @@ Legend: ✅ Done | ⏳ Pending
 - `tests/integration/test_e2e_dataplex_glossary.py`
 - `tests/fixtures/sample_dataplex_glossary.json`
 
-### Phase 9: Plugin Manager & CLI (Week 9)
+### Phase 9: Plugin Manager & CLI (Week 9) - ⏳ NEXT PRIORITY
 
-**Objective**: Implement plugin orchestration and command-line interface
+**Objective**: Implement plugin orchestration and command-line interface to make the system runnable
 
-**Plugin Manager Features**:
-- Plugin discovery and loading
-- Configuration management
-- Orchestrated execution
-- Error handling and reporting
-- Parallel execution (optional)
+**Why This Is Critical**:
+Without Plugin Manager + CLI, the system cannot be run end-to-end. Individual extractors work in isolation but there's no way to:
+- Run extractors from command line
+- Run multiple extractors together
+- Configure the system
+- Deploy to any environment
 
-**CLI Features**:
-- `list-plugins` - Show available plugins
-- `validate-config` - Validate configuration
-- `extract` - Run extraction (all or specific plugin)
-- `stats` - Show extraction statistics
-- `export` - Export graph data
+**Time Estimate**: 40 hours (1 week)
 
-**Tasks**:
-1. Implement PluginManager
-   - Load plugins from config
-   - Validate plugin configuration
-   - Execute plugins sequentially or parallel
-   - Aggregate results
-   - Handle failures gracefully
+#### 9.1 Plugin Manager Implementation (16 hours)
 
-2. Implement ConfigLoader
-   - Parse YAML configuration
-   - Resolve environment variables
-   - Validate configuration schema
+**File**: `knowledge_extraction/manager/plugin_manager.py`
 
-3. Implement CLI
-   - Command structure with Click
-   - Progress indicators
-   - Error reporting
-   - JSON output option
+**Core Responsibilities**:
+- Load plugins from YAML configuration
+- Instantiate plugin classes with their configs
+- Orchestrate extraction (sequential or parallel)
+- Aggregate results from all plugins
+- Store entities/relationships to Neo4j via storage adapter
+- Error handling (stop-on-error vs continue)
+- Progress tracking and statistics
 
-4. Tests
-   - Unit tests for manager and config loader
-   - Integration tests for full workflows
-   - CLI command tests
+**Key Features**:
+```python
+class PluginManager:
+    def __init__(self, config: ManagerConfig):
+        """Initialize with configuration."""
+
+    def initialize(self):
+        """Initialize storage and load plugins."""
+
+    def run_all(self) -> ExtractionResult:
+        """Run all enabled plugins."""
+
+    def run_plugin(self, plugin_name: str) -> ExtractionResult:
+        """Run specific plugin by name."""
+
+    def list_plugins(self) -> List[Dict[str, Any]]:
+        """List all plugins with status."""
+
+    def get_statistics(self) -> Dict[str, Any]:
+        """Get extraction statistics."""
+
+    @classmethod
+    def from_yaml(cls, config_path: Path) -> "PluginManager":
+        """Load configuration from YAML file."""
+```
+
+**Execution Modes**:
+- **Sequential**: Run plugins one after another (safer, easier debugging)
+- **Parallel**: Run plugins concurrently with ThreadPoolExecutor (faster)
+
+**Error Handling**:
+- **stop_on_error=True**: Stop all extraction if one plugin fails
+- **stop_on_error=False**: Continue with remaining plugins, collect errors
+
+**Storage Integration**:
+- Uses Neo4jAdapter for all database operations
+- Handles transactions per batch
+- Aggregates statistics from storage adapter
+
+**Tests Required**:
+- `test_plugin_manager_initialization()` - Test config loading
+- `test_load_plugins_success()` - Test plugin instantiation
+- `test_run_sequential()` - Test sequential execution
+- `test_run_parallel()` - Test parallel execution
+- `test_run_specific_plugin()` - Test running single plugin
+- `test_error_handling_stop()` - Test stop_on_error=True
+- `test_error_handling_continue()` - Test stop_on_error=False
+- `test_from_yaml()` - Test YAML config loading
+- `test_list_plugins()` - Test plugin listing
+- `test_get_statistics()` - Test statistics
+
+**Target**: >80% code coverage
+
+#### 9.2 CLI Implementation (16 hours)
+
+**File**: `knowledge_extraction/cli.py`
+
+**Framework**: Click + Rich (for beautiful terminal output)
+
+**Commands**:
+
+1. **list-plugins**: Show available plugins
+   ```bash
+   $ knowledge-extract list-plugins
+   ┌──────────────────┬─────────┬───────────┐
+   │ Name             │ Enabled │ Status    │
+   ├──────────────────┼─────────┼───────────┤
+   │ BigQueryExtractor│   ✓     │ Validated │
+   │ DbtExtractor     │   ✓     │ Validated │
+   └──────────────────┴─────────┴───────────┘
+   ```
+
+2. **validate-config**: Validate configuration file
+   ```bash
+   $ knowledge-extract validate-config config/plugins.yaml
+   ✓ Configuration is valid
+     - 2 plugins enabled
+     - Storage: Neo4j configured
+   ```
+
+3. **run**: Run extraction
+   ```bash
+   $ knowledge-extract run --all
+   $ knowledge-extract run --plugin BigQueryExtractor
+   $ knowledge-extract run --all --output results.json
+   ```
+
+4. **stats**: Show extraction statistics
+   ```bash
+   $ knowledge-extract stats
+   Extraction Statistics
+     Plugins loaded: 2
+     Total nodes: 1,247
+     Total relationships: 892
+   ```
+
+5. **health**: Health check
+   ```bash
+   $ knowledge-extract health
+   ┌─────────────────┬───────────┬────────────┐
+   │ Component       │ Status    │ Details    │
+   ├─────────────────┼───────────┼────────────┤
+   │ Neo4j Storage   │ ✓ Healthy │ Connected  │
+   │ BigQueryExtract │ ✓ Healthy │ Validated  │
+   └─────────────────┴───────────┴────────────┘
+   ```
+
+6. **export**: Export graph data (future enhancement)
+
+**Features**:
+- Beautiful output with Rich library (tables, progress bars, colors)
+- Progress indicators for long-running operations
+- Structured error messages with hints
+- JSON output option for automation
+- Help documentation for all commands
+
+**Tests Required**:
+- `test_list_plugins_command()` - Test list command
+- `test_validate_config_command()` - Test validation
+- `test_run_all_command()` - Test run --all
+- `test_run_plugin_command()` - Test run --plugin
+- `test_stats_command()` - Test stats
+- `test_health_command()` - Test health check
+- `test_error_handling()` - Test error scenarios
+- `test_json_output()` - Test --output flag
+
+**Dependencies to Add**:
+```toml
+[project.dependencies]
+click = ">=8.1.0"
+rich = ">=13.0.0"
+pyyaml = ">=6.0"
+
+[project.scripts]
+knowledge-extract = "knowledge_extraction.cli:cli"
+```
+
+#### 9.3 Configuration Files (8 hours)
+
+**File**: `config/plugins.yaml`
+
+Complete configuration example:
+```yaml
+# Storage configuration
+storage:
+  type: neo4j
+  uri: ${NEO4J_URI:-bolt://localhost:7687}
+  user: ${NEO4J_USER:-neo4j}
+  password: ${NEO4J_PASSWORD}
+  database: ${NEO4J_DATABASE:-neo4j}
+  pool_size: 10
+
+# Global settings
+parallel_execution: false
+max_workers: 3
+stop_on_error: false
+batch_size: 500
+
+# Plugins
+plugins:
+  - name: BigQueryExtractor
+    enabled: true
+    plugin_class: BigQueryExtractor
+    config:
+      project_id: ${GCP_PROJECT_ID}
+      auth_method: APPLICATION_DEFAULT_CREDENTIALS
+      datasets: ["analytics", "raw_data"]
+      detect_pii: true
+
+  - name: DbtExtractor
+    enabled: true
+    plugin_class: DbtExtractor
+    config:
+      project_dir: ${DBT_PROJECT_DIR}
+      manifest_path: ${DBT_PROJECT_DIR}/target/manifest.json
+      extract_column_lineage: true
+
+  - name: DataformExtractor
+    enabled: false
+    plugin_class: DataformExtractor
+    config:
+      project_id: ${GCP_PROJECT_ID}
+      location: us-central1
+      use_git_parser: false  # Security: must stay disabled
+```
+
+**Environment Variables** (`.env.example`):
+```bash
+# Neo4j
+NEO4J_URI=bolt://localhost:7687
+NEO4J_USER=neo4j
+NEO4J_PASSWORD=your_password
+NEO4J_DATABASE=neo4j
+
+# GCP
+GCP_PROJECT_ID=your-project-id
+GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json
+
+# dbt
+DBT_PROJECT_DIR=/path/to/dbt/project
+
+# Application
+LOG_LEVEL=INFO
+```
 
 **Deliverables**:
-- `knowledge_extraction/manager/plugin_manager.py`
-- `knowledge_extraction/manager/config_loader.py`
-- `knowledge_extraction/cli.py`
-- `config/plugins.yaml`
-- `tests/unit/test_plugin_manager.py`
-- `tests/unit/test_config_loader.py`
-- `tests/unit/test_cli.py`
+- Sample configuration for all plugins
+- Environment variable templates
+- Documentation for each config option
+- Validation schemas
+
+#### 9.4 Deliverables Summary
+
+**Source Files**:
+- `knowledge_extraction/manager/plugin_manager.py` (~800 lines)
+- `knowledge_extraction/cli.py` (~400 lines)
+- `config/plugins.yaml` (complete example)
+- `.env.example` (environment template)
+
+**Test Files**:
+- `tests/unit/test_plugin_manager.py` (10+ tests)
+- `tests/unit/test_cli.py` (8+ tests)
+- Target: >80% coverage
+
+**Documentation**:
+- Configuration guide
+- CLI usage documentation
+- Examples for each plugin
+
+**After Phase 9, You Can**:
+```bash
+# Validate setup
+knowledge-extract validate-config config/plugins.yaml
+
+# Run extraction
+knowledge-extract run --all
+
+# View results
+open http://localhost:7474
+
+# Query the graph
+MATCH (n:BIGQUERY_TABLE) RETURN n LIMIT 10
+```
+
+### Phase 10: End-to-End Testing (Week 10) - ⏳ VALIDATION
+
+**Objective**: Validate the system works with real data sources and environments
+
+**Why This Is Critical**:
+Until we test with real BigQuery, real dbt, and real Neo4j, we haven't proven the system actually works. This phase validates the entire architecture end-to-end.
+
+**Time Estimate**: 40 hours (1 week)
+
+#### 10.1 Test Environment Setup (12 hours)
+
+**Test BigQuery Project**:
+```bash
+# Create test dataset
+bq mk --dataset --location=US test_project:test_dataset
+
+# Create sample tables
+bq mk --table test_dataset.customers \
+  customer_id:INTEGER,name:STRING,email:STRING,created_at:TIMESTAMP
+
+bq mk --table test_dataset.orders \
+  order_id:INTEGER,customer_id:INTEGER,amount:FLOAT,order_date:DATE
+
+# Load sample data (10-100 rows each)
+bq load --source_format=CSV test_dataset.customers gs://bucket/customers.csv
+
+# Create test view
+bq query 'CREATE VIEW test_dataset.customer_orders AS
+  SELECT c.*, o.order_id, o.amount
+  FROM test_dataset.customers c
+  JOIN test_dataset.orders o ON c.customer_id = o.customer_id'
+```
+
+**Test dbt Project**:
+```bash
+# Option 1: Use jaffle_shop (dbt's example project)
+git clone https://github.com/dbt-labs/jaffle_shop.git test-dbt-project
+cd test-dbt-project
+dbt deps
+dbt compile  # Generate manifest.json
+dbt docs generate  # Generate catalog.json
+
+# Option 2: Create minimal test project
+dbt init test_project
+# Add 3-5 simple models with dependencies
+```
+
+**Local Neo4j**:
+```yaml
+# docker-compose.yml
+version: '3.8'
+services:
+  neo4j:
+    image: neo4j:5.13
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    environment:
+      - NEO4J_AUTH=neo4j/testpassword
+      - NEO4J_PLUGINS=["apoc"]
+    volumes:
+      - neo4j_data:/data
+```
+
+```bash
+# Start Neo4j
+docker-compose up -d
+
+# Verify
+curl http://localhost:7474
+```
+
+#### 10.2 Integration Test Suite (16 hours)
+
+**File**: `tests/e2e/test_end_to_end_extraction.py`
+
+**Tests**:
+
+1. **Full Extraction Workflow** (most important):
+```python
+@pytest.mark.e2e
+def test_full_extraction_bigquery_dbt_to_neo4j(neo4j_connection):
+    """Test complete extraction: BigQuery + dbt → Neo4j."""
+
+    # Run extraction
+    manager = PluginManager.from_yaml("test_config.yaml")
+    result = manager.run_all()
+
+    # Verify entities extracted
+    assert len(result.entities) > 0
+    assert len(result.relationships) > 0
+
+    # Verify data in Neo4j
+    with neo4j_connection.session() as session:
+        # Check BigQuery tables
+        bq_tables = session.run(
+            "MATCH (n:BIGQUERY_TABLE) RETURN count(n) as count"
+        ).single()["count"]
+        assert bq_tables >= 2
+
+        # Check dbt models
+        dbt_models = session.run(
+            "MATCH (n:DBT_MODEL) RETURN count(n) as count"
+        ).single()["count"]
+        assert dbt_models >= 1
+
+        # Check relationships
+        relationships = session.run(
+            "MATCH ()-[r]->() RETURN count(r) as count"
+        ).single()["count"]
+        assert relationships >= 5
+```
+
+2. **BigQuery Extraction Validation**:
+```python
+def test_bigquery_data_quality(neo4j_connection):
+    """Validate BigQuery extraction completeness."""
+    # Check all tables extracted
+    # Check column metadata complete
+    # Check view dependencies correct
+    # Check PII detection worked
+```
+
+3. **dbt Extraction Validation**:
+```python
+def test_dbt_data_quality(neo4j_connection):
+    """Validate dbt extraction completeness."""
+    # Check all models extracted
+    # Check dependencies correct
+    # Check tests linked
+    # Check column lineage present
+```
+
+4. **Cross-Extractor Relationships**:
+```python
+def test_bigquery_dbt_linkage(neo4j_connection):
+    """Test relationships between BigQuery and dbt entities."""
+    # Check if dbt models reference BigQuery sources
+    # Verify entity ID consistency
+```
+
+5. **Performance Benchmarks**:
+```python
+def test_performance_targets(config):
+    """Validate extraction meets performance targets."""
+    import time
+
+    manager = PluginManager.from_yaml(config)
+
+    start = time.time()
+    bq_result = manager.run_plugin("BigQueryExtractor")
+    bq_time = time.time() - start
+
+    # Assert reasonable performance
+    assert bq_time < 120  # <2 min for test data
+```
+
+**Test Execution**:
+```bash
+# Set environment to enable E2E tests
+export RUN_E2E_TESTS=1
+export NEO4J_URI=bolt://localhost:7687
+export GOOGLE_APPLICATION_CREDENTIALS=/path/to/sa.json
+
+# Run E2E tests
+pytest tests/e2e/ -v --tb=short
+```
+
+#### 10.3 Manual Validation (12 hours)
+
+**Neo4j Browser Queries**:
+```cypher
+// 1. Overview
+MATCH (n) RETURN labels(n)[0] as Type, count(*) as Count
+
+// 2. BigQuery tables and columns
+MATCH (t:BIGQUERY_TABLE)
+OPTIONAL MATCH (t)-[:HAS_COLUMN]->(c)
+RETURN t.table_id, count(c) as columns
+
+// 3. dbt model lineage
+MATCH path = (m1:DBT_MODEL)-[:DEPENDS_ON*1..3]->(m2)
+RETURN path LIMIT 20
+
+// 4. View dependencies
+MATCH (v:BIGQUERY_VIEW)-[:DERIVED_FROM]->(t:BIGQUERY_TABLE)
+RETURN v.table_id, collect(t.table_id) as depends_on
+
+// 5. Cross-platform lineage
+MATCH (dbt:DBT_MODEL)-[:SOURCES_FROM]->(source:DBT_SOURCE)
+RETURN dbt.name, source.source_name + '.' + source.table_name
+
+// 6. Find PII columns
+MATCH (t:BIGQUERY_TABLE)-[:HAS_COLUMN]->(c)
+WHERE c.has_pii = true
+RETURN t.table_id, collect(c.column_name) as pii_columns
+
+// 7. Full graph visualization
+MATCH path = (n)-[r]->(m)
+RETURN path LIMIT 50
+```
+
+**Validation Checklist**:
+- [ ] All test tables extracted from BigQuery
+- [ ] Column metadata complete (names, types, descriptions)
+- [ ] View dependencies identified correctly
+- [ ] All dbt models extracted
+- [ ] dbt model dependencies correct
+- [ ] dbt tests linked to models
+- [ ] No orphaned relationships
+- [ ] Entity IDs unique across extractors
+- [ ] Performance acceptable (<2 min for test data)
+- [ ] Logs comprehensible
+- [ ] Error messages helpful
+
+#### 10.4 Deliverables
+
+**Test Files**:
+- `tests/e2e/test_end_to_end_extraction.py` (6+ comprehensive tests)
+- `tests/e2e/conftest.py` (shared fixtures)
+
+**Documentation**:
+- Test environment setup guide
+- E2E test execution guide
+- Neo4j validation queries
+- Data quality checklist
+- Troubleshooting guide
+
+**Test Data**:
+- Sample BigQuery data (CSV files)
+- Test dbt project (or jaffle_shop)
+- Expected results documentation
+
+**After Phase 10, You Have**:
+- ✅ Working system proven with real data
+- ✅ Can demo to stakeholders
+- ✅ Confidence in data quality
+- ✅ Performance validated
+- ✅ **System ready for production consideration** (after security remediation)
+
+---
 
 ## Testing Strategy
 
@@ -500,7 +961,7 @@ Legend: ✅ Done | ⏳ Pending
 ### Integration Tests
 
 - **Neo4j Integration**: Docker-based testing with real Neo4j
-- **End-to-End Workflows**: Full extraction pipeline tests
+- **End-to-End Workflows**: Full extraction pipeline tests (Phase 10)
 - **Plugin Combinations**: Test multiple plugins running together
 - **Error Scenarios**: Network failures, permission errors
 
@@ -710,39 +1171,128 @@ knowledge-extract stats
 3. **Integration Issues** - Regular integration testing
 4. **Documentation Lag** - Document as we code
 
-## Next Immediate Steps
+## Implementation Roadmap
 
-### Current Sprint (This Week) - ✅ COMPLETE
+### Completed ✅
+- **Phase 1**: Foundation (94% coverage) ✅
+- **Phase 2**: Neo4j Adapter (84% coverage) ✅
+- **Phase 3**: BigQuery Extractor ✅ (needs remediation)
+- **Phase 5**: dbt Extractor ✅ (needs remediation)
+- **Phase 6**: Dataform Extractor ✅ (needs remediation)
 
-1. ✅ Commit current progress
-2. ✅ Implement plugin base class
-3. ✅ Implement storage adapter interface
-4. ✅ Implement utilities (logging, retry)
-5. ✅ Write tests for above
-6. ✅ Update IMPLEMENTATION_PLAN.md with Phase 1 completion
+### Current Priority: Security Remediation (Weeks 1-3)
 
-### Next Sprint (Week 2) - Phase 2: Neo4j Adapter
+**See**: `docs/REMEDIATION_PLAN.md` for complete plan
 
-1. ⏳ Implement Neo4jAdapter class
-   - Connection pool management with neo4j driver
-   - Node creation with labels and properties (upsert logic)
-   - Relationship creation
-   - Batch operations (target: 500 nodes/batch)
-   - Transaction management
-   - Query execution (Cypher)
+**Phase 1 (CRITICAL - Week 1, 24 hours)**:
+- Fix 6 CRITICAL security vulnerabilities
+- Add security test suite (20+ tests)
+- Path traversal fixes (BigQuery, dbt)
+- SQL injection fixes (BigQuery view parsing)
+- Regex injection fixes (BigQuery filtering)
+- JavaScript execution blocking (Dataform)
+- Service account security (Dataform)
 
-2. ⏳ Write comprehensive tests
-   - Unit tests with mocked neo4j driver
-   - Integration tests with Docker-based Neo4j
-   - Test batch operations and performance
-   - Test transaction rollback scenarios
+**Phase 2 (HIGH - Weeks 2-3, 41 hours)**:
+- Increase test coverage to >80% (all extractors)
+- Add missing TDD features (foreign keys, retry logic)
+- Add integration tests
+- Add performance tests
+- Documentation updates
 
-3. ⏳ Set up integration test environment
-   - Docker Compose test profile
-   - Test fixtures and sample data
-   - Cleanup strategies
+**After Remediation**: System is secure and ready for Phase 9
 
-4. ⏳ Begin BigQuery extractor (if time permits)
+### Next Implementation: Phase 9 (Week 4)
+
+**Plugin Manager & CLI** (40 hours):
+1. Implement PluginManager (16 hours)
+   - YAML configuration loading
+   - Plugin orchestration
+   - Sequential/parallel execution
+   - Error handling
+
+2. Implement CLI (16 hours)
+   - 6 commands (list, validate, run, stats, health, export)
+   - Beautiful terminal output (Rich library)
+   - Progress indicators
+   - Error handling
+
+3. Configuration files (8 hours)
+   - plugins.yaml template
+   - .env.example
+   - Documentation
+
+**Outcome**: System becomes runnable end-to-end
+
+### Then: Phase 10 (Week 5)
+
+**End-to-End Testing** (40 hours):
+1. Set up test environments (12 hours)
+   - Test BigQuery project
+   - Test dbt project
+   - Local Neo4j
+
+2. Integration tests (16 hours)
+   - Full extraction workflow
+   - Data quality validation
+   - Performance benchmarks
+
+3. Manual validation (12 hours)
+   - Neo4j queries
+   - Data quality checklist
+   - Visualization
+
+**Outcome**: System validated with real data, ready for production
+
+### Future Phases (Optional)
+
+**Phase 4**: Dataplex Universal Catalog Extractor
+**Phase 7**: Dataplex Lineage Extractor
+**Phase 8**: Dataplex Glossary Extractor
+
+---
+
+## Timeline Summary
+
+| Week | Phase | Focus | Hours | Milestone |
+|------|-------|-------|-------|-----------|
+| 1 | Remediation P1 | Security fixes | 24 | Code secure |
+| 2-3 | Remediation P2 | Tests & features | 41 | Tests >80% |
+| 4 | Phase 9 | Plugin Manager & CLI | 40 | System runnable |
+| 5 | Phase 10 | E2E Testing | 40 | Validated & proven |
+
+**Total to Working System**: 5 weeks, 145 hours
+
+---
+
+## Quick Start (After Phase 9 & 10)
+
+Once Phases 9 and 10 are complete:
+
+```bash
+# 1. Set up environment
+cp .env.example .env
+# Edit .env with your credentials
+
+# 2. Start Neo4j
+docker-compose up -d
+
+# 3. Validate configuration
+knowledge-extract validate-config config/plugins.yaml
+
+# 4. Run extraction
+knowledge-extract run --all
+
+# 5. View results
+open http://localhost:7474
+
+# 6. Query the graph
+MATCH (n:BIGQUERY_TABLE) RETURN n LIMIT 10
+MATCH path = (m:DBT_MODEL)-[:DEPENDS_ON*]->(m2) RETURN path
+
+# 7. Check statistics
+knowledge-extract stats
+```
 
 ## Maintenance Plan
 
@@ -799,9 +1349,9 @@ knowledge-extract stats
 
 ---
 
-**Last Updated**: 2025-11-19
-**Status**: Phase 2 - 100% Complete ✅
-**Next Milestone**: Implement BigQuery extractor (Phase 3)
+**Last Updated**: 2025-11-20
+**Status**: Phase 3, 5, 6 Implemented (Requires Remediation) | Phase 9 Next ⏳
+**Next Milestone**: Security Remediation → Plugin Manager & CLI (Phase 9)
 
 **Phase 1 Summary**:
 - 7 source files implemented (1,649 lines of code)
@@ -816,3 +1366,12 @@ knowledge-extract stats
 - Complete TDD documentation
 - All Neo4j storage operations implemented and tested
 - Ready for production use with Neo4j 5.x
+
+**Phase 3, 5, 6 Summary** (Implemented, Needs Remediation):
+- ✅ BigQuery Extractor: 833 lines, 695 test lines
+- ✅ dbt Extractor: 1,429 lines, 683 test lines
+- ✅ Dataform Extractor: 1,511 lines, 752 test lines
+- ⚠️ **CRITICAL**: 6 security vulnerabilities identified
+- ⚠️ Test coverage: 75% (BQ), 80% (dbt), 60% (DF) - below 80% target
+- ⚠️ Missing TDD features (foreign keys, retry logic, etc.)
+- **See**: `docs/REMEDIATION_PLAN.md` for complete security and quality fixes
