@@ -324,7 +324,7 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
     @with_retry(
         max_attempts=3,
         initial_delay=2.0,
-        backoff_factor=2.0,
+        
         retryable_exceptions=(TooManyRequests, RetryError, ServiceUnavailable),
     )
     def _list_datasets_with_retry(self, **kwargs) -> Iterator[Dataset]:
@@ -347,7 +347,7 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
     @with_retry(
         max_attempts=3,
         initial_delay=1.0,
-        backoff_factor=2.0,
+        
         retryable_exceptions=(TooManyRequests, RetryError, ServiceUnavailable),
     )
     def _get_table_with_retry(self, table_ref: TableReference) -> Table:
@@ -370,7 +370,7 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
     @with_retry(
         max_attempts=3,
         initial_delay=1.0,
-        backoff_factor=2.0,
+        
         retryable_exceptions=(TooManyRequests, RetryError, ServiceUnavailable),
     )
     def _get_dataset_with_retry(self, dataset_ref) -> Dataset:
@@ -393,7 +393,7 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
     @with_retry(
         max_attempts=3,
         initial_delay=1.0,
-        backoff_factor=2.0,
+        
         retryable_exceptions=(TooManyRequests, RetryError, ServiceUnavailable),
     )
     def _list_tables_with_retry(self, dataset_id: str, **kwargs) -> Iterator[Table]:

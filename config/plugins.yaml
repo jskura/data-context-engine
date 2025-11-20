@@ -192,7 +192,8 @@ plugins:
   # ============================================================================
   # Google Cloud Dataplex Lineage Extractor
   # ============================================================================
-  # Extracts runtime lineage from Dataplex lineage API
+  # Extracts system-level lineage from Dataplex Data Lineage API
+  # Tracks data flow through processes, runs, and lineage events
   - name: DataplexLineageExtractor
     enabled: false
     plugin_class: DataplexLineageExtractor
@@ -200,27 +201,71 @@ plugins:
       # GCP Project ID
       project_id: ${GCP_PROJECT_ID}
 
-      # Dataplex location (region)
+      # Dataplex location (region) - lineage is regional
       location: us-central1
 
-      # Lineage time window (in days)
-      # Extract lineage events from the last N days
-      days_back: 30
+      # Authentication method
+      # Options: adc, service_account, workload_identity
+      auth_method: adc
 
-      # Extract process entities (jobs, queries, pipelines)
-      extract_processes: true
+      # Optional: Service account key file (for service_account auth)
+      # credentials_path: ${GOOGLE_APPLICATION_CREDENTIALS}
 
-      # Extract data entities (tables, files)
-      extract_data_entities: true
+      # Discovery mode
+      # Options: process_based, asset_based, hybrid
+      discovery_mode: process_based
 
-      # Extract transitive lineage (multi-hop relationships)
-      extract_transitive: true
+      # Process filtering
+      # Optional: Filter by process origin
+      # process_origins:
+      #   - bigquery
+      #   - dataflow
+      #   - dataproc
+      #   - data_fusion
+      #   - composer
 
-      # Maximum lineage depth to traverse
-      max_depth: 5
+      # Optional: Exclude processes by name pattern (regex)
+      # exclude_process_patterns:
+      #   - ".*test.*"
+      #   - ".*temp.*"
+      #   - ".*debug.*"
 
-      # Batch size for processing lineage events
-      batch_size: 100
+      # Feature flags
+      extract_processes: true       # Extract process entities (jobs, pipelines)
+      extract_runs: true            # Extract run execution metadata
+      extract_events: true          # Extract lineage events (data movement)
+      extract_links: true           # Search and extract asset links
+      resolve_assets: true          # Resolve asset references to canonical IDs
+      create_cross_plugin_relationships: true  # Link to BigQuery/GCS entities
+
+      # Temporal filtering
+      # Extract lineage from the last N days
+      max_run_age_days: 30
+
+      # Optional: Specific time window (ISO format)
+      # start_time: "2025-01-01T00:00:00Z"
+      # end_time: "2025-01-31T23:59:59Z"
+
+      # Performance tuning
+      page_size: 100                # Items per API page
+      max_workers: 4                # Parallel extraction workers
+      batch_size: 500               # Entities per batch
+
+      # Rate limiting (prevents API quota errors)
+      enable_rate_limiting: true
+      requests_per_minute: 50       # Conservative limit (actual: 60)
+      search_requests_per_minute: 10  # Search operations are more expensive
+
+      # Checkpointing (for resumable extraction)
+      enable_checkpointing: true
+      checkpoint_interval: 100      # Save checkpoint after N processes
+
+      # Incremental extraction (only extract new/changed data)
+      # incremental: true
+      # last_extraction_timestamp: "2025-01-20T00:00:00Z"
+
+      # OpenLineage support
+      include_openlineage: true     # Include OpenLineage-sourced events
 
   # ============================================================================
   # Google Cloud Dataplex Glossary Extractor
