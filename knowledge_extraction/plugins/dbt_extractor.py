@@ -110,6 +110,40 @@ class DbtExtractorConfig(PluginConfig):
     # Performance tuning
     batch_size: int = 100  # Override default from PluginConfig
 
+    # Security settings (DBT-HIGH-001 fix)
+    max_manifest_size_mb: int = 100  # 100MB default for manifest.json
+    max_yaml_size_mb: int = 10  # 10MB default for YAML files
+
+    def _validate_path_within_project(self, path: Path, description: str) -> Path:
+        """
+        Validate that a path is within the project directory.
+
+        Security: Prevents path traversal attacks (DBT-CRIT-001 fix).
+
+        Args:
+            path: Path to validate
+            description: Description for error messages
+
+        Returns:
+            Resolved path
+
+        Raises:
+            ConfigurationException: If path is outside project_dir
+        """
+        resolved = path.resolve()
+
+        try:
+            # Check if resolved path is within project_dir
+            resolved.relative_to(self.project_dir)
+        except ValueError:
+            raise ConfigurationException(
+                f"{description} must be within project directory.\n"
+                f"  {description}: {resolved}\n"
+                f"  project_dir: {self.project_dir}"
+            )
+
+        return resolved
+
     def __post_init__(self):
         """Validate and normalize configuration."""
         # Validate required fields
@@ -127,6 +161,16 @@ class DbtExtractorConfig(PluginConfig):
                 f"Project directory does not exist: {self.project_dir}"
             )
 
+        # Validate project_dir is not a system directory (DBT-CRIT-001 fix)
+        forbidden_prefixes = ["/", "/etc", "/sys", "/proc", "/root", "C:\\", "C:\\Windows"]
+        project_str = str(self.project_dir)
+
+        if any(project_str == prefix or project_str.startswith(prefix + "/")
+               for prefix in forbidden_prefixes):
+            raise ConfigurationException(
+                f"Access to system directory forbidden: {project_str}"
+            )
+
         # Check for dbt_project.yml
         dbt_project_file = self.project_dir / "dbt_project.yml"
         if not dbt_project_file.exists():
@@ -138,7 +182,11 @@ class DbtExtractorConfig(PluginConfig):
         if self.manifest_path is None:
             self.manifest_path = self.project_dir / "target" / "manifest.json"
         else:
-            self.manifest_path = Path(self.manifest_path).resolve()
+            # Validate manifest path is within project_dir (DBT-CRIT-001 fix)
+            self.manifest_path = self._validate_path_within_project(
+                Path(self.manifest_path),
+                "manifest_path"
+            )
 
         # Validate manifest exists
         if not self.manifest_path.exists():
@@ -151,12 +199,20 @@ class DbtExtractorConfig(PluginConfig):
         if self.catalog_path is None:
             self.catalog_path = self.project_dir / "target" / "catalog.json"
         else:
-            self.catalog_path = Path(self.catalog_path).resolve()
+            # Validate catalog path is within project_dir (DBT-CRIT-001 fix)
+            self.catalog_path = self._validate_path_within_project(
+                Path(self.catalog_path),
+                "catalog_path"
+            )
 
         if self.run_results_path is None:
             self.run_results_path = self.project_dir / "target" / "run_results.json"
         else:
-            self.run_results_path = Path(self.run_results_path).resolve()
+            # Validate run_results path is within project_dir (DBT-CRIT-001 fix)
+            self.run_results_path = self._validate_path_within_project(
+                Path(self.run_results_path),
+                "run_results_path"
+            )
 
         # Auto-detect project name from dbt_project.yml if not provided
         if self.project_name is None:
@@ -226,6 +282,52 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
 
         # DAG for dependency tracking
         self._dag: Optional[Any] = None  # nx.DiGraph if networkx available
+
+    def _safe_read_json(self, path: Path, max_size_mb: int, description: str) -> Dict:
+        """
+        Safely read JSON file with size limit.
+
+        Security: Prevents DoS attacks from oversized files (DBT-HIGH-001 fix).
+
+        Args:
+            path: Path to JSON file
+            max_size_mb: Maximum file size in megabytes
+            description: Description for error messages
+
+        Returns:
+            Parsed JSON dictionary
+
+        Raises:
+            ConfigurationException: If file too large
+            ValidationException: If invalid JSON
+        """
+        max_bytes = max_size_mb * 1024 * 1024
+
+        # Check file size before reading
+        if path.stat().st_size > max_bytes:
+            raise ConfigurationException(
+                f"{description} exceeds size limit of {max_size_mb}MB",
+                details={
+                    "path": str(path),
+                    "size_mb": round(path.stat().st_size / (1024 * 1024), 2),
+                    "limit_mb": max_size_mb
+                }
+            )
+
+        try:
+            with open(path, 'r', encoding='utf-8') as f:
+                # Read with size limit
+                content = f.read(max_bytes + 1)
+                if len(content) > max_bytes:
+                    raise ConfigurationException(
+                        f"{description} exceeds size limit during read"
+                    )
+                return json.loads(content)
+        except json.JSONDecodeError as e:
+            raise ValidationException(
+                f"Invalid JSON in {description}: {e}",
+                details={"path": str(path)}
+            )
 
     def extract(self) -> Iterator[ExtractionResult]:
         """
@@ -350,15 +452,15 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
         # Configuration is validated in DbtExtractorConfig.__post_init__
         # Additional runtime validation here
 
-        # Check manifest is readable
+        # Check manifest is readable (with size limit - DBT-HIGH-001 fix)
         try:
-            with open(self.config.manifest_path, 'r') as f:
-                json.load(f)
-        except json.JSONDecodeError as e:
-            raise ConfigurationException(
-                f"Invalid manifest.json: {e}",
-                details={"path": str(self.config.manifest_path)}
+            self._safe_read_json(
+                self.config.manifest_path,
+                self.config.max_manifest_size_mb,
+                "manifest.json"
             )
+        except (ConfigurationException, ValidationException):
+            raise
         except Exception as e:
             raise ConfigurationException(
                 f"Cannot read manifest.json: {e}",
@@ -399,8 +501,12 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
         try:
             self._logger.info(f"Loading manifest: {self.config.manifest_path}")
 
-            with open(self.config.manifest_path, 'r', encoding='utf-8') as f:
-                manifest = json.load(f)
+            # Use safe read with size limit (DBT-HIGH-001 fix)
+            manifest = self._safe_read_json(
+                self.config.manifest_path,
+                self.config.max_manifest_size_mb,
+                "manifest.json"
+            )
 
             self._logger.info(
                 f"Loaded manifest with {len(manifest.get('nodes', {}))} nodes, "
@@ -409,11 +515,9 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
 
             return manifest
 
-        except json.JSONDecodeError as e:
-            raise ParsingException(
-                f"Failed to parse manifest.json: {e}",
-                details={"path": str(self.config.manifest_path)}
-            )
+        except (ConfigurationException, ValidationException) as e:
+            # These are already properly formatted
+            raise ExtractionException(str(e), details=e.details if hasattr(e, 'details') else {})
         except Exception as e:
             raise ExtractionException(
                 f"Failed to load manifest.json: {e}",
@@ -436,8 +540,12 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
         try:
             self._logger.info(f"Loading catalog: {self.config.catalog_path}")
 
-            with open(self.config.catalog_path, 'r', encoding='utf-8') as f:
-                catalog = json.load(f)
+            # Use safe read with size limit (DBT-HIGH-001 fix)
+            catalog = self._safe_read_json(
+                self.config.catalog_path,
+                self.config.max_manifest_size_mb,
+                "catalog.json"
+            )
 
             self._logger.info(
                 f"Loaded catalog with {len(catalog.get('sources', {}))} sources, "
@@ -466,8 +574,12 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
         try:
             self._logger.info(f"Loading run_results: {self.config.run_results_path}")
 
-            with open(self.config.run_results_path, 'r', encoding='utf-8') as f:
-                run_results = json.load(f)
+            # Use safe read with smaller size limit (DBT-HIGH-001 fix)
+            run_results = self._safe_read_json(
+                self.config.run_results_path,
+                self.config.max_manifest_size_mb // 2,  # Smaller limit for run_results
+                "run_results.json"
+            )
 
             self._logger.info(
                 f"Loaded run_results with {len(run_results.get('results', []))} results"

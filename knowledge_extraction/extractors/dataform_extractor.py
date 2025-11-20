@@ -41,10 +41,12 @@ try:
     from google.auth import default as google_auth_default
     from google.oauth2 import service_account
     import google.api_core.exceptions
+    from google.api_core import retry as google_retry
     HAS_DATAFORM = True
 except ImportError:
     HAS_DATAFORM = False
     dataform = None
+    google_retry = None
 
 # Internal dependencies
 from knowledge_extraction.core.plugin_base import (
@@ -176,32 +178,101 @@ class DataformExtractorConfig(PluginConfig):
                 f"Common locations: us-central1, europe-west1, asia-northeast1"
             )
 
-        # Validate Git configuration if use_git_parser
+        # CRITICAL: Git-based SQLX parsing has unresolved security issues (DF-CRIT-001 fix)
+        # See REMEDIATION_PLAN.md for details
         if self.use_git_parser:
-            if not self.git_repository_url:
-                raise ConfigurationException(
-                    "git_repository_url required when use_git_parser=True"
-                )
+            raise ConfigurationException(
+                "Git-based SQLX parsing is disabled due to security concerns.\n"
+                "The JavaScript config parsing implementation is vulnerable to code injection.\n"
+                "Use API-based extraction (use_git_parser=False) instead.\n\n"
+                "To implement Git parsing securely:\n"
+                "1. Use PyMini-racer for JavaScript sandboxing\n"
+                "2. Implement proper input validation\n"
+                "3. Add comprehensive security tests\n"
+                "See docs/REMEDIATION_PLAN.md section 3.1 for details."
+            )
 
-            # Validate Git URL format
-            git_url_pattern = r'^(https?://|git@)'
-            if not re.match(git_url_pattern, self.git_repository_url):
-                raise ConfigurationException(
-                    f"Invalid git_repository_url: {self.git_repository_url}. "
-                    f"Must start with https://, http://, or git@"
-                )
-
-        # Validate service account path if provided
+        # Validate service account path if provided (DF-CRIT-002 fix)
         if self.service_account_path:
-            sa_path = Path(self.service_account_path)
-            if not sa_path.exists():
+            self.service_account_path = str(self._validate_service_account_path(
+                Path(self.service_account_path)
+            ))
+
+    def _validate_service_account_path(self, path: Path) -> Path:
+        """
+        Validate service account file is secure.
+
+        Security: Prevents insecure service account files (DF-CRIT-002 fix).
+
+        Args:
+            path: Path to service account JSON file
+
+        Returns:
+            Resolved path
+
+        Raises:
+            ConfigurationException: If file is insecure
+        """
+        import stat
+
+        resolved = path.resolve()
+
+        # Check existence
+        if not resolved.exists():
+            raise ConfigurationException(
+                f"Service account file not found: {path}"
+            )
+
+        # Check it's a file (not directory)
+        if not resolved.is_file():
+            raise ConfigurationException(
+                f"Service account path must be a file: {resolved}"
+            )
+
+        # Check extension
+        if resolved.suffix.lower() != ".json":
+            raise ConfigurationException(
+                f"Service account file must be JSON: {resolved}"
+            )
+
+        # Check file permissions (Unix-like systems)
+        if hasattr(resolved, 'stat'):
+            stat_info = resolved.stat()
+            mode = stat_info.st_mode
+
+            # Check if world-readable
+            if mode & stat.S_IROTH:
                 raise ConfigurationException(
-                    f"Service account file not found: {self.service_account_path}"
+                    f"Service account file is world-readable (security risk).\n"
+                    f"File: {resolved}\n"
+                    f"Permissions: {oct(mode)[-3:]}\n"
+                    f"Run: chmod 600 {resolved}"
                 )
-            if not sa_path.suffix == ".json":
-                raise ConfigurationException(
-                    f"Service account file must be JSON: {self.service_account_path}"
+
+            # Warn if group-readable
+            if mode & stat.S_IRGRP:
+                logger = get_logger(__name__)
+                logger.warning(
+                    f"Service account file is group-readable (potential security risk)",
+                    extra={"path": str(resolved), "permissions": oct(mode)[-3:]}
                 )
+
+        # Validate JSON structure (don't log contents!)
+        try:
+            with open(resolved, 'r') as f:
+                data = json.load(f)
+                required_fields = ["type", "project_id", "private_key_id", "private_key"]
+                missing = [f for f in required_fields if f not in data]
+                if missing:
+                    raise ConfigurationException(
+                        f"Service account JSON missing required fields: {missing}"
+                    )
+        except json.JSONDecodeError as e:
+            raise ConfigurationException(
+                f"Service account file is not valid JSON: {e}"
+            )
+
+        return resolved
 
     def validate(self) -> None:
         """
@@ -271,6 +342,33 @@ class DataformExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
 
         # Track extracted entities for relationship building
         self._entity_cache: Dict[str, ExtractedEntity] = {}
+
+        # Create retry decorator (DF-HIGH-001 fix)
+        self._retry_decorator = self._create_api_retry_decorator()
+
+    def _create_api_retry_decorator(self):
+        """
+        Create retry decorator with config-based settings.
+
+        Security: Implements retry logic for resilience (DF-HIGH-001 fix).
+
+        Returns:
+            Retry decorator for API calls
+        """
+        if not google_retry:
+            # If google_retry not available, return no-op decorator
+            def no_retry(func):
+                return func
+            return no_retry
+
+        return google_retry.Retry(
+            predicate=google_retry.if_transient_error,
+            initial=1.0,
+            maximum=10.0,
+            multiplier=2.0,
+            deadline=self.config.api_timeout_seconds,
+            timeout=self.config.api_timeout_seconds
+        )
 
     def extract(self) -> Iterator[ExtractionResult]:
         """
@@ -463,10 +561,10 @@ class DataformExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
         # Test API connectivity
         try:
             client = self._get_dataform_client()
-            # Try listing repositories to verify connectivity
+            # Try listing repositories to verify connectivity (with retry - DF-HIGH-001 fix)
             parent = f"projects/{self.config.project_id}/locations/{self.config.location}"
             request = dataform.ListRepositoriesRequest(parent=parent, page_size=1)
-            _ = list(client.list_repositories(request=request))
+            _ = list(self._retry_decorator(client.list_repositories)(request=request))
             self._logger.info("Dataform API connectivity verified")
         except Exception as e:
             raise ConfigurationException(
@@ -591,10 +689,10 @@ class DataformExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
 
             self._logger.info(f"Listing repositories in: {parent}")
 
-            # List repositories with pagination
+            # List repositories with pagination (with retry - DF-HIGH-001 fix)
             request = dataform.ListRepositoriesRequest(parent=parent)
 
-            for repository in client.list_repositories(request=request):
+            for repository in self._retry_decorator(client.list_repositories)(request=request):
                 self._logger.debug(f"Found repository: {repository.name}")
                 yield repository
 
@@ -629,7 +727,8 @@ class DataformExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
             )
 
             request = dataform.GetRepositoryRequest(name=name)
-            return client.get_repository(request=request)
+            # With retry (DF-HIGH-001 fix)
+            return self._retry_decorator(client.get_repository)(request=request)
 
         except google.api_core.exceptions.NotFound:
             raise ExtractionException(
@@ -668,13 +767,13 @@ class DataformExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
             client = self._get_dataform_client()
 
             if compilation_result_id or self.config.compilation_result_id:
-                # Get specific compilation result
+                # Get specific compilation result (with retry - DF-HIGH-001 fix)
                 cid = compilation_result_id or self.config.compilation_result_id
                 name = f"{repository_name}/compilationResults/{cid}"
                 request = dataform.GetCompilationResultRequest(name=name)
-                return client.get_compilation_result(request=request)
+                return self._retry_decorator(client.get_compilation_result)(request=request)
             else:
-                # Get latest compilation result
+                # Get latest compilation result (with retry - DF-HIGH-001 fix)
                 # List all compilation results and get the most recent
                 request = dataform.ListCompilationResultsRequest(
                     parent=repository_name,
@@ -682,7 +781,7 @@ class DataformExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                 )
 
                 compilation_results = list(
-                    client.list_compilation_results(request=request)
+                    self._retry_decorator(client.list_compilation_results)(request=request)
                 )
 
                 if not compilation_results:
@@ -723,7 +822,8 @@ class DataformExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                 page_size=100,
             )
 
-            for workflow in client.list_workflow_invocations(request=request):
+            # With retry (DF-HIGH-001 fix)
+            for workflow in self._retry_decorator(client.list_workflow_invocations)(request=request):
                 yield workflow
 
         except google.api_core.exceptions.GoogleAPIError as e:
