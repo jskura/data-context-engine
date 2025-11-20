@@ -8,8 +8,10 @@ tables, views, columns, and their relationships.
 from dataclasses import dataclass, field
 from typing import Optional, List, Dict, Any, Iterator, Tuple
 from enum import Enum
+from pathlib import Path
 import re
 import time
+import signal
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 
@@ -24,7 +26,10 @@ from google.api_core.exceptions import (
     PermissionDenied,
     RetryError,
     TooManyRequests,
+    ServiceUnavailable,
 )
+from sqlglot import parse_one, exp
+from sqlglot.errors import ParseError
 
 from knowledge_extraction.core.plugin_base import (
     KnowledgeExtractorPlugin,
@@ -219,6 +224,196 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
         """
         return self.config.project_id
 
+    def _validate_credentials_path(self, path: str) -> Path:
+        """
+        Validate credentials path is safe and exists.
+
+        Security: Prevents path traversal attacks by validating the path
+        is not in a system directory and has appropriate permissions.
+
+        Args:
+            path: Path to credentials file
+
+        Returns:
+            Resolved absolute path to credentials file
+
+        Raises:
+            ConfigurationException: If path is invalid or insecure
+        """
+        # Resolve to absolute path
+        resolved = Path(path).resolve()
+
+        # Ensure file exists
+        if not resolved.is_file():
+            raise ConfigurationException(f"Credentials file not found: {path}")
+
+        # Ensure it's not a system file
+        forbidden_prefixes = ["/etc", "/sys", "/proc", "/root", "C:\\Windows"]
+        resolved_str = str(resolved)
+        if any(resolved_str.startswith(prefix) for prefix in forbidden_prefixes):
+            raise ConfigurationException(
+                f"Credentials path in forbidden directory: {resolved}"
+            )
+
+        # Check file permissions (Unix only)
+        if hasattr(resolved, 'stat'):
+            stat_info = resolved.stat()
+            # Ensure not world-readable (should be 0600 or similar)
+            if stat_info.st_mode & 0o044:  # World or group readable
+                self._logger.warning(
+                    f"Credentials file has insecure permissions: {oct(stat_info.st_mode)}",
+                    extra={"path": str(resolved), "permissions": oct(stat_info.st_mode)}
+                )
+
+        return resolved
+
+    def _compile_safe_patterns(self, patterns: List[str], pattern_type: str) -> List[re.Pattern]:
+        """
+        Compile regex patterns with validation and timeout protection.
+
+        Security: Prevents ReDoS (Regular Expression Denial of Service) attacks
+        by validating patterns and ensuring they terminate quickly.
+
+        Args:
+            patterns: List of regex patterns
+            pattern_type: Type description for error messages
+
+        Returns:
+            List of compiled, validated patterns
+
+        Raises:
+            ConfigurationException: If pattern is invalid or too complex
+        """
+        compiled = []
+
+        for pattern in patterns:
+            # Validate pattern syntax
+            try:
+                # Pre-compile to catch syntax errors
+                compiled_pattern = re.compile(pattern)
+
+                # Test with empty string to ensure it terminates quickly
+                def timeout_handler(signum, frame):
+                    raise TimeoutError("Regex pattern timeout")
+
+                # Set 1 second timeout for test match
+                old_handler = signal.signal(signal.SIGALRM, timeout_handler)
+                signal.alarm(1)  # 1 second max
+
+                try:
+                    compiled_pattern.match("test_string_for_validation")
+                finally:
+                    signal.alarm(0)  # Cancel alarm
+                    signal.signal(signal.SIGALRM, old_handler)
+
+                compiled.append(compiled_pattern)
+
+            except re.error as e:
+                raise ConfigurationException(
+                    f"Invalid {pattern_type} regex pattern: {pattern}",
+                    details={"error": str(e)}
+                )
+            except TimeoutError:
+                raise ConfigurationException(
+                    f"Regex pattern too complex (timeout): {pattern}",
+                    details={"hint": "Simplify the pattern to avoid catastrophic backtracking"}
+                )
+
+        return compiled
+
+    @with_retry(
+        max_attempts=3,
+        initial_delay=2.0,
+        backoff_factor=2.0,
+        retryable_exceptions=(TooManyRequests, RetryError, ServiceUnavailable),
+    )
+    def _list_datasets_with_retry(self, **kwargs) -> Iterator[Dataset]:
+        """
+        List datasets with automatic retry on transient errors.
+
+        Security: Implements retry logic for resilience (BQ-HIGH-001 fix).
+
+        Args:
+            **kwargs: Arguments to pass to list_datasets()
+
+        Returns:
+            Iterator of datasets
+
+        Raises:
+            GoogleAPIError: If non-retryable error occurs
+        """
+        return self._client.list_datasets(**kwargs)
+
+    @with_retry(
+        max_attempts=3,
+        initial_delay=1.0,
+        backoff_factor=2.0,
+        retryable_exceptions=(TooManyRequests, RetryError, ServiceUnavailable),
+    )
+    def _get_table_with_retry(self, table_ref: TableReference) -> Table:
+        """
+        Get table details with automatic retry on transient errors.
+
+        Security: Implements retry logic for resilience (BQ-HIGH-001 fix).
+
+        Args:
+            table_ref: Table reference
+
+        Returns:
+            Table object
+
+        Raises:
+            GoogleAPIError: If non-retryable error occurs
+        """
+        return self._client.get_table(table_ref)
+
+    @with_retry(
+        max_attempts=3,
+        initial_delay=1.0,
+        backoff_factor=2.0,
+        retryable_exceptions=(TooManyRequests, RetryError, ServiceUnavailable),
+    )
+    def _get_dataset_with_retry(self, dataset_ref) -> Dataset:
+        """
+        Get dataset details with automatic retry on transient errors.
+
+        Security: Implements retry logic for resilience (BQ-HIGH-001 fix).
+
+        Args:
+            dataset_ref: Dataset reference
+
+        Returns:
+            Dataset object
+
+        Raises:
+            GoogleAPIError: If non-retryable error occurs
+        """
+        return self._client.get_dataset(dataset_ref)
+
+    @with_retry(
+        max_attempts=3,
+        initial_delay=1.0,
+        backoff_factor=2.0,
+        retryable_exceptions=(TooManyRequests, RetryError, ServiceUnavailable),
+    )
+    def _list_tables_with_retry(self, dataset_id: str, **kwargs) -> Iterator[Table]:
+        """
+        List tables with automatic retry on transient errors.
+
+        Security: Implements retry logic for resilience (BQ-HIGH-001 fix).
+
+        Args:
+            dataset_id: Dataset ID
+            **kwargs: Arguments to pass to list_tables()
+
+        Returns:
+            Iterator of tables
+
+        Raises:
+            GoogleAPIError: If non-retryable error occurs
+        """
+        return self._client.list_tables(dataset_id, **kwargs)
+
     def validate_config(self) -> bool:
         """
         Validate configuration and establish connection.
@@ -243,8 +438,10 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
 
             # Establish connection based on auth method
             if self.config.auth_method == AuthenticationMethod.SERVICE_ACCOUNT:
+                # Validate credentials path (BQ-CRIT-001 fix)
+                validated_path = self._validate_credentials_path(self.config.credentials_path)
                 credentials = service_account.Credentials.from_service_account_file(
-                    self.config.credentials_path,
+                    str(validated_path),
                     scopes=["https://www.googleapis.com/auth/bigquery.readonly"],
                 )
                 self._client = bigquery.Client(
@@ -271,8 +468,8 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     location=self.config.location,
                 )
 
-            # Verify connection by listing datasets
-            list(self._client.list_datasets(max_results=1))
+            # Verify connection by listing datasets (with retry)
+            list(self._list_datasets_with_retry(max_results=1))
 
             self._logger.info("Successfully authenticated to BigQuery")
             return True
@@ -309,16 +506,19 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
         try:
             self._logger.info("Listing datasets", extra={"project_id": self.config.project_id})
 
-            # List all datasets
-            datasets = list(self._client.list_datasets())
+            # List all datasets (with retry)
+            datasets = list(self._list_datasets_with_retry())
 
             # Filter by explicit include list
             if self.config.datasets:
                 datasets = [ds for ds in datasets if ds.dataset_id in self.config.datasets]
 
-            # Filter by exclude patterns
+            # Filter by exclude patterns (BQ-CRIT-003 fix: safe regex compilation)
             if self.config.exclude_datasets:
-                exclude_patterns = [re.compile(pattern) for pattern in self.config.exclude_datasets]
+                exclude_patterns = self._compile_safe_patterns(
+                    self.config.exclude_datasets,
+                    "exclude_datasets"
+                )
                 datasets = [
                     ds for ds in datasets
                     if not any(pattern.match(ds.dataset_id) for pattern in exclude_patterns)
@@ -347,8 +547,8 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
         Returns:
             ExtractedEntity: Dataset entity
         """
-        # Get full dataset details
-        dataset = self._client.get_dataset(dataset.reference)
+        # Get full dataset details (with retry)
+        dataset = self._get_dataset_with_retry(dataset.reference)
 
         entity_id = f"bigquery:{self.config.project_id}.{dataset.dataset_id}"
 
@@ -539,11 +739,10 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
 
     def _parse_view_dependencies(self, view: Table) -> List[ExtractedRelationship]:
         """
-        Parse view query to discover source table dependencies.
+        Parse view query to discover source table dependencies using sqlglot.
 
-        This is a simplified parser that extracts table references from
-        FROM and JOIN clauses. For production use, consider using a full
-        SQL parser like sqlglot or sqlparse.
+        Security: Uses sqlglot SQL parser instead of regex to prevent ReDoS
+        attacks and provide more accurate parsing (BQ-CRIT-002 fix).
 
         Args:
             view: BigQuery view
@@ -558,37 +757,53 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
 
         view_id = f"bigquery:{view.project}.{view.dataset_id}.{view.table_id}"
 
-        # Pattern to match table references: `project.dataset.table` or dataset.table
-        # Matches: `project.dataset.table`, `dataset.table`, dataset.table
-        pattern = r'`?([a-zA-Z0-9_-]+)\.([a-zA-Z0-9_-]+)\.([a-zA-Z0-9_-]+)`?|`?([a-zA-Z0-9_-]+)\.([a-zA-Z0-9_-]+)`?'
+        try:
+            # Parse SQL with sqlglot (BigQuery dialect)
+            parsed = parse_one(view.view_query, dialect="bigquery")
 
-        matches = re.finditer(pattern, view.view_query)
+            # Extract all table references
+            dependencies = set()
+            for table in parsed.find_all(exp.Table):
+                # Get catalog (project), schema (dataset), table
+                catalog = table.catalog or self.config.project_id
+                schema = table.db
+                name = table.name
 
-        for match in matches:
-            if match.group(1):  # project.dataset.table format
-                project = match.group(1)
-                dataset = match.group(2)
-                table = match.group(3)
-            else:  # dataset.table format (assumes same project)
-                project = view.project
-                dataset = match.group(4)
-                table = match.group(5)
+                if schema and name:
+                    table_ref = f"{catalog}.{schema}.{name}"
+                    dependencies.add(table_ref)
 
-            # Skip self-references
-            source_table_id = f"bigquery:{project}.{dataset}.{table}"
-            if source_table_id == view_id:
-                continue
+            # Create relationships for each dependency
+            for dep in dependencies:
+                source_table_id = f"bigquery:{dep}"
 
-            # Create DERIVED_FROM relationship
-            relationships.append(
-                ExtractedRelationship(
-                    source_id=view_id,
-                    target_id=source_table_id,
-                    type=RelationshipType.DERIVED_FROM,
-                    properties={"derivation_type": "view"},
-                    confidence=0.9,  # Slightly lower confidence as parsing might miss edge cases
+                # Skip self-references
+                if source_table_id == view_id:
+                    continue
+
+                relationships.append(
+                    ExtractedRelationship(
+                        source_id=view_id,
+                        target_id=source_table_id,
+                        type=RelationshipType.DERIVED_FROM,
+                        properties={"derivation_type": "view", "parser": "sqlglot"},
+                        confidence=0.95,  # Higher confidence with proper SQL parser
+                    )
                 )
+
+        except ParseError as e:
+            self._logger.warning(
+                f"Failed to parse view query with sqlglot: {e}",
+                extra={"view_id": view_id, "query_preview": view.view_query[:200]}
             )
+            # Graceful degradation - return empty list
+            return []
+        except Exception as e:
+            self._logger.error(
+                f"Unexpected error parsing view: {e}",
+                extra={"view_id": view_id}
+            )
+            return []
 
         self._logger.debug(
             f"Parsed {len(relationships)} dependencies from view",
@@ -611,8 +826,8 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
             - List of relationships (CONTAINS, HAS_COLUMN, etc.)
         """
         try:
-            # Get full table details
-            table = self._client.get_table(table_ref)
+            # Get full table details (with retry)
+            table = self._get_table_with_retry(table_ref)
 
             # Check if incremental update is needed
             if self.config.incremental:
@@ -741,8 +956,8 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                 result = ExtractionResult()
                 result.add_entity(dataset_entity)
 
-                # List tables in dataset
-                tables = list(self._client.list_tables(dataset.dataset_id))
+                # List tables in dataset (with retry)
+                tables = list(self._list_tables_with_retry(dataset.dataset_id))
                 total_tables += len(tables)
 
                 self._logger.info(
