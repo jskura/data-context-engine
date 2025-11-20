@@ -17,7 +17,7 @@ from unittest.mock import Mock, MagicMock, patch, PropertyMock
 from typing import Any, Dict, List
 
 # Import the extractor
-from knowledge_extraction.extractors.dataform_extractor import (
+from knowledge_extraction.plugins.dataform_extractor import (
     DataformExtractor,
     DataformExtractorConfig,
     HAS_DATAFORM,
