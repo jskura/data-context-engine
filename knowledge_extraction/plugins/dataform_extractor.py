@@ -13,7 +13,7 @@ Features:
 - Memory-efficient streaming extraction
 
 Example:
-    >>> from knowledge_extraction.extractors.dataform_extractor import (
+    >>> from knowledge_extraction.plugins.dataform_extractor import (
     ...     DataformExtractor,
     ...     DataformExtractorConfig
     ... )
