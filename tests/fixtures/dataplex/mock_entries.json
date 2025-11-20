@@ -1,0 +1,211 @@
+{
+  "entries": [
+    {
+      "name": "projects/test-project/locations/global/entryGroups/bigquery/entries/test_dataset.customers",
+      "entry_type": "projects/test-project/locations/global/entryTypes/bigquery.table",
+      "create_time": "2024-01-01T00:00:00Z",
+      "update_time": "2024-01-20T08:00:00Z",
+      "fully_qualified_name": "bigquery:test-project.test_dataset.customers",
+      "entry_source": {
+        "resource": "//bigquery.googleapis.com/projects/test-project/datasets/test_dataset/tables/customers",
+        "system": "BIGQUERY",
+        "platform": "Google Cloud",
+        "display_name": "customers",
+        "description": "Customer master table",
+        "create_time": "2024-01-01T00:00:00Z",
+        "update_time": "2024-01-20T08:00:00Z"
+      },
+      "aspects": {
+        "bigquery-table-schema": {
+          "aspect_type": "projects/test-project/locations/global/aspectTypes/bigquery-table-schema",
+          "path": "schema",
+          "create_time": "2024-01-01T00:00:00Z",
+          "update_time": "2024-01-20T08:00:00Z",
+          "data": {
+            "columns": [
+              {
+                "column": "customer_id",
+                "dataType": "INT64",
+                "mode": "REQUIRED",
+                "description": "Unique customer identifier",
+                "ordinalPosition": 0
+              },
+              {
+                "column": "email",
+                "dataType": "STRING",
+                "mode": "NULLABLE",
+                "description": "Customer email address",
+                "ordinalPosition": 1,
+                "maxLength": 255
+              },
+              {
+                "column": "full_name",
+                "dataType": "STRING",
+                "mode": "NULLABLE",
+                "description": "Customer full name",
+                "ordinalPosition": 2,
+                "maxLength": 100
+              },
+              {
+                "column": "created_at",
+                "dataType": "TIMESTAMP",
+                "mode": "REQUIRED",
+                "description": "Record creation timestamp",
+                "ordinalPosition": 3
+              }
+            ]
+          }
+        },
+        "data-quality": {
+          "aspect_type": "projects/test-project/locations/global/aspectTypes/data-quality",
+          "path": "quality",
+          "create_time": "2024-01-15T00:00:00Z",
+          "update_time": "2024-01-20T08:00:00Z",
+          "data": {
+            "completenessScore": 0.98,
+            "accuracyScore": 0.95,
+            "consistencyScore": 0.97,
+            "timelinessScore": 0.92,
+            "overallScore": 0.96,
+            "lastAssessed": "2024-01-20T08:00:00Z",
+            "metrics": {
+              "total_rows": 1500000,
+              "null_count": 30000,
+              "duplicate_count": 150
+            },
+            "issues": [
+              {
+                "severity": "LOW",
+                "description": "Some email addresses have invalid format",
+                "affected_rows": 150
+              }
+            ]
+          }
+        }
+      },
+      "tags": {
+        "pii": {
+          "template": "projects/test-project/locations/global/tagTemplates/pii",
+          "fields": {
+            "pii_level": "HIGH",
+            "contains_email": true,
+            "contains_name": true
+          }
+        }
+      }
+    },
+    {
+      "name": "projects/test-project/locations/global/entryGroups/bigquery/entries/test_dataset.orders",
+      "entry_type": "projects/test-project/locations/global/entryTypes/bigquery.table",
+      "create_time": "2024-01-02T00:00:00Z",
+      "update_time": "2024-01-19T15:00:00Z",
+      "fully_qualified_name": "bigquery:test-project.test_dataset.orders",
+      "entry_source": {
+        "resource": "//bigquery.googleapis.com/projects/test-project/datasets/test_dataset/tables/orders",
+        "system": "BIGQUERY",
+        "platform": "Google Cloud",
+        "display_name": "orders",
+        "description": "Order transactions table",
+        "create_time": "2024-01-02T00:00:00Z",
+        "update_time": "2024-01-19T15:00:00Z"
+      },
+      "aspects": {
+        "bigquery-table-schema": {
+          "aspect_type": "projects/test-project/locations/global/aspectTypes/bigquery-table-schema",
+          "path": "schema",
+          "create_time": "2024-01-02T00:00:00Z",
+          "update_time": "2024-01-19T15:00:00Z",
+          "data": {
+            "columns": [
+              {
+                "column": "order_id",
+                "dataType": "INT64",
+                "mode": "REQUIRED",
+                "description": "Unique order identifier",
+                "ordinalPosition": 0
+              },
+              {
+                "column": "customer_id",
+                "dataType": "INT64",
+                "mode": "REQUIRED",
+                "description": "Customer identifier (FK to customers)",
+                "ordinalPosition": 1
+              },
+              {
+                "column": "order_total",
+                "dataType": "NUMERIC",
+                "mode": "REQUIRED",
+                "description": "Total order amount",
+                "ordinalPosition": 2,
+                "precision": 10,
+                "scale": 2
+              },
+              {
+                "column": "order_date",
+                "dataType": "DATE",
+                "mode": "REQUIRED",
+                "description": "Date order was placed",
+                "ordinalPosition": 3
+              }
+            ]
+          }
+        },
+        "lineage": {
+          "aspect_type": "projects/test-project/locations/global/aspectTypes/lineage",
+          "path": "lineage",
+          "create_time": "2024-01-15T00:00:00Z",
+          "update_time": "2024-01-19T15:00:00Z",
+          "data": {
+            "upstreamTables": [
+              "//bigquery.googleapis.com/projects/test-project/datasets/raw/tables/raw_orders",
+              "//bigquery.googleapis.com/projects/test-project/datasets/test_dataset/tables/customers"
+            ],
+            "transformationQuery": "SELECT * FROM raw_orders WHERE status = 'COMPLETED'",
+            "jobId": "bq-job-12345",
+            "jobType": "QUERY",
+            "processDate": "2024-01-19T15:00:00Z"
+          }
+        }
+      }
+    },
+    {
+      "name": "projects/test-project/locations/global/entryGroups/custom/entries/data_lake_inventory",
+      "entry_type": "projects/test-project/locations/global/entryTypes/custom.dataset",
+      "create_time": "2024-01-10T00:00:00Z",
+      "update_time": "2024-01-18T10:00:00Z",
+      "fully_qualified_name": "custom:data_lake_inventory",
+      "entry_source": {
+        "resource": "//storage.googleapis.com/buckets/my-data-lake/inventory/",
+        "system": "CLOUD_STORAGE",
+        "platform": "Google Cloud",
+        "display_name": "Data Lake Inventory",
+        "description": "Inventory of data lake assets",
+        "create_time": "2024-01-10T00:00:00Z",
+        "update_time": "2024-01-18T10:00:00Z"
+      },
+      "aspects": {
+        "custom-metadata": {
+          "aspect_type": "projects/test-project/locations/global/aspectTypes/custom-metadata",
+          "path": "custom",
+          "create_time": "2024-01-10T00:00:00Z",
+          "update_time": "2024-01-18T10:00:00Z",
+          "data": {
+            "owner": "data-team@example.com",
+            "department": "Analytics",
+            "classification": "INTERNAL",
+            "retention_days": 365
+          }
+        }
+      },
+      "tags": {
+        "classification": {
+          "template": "projects/test-project/locations/global/tagTemplates/classification",
+          "fields": {
+            "level": "INTERNAL",
+            "department": "Analytics"
+          }
+        }
+      }
+    }
+  ]
+}

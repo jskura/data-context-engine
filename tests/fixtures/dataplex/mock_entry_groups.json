@@ -1,0 +1,28 @@
+{
+  "entry_groups": [
+    {
+      "name": "projects/test-project/locations/global/entryGroups/bigquery",
+      "uid": "bigquery-entry-group-123",
+      "display_name": "BigQuery Entry Group",
+      "description": "System-managed entry group for BigQuery resources",
+      "create_time": "2024-01-01T00:00:00Z",
+      "update_time": "2024-01-15T10:00:00Z",
+      "labels": {
+        "environment": "test",
+        "source": "bigquery"
+      }
+    },
+    {
+      "name": "projects/test-project/locations/global/entryGroups/custom",
+      "uid": "custom-entry-group-456",
+      "display_name": "Custom Entry Group",
+      "description": "Custom entry group for user-defined entries",
+      "create_time": "2024-01-05T00:00:00Z",
+      "update_time": "2024-01-10T12:00:00Z",
+      "labels": {
+        "environment": "test",
+        "source": "custom"
+      }
+    }
+  ]
+}
