@@ -1,0 +1,129 @@
+"""
+Configuration for the Graph Exploration API.
+
+This module defines configuration settings loaded from environment variables
+with sensible defaults for development.
+"""
+
+import os
+from typing import List
+from pydantic_settings import BaseSettings
+from pydantic import Field
+
+
+class APIConfig(BaseSettings):
+    """
+    API configuration settings.
+
+    Settings are loaded from environment variables with fallback to defaults.
+    Prefix "API_" is used for all environment variables.
+
+    Example:
+        export API_HOST=0.0.0.0
+        export API_PORT=8000
+        export API_CORS_ORIGINS=http://localhost:3000,http://localhost:8080
+    """
+
+    # Server settings
+    host: str = Field(
+        default="0.0.0.0",
+        description="API server host"
+    )
+    port: int = Field(
+        default=8000,
+        description="API server port"
+    )
+    reload: bool = Field(
+        default=False,
+        description="Enable auto-reload (development only)"
+    )
+
+    # API metadata
+    title: str = Field(
+        default="Knowledge Graph Exploration API",
+        description="API title"
+    )
+    description: str = Field(
+        default="REST API for exploring the knowledge graph",
+        description="API description"
+    )
+    version: str = Field(
+        default="1.0.0",
+        description="API version"
+    )
+
+    # CORS settings
+    cors_origins: List[str] = Field(
+        default=["http://localhost:3000", "http://localhost:8080"],
+        description="Allowed CORS origins (comma-separated in env)"
+    )
+    cors_credentials: bool = Field(
+        default=True,
+        description="Allow credentials in CORS requests"
+    )
+    cors_methods: List[str] = Field(
+        default=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        description="Allowed HTTP methods for CORS"
+    )
+    cors_headers: List[str] = Field(
+        default=["*"],
+        description="Allowed headers for CORS"
+    )
+
+    # Compression
+    gzip_minimum_size: int = Field(
+        default=1000,
+        description="Minimum response size (bytes) for GZip compression"
+    )
+
+    # Neo4j settings (for connection)
+    neo4j_uri: str = Field(
+        default="bolt://localhost:7687",
+        description="Neo4j connection URI"
+    )
+    neo4j_username: str = Field(
+        default="neo4j",
+        description="Neo4j username"
+    )
+    neo4j_password: str = Field(
+        default="password",
+        description="Neo4j password"
+    )
+    neo4j_database: str = Field(
+        default="neo4j",
+        description="Neo4j database name"
+    )
+    neo4j_max_pool_size: int = Field(
+        default=50,
+        description="Maximum Neo4j connection pool size"
+    )
+
+    # Thread pool for async wrapper
+    thread_pool_max_workers: int = Field(
+        default=None,  # None = min(32, os.cpu_count() + 4)
+        description="Maximum threads for async wrapper (None = auto)"
+    )
+
+    # Logging
+    log_level: str = Field(
+        default="INFO",
+        description="Logging level (DEBUG, INFO, WARNING, ERROR, CRITICAL)"
+    )
+
+    class Config:
+        env_prefix = "API_"
+        env_file = ".env"
+        env_file_encoding = "utf-8"
+        case_sensitive = False
+
+        @classmethod
+        def parse_env_var(cls, field_name: str, raw_val: str) -> any:
+            """Parse environment variable values."""
+            # Parse comma-separated lists for certain fields
+            if field_name in ['cors_origins', 'cors_methods', 'cors_headers']:
+                return [v.strip() for v in raw_val.split(',') if v.strip()]
+            return raw_val
+
+
+# Global config instance
+config = APIConfig()
