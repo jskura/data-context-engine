@@ -1,0 +1,486 @@
+"""
+Response models for the Graph Exploration API.
+
+This module defines Pydantic models for API responses, including examples
+for auto-generated OpenAPI documentation.
+"""
+
+from pydantic import BaseModel, Field, ConfigDict
+from typing import List, Dict, Any, Optional
+from datetime import datetime
+
+
+class EntityResponse(BaseModel):
+    """
+    Entity response model.
+
+    Represents a single entity from the knowledge graph with its core attributes
+    and custom properties.
+    """
+    canonical_id: str = Field(
+        description="Unique identifier for the entity (e.g., 'bigquery:project.dataset.table')"
+    )
+    entity_type: str = Field(
+        description="Type of entity (table, column, model, etc.)"
+    )
+    name: str = Field(
+        description="Human-readable name of the entity"
+    )
+    source_system: str = Field(
+        description="Source system that provided this entity (bigquery, dbt, dataform, etc.)"
+    )
+    extracted_at: str = Field(
+        description="ISO 8601 timestamp when entity was extracted"
+    )
+    properties: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="Custom properties specific to this entity type"
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "canonical_id": "bigquery:my-project.analytics.users",
+                "entity_type": "table",
+                "name": "users",
+                "source_system": "bigquery",
+                "extracted_at": "2025-01-21T10:00:00Z",
+                "properties": {
+                    "dataset": "analytics",
+                    "project": "my-project",
+                    "row_count": 1000000,
+                    "size_bytes": 500000000,
+                    "description": "User dimension table"
+                }
+            }
+        }
+    )
+
+
+class RelationshipResponse(BaseModel):
+    """
+    Relationship response model.
+
+    Represents a directed relationship between two entities in the graph.
+    """
+    source_id: str = Field(
+        description="Canonical ID of the source entity"
+    )
+    target_id: str = Field(
+        description="Canonical ID of the target entity"
+    )
+    relationship_type: str = Field(
+        description="Type of relationship (HAS_COLUMN, DERIVED_FROM, etc.)"
+    )
+    properties: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="Custom properties for this relationship"
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "source_id": "bigquery:project.dataset.table",
+                "target_id": "bigquery:project.dataset.table.column",
+                "relationship_type": "HAS_COLUMN",
+                "properties": {
+                    "position": 0,
+                    "created_at": "2025-01-21T10:00:00Z"
+                }
+            }
+        }
+    )
+
+
+class EntityWithRelationshipsResponse(BaseModel):
+    """
+    Entity with its relationships.
+
+    Combines an entity with all its outgoing/incoming relationships,
+    useful for exploring entity connections.
+    """
+    entity: EntityResponse
+    relationships: List[RelationshipResponse]
+    total_relationships: int = Field(
+        description="Total number of relationships (may be paginated)"
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "entity": {
+                    "canonical_id": "bigquery:project.dataset.users",
+                    "entity_type": "table",
+                    "name": "users",
+                    "source_system": "bigquery",
+                    "extracted_at": "2025-01-21T10:00:00Z",
+                    "properties": {}
+                },
+                "relationships": [
+                    {
+                        "source_id": "bigquery:project.dataset.users",
+                        "target_id": "bigquery:project.dataset.users.user_id",
+                        "relationship_type": "HAS_COLUMN",
+                        "properties": {"position": 0}
+                    }
+                ],
+                "total_relationships": 15
+            }
+        }
+    )
+
+
+class PaginatedEntitiesResponse(BaseModel):
+    """
+    Paginated list of entities.
+
+    Standard pagination response with metadata about total count and whether
+    more results are available.
+    """
+    entities: List[EntityResponse]
+    total: int = Field(
+        description="Total number of entities matching the filter"
+    )
+    offset: int = Field(
+        description="Current offset (number of items skipped)"
+    )
+    limit: int = Field(
+        description="Number of items per page"
+    )
+    has_more: bool = Field(
+        description="Whether more results are available (total > offset + limit)"
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "entities": [
+                    {
+                        "canonical_id": "bigquery:project.dataset.users",
+                        "entity_type": "table",
+                        "name": "users",
+                        "source_system": "bigquery",
+                        "extracted_at": "2025-01-21T10:00:00Z",
+                        "properties": {}
+                    }
+                ],
+                "total": 247,
+                "offset": 0,
+                "limit": 50,
+                "has_more": True
+            }
+        }
+    )
+
+
+class LineageNode(BaseModel):
+    """
+    Node in a lineage graph.
+
+    Represents an entity in a lineage traversal with metadata about its
+    position in the graph (depth from root, path of relationship types).
+    """
+    entity: EntityResponse
+    depth: int = Field(
+        ge=0,
+        description="Distance from root entity (0 = root, 1 = direct dependency, etc.)"
+    )
+    path: List[str] = Field(
+        description="Sequence of relationship types from root to this node"
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "entity": {
+                    "canonical_id": "bigquery:project.raw.source_users",
+                    "entity_type": "table",
+                    "name": "source_users",
+                    "source_system": "bigquery",
+                    "extracted_at": "2025-01-21T10:00:00Z",
+                    "properties": {}
+                },
+                "depth": 1,
+                "path": ["DERIVED_FROM"]
+            }
+        }
+    )
+
+
+class LineageResponse(BaseModel):
+    """
+    Lineage traversal response.
+
+    Contains the complete lineage graph with nodes and relationships,
+    including metadata about the traversal (direction, depth, truncation).
+    """
+    root_entity_id: str = Field(
+        description="Canonical ID of the root entity for this lineage"
+    )
+    direction: str = Field(
+        description="Traversal direction (upstream, downstream, both)"
+    )
+    max_depth: int = Field(
+        description="Maximum depth traversed"
+    )
+    nodes: List[LineageNode] = Field(
+        description="All nodes in the lineage graph"
+    )
+    relationships: List[RelationshipResponse] = Field(
+        description="All relationships in the lineage graph"
+    )
+    total_nodes: int = Field(
+        description="Total number of nodes found"
+    )
+    truncated: bool = Field(
+        default=False,
+        description="Whether results were truncated due to max_nodes limit"
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "root_entity_id": "bigquery:project.analytics.users",
+                "direction": "upstream",
+                "max_depth": 3,
+                "nodes": [
+                    {
+                        "entity": {
+                            "canonical_id": "bigquery:project.raw.source_users",
+                            "entity_type": "table",
+                            "name": "source_users",
+                            "source_system": "bigquery",
+                            "extracted_at": "2025-01-21T10:00:00Z",
+                            "properties": {}
+                        },
+                        "depth": 1,
+                        "path": ["DERIVED_FROM"]
+                    }
+                ],
+                "relationships": [
+                    {
+                        "source_id": "bigquery:project.analytics.users",
+                        "target_id": "bigquery:project.raw.source_users",
+                        "relationship_type": "DERIVED_FROM",
+                        "properties": {}
+                    }
+                ],
+                "total_nodes": 5,
+                "truncated": False
+            }
+        }
+    )
+
+
+class SearchResultItem(BaseModel):
+    """
+    Single search result with relevance scoring.
+
+    Combines entity data with search metadata (relevance score, matched fields).
+    """
+    entity: EntityResponse
+    score: float = Field(
+        ge=0.0,
+        le=1.0,
+        description="Relevance score (0.0 = lowest, 1.0 = highest/exact match)"
+    )
+    matched_fields: List[str] = Field(
+        description="Fields that matched the search query (name, description, properties)"
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "entity": {
+                    "canonical_id": "bigquery:project.analytics.users",
+                    "entity_type": "table",
+                    "name": "users",
+                    "source_system": "bigquery",
+                    "extracted_at": "2025-01-21T10:00:00Z",
+                    "properties": {}
+                },
+                "score": 0.95,
+                "matched_fields": ["name", "description"]
+            }
+        }
+    )
+
+
+class SearchResponse(BaseModel):
+    """
+    Search results response.
+
+    Contains search results sorted by relevance with query metadata.
+    """
+    query: str = Field(
+        description="Original search query"
+    )
+    results: List[SearchResultItem] = Field(
+        description="Search results ordered by relevance score (descending)"
+    )
+    total: int = Field(
+        description="Total number of results found"
+    )
+    took_ms: int = Field(
+        description="Query execution time in milliseconds"
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "query": "user table",
+                "results": [
+                    {
+                        "entity": {
+                            "canonical_id": "bigquery:project.analytics.users",
+                            "entity_type": "table",
+                            "name": "users",
+                            "source_system": "bigquery",
+                            "extracted_at": "2025-01-21T10:00:00Z",
+                            "properties": {}
+                        },
+                        "score": 0.95,
+                        "matched_fields": ["name"]
+                    }
+                ],
+                "total": 12,
+                "took_ms": 45
+            }
+        }
+    )
+
+
+class GraphStatistics(BaseModel):
+    """
+    Overall graph statistics.
+
+    Provides counts and distributions for entities, relationships, and source systems.
+    """
+    total_entities: int = Field(
+        description="Total number of entities in the graph"
+    )
+    total_relationships: int = Field(
+        description="Total number of relationships in the graph"
+    )
+    entity_counts: Dict[str, int] = Field(
+        description="Count of entities by type"
+    )
+    relationship_counts: Dict[str, int] = Field(
+        description="Count of relationships by type"
+    )
+    source_system_counts: Dict[str, int] = Field(
+        description="Count of entities by source system"
+    )
+    last_extraction: Optional[str] = Field(
+        default=None,
+        description="ISO 8601 timestamp of most recent extraction"
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "total_entities": 12547,
+                "total_relationships": 45892,
+                "entity_counts": {
+                    "table": 1250,
+                    "column": 8500,
+                    "dbt_model": 450,
+                    "dataform_table": 200
+                },
+                "relationship_counts": {
+                    "HAS_COLUMN": 8500,
+                    "DERIVED_FROM": 2500,
+                    "DEPENDS_ON": 650
+                },
+                "source_system_counts": {
+                    "bigquery": 9750,
+                    "dbt": 450,
+                    "dataform": 200
+                },
+                "last_extraction": "2025-01-21T14:30:00Z"
+            }
+        }
+    )
+
+
+class HealthStatus(BaseModel):
+    """
+    Health check response.
+
+    Provides overall health status and individual check results for debugging.
+    """
+    status: str = Field(
+        description="Overall health status (healthy, degraded, unhealthy)"
+    )
+    storage_connected: bool = Field(
+        description="Whether storage (Neo4j) is connected"
+    )
+    storage_type: str = Field(
+        description="Type of storage backend"
+    )
+    neo4j_version: Optional[str] = Field(
+        default=None,
+        description="Neo4j database version"
+    )
+    checks: Dict[str, bool] = Field(
+        description="Individual health checks (connection, query, write)"
+    )
+    timestamp: str = Field(
+        description="ISO 8601 timestamp when health check was performed"
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "status": "healthy",
+                "storage_connected": True,
+                "storage_type": "neo4j",
+                "neo4j_version": "5.15.0",
+                "checks": {
+                    "api_responsive": True,
+                    "neo4j_connection": True,
+                    "neo4j_query": True,
+                    "neo4j_write": True
+                },
+                "timestamp": "2025-01-21T15:00:00Z"
+            }
+        }
+    )
+
+
+class ErrorResponse(BaseModel):
+    """
+    Standard error response.
+
+    Provides structured error information for debugging and user feedback.
+    """
+    error: str = Field(
+        description="Human-readable error message"
+    )
+    detail: Optional[str] = Field(
+        default=None,
+        description="Additional error details (stack trace, context)"
+    )
+    error_code: Optional[str] = Field(
+        default=None,
+        description="Machine-readable error code"
+    )
+    timestamp: str = Field(
+        description="ISO 8601 timestamp when error occurred"
+    )
+    request_id: Optional[str] = Field(
+        default=None,
+        description="Request ID for tracing across logs"
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "error": "Entity not found",
+                "detail": "No entity with ID 'bigquery:project.dataset.unknown_table'",
+                "error_code": "ENTITY_NOT_FOUND",
+                "timestamp": "2025-01-21T15:00:00Z",
+                "request_id": "550e8400-e29b-41d4-a716-446655440000"
+            }
+        }
+    )
