@@ -4,7 +4,11 @@
       "Bash(venv/Scripts/python.exe -m pytest:*)",
       "Bash(git add:*)",
       "Bash(git commit:*)",
-      "Bash(python -m pytest:*)"
+      "Bash(python -m pytest:*)",
+      "WebFetch(domain:docs.cloud.google.com)",
+      "Bash(venvScriptspython.exe -m pytest tests/unit/test_dataplex_lineage_extractor.py -v)",
+      "Bash(venv/Scripts/python.exe -m pip install:*)",
+      "Bash(venv\\Scripts\\python.exe -m pip:*)"
     ],
     "deny": [],
     "ask": []

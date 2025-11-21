@@ -37,6 +37,8 @@ dependencies = [
     "python-dotenv>=1.0.0",
     "tenacity>=8.2.0",
     "sqlglot>=20.0.0",
+    "fastapi>=0.104.0",
+    "uvicorn>=0.24.0",
 ]
 
 [project.optional-dependencies]
@@ -49,10 +51,12 @@ dev = [
     "mypy>=1.5.0",
     "ruff>=0.0.292",
     "types-PyYAML>=6.0.12",
+    "httpx>=0.25.0",
 ]
 
 [project.scripts]
 knowledge-extract = "knowledge_extraction.cli:main"
+knowledge-graph-api = "knowledge_extraction.api.main:run"
 
 [tool.setuptools.packages.find]
 where = ["."]
