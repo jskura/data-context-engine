@@ -1,0 +1,319 @@
+# Marts Layer Documentation and Tests
+#
+# This file documents and tests all marts models.
+# Marts models are tables that contain business logic and analytics.
+
+version: 2
+
+models:
+  - name: customer_metrics
+    description: |
+      Customer-level metrics aggregating order history and behavior.
+
+      This mart provides a comprehensive view of customer performance including:
+      - Order counts and revenue metrics
+      - Customer lifecycle metrics (first order, last order, lifespan)
+      - Customer status (Active, At Risk, Churned)
+      - Comparison between source data and calculated metrics
+
+      **Materialization**: Table (refreshed on dbt run)
+      **Grain**: One row per customer
+      **Contains PII**: Yes (email field)
+
+      **Use Cases**:
+      - Customer segmentation analysis
+      - Churn prediction
+      - Lifetime value analysis
+      - Customer health monitoring
+
+    meta:
+      owner: "ContextEngine Test Suite"
+      layer: "marts"
+      contains_pii: true
+      pii_columns: ["email"]
+      grain: "customer_id"
+
+    columns:
+      - name: customer_id
+        description: "Unique customer identifier (primary key)"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_primary_key: true
+
+      - name: customer_name
+        description: "Full name of customer"
+        tests:
+          - not_null
+
+      - name: email
+        description: "Customer email address (PII)"
+        meta:
+          is_pii: true
+          pii_type: "email"
+
+      - name: country
+        description: "Customer country"
+
+      - name: country_code
+        description: "Uppercase country code"
+
+      - name: customer_segment
+        description: "Customer value segment"
+        tests:
+          - accepted_values:
+              values: ['High Value', 'Medium Value', 'Low Value']
+
+      - name: signup_date
+        description: "Date when customer signed up"
+
+      - name: total_orders_from_source
+        description: "Order count from source table (may be stale)"
+
+      - name: lifetime_value_from_source
+        description: "Lifetime value from source table (may be stale)"
+
+      - name: total_orders_calculated
+        description: "Actual order count calculated from orders table"
+        tests:
+          - not_null
+
+      - name: completed_orders
+        description: "Count of completed orders"
+        tests:
+          - not_null
+
+      - name: pending_orders
+        description: "Count of pending orders"
+        tests:
+          - not_null
+
+      - name: cancelled_orders
+        description: "Count of cancelled orders"
+        tests:
+          - not_null
+
+      - name: total_revenue
+        description: "Sum of completed order amounts"
+        tests:
+          - not_null
+
+      - name: avg_order_value
+        description: "Average value of completed orders"
+        tests:
+          - not_null
+
+      - name: max_order_value
+        description: "Highest completed order amount"
+
+      - name: min_order_value
+        description: "Lowest completed order amount"
+
+      - name: first_order_date
+        description: "Date of first order"
+
+      - name: last_order_date
+        description: "Date of most recent order"
+
+      - name: customer_lifespan_days
+        description: "Days between first and last order"
+        tests:
+          - not_null
+
+      - name: days_since_last_order
+        description: "Days since last order (recency metric)"
+
+      - name: customer_status
+        description: "Customer status based on recency"
+        tests:
+          - accepted_values:
+              values: ['Active', 'At Risk', 'Churned', 'No Orders']
+
+      - name: _dbt_loaded_at
+        description: "Timestamp when this record was loaded by dbt"
+        tests:
+          - not_null
+
+  - name: order_summary
+    description: |
+      Denormalized order-level view with customer and product details.
+
+      This mart provides a complete view of each order enriched with:
+      - Customer information and segmentation
+      - Product details and categorization
+      - Calculated profitability estimates
+      - Order performance metrics
+      - Running totals and sequences
+
+      **Materialization**: Table (refreshed on dbt run)
+      **Grain**: One row per order
+      **Contains PII**: Yes (customer email)
+
+      **Use Cases**:
+      - Order analysis and reporting
+      - Product performance analysis
+      - Customer purchase patterns
+      - Revenue and profitability tracking
+
+    meta:
+      owner: "ContextEngine Test Suite"
+      layer: "marts"
+      contains_pii: true
+      pii_columns: ["email"]
+      grain: "order_id"
+
+    columns:
+      - name: order_id
+        description: "Unique order identifier (primary key)"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_primary_key: true
+
+      - name: order_date
+        description: "Date when order was placed"
+        tests:
+          - not_null
+
+      - name: status
+        description: "Order status"
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['completed', 'pending', 'cancelled']
+
+      - name: amount
+        description: "Order amount in USD"
+        tests:
+          - not_null
+
+      - name: customer_id
+        description: "Customer who placed the order"
+        tests:
+          - not_null
+        meta:
+          is_foreign_key: true
+
+      - name: customer_name
+        description: "Customer name"
+        tests:
+          - not_null
+
+      - name: email
+        description: "Customer email (PII)"
+        meta:
+          is_pii: true
+          pii_type: "email"
+
+      - name: country
+        description: "Customer country"
+
+      - name: customer_segment
+        description: "Customer value segment"
+        tests:
+          - accepted_values:
+              values: ['High Value', 'Medium Value', 'Low Value']
+
+      - name: product_id
+        description: "Product in this order"
+        tests:
+          - not_null
+        meta:
+          is_foreign_key: true
+
+      - name: product_name
+        description: "Product name"
+        tests:
+          - not_null
+
+      - name: category
+        description: "Product category"
+        tests:
+          - accepted_values:
+              values: ['Electronics', 'Furniture', 'Books', 'Clothing']
+
+      - name: product_list_price
+        description: "Standard product price"
+
+      - name: price_tier
+        description: "Product price tier"
+        tests:
+          - accepted_values:
+              values: ['Premium', 'Standard', 'Budget']
+
+      - name: category_group
+        description: "Grouped product category"
+        tests:
+          - accepted_values:
+              values: ['Tech', 'Media', 'General']
+
+      - name: product_in_stock
+        description: "Whether product is currently in stock"
+
+      - name: is_cancelled
+        description: "Flag for cancelled orders"
+        tests:
+          - not_null
+
+      - name: is_pending
+        description: "Flag for pending orders"
+        tests:
+          - not_null
+
+      - name: completed_amount
+        description: "Amount if completed, 0 otherwise"
+        tests:
+          - not_null
+
+      - name: order_year
+        description: "Year when order was placed"
+
+      - name: order_month
+        description: "Month when order was placed"
+
+      - name: order_day
+        description: "Day when order was placed"
+
+      - name: order_month_key
+        description: "YYYY-MM format for grouping"
+
+      - name: revenue_above_list_price
+        description: "Difference between order amount and list price"
+        tests:
+          - not_null
+
+      - name: estimated_profit
+        description: "Category-based profit estimate"
+        tests:
+          - not_null
+
+      - name: order_type
+        description: "Order classification (VIP Order, Lost Sale, etc.)"
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['VIP Order', 'Lost Sale', 'In Progress', 'Standard Order']
+
+      - name: order_age_category
+        description: "Order age classification"
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['Historical', 'Recent', 'Current Month']
+
+      - name: customer_running_revenue
+        description: "Cumulative revenue per customer up to this order"
+        tests:
+          - not_null
+
+      - name: customer_order_sequence
+        description: "Order number for this customer (1st, 2nd, 3rd, etc.)"
+        tests:
+          - not_null
+
+      - name: _dbt_loaded_at
+        description: "Timestamp when this record was loaded by dbt"
+        tests:
+          - not_null

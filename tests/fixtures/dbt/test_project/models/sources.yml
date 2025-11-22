@@ -1,0 +1,276 @@
+# Source Definitions
+#
+# These sources reference the BigQuery test tables created by
+# scripts/setup_test_data.py
+#
+# The DbtExtractor should extract:
+# - Source definitions as SOURCE entities
+# - Source → Model relationships (DEPENDS_ON)
+# - Source tables should link to BigQuery TABLE entities (SAME_AS)
+
+version: 2
+
+sources:
+  - name: test_analytics
+    description: |
+      Test analytics data for E2E testing.
+
+      This dataset is created by scripts/setup_test_data.py and contains
+      sample business data for testing the ContextEngine extraction pipeline.
+
+      **Important**: This data must exist in BigQuery before running dbt commands.
+
+    database: "{{ var('source_project', env_var('GCP_PROJECT_ID')) }}"
+    schema: test_analytics
+
+    # Metadata
+    meta:
+      owner: "ContextEngine Test Suite"
+      data_classification: "test_data"
+      refresh_frequency: "on_demand"
+
+    # Freshness checks
+    freshness:
+      warn_after: {count: 7, period: day}
+      error_after: {count: 30, period: day}
+
+    # Quoting
+    quoting:
+      database: false
+      schema: false
+      identifier: false
+
+    tables:
+      # Customers table
+      - name: customers
+        description: |
+          Customer master data containing customer profiles and contact information.
+
+          **Expected Row Count**: 20 (configured in test setup)
+          **Key Features**:
+          - Contains PII (email field) for testing PII detection
+          - Has foreign key relationships to orders table
+
+        meta:
+          contains_pii: true
+          pii_columns: ["email"]
+          primary_key: "customer_id"
+
+        columns:
+          - name: customer_id
+            description: "Unique identifier for each customer (primary key)"
+            tests:
+              - unique
+              - not_null
+            meta:
+              data_type: "integer"
+              is_primary_key: true
+
+          - name: customer_name
+            description: "Full name of the customer"
+            tests:
+              - not_null
+            meta:
+              data_type: "string"
+
+          - name: email
+            description: "Customer email address (PII)"
+            meta:
+              data_type: "string"
+              is_pii: true
+              pii_type: "email"
+
+          - name: signup_date
+            description: "Date when customer signed up"
+            meta:
+              data_type: "date"
+
+          - name: country
+            description: "Customer country (USA, Canada, UK, Germany)"
+            meta:
+              data_type: "string"
+
+          - name: total_orders
+            description: "Total number of orders placed by customer"
+            meta:
+              data_type: "integer"
+
+          - name: lifetime_value
+            description: "Total lifetime value of customer"
+            meta:
+              data_type: "float"
+
+      # Orders table
+      - name: orders
+        description: |
+          Order transactions linking customers to products.
+
+          **Expected Row Count**: 40 (2x customer count)
+          **Key Features**:
+          - References customers via customer_id
+          - References products via product_id
+          - Used to test multi-table lineage
+
+        meta:
+          primary_key: "order_id"
+          foreign_keys:
+            - column: "customer_id"
+              references: "test_analytics.customers.customer_id"
+            - column: "product_id"
+              references: "test_analytics.products.product_id"
+
+        columns:
+          - name: order_id
+            description: "Unique identifier for each order (primary key)"
+            tests:
+              - unique
+              - not_null
+            meta:
+              is_primary_key: true
+
+          - name: customer_id
+            description: "Reference to customer who placed the order"
+            tests:
+              - not_null
+              - relationships:
+                  to: source('test_analytics', 'customers')
+                  field: customer_id
+            meta:
+              is_foreign_key: true
+              references: "test_analytics.customers.customer_id"
+
+          - name: order_date
+            description: "Date when order was placed"
+            meta:
+              data_type: "date"
+
+          - name: amount
+            description: "Order amount in USD"
+            tests:
+              - not_null
+            meta:
+              data_type: "float"
+
+          - name: status
+            description: "Order status (completed, pending, cancelled)"
+            meta:
+              data_type: "string"
+              allowed_values: ["completed", "pending", "cancelled"]
+
+          - name: product_id
+            description: "Reference to product in this order"
+            tests:
+              - not_null
+              - relationships:
+                  to: source('test_analytics', 'products')
+                  field: product_id
+            meta:
+              is_foreign_key: true
+              references: "test_analytics.products.product_id"
+
+      # Products table
+      - name: products
+        description: |
+          Product catalog containing product information.
+
+          **Expected Row Count**: 15
+          **Key Features**:
+          - Referenced by orders table
+          - Contains categorical data (category field)
+
+        meta:
+          primary_key: "product_id"
+
+        columns:
+          - name: product_id
+            description: "Unique identifier for each product (primary key)"
+            tests:
+              - unique
+              - not_null
+            meta:
+              is_primary_key: true
+
+          - name: product_name
+            description: "Name of the product"
+            tests:
+              - not_null
+            meta:
+              data_type: "string"
+
+          - name: category
+            description: "Product category (Electronics, Furniture, Books, Clothing)"
+            meta:
+              data_type: "string"
+              allowed_values: ["Electronics", "Furniture", "Books", "Clothing"]
+
+          - name: price
+            description: "Product price in USD"
+            meta:
+              data_type: "float"
+
+          - name: in_stock
+            description: "Whether product is currently in stock"
+            meta:
+              data_type: "boolean"
+
+  # Raw data source
+  - name: test_raw
+    description: |
+      Test raw data for E2E testing.
+
+      This dataset contains event and log data with partitioning and clustering
+      to test metadata extraction of these BigQuery features.
+
+    database: "{{ var('source_project', env_var('GCP_PROJECT_ID')) }}"
+    schema: test_raw
+
+    meta:
+      owner: "ContextEngine Test Suite"
+      data_classification: "test_data"
+
+    tables:
+      - name: events
+        description: |
+          User event stream with partitioning and clustering.
+
+          **Expected Row Count**: 100 (5x customer count)
+          **Key Features**:
+          - Partitioned by event_timestamp (DAY)
+          - Clustered by user_id, event_type
+          - Tests extraction of BigQuery-specific metadata
+
+        meta:
+          partitioning:
+            field: "event_timestamp"
+            type: "DAY"
+          clustering:
+            fields: ["user_id", "event_type"]
+
+        columns:
+          - name: event_id
+            description: "Unique identifier for each event"
+            tests:
+              - unique
+              - not_null
+
+          - name: user_id
+            description: "User who triggered the event"
+            meta:
+              data_type: "integer"
+
+          - name: event_type
+            description: "Type of event (page_view, click, purchase)"
+            meta:
+              allowed_values: ["page_view", "click", "purchase"]
+
+          - name: event_timestamp
+            description: "Timestamp when event occurred (partitioning key)"
+            tests:
+              - not_null
+            meta:
+              is_partitioning_key: true
+
+          - name: event_data
+            description: "JSON data associated with the event"
+            meta:
+              data_type: "json"

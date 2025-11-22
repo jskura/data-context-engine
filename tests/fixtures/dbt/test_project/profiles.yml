@@ -1,0 +1,73 @@
+# dbt Profiles Configuration for ContextEngine Test Project
+#
+# This file configures the connection to BigQuery for testing.
+# It uses environment variables from .env.test for configuration.
+#
+# IMPORTANT: This file should be copied to ~/.dbt/profiles.yml
+# OR set DBT_PROFILES_DIR environment variable to this directory.
+
+test_project:
+  target: test
+  outputs:
+    test:
+      type: bigquery
+      method: service-account
+
+      # GCP Project Configuration (from environment)
+      project: "{{ env_var('GCP_PROJECT_ID') }}"
+
+      # Dataset for dbt models (will be created by dbt)
+      dataset: dbt_test_models
+
+      # Location
+      location: US
+
+      # Authentication
+      keyfile: "{{ env_var('TEST_SERVICE_ACCOUNT_KEY') }}"
+
+      # Performance settings
+      threads: 4
+      timeout_seconds: 300
+      priority: interactive
+
+      # Retry settings
+      retries: 1
+
+      # Job configuration
+      job_execution_timeout_seconds: 300
+      job_retries: 1
+
+      # Model materialization settings
+      maximum_bytes_billed: 1000000000  # 1GB limit for test queries
+
+    # Alternative: Application Default Credentials
+    # Uncomment this if using 'gcloud auth application-default login'
+    adc:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('GCP_PROJECT_ID') }}"
+      dataset: dbt_test_models
+      location: US
+      threads: 4
+      timeout_seconds: 300
+
+# Usage Instructions:
+#
+# 1. Set environment variables in .env.test:
+#    GCP_PROJECT_ID=your-test-project
+#    TEST_SERVICE_ACCOUNT_KEY=/path/to/service-account-key.json
+#
+# 2. Copy this file to ~/.dbt/profiles.yml:
+#    cp profiles.yml ~/.dbt/profiles.yml
+#
+# 3. OR set DBT_PROFILES_DIR:
+#    export DBT_PROFILES_DIR=$(pwd)
+#
+# 4. Verify connection:
+#    dbt debug
+#
+# 5. Run dbt commands:
+#    dbt compile
+#    dbt run
+#    dbt test
+#    dbt docs generate

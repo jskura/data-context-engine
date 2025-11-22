@@ -1,0 +1,235 @@
+# Staging Layer Documentation and Tests
+#
+# This file documents and tests all staging models.
+# Staging models are views that clean and standardize raw source data.
+
+version: 2
+
+models:
+  - name: stg_customers
+    description: |
+      Cleaned and standardized customer data from the raw customers table.
+
+      This staging model:
+      - Applies consistent naming conventions
+      - Adds derived customer segments based on lifetime value
+      - Preserves all source columns
+      - Adds dbt metadata fields
+
+      **Materialization**: View
+      **Refresh**: On-demand (not materialized)
+      **Contains PII**: Yes (email field)
+
+    meta:
+      owner: "ContextEngine Test Suite"
+      layer: "staging"
+      contains_pii: true
+      pii_columns: ["email"]
+
+    columns:
+      - name: customer_id
+        description: "Unique customer identifier (primary key)"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_primary_key: true
+
+      - name: customer_name
+        description: "Full name of customer"
+        tests:
+          - not_null
+
+      - name: email
+        description: "Customer email address (PII - handle with care)"
+        meta:
+          is_pii: true
+          pii_type: "email"
+
+      - name: signup_date
+        description: "Date when customer signed up"
+
+      - name: country
+        description: "Customer country"
+
+      - name: total_orders
+        description: "Total number of orders placed by customer"
+        tests:
+          - not_null
+
+      - name: lifetime_value
+        description: "Total lifetime value of customer in USD"
+        tests:
+          - not_null
+
+      - name: country_code
+        description: "Uppercase country code (derived from country)"
+
+      - name: customer_segment
+        description: "Customer value segment (High Value, Medium Value, Low Value)"
+        tests:
+          - accepted_values:
+              values: ['High Value', 'Medium Value', 'Low Value']
+
+      - name: _dbt_loaded_at
+        description: "Timestamp when this record was loaded by dbt"
+        tests:
+          - not_null
+
+  - name: stg_orders
+    description: |
+      Cleaned and standardized order data from the raw orders table.
+
+      This staging model:
+      - Preserves all source columns
+      - Adds calculated fields for order status
+      - Extracts date components for easier filtering
+      - Establishes clear lineage to customers and products
+
+      **Materialization**: View
+      **Refresh**: On-demand (not materialized)
+
+    meta:
+      owner: "ContextEngine Test Suite"
+      layer: "staging"
+
+    columns:
+      - name: order_id
+        description: "Unique order identifier (primary key)"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_primary_key: true
+
+      - name: customer_id
+        description: "Reference to customer who placed the order"
+        tests:
+          - not_null
+          - relationships:
+              to: ref('stg_customers')
+              field: customer_id
+        meta:
+          is_foreign_key: true
+          references: "stg_customers.customer_id"
+
+      - name: product_id
+        description: "Reference to product in this order"
+        tests:
+          - not_null
+          - relationships:
+              to: ref('stg_products')
+              field: product_id
+        meta:
+          is_foreign_key: true
+          references: "stg_products.product_id"
+
+      - name: order_date
+        description: "Date when order was placed"
+
+      - name: amount
+        description: "Order amount in USD"
+        tests:
+          - not_null
+
+      - name: status
+        description: "Order status"
+        tests:
+          - accepted_values:
+              values: ['completed', 'pending', 'cancelled']
+
+      - name: completed_amount
+        description: "Amount if order is completed, 0 otherwise"
+
+      - name: is_cancelled
+        description: "Flag indicating if order was cancelled (1=yes, 0=no)"
+
+      - name: is_pending
+        description: "Flag indicating if order is pending (1=yes, 0=no)"
+
+      - name: order_year
+        description: "Year when order was placed"
+
+      - name: order_month
+        description: "Month when order was placed (1-12)"
+
+      - name: order_day
+        description: "Day of month when order was placed (1-31)"
+
+      - name: order_month_key
+        description: "Year-Month key in YYYY-MM format for grouping"
+
+      - name: _dbt_loaded_at
+        description: "Timestamp when this record was loaded by dbt"
+        tests:
+          - not_null
+
+  - name: stg_products
+    description: |
+      Cleaned and standardized product data from the raw products table.
+
+      This staging model:
+      - Preserves all source columns
+      - Adds price tier categorization
+      - Groups categories for easier analysis
+      - Adds readable availability status
+
+      **Materialization**: View
+      **Refresh**: On-demand (not materialized)
+
+    meta:
+      owner: "ContextEngine Test Suite"
+      layer: "staging"
+
+    columns:
+      - name: product_id
+        description: "Unique product identifier (primary key)"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_primary_key: true
+
+      - name: product_name
+        description: "Name of the product"
+        tests:
+          - not_null
+
+      - name: category
+        description: "Product category"
+        tests:
+          - accepted_values:
+              values: ['Electronics', 'Furniture', 'Books', 'Clothing']
+
+      - name: price
+        description: "Product price in USD"
+        tests:
+          - not_null
+
+      - name: in_stock
+        description: "Whether product is currently in stock (boolean)"
+        tests:
+          - not_null
+
+      - name: price_tier
+        description: "Price categorization (Premium/Standard/Budget)"
+        tests:
+          - accepted_values:
+              values: ['Premium', 'Standard', 'Budget']
+
+      - name: category_group
+        description: "Grouped categories (Tech/Media/General)"
+        tests:
+          - accepted_values:
+              values: ['Tech', 'Media', 'General']
+
+      - name: availability_status
+        description: "Readable availability status"
+        tests:
+          - accepted_values:
+              values: ['Available', 'Out of Stock']
+
+      - name: _dbt_loaded_at
+        description: "Timestamp when this record was loaded by dbt"
+        tests:
+          - not_null

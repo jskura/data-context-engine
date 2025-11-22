@@ -8,7 +8,8 @@
       "WebFetch(domain:docs.cloud.google.com)",
       "Bash(venvScriptspython.exe -m pytest tests/unit/test_dataplex_lineage_extractor.py -v)",
       "Bash(venv/Scripts/python.exe -m pip install:*)",
-      "Bash(venv\\Scripts\\python.exe -m pip:*)"
+      "Bash(venv\\Scripts\\python.exe -m pip:*)",
+      "Bash(python:*)"
     ],
     "deny": [],
     "ask": []

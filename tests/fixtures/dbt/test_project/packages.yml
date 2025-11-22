@@ -1,0 +1,21 @@
+# dbt Packages Configuration
+#
+# This file lists dbt packages (dependencies) for the project.
+# We intentionally keep this empty to avoid external dependencies
+# that could break or drift over time.
+#
+# For a stable test project, we DO NOT use external packages like:
+# - dbt-utils
+# - dbt-expectations
+# - calogica/dbt_date
+#
+# Instead, we implement any needed functionality directly in our models.
+
+packages: []
+
+# If we needed packages, they would be listed like this:
+# packages:
+#   - package: dbt-labs/dbt_utils
+#     version: 1.1.1
+#   - git: "https://github.com/calogica/dbt-date.git"
+#     revision: 0.9.0

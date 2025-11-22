@@ -1,0 +1,86 @@
+# Test Environment Configuration
+# Used for End-to-End testing
+
+# =============================================================================
+# Storage Configuration
+# =============================================================================
+storage:
+  type: neo4j
+  uri: ${NEO4J_URI:-bolt://localhost:7687}
+  user: ${NEO4J_USER:-neo4j}
+  password: ${NEO4J_PASSWORD}
+  database: ${NEO4J_DATABASE:-test_kg}
+  pool_size: 10
+
+# =============================================================================
+# Global Settings
+# =============================================================================
+# Run sequentially for testing (easier debugging)
+parallel_execution: false
+
+# Stop on error for E2E tests
+stop_on_error: true
+
+# Smaller batch size for testing
+batch_size: 100
+
+# Debug logging for tests
+log_level: DEBUG
+
+# =============================================================================
+# Plugin Configurations
+# =============================================================================
+plugins:
+  # ===========================================================================
+  # BigQuery Extractor - Test Project
+  # ===========================================================================
+  - name: BigQueryExtractor
+    enabled: true
+    plugin_class: BigQueryExtractor
+    config:
+      # Test project ID
+      project_id: ${GCP_PROJECT_ID}
+
+      # Authentication
+      auth_method: SERVICE_ACCOUNT
+      service_account_key: ${TEST_SERVICE_ACCOUNT_KEY}
+
+      # Only extract test datasets
+      datasets:
+        - test_analytics
+        - test_raw
+
+      # Extract all metadata features
+      extract_columns: true
+      detect_pii: true
+      extract_partitioning: true
+      extract_clustering: true
+
+      # Smaller batch size for testing
+      batch_size: 50
+
+      # No dataset limit
+      max_datasets: 0
+
+  # ===========================================================================
+  # dbt Extractor - Test Project
+  # ===========================================================================
+  - name: DbtExtractor
+    enabled: true
+    plugin_class: DbtExtractor
+    config:
+      # Test project directory
+      project_dir: ${TEST_DBT_PROJECT_DIR}
+
+      # Generated files (from dbt compile/docs generate)
+      manifest_path: ${TEST_DBT_PROJECT_DIR}/target/manifest.json
+      catalog_path: ${TEST_DBT_PROJECT_DIR}/target/catalog.json
+
+      # Extract all features
+      extract_column_lineage: true
+      extract_tests: true
+      extract_exposures: true
+      extract_macros: false
+
+      # Smaller batch size for testing
+      batch_size: 50

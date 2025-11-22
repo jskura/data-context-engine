@@ -1,0 +1,50 @@
+# Example dbt Profiles Configuration
+#
+# Copy this file to ~/.dbt/profiles.yml and update with your values
+# OR set DBT_PROFILES_DIR environment variable to this directory
+
+test_project:
+  target: test
+  outputs:
+    test:
+      type: bigquery
+      method: service-account
+
+      # UPDATE THIS: Your GCP project ID
+      project: "your-gcp-project-id"
+
+      # Dataset where dbt models will be created
+      dataset: dbt_test_models
+
+      # BigQuery location
+      location: US
+
+      # UPDATE THIS: Path to your service account key file
+      keyfile: "/path/to/your/service-account-key.json"
+
+      # Performance settings
+      threads: 4
+      timeout_seconds: 300
+      priority: interactive
+
+      # Cost controls
+      maximum_bytes_billed: 1000000000  # 1GB limit
+
+# Quick Setup Instructions:
+#
+# 1. Get values from .env.test:
+#    - GCP_PROJECT_ID
+#    - TEST_SERVICE_ACCOUNT_KEY
+#
+# 2. Replace placeholders above with actual values
+#
+# 3. Save to ~/.dbt/profiles.yml:
+#    cp profiles.yml.example ~/.dbt/profiles.yml
+#    # Edit ~/.dbt/profiles.yml with your values
+#
+# 4. Test connection:
+#    cd tests/fixtures/dbt/test_project
+#    dbt debug
+#
+# 5. If connection works, you'll see:
+#    "All checks passed!"
