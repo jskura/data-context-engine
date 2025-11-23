@@ -1,0 +1,561 @@
+# Technical Design Documents (TDDs)
+
+This directory contains Technical Design Documents created before major feature implementation. TDDs provide comprehensive technical specifications that guide development.
+
+## What is a TDD?
+
+A Technical Design Document (TDD) is a detailed specification written BEFORE implementation that describes:
+- **Requirements**: What needs to be built and why
+- **Architecture**: How components fit together
+- **Design**: Detailed technical approach
+- **Testing**: How to validate the implementation
+- **Success Criteria**: How to know when it's done
+
+## TDD vs ADR
+
+| Aspect | TDD | ADR |
+|--------|-----|-----|
+| **When** | Before implementation | During decision-making |
+| **Scope** | Entire feature/phase | Single decision |
+| **Length** | 1,000-10,000+ lines | 200-1,000 lines |
+| **Purpose** | Implementation guide | Decision record |
+| **Audience** | Implementers | Future maintainers |
+| **Updates** | Rarely (captures original plan) | Sometimes (consequences section) |
+
+## Current TDDs
+
+### Phase 10: End-to-End Testing
+
+**E2E_TESTING_TDD.md** (11,000+ lines)
+- **Purpose**: Complete specification for E2E testing infrastructure
+- **Scope**: Full test suite, test data, fixtures, validation
+- **Status**: Implemented
+- **Created**: 2024-01-23
+
+**Contents**:
+1. **Overview and Objectives** (200 lines)
+   - Testing philosophy
+   - Test categories
+   - Success criteria
+
+2. **Test Environment Architecture** (500 lines)
+   - Infrastructure components
+   - Component interactions
+   - Setup requirements
+
+3. **Test Data Specification** (2,000 lines)
+   - BigQuery test data (6 tables, DDL, sample data)
+   - dbt test project (5 models)
+   - Expected entity counts
+
+4. **Test Scenarios** (4,000 lines)
+   - 5 test categories
+   - 20+ test scenarios
+   - Expected outcomes
+
+5. **Neo4j Validation Queries** (2,000 lines)
+   - 20 validation queries
+   - Expected results
+   - Performance expectations
+
+6. **Data Quality Checklist** (1,000 lines)
+   - Completeness checks
+   - Accuracy checks
+   - Consistency checks
+
+7. **Success Criteria** (500 lines)
+   - Coverage targets
+   - Performance targets
+   - Quality metrics
+
+8. **Implementation Plan** (1,000 lines)
+   - Phase breakdown
+   - Time estimates
+   - Deliverables
+
+**E2E_TESTING_CRITICAL_ANALYSIS.md** (5,000+ lines)
+- **Purpose**: Risk analysis and mitigation strategies
+- **Scope**: Challenges, risks, and trade-offs
+- **Status**: Completed
+- **Created**: 2024-01-23
+
+**Contents**:
+1. **Critical Issues Analysis** (1,500 lines)
+   - GCP dependency challenges
+   - Test data consistency
+   - dbt project selection
+   - Test isolation strategies
+
+2. **Risk Assessment** (1,000 lines)
+   - Risk matrix
+   - Probability and impact
+   - Mitigation strategies
+
+3. **Architectural Decisions** (1,500 lines)
+   - Hybrid GCP testing
+   - TestDataManager pattern
+   - Custom dbt project
+   - Transaction-based isolation
+
+4. **Implementation Approach** (1,000 lines)
+   - Recommended strategies
+   - Alternatives considered
+   - Decision rationale
+
+5. **Recommendations** (500 lines)
+   - Overall recommendation
+   - Conditions for success
+   - Warning signs
+
+## TDD Format
+
+### Standard Structure
+
+```markdown
+# [Feature Name] Technical Design Document
+
+## 1. Overview
+- Purpose
+- Scope
+- Objectives
+
+## 2. Requirements
+- Functional requirements
+- Non-functional requirements
+- Constraints
+
+## 3. Architecture
+- Component diagram
+- Component descriptions
+- Interactions
+
+## 4. Detailed Design
+- Data models
+- Algorithms
+- APIs
+- Interfaces
+
+## 5. Testing Strategy
+- Test approach
+- Test scenarios
+- Test data
+- Validation
+
+## 6. Success Criteria
+- Metrics
+- Thresholds
+- Acceptance criteria
+
+## 7. Implementation Plan
+- Phases
+- Timeline
+- Deliverables
+
+## 8. Appendices
+- References
+- Examples
+- Diagrams
+```
+
+### Sections Explained
+
+**1. Overview**
+- High-level summary
+- Why this work is needed
+- What will be built
+
+**2. Requirements**
+- What the system must do
+- Performance requirements
+- Quality requirements
+
+**3. Architecture**
+- How components fit together
+- Technology choices
+- Integration points
+
+**4. Detailed Design**
+- Specific implementation details
+- Data structures
+- Algorithms
+- Code patterns
+
+**5. Testing Strategy**
+- How to validate
+- Test scenarios
+- Test data requirements
+
+**6. Success Criteria**
+- How to know it's done
+- Measurable metrics
+- Acceptance criteria
+
+**7. Implementation Plan**
+- Work breakdown
+- Time estimates
+- Dependencies
+
+## When to Create a TDD
+
+Create a TDD for:
+
+### Large Features
+- Multiple weeks of work
+- Multiple components
+- Significant complexity
+
+### New Systems
+- New extractors
+- New storage backends
+- New APIs
+
+### Critical Features
+- Core functionality
+- High risk
+- Many dependencies
+
+### Complex Integrations
+- Multiple systems
+- External APIs
+- Data pipelines
+
+### Not TDD-Worthy
+- Simple bug fixes
+- Straightforward features (<1 week)
+- Well-understood patterns
+- Minor enhancements
+
+## TDD Workflow
+
+### 1. Identify Need
+
+When starting a major feature:
+- Complexity is high
+- Team needs alignment
+- Multiple approaches exist
+- Requirements are complex
+
+### 2. Create Draft TDD
+
+```bash
+# Create new TDD
+touch docs/tdd/FEATURE_NAME_TDD.md
+
+# Start with template
+# - Overview section
+# - Requirements
+# - High-level architecture
+```
+
+### 3. Research and Design
+
+- Investigate existing solutions
+- Design architecture
+- Document options
+- Create diagrams
+
+### 4. Write Complete Specification
+
+- Fill in all sections
+- Add code examples
+- Create test scenarios
+- Define success criteria
+
+### 5. Review with Team
+
+- Share TDD
+- Discuss design
+- Refine approach
+- Build consensus
+
+### 6. Finalize
+
+- Incorporate feedback
+- Add appendices
+- Commit to repo
+- Mark as "Ready for Implementation"
+
+### 7. Implementation
+
+- Use TDD as guide
+- Reference TDD in PRs
+- Create ADRs for decisions
+- Track deviations in notes
+
+### 8. Post-Implementation
+
+- Compare actual vs planned
+- Document lessons learned
+- Update if major deviations
+- Archive as historical record
+
+## TDD Guidelines
+
+### DO
+
+✅ **Be Comprehensive**: Cover all aspects
+✅ **Show Examples**: Concrete code examples
+✅ **Include Diagrams**: Visual aids help
+✅ **Define Success**: Clear acceptance criteria
+✅ **Plan Testing**: How to validate
+✅ **Estimate Effort**: Realistic timeline
+✅ **Consider Risks**: What could go wrong
+
+### DON'T
+
+❌ **Skip Research**: Investigate before designing
+❌ **Assume Knowledge**: Explain context
+❌ **Ignore Alternatives**: Show you considered options
+❌ **Over-specify**: Leave room for implementation choices
+❌ **Forget Maintenance**: Plan for long-term
+❌ **Rush**: Take time to think through design
+
+## TDD Best Practices
+
+### Start with Why
+
+```markdown
+## 1. Overview
+
+### Why This Work?
+The current system lacks E2E testing, leading to:
+- Bugs caught in production
+- Fear of refactoring
+- Slow validation process
+
+### What We'll Build
+Comprehensive E2E test suite that validates...
+
+### How It Helps
+Developers can confidently change code knowing...
+```
+
+### Show, Don't Just Tell
+
+```markdown
+## 4. Detailed Design
+
+### TestDataManager Usage
+
+❌ **Bad**: "Create a class to manage test data"
+
+✅ **Good**:
+```python
+class TestDataManager:
+    def setup_test_environment(self, row_count: int = 20) -> TestDataCounts:
+        self._cleanup_test_datasets()
+        self._create_dataset("test_analytics")
+        # ... creates 6 tables with known counts
+        return self._verify_test_data()
+```
+```
+
+### Define Success Clearly
+
+```markdown
+## 6. Success Criteria
+
+### Test Coverage
+- ✅ 90%+ line coverage for extractors
+- ✅ 100% of critical paths tested
+- ✅ All error scenarios have tests
+
+### Performance
+- ✅ BigQuery extraction < 60 seconds
+- ✅ dbt extraction < 60 seconds
+- ✅ Total test suite < 5 minutes
+
+### Quality
+- ✅ Zero flaky tests
+- ✅ All tests pass consistently
+- ✅ Clear failure messages
+```
+
+### Plan for Testing
+
+```markdown
+## 5. Testing Strategy
+
+### Test Data
+- BigQuery: 2 datasets, 6 tables, ~200 rows
+- Known counts: 48 entities, 48 relationships
+
+### Test Scenarios
+1. **Full Workflow**: BigQuery → Neo4j
+2. **Error Handling**: Missing tables
+3. **Performance**: <60s extraction
+
+### Validation
+For each test:
+- Assert entity counts
+- Validate relationships
+- Check metadata accuracy
+```
+
+## TDD Templates
+
+### Standard Template
+
+```markdown
+# [Feature] Technical Design Document
+
+**Status**: Draft | Ready | Implemented
+**Created**: YYYY-MM-DD
+**Phase**: [Phase Number]
+
+## 1. Overview
+[Summary, purpose, objectives]
+
+## 2. Requirements
+[What needs to be built]
+
+## 3. Architecture
+[How components fit together]
+
+## 4. Detailed Design
+[Implementation details]
+
+## 5. Testing Strategy
+[How to validate]
+
+## 6. Success Criteria
+[When it's done]
+
+## 7. Implementation Plan
+[Work breakdown]
+
+## 8. Appendices
+[References, examples]
+```
+
+## Maintaining TDDs
+
+### During Implementation
+
+- TDDs are historical records of ORIGINAL plan
+- Small deviations: Note in code comments
+- Major deviations: Add "Implementation Notes" section
+- Decisions: Create ADRs (don't update TDD)
+
+### After Implementation
+
+Add a section:
+```markdown
+## Implementation Notes
+
+### What Changed
+- Used fixture-based cleanup instead of transactions (see ADR-009)
+- Added 2 additional test scenarios based on early findings
+
+### Lessons Learned
+- TestDataManager pattern worked perfectly
+- Underestimated setup time (12h → 16h)
+- Custom dbt project decision validated
+
+### Metrics Achieved
+- Coverage: 92% (target: 90%) ✅
+- Performance: 45s average (target: 60s) ✅
+- Test count: 50+ (target: 30+) ✅
+```
+
+## Finding TDDs
+
+### By Feature
+
+- **E2E Testing**: `E2E_TESTING_TDD.md`, `E2E_TESTING_CRITICAL_ANALYSIS.md`
+- **Future features**: Will be added here
+
+### By Phase
+
+- **Phase 10**: E2E Testing TDDs
+- **Future phases**: TBD
+
+### By Status
+
+```bash
+# List all TDDs
+ls docs/tdd/*.md
+
+# Check status
+grep -h "Status:" docs/tdd/*.md
+```
+
+## TDD Checklist
+
+Before marking TDD as "Ready for Implementation":
+
+- [ ] Overview clearly explains why and what
+- [ ] Requirements are complete and testable
+- [ ] Architecture diagram included
+- [ ] All components described
+- [ ] Data models defined
+- [ ] APIs/interfaces specified
+- [ ] Test strategy comprehensive
+- [ ] Test scenarios defined
+- [ ] Success criteria measurable
+- [ ] Implementation plan realistic
+- [ ] Code examples provided
+- [ ] Risks identified
+- [ ] Team has reviewed and approved
+
+## Related Documentation
+
+- **ADRs**: `../adr/` - Decisions made during implementation
+- **Code**: Implementations reference TDDs
+- **Tests**: Test suites implement TDD test strategies
+
+## Tools
+
+### Generating TDD Table of Contents
+
+```bash
+# Extract all headers from TDD
+grep -h "^#" docs/tdd/E2E_TESTING_TDD.md | sed 's/^#//'
+```
+
+### Checking TDD Completeness
+
+```bash
+# Check for required sections
+sections=("Overview" "Requirements" "Architecture" "Design" "Testing" "Success" "Implementation")
+for section in "${sections[@]}"; do
+  grep -q "## .*$section" "$file" || echo "Missing: $section"
+done
+```
+
+### Estimating Reading Time
+
+```bash
+# Rough estimate: 200 words/minute
+wc -w docs/tdd/E2E_TESTING_TDD.md
+# 11,000 lines ≈ 3,000 words ≈ 15 minutes reading
+```
+
+## Examples of Good TDDs
+
+From this project:
+
+**E2E_TESTING_TDD.md**:
+- ✅ Comprehensive (covers everything)
+- ✅ Concrete (specific data structures, counts)
+- ✅ Testable (clear success criteria)
+- ✅ Detailed (20+ test scenarios)
+- ✅ Complete (nothing left ambiguous)
+
+**E2E_TESTING_CRITICAL_ANALYSIS.md**:
+- ✅ Honest (doesn't hide risks)
+- ✅ Thorough (considers all issues)
+- ✅ Actionable (provides mitigations)
+- ✅ Decision-focused (recommends approach)
+
+## References
+
+- TDD concept: Software engineering best practices
+- Related: RFCs (Request for Comments)
+- Similar: Design docs at Google, Amazon, etc.
+
+---
+
+**Last Updated**: 2024-01-23
+**Total TDDs**: 2 (E2E Testing)
+**Next**: TBDs for future phases
