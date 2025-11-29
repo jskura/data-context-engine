@@ -51,128 +51,198 @@ def mock_entries_data(fixtures_dir) -> Dict:
 
 
 @pytest.fixture
-def mock_entry_group(mock_entry_groups_data) -> EntryGroup:
-    """Create mock EntryGroup protobuf object."""
+def mock_entry_group(mock_entry_groups_data) -> MagicMock:
+    """Create mock EntryGroup object."""
     data = mock_entry_groups_data["entry_groups"][0]
 
-    entry_group = EntryGroup()
+    entry_group = MagicMock(spec=EntryGroup)
     entry_group.name = data["name"]
     entry_group.uid = data["uid"]
     entry_group.display_name = data["display_name"]
     entry_group.description = data["description"]
 
-    # Set timestamps
-    create_time = timestamp_pb2.Timestamp()
-    create_time.FromDatetime(datetime.fromisoformat(data["create_time"].replace("Z", "+00:00")))
-    entry_group.create_time.CopyFrom(create_time)
+    # Set timestamps as strings (simplified mock)
+    entry_group.create_time = MagicMock()
+    entry_group.create_time.ToDatetime.return_value = datetime.fromisoformat(
+        data["create_time"].replace("Z", "+00:00")
+    )
 
-    update_time = timestamp_pb2.Timestamp()
-    update_time.FromDatetime(datetime.fromisoformat(data["update_time"].replace("Z", "+00:00")))
-    entry_group.update_time.CopyFrom(update_time)
+    entry_group.update_time = MagicMock()
+    entry_group.update_time.ToDatetime.return_value = datetime.fromisoformat(
+        data["update_time"].replace("Z", "+00:00")
+    )
 
-    # Set labels
-    for key, value in data["labels"].items():
-        entry_group.labels[key] = value
+    # Set labels as dict-like
+    entry_group.labels = data["labels"]
 
     return entry_group
 
 
+def _create_protobuf_struct_mock(data_dict: Dict) -> MagicMock:
+    """Create a MagicMock that simulates a protobuf Struct with _pb attribute."""
+    mock_struct = MagicMock()
+    # Create actual protobuf Struct for _pb
+    pb_struct = struct_pb2.Struct()
+    ParseDict(data_dict, pb_struct)
+    mock_struct._pb = pb_struct
+    return mock_struct
+
+
 @pytest.fixture
-def mock_entry_bigquery_table(mock_entries_data) -> Entry:
-    """Create mock BigQuery table Entry protobuf object."""
+def mock_entry_bigquery_table(mock_entries_data) -> MagicMock:
+    """Create mock BigQuery table Entry object."""
     data = mock_entries_data["entries"][0]  # customers table
 
-    entry = Entry()
+    entry = MagicMock(spec=Entry)
     entry.name = data["name"]
     entry.entry_type = data["entry_type"]
     entry.fully_qualified_name = data["fully_qualified_name"]
 
     # Set timestamps
-    create_time = timestamp_pb2.Timestamp()
-    create_time.FromDatetime(datetime.fromisoformat(data["create_time"].replace("Z", "+00:00")))
-    entry.create_time.CopyFrom(create_time)
-
-    update_time = timestamp_pb2.Timestamp()
-    update_time.FromDatetime(datetime.fromisoformat(data["update_time"].replace("Z", "+00:00")))
-    entry.update_time.CopyFrom(update_time)
+    entry.create_time = MagicMock()
+    entry.create_time.ToDatetime.return_value = datetime.fromisoformat(
+        data["create_time"].replace("Z", "+00:00")
+    )
+    entry.update_time = MagicMock()
+    entry.update_time.ToDatetime.return_value = datetime.fromisoformat(
+        data["update_time"].replace("Z", "+00:00")
+    )
 
     # Set entry source
+    entry.entry_source = MagicMock()
     entry.entry_source.resource = data["entry_source"]["resource"]
     entry.entry_source.system = data["entry_source"]["system"]
     entry.entry_source.platform = data["entry_source"]["platform"]
     entry.entry_source.display_name = data["entry_source"]["display_name"]
     entry.entry_source.description = data["entry_source"]["description"]
 
-    # Set aspects
+    # Set aspects as a dict of MagicMock objects with protobuf-compatible data
+    entry.aspects = {}
     for aspect_key, aspect_data in data["aspects"].items():
-        aspect = Aspect()
+        aspect = MagicMock(spec=Aspect)
         aspect.aspect_type = aspect_data["aspect_type"]
         aspect.path = aspect_data["path"]
 
-        # Create aspect data as Struct
-        aspect_struct = struct_pb2.Struct()
-        ParseDict(aspect_data["data"], aspect_struct)
-        aspect.data.CopyFrom(aspect_struct)
+        # Create aspect data with protobuf _pb attribute
+        aspect.data = _create_protobuf_struct_mock(aspect_data["data"])
 
-        entry.aspects[aspect_key].CopyFrom(aspect)
+        entry.aspects[aspect_key] = aspect
+
+    # Set parent_entry (empty for this entry - no parent)
+    entry.parent_entry = ""
+
+    # Set tags as a dict of MagicMock objects
+    entry.tags = {}
+    if "tags" in data:
+        for tag_key, tag_data in data["tags"].items():
+            tag = MagicMock()
+            tag.template = tag_data["template"]
+            # Create fields with protobuf _pb attribute
+            tag.fields = _create_protobuf_struct_mock(tag_data["fields"])
+            entry.tags[tag_key] = tag
 
     return entry
 
 
 @pytest.fixture
-def mock_entry_with_lineage(mock_entries_data) -> Entry:
+def mock_entry_with_lineage(mock_entries_data) -> MagicMock:
     """Create mock Entry with lineage aspect."""
     data = mock_entries_data["entries"][1]  # orders table with lineage
 
-    entry = Entry()
+    entry = MagicMock(spec=Entry)
     entry.name = data["name"]
     entry.entry_type = data["entry_type"]
     entry.fully_qualified_name = data["fully_qualified_name"]
 
+    # Set timestamps
+    entry.create_time = MagicMock()
+    entry.create_time.ToDatetime.return_value = datetime.fromisoformat(
+        data["create_time"].replace("Z", "+00:00")
+    )
+    entry.update_time = MagicMock()
+    entry.update_time.ToDatetime.return_value = datetime.fromisoformat(
+        data["update_time"].replace("Z", "+00:00")
+    )
+
     # Set entry source
+    entry.entry_source = MagicMock()
     entry.entry_source.resource = data["entry_source"]["resource"]
     entry.entry_source.system = data["entry_source"]["system"]
+    entry.entry_source.platform = data["entry_source"].get("platform", "Google Cloud")
+    entry.entry_source.display_name = data["entry_source"].get("display_name", "")
+    entry.entry_source.description = data["entry_source"].get("description", "")
 
-    # Set aspects (including lineage)
+    # Set aspects (including lineage) with protobuf-compatible data
+    entry.aspects = {}
     for aspect_key, aspect_data in data["aspects"].items():
-        aspect = Aspect()
+        aspect = MagicMock(spec=Aspect)
         aspect.aspect_type = aspect_data["aspect_type"]
         aspect.path = aspect_data["path"]
+        # Create aspect data with protobuf _pb attribute
+        aspect.data = _create_protobuf_struct_mock(aspect_data["data"])
 
-        aspect_struct = struct_pb2.Struct()
-        ParseDict(aspect_data["data"], aspect_struct)
-        aspect.data.CopyFrom(aspect_struct)
+        entry.aspects[aspect_key] = aspect
 
-        entry.aspects[aspect_key].CopyFrom(aspect)
+    # Set parent_entry (empty for this entry)
+    entry.parent_entry = ""
+
+    # No tags for this entry
+    entry.tags = {}
 
     return entry
 
 
 @pytest.fixture
-def mock_entry_custom(mock_entries_data) -> Entry:
+def mock_entry_custom(mock_entries_data) -> MagicMock:
     """Create mock custom Entry (non-BigQuery)."""
     data = mock_entries_data["entries"][2]  # GCS-based custom entry
 
-    entry = Entry()
+    entry = MagicMock(spec=Entry)
     entry.name = data["name"]
     entry.entry_type = data["entry_type"]
     entry.fully_qualified_name = data["fully_qualified_name"]
 
+    # Set timestamps
+    entry.create_time = MagicMock()
+    entry.create_time.ToDatetime.return_value = datetime.fromisoformat(
+        data["create_time"].replace("Z", "+00:00")
+    )
+    entry.update_time = MagicMock()
+    entry.update_time.ToDatetime.return_value = datetime.fromisoformat(
+        data["update_time"].replace("Z", "+00:00")
+    )
+
     # Set entry source
+    entry.entry_source = MagicMock()
     entry.entry_source.resource = data["entry_source"]["resource"]
     entry.entry_source.system = data["entry_source"]["system"]
+    entry.entry_source.platform = data["entry_source"].get("platform", "Google Cloud")
+    entry.entry_source.display_name = data["entry_source"].get("display_name", "")
+    entry.entry_source.description = data["entry_source"].get("description", "")
 
-    # Set aspects
+    # Set aspects as a dict of MagicMock objects with protobuf-compatible data
+    entry.aspects = {}
     for aspect_key, aspect_data in data["aspects"].items():
-        aspect = Aspect()
+        aspect = MagicMock(spec=Aspect)
         aspect.aspect_type = aspect_data["aspect_type"]
         aspect.path = aspect_data["path"]
+        # Create aspect data with protobuf _pb attribute
+        aspect.data = _create_protobuf_struct_mock(aspect_data["data"])
 
-        aspect_struct = struct_pb2.Struct()
-        ParseDict(aspect_data["data"], aspect_struct)
-        aspect.data.CopyFrom(aspect_struct)
+        entry.aspects[aspect_key] = aspect
 
-        entry.aspects[aspect_key].CopyFrom(aspect)
+    # Set parent_entry (empty for this entry)
+    entry.parent_entry = ""
+
+    # Set tags as a dict of MagicMock objects
+    entry.tags = {}
+    if "tags" in data:
+        for tag_key, tag_data in data["tags"].items():
+            tag = MagicMock()
+            tag.template = tag_data["template"]
+            # Create fields with protobuf _pb attribute
+            tag.fields = _create_protobuf_struct_mock(tag_data["fields"])
+            entry.tags[tag_key] = tag
 
     return entry
 

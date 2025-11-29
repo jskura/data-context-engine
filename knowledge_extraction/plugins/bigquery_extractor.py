@@ -292,19 +292,29 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                 # Pre-compile to catch syntax errors
                 compiled_pattern = re.compile(pattern)
 
-                # Test with empty string to ensure it terminates quickly
-                def timeout_handler(signum, frame):
+                # Test with test string to ensure it terminates quickly
+                # Use threading-based timeout for cross-platform compatibility
+                import threading
+
+                result = [None]
+                exception = [None]
+
+                def test_pattern():
+                    try:
+                        result[0] = compiled_pattern.match("test_string_for_validation")
+                    except Exception as e:
+                        exception[0] = e
+
+                thread = threading.Thread(target=test_pattern)
+                thread.daemon = True
+                thread.start()
+                thread.join(timeout=1.0)  # 1 second max
+
+                if thread.is_alive():
                     raise TimeoutError("Regex pattern timeout")
 
-                # Set 1 second timeout for test match
-                old_handler = signal.signal(signal.SIGALRM, timeout_handler)
-                signal.alarm(1)  # 1 second max
-
-                try:
-                    compiled_pattern.match("test_string_for_validation")
-                finally:
-                    signal.alarm(0)  # Cancel alarm
-                    signal.signal(signal.SIGALRM, old_handler)
+                if exception[0]:
+                    raise exception[0]
 
                 compiled.append(compiled_pattern)
 

@@ -175,7 +175,7 @@
       "update_time": "2024-01-18T10:00:00Z",
       "fully_qualified_name": "custom:data_lake_inventory",
       "entry_source": {
-        "resource": "//storage.googleapis.com/buckets/my-data-lake/inventory/",
+        "resource": "//storage.googleapis.com/buckets/my-data-lake/objects/inventory/data.parquet",
         "system": "CLOUD_STORAGE",
         "platform": "Google Cloud",
         "display_name": "Data Lake Inventory",

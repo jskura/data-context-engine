@@ -354,15 +354,23 @@ class TestDataplexCatalogExtractor:
 
     def test_checkpoint_integration(self):
         """Test checkpoint is properly initialized when enabled."""
+        import tempfile
+        import os
+
+        # Use tempfile to create a cross-platform temp path
+        checkpoint_file = os.path.join(tempfile.gettempdir(), "test_checkpoint.json")
+
         config = DataplexCatalogExtractorConfig(
             project_id="test-project",
             enable_checkpoints=True,
-            checkpoint_file="/tmp/test_checkpoint.json",
+            checkpoint_file=checkpoint_file,
         )
         extractor = DataplexCatalogExtractor(config)
 
         assert extractor.checkpoint is not None
-        assert str(extractor.checkpoint.checkpoint_file) == "/tmp/test_checkpoint.json"
+        # Compare using Path for cross-platform compatibility
+        from pathlib import Path
+        assert Path(extractor.checkpoint.checkpoint_file) == Path(checkpoint_file)
 
     @patch('knowledge_extraction.plugins.dataplex_catalog_extractor.CatalogServiceClient')
     def test_validate_config_success(self, mock_client_class, dataplex_config):
