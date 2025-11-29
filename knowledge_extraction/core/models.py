@@ -61,6 +61,8 @@ class EntityType(str, Enum):
 
     # System Lineage Layer: Dataplex lineage
     PROCESS = "process"  # Generic process (job, query, pipeline)
+    RUN = "run"  # Process run/execution instance
+    LINEAGE_EVENT = "lineage_event"  # Lineage event (data movement)
     JOB = "job"  # Specific job execution
     QUERY = "query"  # SQL query execution
     PIPELINE = "pipeline"  # Data pipeline
@@ -141,6 +143,8 @@ class RelationshipType(str, Enum):
     # Execution: Process relationships
     EXECUTES = "EXECUTES"  # Job → Query
     PRODUCED_BY = "PRODUCED_BY"  # Table → Job/Process
+    GENERATES = "GENERATES"  # Run → LineageEvent (run generates event)
+    EXECUTED_BY = "EXECUTED_BY"  # Run → Process (run is executed by process)
 
 
 @dataclass

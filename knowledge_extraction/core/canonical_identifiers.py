@@ -36,6 +36,46 @@ class CanonicalIdentifierRegistry:
         "bigquery:my-proj.analytics.customers"
     """
 
+    def resolve(self, fully_qualified_name: str) -> Optional[str]:
+        """
+        Resolve a fully qualified name to a canonical identifier.
+
+        Handles various FQN formats from different lineage events:
+        - "bigquery:project.dataset.table" -> "bigquery://project/dataset/table"
+        - "gs://bucket/path/to/file" -> "gcs://bucket/path/to/file"
+        - "//bigquery.googleapis.com/..." -> uses from_dataplex_entry_source
+
+        Args:
+            fully_qualified_name: The FQN to resolve
+
+        Returns:
+            Canonical identifier or None if not resolvable
+        """
+        if not fully_qualified_name:
+            return None
+
+        # Already a canonical ID
+        if "://" in fully_qualified_name:
+            # Handle gs:// -> gcs:// conversion
+            if fully_qualified_name.startswith("gs://"):
+                return fully_qualified_name.replace("gs://", "gcs://")
+            return fully_qualified_name
+
+        # BigQuery FQN format: "bigquery:project.dataset.table"
+        if fully_qualified_name.startswith("bigquery:"):
+            table_ref = fully_qualified_name.replace("bigquery:", "")
+            try:
+                return self.from_bigquery_table_ref(table_ref)
+            except ValueError:
+                return None
+
+        # Dataplex resource format: "//bigquery.googleapis.com/..."
+        if fully_qualified_name.startswith("//"):
+            return self.from_dataplex_entry_source(fully_qualified_name)
+
+        # Unknown format
+        return None
+
     @staticmethod
     def from_dataplex_entry_source(resource: str) -> Optional[str]:
         """

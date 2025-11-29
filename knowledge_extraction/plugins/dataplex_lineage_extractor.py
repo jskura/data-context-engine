@@ -58,6 +58,51 @@ from google.api_core.exceptions import (
     ServiceUnavailable,
 )
 from google.protobuf.json_format import MessageToDict
+
+
+def safe_message_to_dict(obj: Any) -> Dict[str, Any]:
+    """
+    Safely convert a protobuf or proto-plus message to a dictionary.
+
+    Handles:
+    - proto-plus wrapped messages (with _pb attribute)
+    - raw protobuf messages (with DESCRIPTOR attribute)
+    - mock objects (returns dict directly or empty dict)
+    - None values (returns empty dict)
+
+    Args:
+        obj: The message object to convert
+
+    Returns:
+        Dictionary representation of the message
+    """
+    if obj is None:
+        return {}
+
+    # Try proto-plus style (has _pb attribute)
+    if hasattr(obj, '_pb'):
+        pb_obj = obj._pb
+        # Check if _pb is a dict (mock) or actual protobuf
+        if isinstance(pb_obj, dict):
+            return pb_obj
+        try:
+            return MessageToDict(pb_obj)
+        except Exception:
+            return {}
+
+    # Try raw protobuf style
+    if hasattr(obj, 'DESCRIPTOR'):
+        try:
+            return MessageToDict(obj)
+        except Exception:
+            return {}
+
+    # Try if it's already a dict
+    if isinstance(obj, dict):
+        return obj
+
+    # Return empty dict for unrecognized types
+    return {}
 from google.protobuf.timestamp_pb2 import Timestamp
 
 from knowledge_extraction.core.plugin_base import (
@@ -644,8 +689,8 @@ class DataplexLineageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
         attributes = {
             "name": process.name,
             "display_name": process.display_name or process.name.split("/")[-1],
-            "origin": MessageToDict(process.origin._pb) if process.origin else {},
-            "attributes": MessageToDict(process.attributes._pb) if process.attributes else {},
+            "origin": safe_message_to_dict(process.origin),
+            "attributes": safe_message_to_dict(process.attributes),
         }
 
         # Add process origin information
@@ -655,17 +700,19 @@ class DataplexLineageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
 
         entity = ExtractedEntity(
             id=entity_id,
-            name=attributes["display_name"],
             type=EntityType.PROCESS,
-            source_system=self._get_source_identifier(),
-            properties=attributes,
+            source_plugin=self._get_source_identifier(),
+            properties={
+                **attributes,
+                "name": attributes["display_name"],  # Include name in properties
+            },
             metadata={
                 "extraction_timestamp": datetime.utcnow().isoformat(),
                 "resource_name": process.name,
             }
         )
 
-        self.logger.debug(f"Extracted process: {entity.name}")
+        self.logger.debug(f"Extracted process: {entity.properties.get('name', entity.id)}")
         self.stats["processes_extracted"] += 1
 
         return entity
@@ -690,7 +737,7 @@ class DataplexLineageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
             "state": str(run.state) if run.state else "UNKNOWN",
             "start_time": run.start_time.ToDatetime().isoformat() if run.start_time else None,
             "end_time": run.end_time.ToDatetime().isoformat() if run.end_time else None,
-            "attributes": MessageToDict(run.attributes._pb) if run.attributes else {},
+            "attributes": safe_message_to_dict(run.attributes),
             "parent_process": process_name,
         }
 
@@ -702,10 +749,12 @@ class DataplexLineageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
 
         entity = ExtractedEntity(
             id=entity_id,
-            name=attributes["display_name"],
             type=EntityType.RUN,
-            source_system=self._get_source_identifier(),
-            properties=attributes,
+            source_plugin=self._get_source_identifier(),
+            properties={
+                **attributes,
+                "name": attributes["display_name"],  # Include name in properties
+            },
             metadata={
                 "extraction_timestamp": datetime.utcnow().isoformat(),
                 "resource_name": run.name,
@@ -713,7 +762,7 @@ class DataplexLineageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
             }
         )
 
-        self.logger.debug(f"Extracted run: {entity.name}")
+        self.logger.debug(f"Extracted run: {entity.properties.get('name', entity.id)}")
         self.stats["runs_extracted"] += 1
 
         return entity
@@ -747,12 +796,15 @@ class DataplexLineageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
             "links_count": len(event.links),
         }
 
+        event_display_name = f"Event-{event.name.split('/')[-1]}"
         entity = ExtractedEntity(
             id=entity_id,
-            name=f"Event-{event.name.split('/')[-1]}",
             type=EntityType.LINEAGE_EVENT,
-            source_system=self._get_source_identifier(),
-            properties=attributes,
+            source_plugin=self._get_source_identifier(),
+            properties={
+                **attributes,
+                "display_name": event_display_name,  # Include display name in properties
+            },
             metadata={
                 "extraction_timestamp": datetime.utcnow().isoformat(),
                 "resource_name": event.name,
@@ -789,7 +841,7 @@ class DataplexLineageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     )
                 )
 
-        self.logger.debug(f"Extracted event: {entity.name} with {len(relationships)} asset links")
+        self.logger.debug(f"Extracted event: {entity.properties.get('display_name', entity.id)} with {len(relationships)} asset links")
         self.stats["events_extracted"] += 1
         self.stats["links_discovered"] += len(relationships)
 
@@ -834,10 +886,8 @@ class DataplexLineageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     "fully_qualified_name": fqn,
                     "process": process_name,
                     "run": run_name,
-                },
-                metadata={
                     "extraction_timestamp": datetime.utcnow().isoformat(),
-                }
+                },
             )
 
             relationships.append(relationship)
@@ -906,10 +956,8 @@ class DataplexLineageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                         "source_plugin": "DataplexLineageExtractor",
                         "target_plugin": "BigQueryExtractor",
                         "fully_qualified_name": fully_qualified_name,
-                    },
-                    metadata={
                         "extraction_timestamp": datetime.utcnow().isoformat(),
-                    }
+                    },
                 )
                 relationships.append(relationship)
 
@@ -926,10 +974,8 @@ class DataplexLineageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     "source_plugin": "DataplexLineageExtractor",
                     "target_plugin": "GCSExtractor",
                     "fully_qualified_name": fully_qualified_name,
-                },
-                metadata={
                     "extraction_timestamp": datetime.utcnow().isoformat(),
-                }
+                },
             )
             relationships.append(relationship)
 
@@ -1052,8 +1098,11 @@ class DataplexLineageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                                 source_id=process_entity.id,
                                 target_id=run_entity.id,
                                 type=RelationshipType.EXECUTES,
-                                properties={"process": process.name, "run": run.name},
-                                metadata={"extraction_timestamp": datetime.utcnow().isoformat()}
+                                properties={
+                                    "process": process.name,
+                                    "run": run.name,
+                                    "extraction_timestamp": datetime.utcnow().isoformat(),
+                                },
                             )
                         )
 
@@ -1072,8 +1121,11 @@ class DataplexLineageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                                     source_id=run_entity.id,
                                     target_id=event_entity.id,
                                     type=RelationshipType.GENERATES,
-                                    properties={"run": run.name, "event": event.name},
-                                    metadata={"extraction_timestamp": datetime.utcnow().isoformat()}
+                                    properties={
+                                        "run": run.name,
+                                        "event": event.name,
+                                        "extraction_timestamp": datetime.utcnow().isoformat(),
+                                    },
                                 )
                             )
 

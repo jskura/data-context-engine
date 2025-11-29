@@ -256,7 +256,7 @@ class TestEntityExtraction:
         entity = lineage_extractor._extract_process(mock_process)
 
         assert entity.type == EntityType.PROCESS
-        assert entity.name == "BigQuery Copy Job"
+        assert entity.properties["name"] == "BigQuery Copy Job"
         assert "bigquery_job_123" in entity.id
         assert entity.properties["origin_type"] == "BIGQUERY"
         assert entity.properties["origin_name"] == "job_abc123"
@@ -268,7 +268,7 @@ class TestEntityExtraction:
         entity = lineage_extractor._extract_process(mock_process)
 
         assert entity.type == EntityType.PROCESS
-        assert entity.name == "Dataflow Pipeline"
+        assert entity.properties["name"] == "Dataflow Pipeline"
         assert entity.properties["origin_type"] == "DATAFLOW"
         assert entity.properties["origin_name"] == "dataflow_job_xyz789"
 

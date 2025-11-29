@@ -77,6 +77,10 @@ class PluginMetadata:
         author: Plugin author
         supported_sources: List of source types this plugin supports
         requires_credentials: Whether plugin requires authentication
+        entity_types: List of entity types this plugin can extract
+        relationship_types: List of relationship types this plugin can create
+        supports_incremental: Whether plugin supports incremental extraction
+        supports_batch: Whether plugin supports batch extraction
     """
 
     name: str
@@ -85,6 +89,10 @@ class PluginMetadata:
     author: str = "Unknown"
     supported_sources: List[str] = field(default_factory=list)
     requires_credentials: bool = False
+    entity_types: List[Any] = field(default_factory=list)
+    relationship_types: List[Any] = field(default_factory=list)
+    supports_incremental: bool = False
+    supports_batch: bool = True
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert metadata to dictionary."""
@@ -95,6 +103,10 @@ class PluginMetadata:
             "author": self.author,
             "supported_sources": self.supported_sources,
             "requires_credentials": self.requires_credentials,
+            "entity_types": [str(e) for e in self.entity_types],
+            "relationship_types": [str(r) for r in self.relationship_types],
+            "supports_incremental": self.supports_incremental,
+            "supports_batch": self.supports_batch,
         }
 
 

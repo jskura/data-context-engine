@@ -2,6 +2,7 @@
 Unit tests for PluginManager.
 
 Tests the PluginManager class and plugin orchestration functionality.
+These tests mock Neo4j connections to run without requiring a live database.
 """
 
 import pytest
@@ -37,6 +38,68 @@ from knowledge_extraction.core.exceptions import (
     StorageException,
     PluginException,
 )
+
+
+# Module-level mock for Neo4jAdapter to prevent actual database connections
+@pytest.fixture(autouse=True)
+def mock_neo4j_adapter():
+    """Auto-use fixture to mock Neo4jAdapter for all tests in this module."""
+    with patch('knowledge_extraction.storage.neo4j_adapter.Neo4jAdapter') as mock:
+        mock_adapter = Mock()
+        mock_adapter.is_connected.return_value = True
+        mock_adapter.config = Mock()
+        mock_adapter.config.uri = "bolt://localhost:7687"
+        mock_adapter.config.database = "test"
+        mock.return_value = mock_adapter
+        yield mock
+
+
+def create_test_entity(entity_id: str = "test:1", entity_type=EntityType.TABLE) -> ExtractedEntity:
+    """Create a test entity with proper constructor arguments."""
+    return ExtractedEntity(
+        id=entity_id,
+        type=entity_type,
+        source_plugin="MockPlugin",
+        properties={"name": "test_table"},
+    )
+
+
+def create_mock_plugin_module(plugin_class=None):
+    """
+    Create a properly mocked plugin module for testing.
+
+    Args:
+        plugin_class: Optional plugin class to use.
+                     If None, uses MockPlugin directly.
+
+    Returns:
+        Mock module with MockPlugin and MockPluginConfig properly set.
+    """
+    mock_module = Mock(spec=[])
+    mock_module.MockPlugin = plugin_class if plugin_class else MockPlugin
+    # Explicitly set config class to None to prevent Mock from auto-generating
+    mock_module.MockPluginConfig = None
+    return mock_module
+
+
+def create_configured_mock_plugin_class(entities_to_yield=None, should_fail=False):
+    """
+    Create a MockPlugin class configured with specific behavior.
+
+    This returns a class (not instance) that can be used with create_mock_plugin_module.
+
+    Args:
+        entities_to_yield: Optional list of entities to yield during extraction.
+        should_fail: Whether the plugin should fail during extraction.
+
+    Returns:
+        A MockPlugin subclass with the configured behavior.
+    """
+    class ConfiguredMockPlugin(MockPlugin):
+        def __init__(self, config):
+            super().__init__(config, entities_to_yield=entities_to_yield, should_fail=should_fail)
+
+    return ConfiguredMockPlugin
 
 
 class MockPlugin(KnowledgeExtractorPlugin):
@@ -90,14 +153,7 @@ class TestPluginExecutionResult:
     def test_create_successful_result(self):
         """Test creating a successful execution result."""
         extraction_result = ExtractionResult(
-            entities=[
-                ExtractedEntity(
-                    id="test:1",
-                    type=EntityType.TABLE,
-                    name="test_table",
-                    properties={}
-                )
-            ]
+            entities=[create_test_entity()]
         )
 
         result = PluginExecutionResult(
@@ -188,21 +244,16 @@ class TestPluginManager:
         assert len(manager.plugins) == 0
         assert len(manager.execution_results) == 0
 
-    @patch('knowledge_extraction.manager.plugin_manager.Neo4jAdapter')
-    def test_initialize_storage(self, mock_neo4j, manager_config):
+    def test_initialize_storage(self, manager_config, mock_neo4j_adapter):
         """Test storage adapter initialization."""
-        mock_adapter = Mock()
-        mock_neo4j.return_value = mock_adapter
-
         manager = PluginManager(manager_config)
         manager._initialize_storage()
 
         assert manager.storage_adapter is not None
-        mock_neo4j.assert_called_once()
-        mock_adapter.connect.assert_called_once()
+        mock_neo4j_adapter.assert_called_once()
+        mock_neo4j_adapter.return_value.connect.assert_called_once()
 
-    @patch('knowledge_extraction.manager.plugin_manager.Neo4jAdapter')
-    def test_initialize_storage_unsupported_type(self, mock_neo4j, manager_config):
+    def test_initialize_storage_unsupported_type(self, manager_config):
         """Test initialization fails with unsupported storage type."""
         manager_config.storage_config.type = "unsupported"
         manager = PluginManager(manager_config)
@@ -210,18 +261,10 @@ class TestPluginManager:
         with pytest.raises(ConfigurationException, match="Unsupported storage type"):
             manager._initialize_storage()
 
-    @patch('knowledge_extraction.manager.plugin_manager.Neo4jAdapter')
     @patch('knowledge_extraction.manager.plugin_manager.importlib.import_module')
-    def test_load_plugins(self, mock_import, mock_neo4j, manager_config):
+    def test_load_plugins(self, mock_import, manager_config, mock_neo4j_adapter):
         """Test loading plugins."""
-        # Mock the storage
-        mock_adapter = Mock()
-        mock_neo4j.return_value = mock_adapter
-
-        # Mock the plugin module
-        mock_module = Mock()
-        mock_module.MockPlugin = MockPlugin
-        mock_import.return_value = mock_module
+        mock_import.return_value = create_mock_plugin_module()
 
         manager = PluginManager(manager_config)
         manager._initialize_storage()
@@ -231,21 +274,13 @@ class TestPluginManager:
         assert "Plugin1" in manager.plugins
         assert "Plugin2" in manager.plugins
 
-    @patch('knowledge_extraction.manager.plugin_manager.Neo4jAdapter')
     @patch('knowledge_extraction.manager.plugin_manager.importlib.import_module')
-    def test_load_plugins_skip_disabled(self, mock_import, mock_neo4j, manager_config):
+    def test_load_plugins_skip_disabled(self, mock_import, manager_config, mock_neo4j_adapter):
         """Test that disabled plugins are skipped."""
         # Disable one plugin
         manager_config.plugin_configs[1].enabled = False
 
-        # Mock the storage
-        mock_adapter = Mock()
-        mock_neo4j.return_value = mock_adapter
-
-        # Mock the plugin module
-        mock_module = Mock()
-        mock_module.MockPlugin = MockPlugin
-        mock_import.return_value = mock_module
+        mock_import.return_value = create_mock_plugin_module()
 
         manager = PluginManager(manager_config)
         manager._initialize_storage()
@@ -255,14 +290,10 @@ class TestPluginManager:
         assert "Plugin1" in manager.plugins
         assert "Plugin2" not in manager.plugins
 
-    @patch('knowledge_extraction.manager.plugin_manager.Neo4jAdapter')
     @patch('knowledge_extraction.manager.plugin_manager.importlib.import_module')
-    def test_instantiate_plugin(self, mock_import, mock_neo4j, manager_config):
+    def test_instantiate_plugin(self, mock_import, manager_config):
         """Test instantiating a plugin."""
-        # Mock the plugin module
-        mock_module = Mock()
-        mock_module.MockPlugin = MockPlugin
-        mock_import.return_value = mock_module
+        mock_import.return_value = create_mock_plugin_module()
 
         manager = PluginManager(manager_config)
 
@@ -282,31 +313,12 @@ class TestPluginManager:
         with pytest.raises(ConfigurationException, match="not found"):
             manager._instantiate_plugin(manager_config.plugin_configs[0])
 
-    @patch('knowledge_extraction.manager.plugin_manager.Neo4jAdapter')
     @patch('knowledge_extraction.manager.plugin_manager.importlib.import_module')
-    def test_run_single_plugin_success(self, mock_import, mock_neo4j, manager_config):
+    def test_run_single_plugin_success(self, mock_import, manager_config, mock_neo4j_adapter):
         """Test running a single plugin successfully."""
-        # Create mock plugin with entities
-        test_entity = ExtractedEntity(
-            id="test:1",
-            type=EntityType.TABLE,
-            name="test_table",
-            properties={},
-        )
-
-        # Mock the storage
-        mock_adapter = Mock()
-        mock_adapter.is_connected.return_value = True
-        mock_neo4j.return_value = mock_adapter
-
-        # Mock the plugin module
-        mock_module = Mock()
-
-        def create_plugin(config):
-            return MockPlugin(config, entities_to_yield=[test_entity])
-
-        mock_module.MockPlugin = create_plugin
-        mock_import.return_value = mock_module
+        test_entity = create_test_entity()
+        plugin_class = create_configured_mock_plugin_class(entities_to_yield=[test_entity])
+        mock_import.return_value = create_mock_plugin_module(plugin_class)
 
         manager = PluginManager(manager_config)
         manager.initialize()
@@ -318,23 +330,11 @@ class TestPluginManager:
         assert len(result.extraction_result.entities) == 1
         assert result.error is None
 
-    @patch('knowledge_extraction.manager.plugin_manager.Neo4jAdapter')
     @patch('knowledge_extraction.manager.plugin_manager.importlib.import_module')
-    def test_run_single_plugin_failure(self, mock_import, mock_neo4j, manager_config):
+    def test_run_single_plugin_failure(self, mock_import, manager_config, mock_neo4j_adapter):
         """Test running a plugin that fails."""
-        # Mock the storage
-        mock_adapter = Mock()
-        mock_adapter.is_connected.return_value = True
-        mock_neo4j.return_value = mock_adapter
-
-        # Mock the plugin module
-        mock_module = Mock()
-
-        def create_plugin(config):
-            return MockPlugin(config, should_fail=True)
-
-        mock_module.MockPlugin = create_plugin
-        mock_import.return_value = mock_module
+        plugin_class = create_configured_mock_plugin_class(should_fail=True)
+        mock_import.return_value = create_mock_plugin_module(plugin_class)
 
         manager = PluginManager(manager_config)
         manager.initialize()
@@ -345,30 +345,12 @@ class TestPluginManager:
         assert result.extraction_result is None
         assert result.error is not None
 
-    @patch('knowledge_extraction.manager.plugin_manager.Neo4jAdapter')
     @patch('knowledge_extraction.manager.plugin_manager.importlib.import_module')
-    def test_run_all_sequential(self, mock_import, mock_neo4j, manager_config):
+    def test_run_all_sequential(self, mock_import, manager_config, mock_neo4j_adapter):
         """Test running all plugins sequentially."""
-        test_entity = ExtractedEntity(
-            id="test:1",
-            type=EntityType.TABLE,
-            name="test_table",
-            properties={},
-        )
-
-        # Mock the storage
-        mock_adapter = Mock()
-        mock_adapter.is_connected.return_value = True
-        mock_neo4j.return_value = mock_adapter
-
-        # Mock the plugin module
-        mock_module = Mock()
-
-        def create_plugin(config):
-            return MockPlugin(config, entities_to_yield=[test_entity])
-
-        mock_module.MockPlugin = create_plugin
-        mock_import.return_value = mock_module
+        test_entity = create_test_entity()
+        plugin_class = create_configured_mock_plugin_class(entities_to_yield=[test_entity])
+        mock_import.return_value = create_mock_plugin_module(plugin_class)
 
         manager = PluginManager(manager_config)
         manager.config.global_config.parallel_execution = False
@@ -380,30 +362,12 @@ class TestPluginManager:
         assert len(result.entities) == 2  # One from each plugin
         assert len(manager.execution_results) == 2
 
-    @patch('knowledge_extraction.manager.plugin_manager.Neo4jAdapter')
     @patch('knowledge_extraction.manager.plugin_manager.importlib.import_module')
-    def test_run_all_parallel(self, mock_import, mock_neo4j, manager_config):
+    def test_run_all_parallel(self, mock_import, manager_config, mock_neo4j_adapter):
         """Test running all plugins in parallel."""
-        test_entity = ExtractedEntity(
-            id="test:1",
-            type=EntityType.TABLE,
-            name="test_table",
-            properties={},
-        )
-
-        # Mock the storage
-        mock_adapter = Mock()
-        mock_adapter.is_connected.return_value = True
-        mock_neo4j.return_value = mock_adapter
-
-        # Mock the plugin module
-        mock_module = Mock()
-
-        def create_plugin(config):
-            return MockPlugin(config, entities_to_yield=[test_entity])
-
-        mock_module.MockPlugin = create_plugin
-        mock_import.return_value = mock_module
+        test_entity = create_test_entity()
+        plugin_class = create_configured_mock_plugin_class(entities_to_yield=[test_entity])
+        mock_import.return_value = create_mock_plugin_module(plugin_class)
 
         manager = PluginManager(manager_config)
         manager.config.global_config.parallel_execution = True
@@ -416,28 +380,12 @@ class TestPluginManager:
         assert len(result.entities) == 2
         assert len(manager.execution_results) == 2
 
-    @patch('knowledge_extraction.manager.plugin_manager.Neo4jAdapter')
     @patch('knowledge_extraction.manager.plugin_manager.importlib.import_module')
-    def test_run_all_stop_on_error(self, mock_import, mock_neo4j, manager_config):
+    def test_run_all_stop_on_error(self, mock_import, manager_config, mock_neo4j_adapter):
         """Test run_all stops on error when configured."""
-        # Mock the storage
-        mock_adapter = Mock()
-        mock_adapter.is_connected.return_value = True
-        mock_neo4j.return_value = mock_adapter
-
-        # Mock the plugin module with one failing plugin
-        mock_module = Mock()
-
-        call_count = [0]
-
-        def create_plugin(config):
-            call_count[0] += 1
-            # First plugin fails, second should succeed
-            should_fail = call_count[0] == 1
-            return MockPlugin(config, should_fail=should_fail)
-
-        mock_module.MockPlugin = create_plugin
-        mock_import.return_value = mock_module
+        # Use a failing plugin - all instances will fail
+        plugin_class = create_configured_mock_plugin_class(should_fail=True)
+        mock_import.return_value = create_mock_plugin_module(plugin_class)
 
         manager = PluginManager(manager_config)
         manager.config.global_config.stop_on_error = True
@@ -449,30 +397,12 @@ class TestPluginManager:
         # Should have stopped after first failure
         assert len(manager.execution_results) <= 1
 
-    @patch('knowledge_extraction.manager.plugin_manager.Neo4jAdapter')
     @patch('knowledge_extraction.manager.plugin_manager.importlib.import_module')
-    def test_run_plugin_by_name(self, mock_import, mock_neo4j, manager_config):
+    def test_run_plugin_by_name(self, mock_import, manager_config, mock_neo4j_adapter):
         """Test running a specific plugin by name."""
-        test_entity = ExtractedEntity(
-            id="test:1",
-            type=EntityType.TABLE,
-            name="test_table",
-            properties={},
-        )
-
-        # Mock the storage
-        mock_adapter = Mock()
-        mock_adapter.is_connected.return_value = True
-        mock_neo4j.return_value = mock_adapter
-
-        # Mock the plugin module
-        mock_module = Mock()
-
-        def create_plugin(config):
-            return MockPlugin(config, entities_to_yield=[test_entity])
-
-        mock_module.MockPlugin = create_plugin
-        mock_import.return_value = mock_module
+        test_entity = create_test_entity()
+        plugin_class = create_configured_mock_plugin_class(entities_to_yield=[test_entity])
+        mock_import.return_value = create_mock_plugin_module(plugin_class)
 
         manager = PluginManager(manager_config)
         manager.initialize()
@@ -482,19 +412,10 @@ class TestPluginManager:
         assert result is not None
         assert len(result.entities) == 1
 
-    @patch('knowledge_extraction.manager.plugin_manager.Neo4jAdapter')
     @patch('knowledge_extraction.manager.plugin_manager.importlib.import_module')
-    def test_run_plugin_not_found(self, mock_import, mock_neo4j, manager_config):
+    def test_run_plugin_not_found(self, mock_import, manager_config, mock_neo4j_adapter):
         """Test running a plugin that doesn't exist."""
-        # Mock the storage
-        mock_adapter = Mock()
-        mock_adapter.is_connected.return_value = True
-        mock_neo4j.return_value = mock_adapter
-
-        # Mock the plugin module
-        mock_module = Mock()
-        mock_module.MockPlugin = MockPlugin
-        mock_import.return_value = mock_module
+        mock_import.return_value = create_mock_plugin_module()
 
         manager = PluginManager(manager_config)
         manager.initialize()
@@ -509,18 +430,10 @@ class TestPluginManager:
         with pytest.raises(StorageException, match="not initialized"):
             manager.run_all()
 
-    @patch('knowledge_extraction.manager.plugin_manager.Neo4jAdapter')
     @patch('knowledge_extraction.manager.plugin_manager.importlib.import_module')
-    def test_list_plugins(self, mock_import, mock_neo4j, manager_config):
+    def test_list_plugins(self, mock_import, manager_config, mock_neo4j_adapter):
         """Test listing all plugins."""
-        # Mock the storage
-        mock_adapter = Mock()
-        mock_neo4j.return_value = mock_adapter
-
-        # Mock the plugin module
-        mock_module = Mock()
-        mock_module.MockPlugin = MockPlugin
-        mock_import.return_value = mock_module
+        mock_import.return_value = create_mock_plugin_module()
 
         manager = PluginManager(manager_config)
         manager.initialize()
@@ -532,35 +445,19 @@ class TestPluginManager:
         assert plugins[0]["enabled"] is True
         assert plugins[0]["status"] == "validated"
 
-    @patch('knowledge_extraction.manager.plugin_manager.Neo4jAdapter')
     @patch('knowledge_extraction.manager.plugin_manager.importlib.import_module')
-    def test_get_statistics(self, mock_import, mock_neo4j, manager_config):
+    def test_get_statistics(self, mock_import, manager_config, mock_neo4j_adapter):
         """Test getting statistics."""
-        # Mock the storage
-        mock_adapter = Mock()
-        mock_adapter.is_connected.return_value = True
+        # Configure the mock adapter from fixture
         from knowledge_extraction.core.storage_adapter import StorageStatistics
-        mock_adapter.get_statistics.return_value = StorageStatistics(
+        mock_neo4j_adapter.return_value.get_statistics.return_value = StorageStatistics(
             nodes_created=10,
             relationships_created=5,
         )
-        mock_neo4j.return_value = mock_adapter
 
-        # Mock the plugin module
-        mock_module = Mock()
-
-        test_entity = ExtractedEntity(
-            id="test:1",
-            type=EntityType.TABLE,
-            name="test_table",
-            properties={},
-        )
-
-        def create_plugin(config):
-            return MockPlugin(config, entities_to_yield=[test_entity])
-
-        mock_module.MockPlugin = create_plugin
-        mock_import.return_value = mock_module
+        test_entity = create_test_entity()
+        plugin_class = create_configured_mock_plugin_class(entities_to_yield=[test_entity])
+        mock_import.return_value = create_mock_plugin_module(plugin_class)
 
         manager = PluginManager(manager_config)
         manager.initialize()
@@ -577,21 +474,10 @@ class TestPluginManager:
         assert stats["manager"]["total_plugins"] == 2
         assert stats["execution"]["successful_runs"] == 2
 
-    @patch('knowledge_extraction.manager.plugin_manager.Neo4jAdapter')
     @patch('knowledge_extraction.manager.plugin_manager.importlib.import_module')
-    def test_health_check(self, mock_import, mock_neo4j, manager_config):
+    def test_health_check(self, mock_import, manager_config, mock_neo4j_adapter):
         """Test health check."""
-        # Mock the storage
-        mock_adapter = Mock()
-        mock_adapter.is_connected.return_value = True
-        mock_adapter.config.uri = "bolt://localhost:7687"
-        mock_adapter.config.database = "test"
-        mock_neo4j.return_value = mock_adapter
-
-        # Mock the plugin module
-        mock_module = Mock()
-        mock_module.MockPlugin = MockPlugin
-        mock_import.return_value = mock_module
+        mock_import.return_value = create_mock_plugin_module()
 
         manager = PluginManager(manager_config)
         manager.initialize()
@@ -602,23 +488,18 @@ class TestPluginManager:
         assert "storage" in health["components"]
         assert health["components"]["storage"]["status"] == "healthy"
 
-    @patch('knowledge_extraction.manager.plugin_manager.Neo4jAdapter')
-    def test_close(self, mock_neo4j, manager_config):
+    def test_close(self, manager_config, mock_neo4j_adapter):
         """Test closing manager."""
-        mock_adapter = Mock()
-        mock_neo4j.return_value = mock_adapter
-
         manager = PluginManager(manager_config)
         manager._initialize_storage()
 
         manager.close()
 
-        mock_adapter.close.assert_called_once()
+        mock_neo4j_adapter.return_value.close.assert_called_once()
         assert len(manager.plugins) == 0
 
     @patch('knowledge_extraction.manager.plugin_manager.ConfigLoader')
-    @patch('knowledge_extraction.manager.plugin_manager.Neo4jAdapter')
-    def test_from_yaml(self, mock_neo4j, mock_config_loader, tmp_path):
+    def test_from_yaml(self, mock_config_loader, tmp_path, mock_neo4j_adapter):
         """Test creating manager from YAML file."""
         config_file = tmp_path / "config.yaml"
         config_file.write_text("test: config")
@@ -642,21 +523,13 @@ class TestPluginManager:
         assert isinstance(manager, PluginManager)
         mock_config_loader.load_from_file.assert_called_once()
 
-    @patch('knowledge_extraction.manager.plugin_manager.Neo4jAdapter')
     @patch('knowledge_extraction.manager.plugin_manager.importlib.import_module')
-    def test_context_manager(self, mock_import, mock_neo4j, manager_config):
+    def test_context_manager(self, mock_import, manager_config, mock_neo4j_adapter):
         """Test using PluginManager as context manager."""
-        mock_adapter = Mock()
-        mock_adapter.is_connected.return_value = True
-        mock_neo4j.return_value = mock_adapter
-
-        # Mock the plugin module
-        mock_module = Mock()
-        mock_module.MockPlugin = MockPlugin
-        mock_import.return_value = mock_module
+        mock_import.return_value = create_mock_plugin_module()
 
         with PluginManager(manager_config) as manager:
             assert manager.storage_adapter is not None
 
         # Should have called close
-        mock_adapter.close.assert_called()
+        mock_neo4j_adapter.return_value.close.assert_called()
