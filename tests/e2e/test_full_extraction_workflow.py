@@ -145,7 +145,7 @@ class TestFullExtractionWorkflow:
         entities, relationships = collect_extraction_results(extractor)
 
         # Build entity ID set
-        entity_ids = {e.source_id for e in entities}
+        entity_ids = {e.id for e in entities}
 
         # Validate all relationships reference existing entities
         invalid_refs = []
@@ -170,7 +170,7 @@ class TestFullExtractionWorkflow:
         # Find test_analytics dataset
         datasets = [e for e in entities if e.type == EntityType.DATASET]
         test_analytics = next(
-            (d for d in datasets if "test_analytics" in d.properties.get("dataset_id", d.name)),
+            (d for d in datasets if "test_analytics" in d.properties.get("dataset_id", "")),
             None
         )
         assert test_analytics is not None, "Should find test_analytics dataset"
@@ -178,7 +178,7 @@ class TestFullExtractionWorkflow:
         # Find CONTAINS relationships from this dataset
         contains_from_dataset = [
             r for r in relationships
-            if r.source_id == test_analytics.source_id
+            if r.source_id == test_analytics.id
             and r.type == RelationshipType.CONTAINS
         ]
 
@@ -191,12 +191,13 @@ class TestFullExtractionWorkflow:
             first_table = tables[0]
             has_column_from_table = [
                 r for r in relationships
-                if r.source_id == first_table.source_id
+                if r.source_id == first_table.id
                 and r.type == RelationshipType.HAS_COLUMN
             ]
             # Table should have at least 1 column
+            table_name = first_table.properties.get("name") or first_table.properties.get("table_id", "unknown")
             assert len(has_column_from_table) >= 1, \
-                f"Table {first_table.name} should have at least 1 column"
+                f"Table {table_name} should have at least 1 column"
 
     def test_metadata_completeness(self, test_config):
         """Test that extracted metadata is complete."""
@@ -216,8 +217,9 @@ class TestFullExtractionWorkflow:
         columns = [e for e in entities if e.type == EntityType.COLUMN]
         for col in columns:
             data_type = col.properties.get("data_type") or col.properties.get("type")
+            col_name = col.properties.get("name", col.id)
             assert data_type is not None, \
-                f"Column {col.name} should have data_type"
+                f"Column {col_name} should have data_type"
 
     def test_incremental_extraction_capability(self, test_config):
         """Test that extraction produces consistent results for incremental updates."""
@@ -227,19 +229,22 @@ class TestFullExtractionWorkflow:
             datasets=["test_analytics"],
         )
         entities1, _ = collect_extraction_results(extractor1)
-        ids1 = {e.source_id for e in entities1}
+        ids1 = {e.id for e in entities1}
 
         extractor2 = create_extractor(
             test_config,
             datasets=["test_analytics"],
         )
         entities2, _ = collect_extraction_results(extractor2)
-        ids2 = {e.source_id for e in entities2}
+        ids2 = {e.id for e in entities2}
 
-        # Should produce same source_ids (idempotent)
-        assert ids1 == ids2, "Extraction should produce consistent source_ids"
+        # Should produce same ids (idempotent)
+        assert ids1 == ids2, "Extraction should produce consistent entity ids"
 
-        # Names should also match
-        names1 = {e.name for e in entities1}
-        names2 = {e.name for e in entities2}
+        # Get names from properties for comparison
+        def get_name(e):
+            return e.properties.get("name") or e.properties.get("dataset_id") or e.properties.get("table_id") or e.id
+
+        names1 = {get_name(e) for e in entities1}
+        names2 = {get_name(e) for e in entities2}
         assert names1 == names2, "Extraction should produce consistent entity names"

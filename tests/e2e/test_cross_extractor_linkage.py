@@ -57,7 +57,7 @@ class TestCrossExtractorLinkage:
     """Test cross-extractor entity linkage capabilities."""
 
     def test_entity_source_ids_unique(self, test_config):
-        """Test that all extracted entities have unique source_ids."""
+        """Test that all extracted entities have unique ids."""
         extractor = create_extractor(
             test_config,
             datasets=["test_analytics", "test_raw"],
@@ -65,12 +65,12 @@ class TestCrossExtractorLinkage:
         )
         entities, _ = collect_extraction_results(extractor)
 
-        # All entities should have unique source_ids
-        source_ids = [e.source_id for e in entities]
-        assert len(source_ids) == len(set(source_ids)), "All source_ids should be unique"
+        # All entities should have unique ids
+        entity_ids = [e.id for e in entities]
+        assert len(entity_ids) == len(set(entity_ids)), "All entity ids should be unique"
 
-    def test_entity_source_ids_contain_hierarchy(self, test_config):
-        """Test that source_ids contain hierarchical information for linkage."""
+    def test_entity_ids_contain_hierarchy(self, test_config):
+        """Test that entity ids contain hierarchical information for linkage."""
         extractor = create_extractor(
             test_config,
             datasets=["test_analytics"],
@@ -78,13 +78,13 @@ class TestCrossExtractorLinkage:
         )
         entities, _ = collect_extraction_results(extractor)
 
-        # Column source_ids should contain table information
+        # Column ids should contain table information
         columns = [e for e in entities if e.type == EntityType.COLUMN]
         for col in columns:
-            # Column source_id should have enough info to link to parent
-            assert col.source_id is not None
+            # Column id should have enough info to link to parent
+            assert col.id is not None
             # Should contain project, dataset, table info for BigQuery
-            assert test_config["gcp_project_id"] in col.source_id or "bigquery" in col.source_id.lower()
+            assert test_config["gcp_project_id"] in col.id or "bigquery" in col.id.lower()
 
     def test_relationship_entity_references_valid(self, test_config):
         """Test that relationship source/target IDs reference existing entities."""
@@ -96,8 +96,8 @@ class TestCrossExtractorLinkage:
 
         entities, relationships = collect_extraction_results(extractor)
 
-        # Get all entity source_ids
-        entity_ids = {e.source_id for e in entities}
+        # Get all entity ids
+        entity_ids = {e.id for e in entities}
 
         # All relationship source/target IDs should reference existing entities
         for rel in relationships:
@@ -124,10 +124,10 @@ class TestCrossExtractorLinkage:
         # Should produce same number of entities
         assert len(entities1) == len(entities2), "Multiple extractions should produce same entity count"
 
-        # Should produce same source_ids
-        ids1 = {e.source_id for e in entities1}
-        ids2 = {e.source_id for e in entities2}
-        assert ids1 == ids2, "Multiple extractions should produce same source_ids"
+        # Should produce same ids
+        ids1 = {e.id for e in entities1}
+        ids2 = {e.id for e in entities2}
+        assert ids1 == ids2, "Multiple extractions should produce same entity ids"
 
     def test_entity_names_consistent(self, test_config):
         """Test that entity names are consistent and usable for matching."""
@@ -140,10 +140,12 @@ class TestCrossExtractorLinkage:
         # Tables should have clean names (just table name, not full path)
         tables = [e for e in entities if e.type == EntityType.TABLE]
         for table in tables:
-            # Name should be just the table name
-            assert "." not in table.name, f"Table name should not contain dots: {table.name}"
+            # Name should be just the table name (in properties)
+            table_name = table.properties.get("name") or table.properties.get("table_id", "")
+            assert "." not in table_name, f"Table name should not contain dots: {table_name}"
 
         # Datasets should have clean names
         datasets = [e for e in entities if e.type == EntityType.DATASET]
         for dataset in datasets:
-            assert "." not in dataset.name, f"Dataset name should not contain dots: {dataset.name}"
+            dataset_name = dataset.properties.get("name") or dataset.properties.get("dataset_id", "")
+            assert "." not in dataset_name, f"Dataset name should not contain dots: {dataset_name}"

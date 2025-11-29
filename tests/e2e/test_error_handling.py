@@ -183,8 +183,7 @@ class TestErrorHandling:
 
         # All entities should have required fields
         for entity in entities:
-            assert entity.source_id is not None, f"Entity missing source_id"
-            assert entity.name is not None, f"Entity missing name"
+            assert entity.id is not None, f"Entity missing id"
             assert entity.type is not None, f"Entity missing type"
             # Properties should be a dict (can be empty)
             assert isinstance(entity.properties, dict)
