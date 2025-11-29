@@ -10,7 +10,7 @@ These tests validate that the BigQueryExtractor correctly extracts:
 """
 
 import pytest
-from context_engine.extractors.bigquery_extractor import BigQueryExtractor
+from knowledge_extraction.plugins.bigquery_extractor import BigQueryExtractor, BigQueryExtractorConfig
 
 
 @pytest.mark.e2e
