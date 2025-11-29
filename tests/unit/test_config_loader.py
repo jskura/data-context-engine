@@ -330,6 +330,10 @@ storage:
   uri: ${MISSING_VAR}
   user: test
   password: test
+
+plugins:
+  - name: Test
+    plugin_class: TestExtractor
 """
 
         config_file = tmp_path / "config.yaml"

@@ -429,12 +429,16 @@ class TestFiltering:
 
     def test_should_include_process_by_pattern(self, lineage_extractor, mock_process):
         """Test including process by name pattern."""
+        # Clear default exclude patterns (which include ".*test.*" that matches "test-project")
+        lineage_extractor.config.exclude_process_patterns = []
         lineage_extractor.config.process_name_patterns = [".*bigquery.*"]
 
         assert lineage_extractor._should_include_process(mock_process) is True
 
     def test_should_include_process_by_origin(self, lineage_extractor, mock_process):
         """Test filtering process by origin type."""
+        # Clear default exclude patterns (which include ".*test.*" that matches "test-project")
+        lineage_extractor.config.exclude_process_patterns = []
         lineage_extractor.config.process_origins = [ProcessOriginFilter.BIGQUERY]
 
         assert lineage_extractor._should_include_process(mock_process) is True
@@ -600,6 +604,9 @@ class TestExtractIntegration:
         mock_client.list_processes.return_value = iter([process])
         mock_client.list_runs.return_value = iter([run])
         mock_client.list_lineage_events.return_value = iter([event])
+
+        # Clear default exclude patterns that would filter out "test-project"
+        lineage_config.exclude_process_patterns = []
 
         # Run extraction
         extractor = DataplexLineageExtractor(lineage_config)

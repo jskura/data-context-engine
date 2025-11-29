@@ -515,8 +515,14 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
 
             return manifest
 
-        except (ConfigurationException, ValidationException) as e:
-            # These are already properly formatted
+        except ValidationException as e:
+            # Invalid JSON is a parsing error
+            raise ParsingException(
+                f"Failed to parse manifest.json: {e}",
+                details=e.details if hasattr(e, 'details') else {}
+            )
+        except ConfigurationException as e:
+            # Configuration errors (file too large, etc.)
             raise ExtractionException(str(e), details=e.details if hasattr(e, 'details') else {})
         except Exception as e:
             raise ExtractionException(

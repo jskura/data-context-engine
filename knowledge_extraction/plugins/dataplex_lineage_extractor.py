@@ -33,19 +33,25 @@ try:
 except ImportError:
     # Data Lineage API not available - use mocks for testing
     DATALINEAGE_AVAILABLE = False
-    # Define placeholder types
-    Process = type('Process', (), {})
-    Run = type('Run', (), {})
-    LineageEvent = type('LineageEvent', (), {})
-    EventLink = type('EventLink', (), {})
-    EntityReference = type('EntityReference', (), {})
-    SearchLinksRequest = type('SearchLinksRequest', (), {})
-    BatchSearchLinkProcessesRequest = type('BatchSearchLinkProcessesRequest', (), {})
-    ListProcessesRequest = type('ListProcessesRequest', (), {})
-    ListRunsRequest = type('ListRunsRequest', (), {})
-    ListLineageEventsRequest = type('ListLineageEventsRequest', (), {})
-    Origin = type('Origin', (), {})
-    LineageClient = type('LineageClient', (), {})
+    # Define placeholder types that accept kwargs (for test compatibility)
+    class _PlaceholderBase:
+        """Base placeholder class that accepts and stores arbitrary kwargs."""
+        def __init__(self, **kwargs):
+            for key, value in kwargs.items():
+                setattr(self, key, value)
+
+    Process = type('Process', (_PlaceholderBase,), {})
+    Run = type('Run', (_PlaceholderBase,), {})
+    LineageEvent = type('LineageEvent', (_PlaceholderBase,), {})
+    EventLink = type('EventLink', (_PlaceholderBase,), {})
+    EntityReference = type('EntityReference', (_PlaceholderBase,), {})
+    SearchLinksRequest = type('SearchLinksRequest', (_PlaceholderBase,), {})
+    BatchSearchLinkProcessesRequest = type('BatchSearchLinkProcessesRequest', (_PlaceholderBase,), {})
+    ListProcessesRequest = type('ListProcessesRequest', (_PlaceholderBase,), {})
+    ListRunsRequest = type('ListRunsRequest', (_PlaceholderBase,), {})
+    ListLineageEventsRequest = type('ListLineageEventsRequest', (_PlaceholderBase,), {})
+    Origin = type('Origin', (_PlaceholderBase,), {})
+    LineageClient = type('LineageClient', (_PlaceholderBase,), {})
 from google.auth import default
 from google.auth.credentials import Credentials
 from google.oauth2 import service_account

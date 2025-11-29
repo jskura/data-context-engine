@@ -161,12 +161,16 @@ class TestBigQueryExtractor:
             result = extractor.validate_config()
             assert result is True
 
-    def test_validate_config_service_account(self, mock_client):
+    def test_validate_config_service_account(self, mock_client, tmp_path):
         """Test configuration validation with service account."""
+        # Create a temporary credentials file
+        creds_file = tmp_path / "key.json"
+        creds_file.write_text('{"type": "service_account"}')
+
         config = BigQueryExtractorConfig(
             project_id="test-project",
             auth_method=AuthenticationMethod.SERVICE_ACCOUNT,
-            credentials_path="/path/to/key.json",
+            credentials_path=str(creds_file),
         )
 
         mock_credentials = Mock()
@@ -186,10 +190,9 @@ class TestBigQueryExtractor:
             credentials_path="/nonexistent/key.json",
         )
 
-        with patch("knowledge_extraction.plugins.bigquery_extractor.service_account.Credentials.from_service_account_file", side_effect=FileNotFoundError):
-            extractor = BigQueryExtractor(config)
-            with pytest.raises(ConfigurationException, match="Service account key file not found"):
-                extractor.validate_config()
+        extractor = BigQueryExtractor(config)
+        with pytest.raises(ConfigurationException, match="Credentials file not found"):
+            extractor.validate_config()
 
     def test_validate_config_permission_denied(self, mock_client):
         """Test configuration validation fails with permission denied."""
