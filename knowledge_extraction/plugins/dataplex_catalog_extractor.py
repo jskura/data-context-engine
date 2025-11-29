@@ -198,8 +198,6 @@ class DataplexCatalogExtractorConfig(PluginConfig):
 
     def __post_init__(self):
         """Initialize derived fields."""
-        super().__post_init__()
-
         # Auto-generate checkpoint file path
         if self.enable_checkpoints and self.checkpoint_file is None:
             self.checkpoint_file = f"/tmp/dataplex_extraction_{self.project_id}_{self.location}.json"

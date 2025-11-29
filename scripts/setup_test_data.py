@@ -87,39 +87,40 @@ class TestDataManager:
         Returns:
             TestDataCounts with expected entity and relationship counts
         """
-        print(f"🛠️  Setting up test environment in project: {self.project_id}")
+        print(f"[SETUP] Setting up test environment in project: {self.project_id}")
         print(f"   Location: {self.location}")
         print(f"   Row count per table: {row_count}")
 
         # Step 1: Clean up existing test data
-        print("\n1️⃣  Cleaning up existing test data...")
+        print("\n[1/6] Cleaning up existing test data...")
         self._cleanup_test_datasets()
 
         # Step 2: Create test datasets
-        print("\n2️⃣  Creating test datasets...")
+        print("\n[2/6] Creating test datasets...")
         self._create_dataset("test_analytics", "Analytics test data")
         self._create_dataset("test_raw", "Raw test data")
+        time.sleep(3)  # Wait for datasets to be available
 
         # Step 3: Create tables in test_analytics
-        print("\n3️⃣  Creating test_analytics tables...")
+        print("\n[3/6] Creating test_analytics tables...")
         self._create_customers_table(row_count)
         self._create_orders_table(row_count * 2)  # More orders than customers
         self._create_products_table(15)
 
         # Step 4: Create view
-        print("\n4️⃣  Creating test_analytics views...")
+        print("\n[4/6] Creating test_analytics views...")
         self._create_customer_orders_view()
 
         # Step 5: Create tables in test_raw
-        print("\n5️⃣  Creating test_raw tables...")
+        print("\n[5/6] Creating test_raw tables...")
         self._create_events_table(row_count * 5)  # Many events
         self._create_logs_table(row_count * 3)
 
         # Step 6: Verify setup
-        print("\n6️⃣  Verifying test data...")
+        print("\n[6/6] Verifying test data...")
         counts = self._verify_test_data()
 
-        print(f"\n✅ Test environment ready!")
+        print(f"\n[SUCCESS] Test environment ready!")
         print(f"   Datasets: {counts.datasets}")
         print(f"   Tables: {counts.tables}")
         print(f"   Views: {counts.views}")
@@ -131,26 +132,51 @@ class TestDataManager:
 
     def cleanup_test_environment(self):
         """Remove all test datasets and data."""
-        print(f"🗑️  Cleaning up test environment in project: {self.project_id}")
+        print(f"[CLEANUP] Cleaning up test environment in project: {self.project_id}")
         self._cleanup_test_datasets()
-        print("✅ Cleanup complete!")
+        print("[SUCCESS] Cleanup complete!")
 
     def _cleanup_test_datasets(self):
-        """Delete test datasets if they exist."""
+        """Delete tables in test datasets and wait for deletion to complete."""
+        deleted_tables = []
         for dataset_id in ["test_analytics", "test_raw"]:
             full_dataset_id = f"{self.project_id}.{dataset_id}"
             try:
-                self.client.delete_dataset(
-                    full_dataset_id,
-                    delete_contents=True,
-                    not_found_ok=True
-                )
-                print(f"   Deleted dataset: {dataset_id}")
+                # Try to list and delete tables instead of whole dataset
+                dataset_ref = self.client.dataset(dataset_id)
+                tables = list(self.client.list_tables(dataset_ref))
+                for table_item in tables:
+                    self.client.delete_table(table_item.reference)
+                    deleted_tables.append(table_item.reference)
+                    print(f"   Deleted table: {table_item.table_id}")
+                if tables:
+                    print(f"   Cleaned dataset: {dataset_id}")
+                else:
+                    print(f"   Dataset {dataset_id} already empty")
             except Exception as e:
-                print(f"   Warning: Could not delete {dataset_id}: {e}")
+                # Dataset may not exist yet, that's fine
+                print(f"   Dataset {dataset_id} does not exist or is empty")
 
-        # Wait for deletion to propagate
-        time.sleep(2)
+        # Wait for tables to be fully deleted by polling
+        if deleted_tables:
+            print("   Waiting for tables to be fully deleted...")
+            max_wait = 60  # Max 60 seconds
+            for _ in range(max_wait):
+                # Check if any table still exists
+                all_deleted = True
+                for table_ref in deleted_tables:
+                    try:
+                        self.client.get_table(table_ref)
+                        all_deleted = False
+                        break
+                    except NotFound:
+                        pass  # Table is deleted
+                if all_deleted:
+                    print("   All tables fully deleted")
+                    break
+                time.sleep(1)
+            else:
+                print("   Warning: Some tables may still be pending deletion")
 
     def _create_dataset(self, dataset_id: str, description: str):
         """Create a BigQuery dataset."""
@@ -179,24 +205,23 @@ class TestDataManager:
 
         table = bigquery.Table(table_id, schema=schema)
         table.description = "Customer master data"
-        table = self.client.create_table(table, exists_ok=True)
+        created_table = self.client.create_table(table, exists_ok=True)
 
-        # Insert sample data
-        rows = []
+        # Build INSERT statement with VALUES clause
+        values = []
+        countries = ["USA", "Canada", "UK", "Germany"]
         for i in range(1, row_count + 1):
-            rows.append({
-                "customer_id": i,
-                "customer_name": f"Customer {i}",
-                "email": f"customer{i}@test.example.com",
-                "signup_date": str(date(2023, 1, 1)),
-                "country": ["USA", "Canada", "UK", "Germany"][i % 4],
-                "total_orders": i % 10,
-                "lifetime_value": float(i * 100.5),
-            })
+            values.append(
+                f"({i}, 'Customer {i}', 'customer{i}@test.example.com', "
+                f"DATE '2023-01-01', '{countries[i % 4]}', {i % 10}, {float(i * 100.5)})"
+            )
 
-        errors = self.client.insert_rows_json(table, rows)
-        if errors:
-            raise Exception(f"Failed to insert data: {errors}")
+        query = f"""
+        INSERT INTO `{table_id}`
+        (customer_id, customer_name, email, signup_date, country, total_orders, lifetime_value)
+        VALUES {', '.join(values)}
+        """
+        self.client.query(query).result()  # Wait for completion
 
         print(f"   Created customers table with {row_count} rows")
 
@@ -217,21 +242,21 @@ class TestDataManager:
         table.description = "Order transactions"
         table = self.client.create_table(table, exists_ok=True)
 
-        # Insert sample data
-        rows = []
+        # Build INSERT statement
+        values = []
+        statuses = ["completed", "pending", "cancelled"]
         for i in range(1, row_count + 1):
-            rows.append({
-                "order_id": 1000 + i,
-                "customer_id": (i % 20) + 1,  # Reference customers
-                "order_date": str(date(2023, 4, (i % 28) + 1)),
-                "amount": float(50 + (i % 500)),
-                "status": ["completed", "pending", "cancelled"][i % 3],
-                "product_id": (i % 15) + 1,  # Reference products
-            })
+            values.append(
+                f"({1000 + i}, {(i % 20) + 1}, DATE '2023-04-{(i % 28) + 1:02d}', "
+                f"{float(50 + (i % 500))}, '{statuses[i % 3]}', {(i % 15) + 1})"
+            )
 
-        errors = self.client.insert_rows_json(table, rows)
-        if errors:
-            raise Exception(f"Failed to insert data: {errors}")
+        query = f"""
+        INSERT INTO `{table_id}`
+        (order_id, customer_id, order_date, amount, status, product_id)
+        VALUES {', '.join(values)}
+        """
+        self.client.query(query).result()
 
         print(f"   Created orders table with {row_count} rows")
 
@@ -251,21 +276,22 @@ class TestDataManager:
         table.description = "Product catalog"
         table = self.client.create_table(table, exists_ok=True)
 
-        # Insert sample data
+        # Build INSERT statement
+        values = []
         categories = ["Electronics", "Furniture", "Books", "Clothing"]
-        rows = []
         for i in range(1, row_count + 1):
-            rows.append({
-                "product_id": i,
-                "product_name": f"Product {i}",
-                "category": categories[i % len(categories)],
-                "price": float(10 + (i * 15.99)),
-                "in_stock": i % 3 != 0,  # 2/3 in stock
-            })
+            in_stock = "TRUE" if i % 3 != 0 else "FALSE"
+            values.append(
+                f"({i}, 'Product {i}', '{categories[i % len(categories)]}', "
+                f"{float(10 + (i * 15.99))}, {in_stock})"
+            )
 
-        errors = self.client.insert_rows_json(table, rows)
-        if errors:
-            raise Exception(f"Failed to insert data: {errors}")
+        query = f"""
+        INSERT INTO `{table_id}`
+        (product_id, product_name, category, price, in_stock)
+        VALUES {', '.join(values)}
+        """
+        self.client.query(query).result()
 
         print(f"   Created products table with {row_count} rows")
 
@@ -324,25 +350,28 @@ class TestDataManager:
 
         table = self.client.create_table(table, exists_ok=True)
 
-        # Insert sample data
-        rows = []
+        # Build INSERT statement
+        import json
+        values = []
+        event_types = ["page_view", "click", "purchase"]
         base_timestamp = datetime(2023, 5, 1, 10, 0, 0)
         for i in range(1, row_count + 1):
             timestamp = base_timestamp.replace(
                 hour=10 + (i % 14),
                 minute=i % 60
             )
-            rows.append({
-                "event_id": f"evt_{i:06d}",
-                "user_id": (i % 20) + 1,
-                "event_type": ["page_view", "click", "purchase"][i % 3],
-                "event_timestamp": timestamp.isoformat(),
-                "event_data": {"page": f"/page{i % 10}", "duration": i % 300},
-            })
+            event_data = json.dumps({"page": f"/page{i % 10}", "duration": i % 300})
+            values.append(
+                f"('evt_{i:06d}', {(i % 20) + 1}, '{event_types[i % 3]}', "
+                f"TIMESTAMP '{timestamp.isoformat()}', JSON '{event_data}')"
+            )
 
-        errors = self.client.insert_rows_json(table, rows)
-        if errors:
-            raise Exception(f"Failed to insert data: {errors}")
+        query = f"""
+        INSERT INTO `{table_id}`
+        (event_id, user_id, event_type, event_timestamp, event_data)
+        VALUES {', '.join(values)}
+        """
+        self.client.query(query).result()
 
         print(f"   Created events table with {row_count} rows (partitioned + clustered)")
 
@@ -362,8 +391,8 @@ class TestDataManager:
         table.description = "Application logs"
         table = self.client.create_table(table, exists_ok=True)
 
-        # Insert sample data
-        rows = []
+        # Build INSERT statement
+        values = []
         base_timestamp = datetime(2023, 5, 1, 0, 0, 0)
         levels = ["INFO", "WARNING", "ERROR", "DEBUG"]
         for i in range(1, row_count + 1):
@@ -371,17 +400,17 @@ class TestDataManager:
                 hour=i % 24,
                 minute=(i * 5) % 60
             )
-            rows.append({
-                "log_id": f"log_{i:06d}",
-                "timestamp": timestamp.isoformat(),
-                "level": levels[i % len(levels)],
-                "message": f"Test log message {i}",
-                "source": f"service_{(i % 5) + 1}",
-            })
+            values.append(
+                f"('log_{i:06d}', TIMESTAMP '{timestamp.isoformat()}', "
+                f"'{levels[i % len(levels)]}', 'Test log message {i}', 'service_{(i % 5) + 1}')"
+            )
 
-        errors = self.client.insert_rows_json(table, rows)
-        if errors:
-            raise Exception(f"Failed to insert data: {errors}")
+        query = f"""
+        INSERT INTO `{table_id}`
+        (log_id, timestamp, level, message, source)
+        VALUES {', '.join(values)}
+        """
+        self.client.query(query).result()
 
         print(f"   Created logs table with {row_count} rows")
 
@@ -472,7 +501,7 @@ def main():
     args = parser.parse_args()
 
     if not args.project_id:
-        print("❌ Error: GCP_PROJECT_ID not set")
+        print("[ERROR] GCP_PROJECT_ID not set")
         print("   Set it in .env.test or pass --project-id")
         return 1
 
@@ -490,7 +519,7 @@ def main():
         return 0
 
     except Exception as e:
-        print(f"\n❌ Error: {e}")
+        print(f"\n[ERROR] {e}")
         import traceback
         traceback.print_exc()
         return 1

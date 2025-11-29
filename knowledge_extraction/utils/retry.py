@@ -97,6 +97,10 @@ def with_retry(
     config: Optional[RetryConfig] = None,
     max_attempts: Optional[int] = None,
     initial_delay: Optional[float] = None,
+    max_delay: Optional[float] = None,
+    backoff_factor: Optional[float] = None,
+    exponential_base: Optional[float] = None,
+    jitter: Optional[bool] = None,
     retryable_exceptions: Optional[Tuple[Type[Exception], ...]] = None,
 ) -> Callable:
     """
@@ -108,6 +112,10 @@ def with_retry(
         config: RetryConfig object (if provided, individual params are ignored)
         max_attempts: Maximum retry attempts
         initial_delay: Initial delay between retries
+        max_delay: Maximum delay between retries
+        backoff_factor: Alias for exponential_base (multiplier for backoff)
+        exponential_base: Base for exponential backoff calculation
+        jitter: Whether to add random jitter to delays
         retryable_exceptions: Exceptions to retry on
 
     Returns:
@@ -117,7 +125,7 @@ def with_retry(
         RetryExhaustedException: If all retry attempts fail
 
     Example:
-        >>> @with_retry(max_attempts=3, initial_delay=1.0)
+        >>> @with_retry(max_attempts=3, initial_delay=1.0, backoff_factor=2.0)
         ... def fetch_data():
         ...     # May fail transiently
         ...     return api.get("/data")
@@ -130,9 +138,14 @@ def with_retry(
     """
     # Use provided config or create from individual params
     if config is None:
+        # backoff_factor is an alias for exponential_base
+        exp_base = exponential_base or backoff_factor or 2.0
         config = RetryConfig(
             max_attempts=max_attempts or 3,
             initial_delay=initial_delay or 1.0,
+            max_delay=max_delay or 60.0,
+            exponential_base=exp_base,
+            jitter=jitter if jitter is not None else True,
             retryable_exceptions=retryable_exceptions or (Exception,),
         )
 
