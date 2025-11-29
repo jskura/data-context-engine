@@ -23,8 +23,8 @@ from google.cloud import bigquery
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from context_engine.core.storage.neo4j_storage import Neo4jStorage
-from context_engine.core.plugin_manager import PluginManager
+from knowledge_extraction.storage.neo4j_adapter import Neo4jAdapter
+from knowledge_extraction.manager.plugin_manager import PluginManager
 
 
 # =============================================================================
@@ -39,9 +39,8 @@ def load_test_env():
         load_dotenv(env_file)
     else:
         pytest.fail(
-            f"[ERROR] .env.test not found at {env_file}
-"
-            "   Create from .env.test.example and configure your test environment"
+            f"[ERROR] .env.test not found at {env_file}. "
+            "Create from .env.test.example and configure your test environment"
         )
 
 
@@ -98,11 +97,8 @@ def neo4j_driver(test_config):
         driver.verify_connectivity()
     except Exception as e:
         pytest.fail(
-            f"[ERROR] Could not connect to Neo4j at {test_config['neo4j_uri']}
-"
-            f"   Error: {e}
-"
-            "   Make sure Neo4j is running: docker compose up -d neo4j"
+            f"[ERROR] Could not connect to Neo4j at {test_config['neo4j_uri']}. "
+            f"Error: {e}. Make sure Neo4j is running: docker compose up -d neo4j"
         )
     
     yield driver
@@ -117,7 +113,7 @@ def neo4j_storage(test_config, neo4j_driver):
     
     Automatically cleans up test data after each test.
     """
-    storage = Neo4jStorage(
+    storage = Neo4jAdapter(
         uri=test_config["neo4j_uri"],
         user=test_config["neo4j_user"],
         password=test_config["neo4j_password"],
@@ -135,7 +131,7 @@ def neo4j_storage(test_config, neo4j_driver):
     storage.close()
 
 
-def _clear_neo4j_database(storage: Neo4jStorage):
+def _clear_neo4j_database(storage: Neo4jAdapter):
     """Clear all nodes and relationships from Neo4j test database."""
     with storage.driver.session(database=storage.database) as session:
         # Delete all relationships
@@ -168,9 +164,8 @@ def bigquery_client(test_config):
     
     if not test_config["gcp_project_id"]:
         pytest.fail(
-            "[ERROR] GCP_PROJECT_ID not set in .env.test
-"
-            "   Set it to run BigQuery E2E tests"
+            "[ERROR] GCP_PROJECT_ID not set in .env.test. "
+            "Set it to run BigQuery E2E tests"
         )
     
     # Create client
@@ -209,8 +204,7 @@ def bigquery_test_data(test_config, bigquery_client):
     )
     
     # Setup test environment
-    print("
-[SETUP] Setting up BigQuery test data...")
+    print("\n[SETUP] Setting up BigQuery test data...")
     counts = manager.setup_test_environment(
         row_count=test_config["test_data_row_count"]
     )
@@ -219,8 +213,7 @@ def bigquery_test_data(test_config, bigquery_client):
     yield counts
     
     # Cleanup (optional - comment out to keep data for debugging)
-    print("
-[CLEANUP] Cleaning up BigQuery test data...")
+    print("\n[CLEANUP] Cleaning up BigQuery test data...")
     manager.cleanup_test_environment()
 
 
@@ -247,9 +240,8 @@ def dbt_project_dir(test_config) -> Path:
     
     if not project_dir.exists():
         pytest.fail(
-            f"[ERROR] dbt project not found at {project_dir}
-"
-            "   Run: tests/fixtures/dbt/test_project/setup.sh"
+            f"[ERROR] dbt project not found at {project_dir}. "
+            "Run: tests/fixtures/dbt/test_project/setup.sh"
         )
     
     return project_dir
@@ -268,25 +260,23 @@ def dbt_artifacts(dbt_project_dir) -> Dict[str, Path]:
     
     if not manifest_path.exists():
         pytest.fail(
-            f"[ERROR] manifest.json not found at {manifest_path}
-"
-            f"   Run: cd {dbt_project_dir} && dbt compile"
+            f"[ERROR] manifest.json not found at {manifest_path}. "
+            f"Run: cd {dbt_project_dir} && dbt compile"
         )
-    
+
     if not catalog_path.exists():
         pytest.fail(
-            f"[ERROR] catalog.json not found at {catalog_path}
-"
-            f"   Run: cd {dbt_project_dir} && dbt docs generate"
+            f"[ERROR] catalog.json not found at {catalog_path}. "
+            f"Run: cd {dbt_project_dir} && dbt docs generate"
         )
-    
+
     # Check if artifacts are recent (less than 1 day old)
     manifest_age = time.time() - manifest_path.stat().st_mtime
     if manifest_age > 86400:  # 24 hours
-        pytest.warn(
-            f"[WARNING] manifest.json is {manifest_age / 3600:.1f} hours old
-"
-            "   Consider regenerating: dbt compile"
+        import warnings
+        warnings.warn(
+            f"[WARNING] manifest.json is {manifest_age / 3600:.1f} hours old. "
+            "Consider regenerating: dbt compile"
         )
     
     return {
