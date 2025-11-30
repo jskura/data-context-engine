@@ -24,12 +24,75 @@ A Technical Design Document (TDD) is a detailed specification written BEFORE imp
 
 ## Current TDDs
 
+### Phase 2: Neo4j Adapter
+
+**NEO4J_ADAPTER_TDD.md**
+- **Purpose**: Complete specification for Neo4j graph storage adapter
+- **Scope**: Connection management, CRUD operations, batch processing, transactions
+- **Status**: Implemented ✅
+- **Phase**: 2
+
+### Phase 3: BigQuery Extractor
+
+**BIGQUERY_EXTRACTOR_TDD.md**
+- **Purpose**: Technical specification for BigQuery metadata extraction
+- **Scope**: Dataset/table/view/column extraction, PII detection, relationships
+- **Status**: Implemented ✅
+- **Phase**: 3
+
+### Phase 4: Dataplex Catalog Extractor
+
+**DATAPLEX_CATALOG_EXTRACTOR_TDD.md**
+- **Purpose**: Specification for Dataplex Universal Catalog extraction
+- **Scope**: EntryGroups, Entries, AspectTypes, Aspects, Tags extraction
+- **Status**: Implemented ✅
+- **Phase**: 4
+
+**DATAPLEX_CATALOG_EXTRACTOR_TDD_ADDENDUM.md**
+- **Purpose**: Additional specifications and clarifications
+- **Status**: Implemented ✅
+
+**DATAPLEX_CATALOG_EXTRACTOR_CRITICAL_ANALYSIS.md**
+- **Purpose**: Risk analysis and implementation considerations
+- **Status**: Completed ✅
+
+### Phase 5: dbt Extractor
+
+**DBT_EXTRACTOR_TDD.md**
+- **Purpose**: Technical specification for dbt project extraction
+- **Scope**: Models, sources, tests, macros, dependencies, lineage
+- **Status**: Implemented ✅
+- **Phase**: 5
+
+### Phase 6: Dataform Extractor
+
+**DATAFORM_EXTRACTOR_TDD.md**
+- **Purpose**: Technical specification for Dataform extraction
+- **Scope**: Repositories, workflows, tables, assertions, operations
+- **Status**: Implemented ✅
+- **Phase**: 6
+
+### Phase 7: Dataplex Lineage Extractor
+
+**DATAPLEX_LINEAGE_EXTRACTOR_TDD.md**
+- **Purpose**: Specification for Dataplex Data Lineage API extraction
+- **Scope**: Processes, Runs, LineageEvents, asset resolution
+- **Status**: Implemented ✅
+- **Phase**: 7
+
+### Phase 8: Dataplex Glossary Extractor
+
+**Status**: TDD NOT YET CREATED ❌
+- **Purpose**: Specification for Dataplex glossary and business metadata extraction
+- **Scope**: Glossary categories, terms, data asset tagging, policies
+- **Phase**: 8
+
 ### Phase 10: End-to-End Testing
 
 **E2E_TESTING_TDD.md** (11,000+ lines)
 - **Purpose**: Complete specification for E2E testing infrastructure
 - **Scope**: Full test suite, test data, fixtures, validation
-- **Status**: Implemented
+- **Status**: Implemented ✅
 - **Created**: 2024-01-23
 
 **Contents**:
@@ -554,8 +617,20 @@ From this project:
 - Related: RFCs (Request for Comments)
 - Similar: Design docs at Google, Amazon, etc.
 
+### Graph Exploration API
+
+**GRAPH_EXPLORATION_API_TDD.md**
+- **Purpose**: Specification for graph querying and exploration APIs
+- **Scope**: REST API, GraphQL, Python SDK, CLI
+- **Status**: Design Phase
+- **Phase**: Future
+
+**GRAPH_EXPLORATION_API_CRITICAL_ANALYSIS.md**
+- **Purpose**: Risk analysis for API implementation
+- **Status**: Completed ✅
+
 ---
 
-**Last Updated**: 2024-01-23
-**Total TDDs**: 2 (E2E Testing)
-**Next**: TBDs for future phases
+**Last Updated**: 2025-11-30
+**Total TDDs**: 12 documents (9 implemented, 2 design phase, 1 needed)
+**Next**: Create TDD for Phase 8 (Dataplex Glossary Extractor)
