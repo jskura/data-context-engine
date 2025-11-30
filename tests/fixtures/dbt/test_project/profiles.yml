@@ -7,7 +7,7 @@
 # OR set DBT_PROFILES_DIR environment variable to this directory.
 
 test_project:
-  target: test
+  target: adc  # Use ADC by default (set to 'test' for service account auth)
   outputs:
     test:
       type: bigquery
