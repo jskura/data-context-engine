@@ -6,7 +6,7 @@ with sensible defaults for development.
 """
 
 import os
-from typing import List
+from typing import List, Optional
 from pydantic_settings import BaseSettings
 from pydantic import Field
 
@@ -99,7 +99,7 @@ class APIConfig(BaseSettings):
     )
 
     # Thread pool for async wrapper
-    thread_pool_max_workers: int = Field(
+    thread_pool_max_workers: Optional[int] = Field(
         default=None,  # None = min(32, os.cpu_count() + 4)
         description="Maximum threads for async wrapper (None = auto)"
     )

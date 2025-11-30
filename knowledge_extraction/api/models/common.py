@@ -52,11 +52,14 @@ class EntityTypeFilter(str, Enum):
 
     # System Lineage Layer
     PROCESS = "process"
+    RUN = "run"  # Added: Process run/execution instance
+    LINEAGE_EVENT = "lineage_event"  # Added: Lineage event
     JOB = "job"
     QUERY = "query"
     PIPELINE = "pipeline"
 
     # Logical Layer: Business glossary
+    GLOSSARY = "glossary"  # Added: Top-level glossary container (Phase 8)
     GLOSSARY_CATEGORY = "glossary_category"
     GLOSSARY_TERM = "glossary_term"
 
@@ -103,9 +106,16 @@ class RelationshipTypeFilter(str, Enum):
     REFERENCES = "REFERENCES"
     FOREIGN_KEY = "FOREIGN_KEY"
 
-    # Semantic relationships
+    # Semantic relationships (Business Glossary)
     APPLIES_TO = "APPLIES_TO"
     RELATED_TO = "RELATED_TO"
+    SYNONYM_OF = "SYNONYM_OF"  # Added: Term ↔ Term equivalence (Phase 8)
+    DEFINES = "DEFINES"  # Added: Term → Asset/Column (Phase 8)
+    CATEGORIZED_IN = "CATEGORIZED_IN"  # Added: Term → Category (Phase 8)
+
+    # Execution relationships
+    EXECUTED_BY = "EXECUTED_BY"  # Added: Run → Process
+    GENERATES = "GENERATES"  # Added: Process → Data
 
     # Metadata relationships
     HAS_TAG = "HAS_TAG"
@@ -120,9 +130,6 @@ class RelationshipTypeFilter(str, Enum):
     HAS_QUALITY_METRIC = "HAS_QUALITY_METRIC"
     HAS_POLICY = "HAS_POLICY"
 
-    # Execution relationships
-    EXECUTES = "EXECUTES"
-    PRODUCED_BY = "PRODUCED_BY"
 
 
 class SortOrder(str, Enum):

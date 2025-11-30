@@ -15,10 +15,12 @@ from .storage_async import AsyncNeo4jAdapter
 from .repositories.entity_repository import EntityRepository
 from .repositories.lineage_repository import LineageRepository
 from .repositories.search_repository import SearchRepository
+from .repositories.glossary_repository import GlossaryRepository
 from .services.entity_service import EntityService
 from .services.lineage_service import LineageService
 from .services.search_service import SearchService
 from .services.statistics_service import StatisticsService
+from .services.glossary_service import GlossaryService
 from ..storage.neo4j_adapter import Neo4jAdapter
 from ..core.storage_adapter import StorageConfig
 from ..utils.logging import get_logger
@@ -146,6 +148,20 @@ def get_statistics_service(
 ) -> StatisticsService:
     """Get statistics service instance."""
     return StatisticsService(storage)
+
+
+def get_glossary_repository(
+    storage: AsyncNeo4jAdapter = Depends(get_storage)
+) -> GlossaryRepository:
+    """Get glossary repository instance."""
+    return GlossaryRepository(storage)
+
+
+def get_glossary_service(
+    repository: GlossaryRepository = Depends(get_glossary_repository)
+) -> GlossaryService:
+    """Get glossary service instance."""
+    return GlossaryService(repository)
 
 
 # Cleanup function (called on app shutdown)

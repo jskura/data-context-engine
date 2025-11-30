@@ -3,6 +3,14 @@ API routers for the Graph Exploration REST API.
 
 This package contains FastAPI router modules that define HTTP endpoints
 and handle request/response processing.
+
+Routers:
+    - entities: Entity CRUD and relationship queries
+    - lineage: Lineage traversal (upstream/downstream)
+    - search: Full-text and semantic search
+    - statistics: Graph statistics and metrics
+    - health: Health check endpoints
+    - glossary: Business glossary operations (Phase 8)
 """
 
 from .entities import router as entities_router
@@ -10,6 +18,7 @@ from .lineage import router as lineage_router
 from .search import router as search_router
 from .statistics import router as statistics_router
 from .health import router as health_router
+from .glossary import router as glossary_router
 
 __all__ = [
     "entities_router",
@@ -17,4 +26,5 @@ __all__ = [
     "search_router",
     "statistics_router",
     "health_router",
+    "glossary_router",
 ]
