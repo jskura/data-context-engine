@@ -624,20 +624,33 @@ From this project:
 - Related: RFCs (Request for Comments)
 - Similar: Design docs at Google, Amazon, etc.
 
-### Graph Exploration API
+### Phase 11: Graph Exploration API
 
 **GRAPH_EXPLORATION_API_TDD.md**
 - **Purpose**: Specification for graph querying and exploration APIs
-- **Scope**: REST API, GraphQL, Python SDK, CLI
-- **Status**: Design Phase
-- **Phase**: Future
+- **Scope**: REST API endpoints for entities, lineage, search, statistics
+- **Status**: Ready for Implementation ✅
+- **Phase**: 11
 
 **GRAPH_EXPLORATION_API_CRITICAL_ANALYSIS.md**
 - **Purpose**: Risk analysis for API implementation
 - **Status**: Completed ✅
 
+**GRAPH_EXPLORATION_API_IMPLEMENTATION_ADDENDUM.md** (NEW)
+- **Purpose**: Implementation planning post-Phase 8
+- **Scope**: Updated entity/relationship types, async strategy, glossary endpoints
+- **Status**: Completed ✅
+- **Created**: 2025-11-30
+
+**Key Updates in Addendum**:
+- Added all 26 entity types from models.py
+- Added all 23 relationship types including Phase 8 additions
+- Decided on async wrapper pattern (run_in_executor)
+- Added glossary-specific API endpoints
+- Updated effort estimate: 50 hours total
+
 ---
 
 **Last Updated**: 2025-11-30
-**Total TDDs**: 13 documents (10 implemented, 2 design phase, 1 in progress)
-**Next**: Complete TDD for Phase 11 (Graph Exploration API)
+**Total TDDs**: 14 documents (10 implemented, 3 ready for implementation, 1 design phase)
+**Next**: Implement Phase 11 (Graph Exploration API)

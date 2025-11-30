@@ -1268,7 +1268,42 @@ knowledge-extract stats
 **Phase 4**: Dataplex Universal Catalog Extractor (TDD exists, implementation exists) ✅
 **Phase 7**: Dataplex Lineage Extractor (TDD exists, implementation exists) ✅
 **Phase 8**: Dataplex Glossary Extractor (TDD exists, implementation complete) ✅
-**Phase 11**: Graph Exploration API (TDD in progress)
+**Phase 11**: Graph Exploration API (TDD complete, ready for implementation) ⏳
+
+### Phase 11 (Graph Exploration API) - PLANNED
+- **Purpose**: REST API for querying and exploring the knowledge graph
+- **TDDs**:
+  - `GRAPH_EXPLORATION_API_TDD.md` - Full specification (1,900 lines)
+  - `GRAPH_EXPLORATION_API_CRITICAL_ANALYSIS.md` - Risk analysis
+  - `GRAPH_EXPLORATION_API_IMPLEMENTATION_ADDENDUM.md` - Post-Phase 8 updates
+- **Estimated Effort**: 50 hours
+- **Dependencies**: Neo4jAdapter, FastAPI, uvicorn (all available)
+
+**Key Features**:
+- Entity endpoints: List, get by ID, relationships
+- Lineage endpoints: Upstream, downstream, impact analysis with max_nodes limit
+- Search endpoints: Full-text search with sanitization
+- Statistics endpoints: Graph metrics, entity/relationship counts
+- Glossary endpoints: Terms, synonyms, related terms, definitions
+- Health endpoints: Neo4j connectivity and query checks
+
+**Implementation Phases**:
+1. **Phase 11.1: Core Infrastructure** (16h)
+   - AsyncStorageWrapper for non-blocking Neo4j queries
+   - FastAPI scaffolding with middleware (CORS, request ID, compression)
+   - Pydantic models with all 26 entity types and 23 relationship types
+2. **Phase 11.2: Core Endpoints** (16h)
+   - Entity CRUD operations with filtering and pagination
+   - Lineage traversal with configurable depth and max_nodes
+   - Full-text search with query sanitization
+3. **Phase 11.3: Glossary Endpoints** (8h)
+   - Glossary listing and details
+   - Term synonyms and related terms
+   - Term-to-asset definition links
+4. **Phase 11.4: Testing & Documentation** (10h)
+   - Unit tests (>80% coverage)
+   - Integration tests with test database
+   - OpenAPI documentation and usage guide
 
 ---
 
@@ -1281,8 +1316,8 @@ knowledge-extract stats
 | 4 | Phase 9 | Plugin Manager & CLI | 40 | ✅ Complete |
 | 5 | Phase 10 | E2E Testing | 40 | ✅ Complete |
 
-**Progress**: 145 of 145 hours complete (100%)
-**Status**: Core system complete, ready for Dataplex Glossary extractor (Phase 8)
+**Progress**: 145 of 145 hours complete (100%) + Phase 8 complete
+**Status**: All extraction phases complete, ready for Phase 11 (Graph Exploration API)
 
 ---
 
