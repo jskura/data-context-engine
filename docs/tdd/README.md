@@ -82,10 +82,17 @@ A Technical Design Document (TDD) is a detailed specification written BEFORE imp
 
 ### Phase 8: Dataplex Glossary Extractor
 
-**Status**: TDD NOT YET CREATED ❌
-- **Purpose**: Specification for Dataplex glossary and business metadata extraction
-- **Scope**: Glossary categories, terms, data asset tagging, policies
+**DATAPLEX_GLOSSARY_EXTRACTOR_TDD.md**
+- **Purpose**: Specification for Dataplex Business Glossary extraction
+- **Scope**: Glossaries, categories, terms, synonyms, related terms, definition links
+- **Status**: Implemented ✅
 - **Phase**: 8
+
+**Key Features**:
+- BusinessGlossaryServiceClient API integration
+- Hierarchical category extraction (up to 3 levels)
+- Synonym and related term relationships
+- Cross-plugin definition link resolution
 
 ### Phase 10: End-to-End Testing
 
@@ -632,5 +639,5 @@ From this project:
 ---
 
 **Last Updated**: 2025-11-30
-**Total TDDs**: 12 documents (9 implemented, 2 design phase, 1 needed)
-**Next**: Create TDD for Phase 8 (Dataplex Glossary Extractor)
+**Total TDDs**: 13 documents (10 implemented, 2 design phase, 1 in progress)
+**Next**: Complete TDD for Phase 11 (Graph Exploration API)

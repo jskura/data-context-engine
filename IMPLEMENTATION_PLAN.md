@@ -1205,11 +1205,11 @@ knowledge-extract stats
 - ⏳ Handle all lineage event types
 - ⏳ Integration with BigQuery entities
 
-### Phase 8 (Dataplex Glossary)
-- ⏳ Extract glossary terms and categories
-- ⏳ Map tags to data assets
-- ⏳ Handle term relationships
-- ⏳ Extract policy attachments
+### Phase 8 (Dataplex Glossary) - ✅ COMPLETE
+- ✅ Extract glossary terms and categories
+- ✅ Map tags to data assets
+- ✅ Handle term relationships (synonyms, related terms)
+- ✅ Extract definition links (cross-plugin)
 
 ### Phase 9 (Plugin Manager & CLI)
 - ⏳ All plugins working together
@@ -1265,9 +1265,10 @@ knowledge-extract stats
 
 ### Future Phases (Optional)
 
-**Phase 4**: Dataplex Universal Catalog Extractor (TDD exists, implementation exists)
-**Phase 7**: Dataplex Lineage Extractor (TDD exists, implementation exists)
-**Phase 8**: Dataplex Glossary Extractor (TDD needed)
+**Phase 4**: Dataplex Universal Catalog Extractor (TDD exists, implementation exists) ✅
+**Phase 7**: Dataplex Lineage Extractor (TDD exists, implementation exists) ✅
+**Phase 8**: Dataplex Glossary Extractor (TDD exists, implementation complete) ✅
+**Phase 11**: Graph Exploration API (TDD in progress)
 
 ---
 
@@ -1370,8 +1371,8 @@ knowledge-extract stats
 ---
 
 **Last Updated**: 2025-11-30
-**Status**: Phase 10 Complete ✅ | All Core Phases Complete | Ready for Phase 8 (Glossary)
-**Next Milestone**: Dataplex Glossary Extractor (Phase 8 - Optional)
+**Status**: Phase 8 Complete ✅ | All Extraction Phases Complete | Ready for Phase 11 (Graph API)
+**Next Milestone**: Graph Exploration API (Phase 11)
 
 **Phase 1 Summary**:
 - 7 source files implemented (1,649 lines of code)
@@ -1415,3 +1416,15 @@ knowledge-extract stats
 - ✅ 377 unit tests passing, 33 skipped
 - ✅ Fixed placeholder types for API mocking compatibility
 - **Outcome**: System validated with comprehensive test coverage!
+
+**Phase 8 Summary** (Dataplex Glossary Extractor - Complete):
+- ✅ DataplexGlossaryExtractor: 1,028 lines with full API integration
+- ✅ Test fixtures: glossary_fixtures.py (450 lines)
+- ✅ Unit tests: test_dataplex_glossary_extractor.py (760 lines, 41 tests)
+- ✅ Entity types added: GLOSSARY
+- ✅ Relationship types added: SYNONYM_OF, DEFINES, CATEGORIZED_IN
+- ✅ Hierarchical category extraction (up to 3 levels)
+- ✅ Synonym and related term link extraction
+- ✅ Cross-plugin definition link resolution via CanonicalIdentifierRegistry
+- ✅ 418 total unit tests passing
+- **Outcome**: Complete business glossary extraction from Dataplex!
