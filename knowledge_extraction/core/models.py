@@ -68,6 +68,7 @@ class EntityType(str, Enum):
     PIPELINE = "pipeline"  # Data pipeline
 
     # Logical Layer: Business glossary (connects business terms to physical columns)
+    GLOSSARY = "glossary"  # Top-level business glossary container
     GLOSSARY_CATEGORY = "glossary_category"  # Business domain/category
     GLOSSARY_TERM = "glossary_term"  # Business term with definition
 
@@ -122,8 +123,14 @@ class RelationshipType(str, Enum):
     # Semantic: Business glossary mapping (Logical Layer!)
     APPLIES_TO = "APPLIES_TO"  # Term → Column/Table (business term to physical data)
     # Example: "Customer Identifier" APPLIES_TO customers.customer_id
-    RELATED_TO = "RELATED_TO"  # Term → Term (synonyms, related concepts)
+    RELATED_TO = "RELATED_TO"  # Term → Term (conceptual relationship)
     # Example: "Revenue" RELATED_TO "Sales", "Customer" RELATED_TO "Client"
+    SYNONYM_OF = "SYNONYM_OF"  # Term ↔ Term (bidirectional equivalence)
+    # Example: "Customer" SYNONYM_OF "Client"
+    DEFINES = "DEFINES"  # Term → Asset/Column (business meaning)
+    # Example: "Customer Lifetime Value" DEFINES analytics.customers.clv
+    CATEGORIZED_IN = "CATEGORIZED_IN"  # Term → Category (membership)
+    # Example: "Revenue" CATEGORIZED_IN "Financial Metrics"
 
     # Metadata: Catalog and tagging relationships
     HAS_TAG = "HAS_TAG"  # Column/Table → Tag (PII, quality, classification)
