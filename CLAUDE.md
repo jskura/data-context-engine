@@ -566,5 +566,50 @@ class KnowledgeExtractorPlugin(ABC):
 Start with knowledge extraction and graph building. Once we have a rich, explorable graph, we can layer on more advanced features like NL2SQL and intelligent recommendations.
 
 **The key insight:** A modular, plugin-based architecture allows us to start small and grow organically based on actual needs.
-- Always describe in big detail the plans, and when writing any code document separately each file. Also each part of code requries to have dedicated tests
-- implementation is always preceded with broad TDD
+
+## Development Process Rules
+
+### Phase Development Workflow
+
+When starting a new phase or significant feature, follow this structured process:
+
+1. **TDD and Planning First**
+   - Create a Technical Design Document (TDD) before any implementation
+   - Document: objectives, architecture, data models, interfaces, dependencies
+   - Include test strategy and acceptance criteria
+   - Describe each file that will be created with its purpose
+
+2. **Critical Analysis**
+   - Review the TDD for potential issues:
+     - Architectural concerns
+     - Missing edge cases
+     - Performance implications
+     - Integration challenges
+     - Over-engineering risks
+   - Document concerns and potential mitigations
+
+3. **Update Planning Based on Analysis**
+   - Revise the TDD addressing identified concerns
+   - Simplify where possible (avoid over-engineering)
+   - Ensure alignment with existing architecture
+   - Verify test coverage is comprehensive
+
+4. **Second Analysis**
+   - Review updated TDD again
+   - Confirm all concerns are addressed
+   - Validate scope is appropriate
+   - Check for consistency with project principles
+
+5. **Agreement on TDD**
+   - Final review before implementation
+   - Confirm the plan is solid
+   - Only proceed to implementation after explicit agreement
+
+### General Development Rules
+
+- **Documentation First**: Always describe plans in detail before implementation
+- **File-by-File Documentation**: Document each file separately with its purpose
+- **Test-Driven Development**: Every component requires dedicated tests
+- **TDD Precedes Implementation**: Broad technical design always comes before code
+- **Incremental Commits**: Commit after completing each significant task with clear summaries
+- **Directory Documentation**: Every directory should have a README.md describing contents
