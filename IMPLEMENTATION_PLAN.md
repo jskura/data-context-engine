@@ -1473,6 +1473,15 @@ Advanced graph features:
 - Python SDK for exploration
 - Web UI for visualization
 
+### Browser Extensions (Future)
+- **BigQuery Query Assistant Chrome Plugin**
+  - Works in BigQuery console query editor
+  - Suggests related tables based on current query context
+  - Uses co-occurrence patterns ("users who query X also query Y")
+  - Shows table metadata, columns, and quality scores inline
+  - Recommends join paths based on discovered relationships
+  - Highlights potential issues (deprecated tables, preferred alternatives)
+
 ## References
 
 - **Architecture**: See `knowledge_extraction_architecture.md`
