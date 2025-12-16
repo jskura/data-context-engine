@@ -644,6 +644,29 @@ class Neo4jAdapter(GraphStorageAdapter):
                 f"Query execution failed: {str(e)}", details={"query": query[:100]}
             )
 
+    def execute_query(
+        self,
+        query: str,
+        params: Optional[Dict[str, Any]] = None,
+    ) -> List[Dict[str, Any]]:
+        """
+        Execute a Cypher query (alias for query() for API compatibility).
+
+        This method provides compatibility with the AsyncNeo4jAdapter which
+        expects an execute_query() method signature.
+
+        Args:
+            query: Cypher query string
+            params: Optional query parameters
+
+        Returns:
+            List[Dict[str, Any]]: Query results as list of dictionaries
+
+        Raises:
+            StorageException: If query execution fails
+        """
+        return self.query(query, params)
+
     def begin_transaction(
         self, mode: TransactionMode = TransactionMode.WRITE
     ) -> Transaction:
