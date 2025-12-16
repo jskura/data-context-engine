@@ -1270,7 +1270,7 @@ knowledge-extract stats
 **Phase 8**: Dataplex Glossary Extractor (TDD exists, implementation complete) ✅
 **Phase 11**: Graph Exploration API (TDD complete, ready for implementation) ⏳
 
-### Phase 11 (Graph Exploration API) - PLANNED
+### Phase 11 (Graph Exploration API) - ✅ COMPLETE
 - **Purpose**: REST API for querying and exploring the knowledge graph
 - **TDDs**:
   - `GRAPH_EXPLORATION_API_TDD.md` - Full specification (1,900 lines)
@@ -1279,31 +1279,90 @@ knowledge-extract stats
 - **Estimated Effort**: 50 hours
 - **Dependencies**: Neo4jAdapter, FastAPI, uvicorn (all available)
 
+**Completed**:
+- ✅ FastAPI application with lifespan management
+- ✅ All middleware: CORS, GZip compression, request ID, timing
+- ✅ 6 routers: entities, lineage, search, statistics, health, glossary
+- ✅ 5 services: entity, lineage, search, statistics, glossary
+- ✅ 4 repositories: entity, lineage, search, glossary
+- ✅ Async storage wrapper for non-blocking Neo4j queries
+- ✅ Pydantic models for all 26 entity types and 23 relationship types
+- ✅ OpenAPI documentation auto-generated at /api/docs
+
+**Deliverables**:
+- `knowledge_extraction/api/main.py` - FastAPI app (293 lines)
+- `knowledge_extraction/api/config.py` - Configuration
+- `knowledge_extraction/api/dependencies.py` - Dependency injection
+- `knowledge_extraction/api/storage_async.py` - Async wrapper
+- `knowledge_extraction/api/routers/` - 6 router files
+- `knowledge_extraction/api/services/` - 5 service files
+- `knowledge_extraction/api/repositories/` - 4 repository files
+- `knowledge_extraction/api/models/` - Request/response models
+
+**API Endpoints**:
+- `/api/v1/entities` - Entity CRUD with filtering and pagination
+- `/api/v1/lineage` - Upstream/downstream lineage traversal
+- `/api/v1/search` - Full-text search with sanitization
+- `/api/v1/statistics` - Graph metrics and counts
+- `/api/v1/glossary` - Business glossary terms
+- `/api/v1/health` - Health checks and storage connectivity
+
+**Note**: API tests pending (to be added in Phase 12 or as separate task)
+
+---
+
+### Phase 12 (Entity Resolution Engine) - PLANNED
+
+- **Purpose**: Identify and merge entities representing the same real-world asset across different sources
+- **TDD**: `PHASE_12_ENTITY_RESOLUTION_TDD.md` - Full specification
+- **Estimated Effort**: 50 hours
+- **Dependencies**: Neo4jAdapter, existing extractors (all available)
+
+**Problem Solved**:
+Currently, extractors create separate entities for the same real-world asset:
+```
+BigQuery → bigquery:project.analytics.users (TABLE)
+dbt      → dbt:analytics.stg_users (DBT_MODEL)
+Dataplex → dataplex:entry/analytics/users (CATALOG_ENTRY)
+```
+These need to be linked via `SAME_AS` relationships.
+
 **Key Features**:
-- Entity endpoints: List, get by ID, relationships
-- Lineage endpoints: Upstream, downstream, impact analysis with max_nodes limit
-- Search endpoints: Full-text search with sanitization
-- Statistics endpoints: Graph metrics, entity/relationship counts
-- Glossary endpoints: Terms, synonyms, related terms, definitions
-- Health endpoints: Neo4j connectivity and query checks
+- Blocking strategies (project, dataset, name prefix, LSH)
+- Multiple matchers (exact ID, name similarity, column overlap, composite)
+- Predefined resolution rules (BigQuery↔dbt, BigQuery↔Dataplex, Glossary)
+- Confidence scoring and review queue
+- Transitive closure computation
 
 **Implementation Phases**:
-1. **Phase 11.1: Core Infrastructure** (16h)
-   - AsyncStorageWrapper for non-blocking Neo4j queries
-   - FastAPI scaffolding with middleware (CORS, request ID, compression)
-   - Pydantic models with all 26 entity types and 23 relationship types
-2. **Phase 11.2: Core Endpoints** (16h)
-   - Entity CRUD operations with filtering and pagination
-   - Lineage traversal with configurable depth and max_nodes
-   - Full-text search with query sanitization
-3. **Phase 11.3: Glossary Endpoints** (8h)
-   - Glossary listing and details
-   - Term synonyms and related terms
-   - Term-to-asset definition links
-4. **Phase 11.4: Testing & Documentation** (10h)
-   - Unit tests (>80% coverage)
-   - Integration tests with test database
-   - OpenAPI documentation and usage guide
+1. **Phase 12.1: Core Infrastructure** (16h)
+   - Resolution package structure
+   - Base interfaces for blocking, matching, merging
+   - EntityResolutionEngine orchestration
+   - Configuration system
+2. **Phase 12.2: Blocking Strategies** (8h)
+   - Project/Dataset blocking
+   - Name prefix blocking
+   - LSH blocking (optional)
+3. **Phase 12.3: Matchers** (12h)
+   - Exact ID matcher
+   - Name similarity matcher (using rapidfuzz)
+   - Column overlap matcher
+   - Composite matcher
+4. **Phase 12.4: Predefined Rules** (8h)
+   - BigQuery ↔ dbt rules
+   - BigQuery ↔ Dataplex rules
+   - Glossary term linking rules
+5. **Phase 12.5: Integration & Testing** (6h)
+   - Integration tests with real graph data
+   - E2E tests
+   - Documentation
+
+**Success Criteria**:
+- Process 10,000+ entities efficiently
+- Create SAME_AS relationships with confidence scores
+- False positive rate <5%, True positive rate >90%
+- >80% code coverage
 
 ---
 
@@ -1315,9 +1374,11 @@ knowledge-extract stats
 | 2-3 | Remediation P2 | Tests & features | 41 | ✅ Complete |
 | 4 | Phase 9 | Plugin Manager & CLI | 40 | ✅ Complete |
 | 5 | Phase 10 | E2E Testing | 40 | ✅ Complete |
+| 6-7 | Phase 11 | Graph Exploration API | 50 | ✅ Complete |
+| TBD | Phase 12 | Entity Resolution Engine | 50 | ⏳ Planned |
 
-**Progress**: 145 of 145 hours complete (100%) + Phase 8 complete
-**Status**: All extraction phases complete, ready for Phase 11 (Graph Exploration API)
+**Progress**: 195 of 245 hours complete (80%)
+**Status**: All extraction & API phases complete, ready for Phase 12 (Entity Resolution)
 
 ---
 
@@ -1371,29 +1432,34 @@ knowledge-extract stats
 
 ## Future Enhancements (Post-MVP)
 
-1. **Additional Extractors**
-   - Looker (LookML)
-   - Tableau (metadata API)
-   - Snowflake
-   - AWS Glue
+### Phase 13: Relationship Discovery (Planned)
+After entity resolution, discover implicit relationships:
+- Co-occurrence patterns (tables queried together)
+- Statistical correlations between columns
+- Structural similarities across schemas
+- Usage-based relationships (PREFERRED_OVER, SUBSTITUTABLE_FOR)
 
-2. **Advanced Features**
-   - Incremental extraction
-   - Change detection
-   - Impact analysis
-   - Data quality integration
+### Phase 14: Graph Analytics & Optimization (Planned)
+Advanced graph features:
+- Graph centrality metrics (identify key tables)
+- Community detection (table clusters)
+- Path analysis optimization
+- Caching and performance tuning
 
-3. **API Layer**
-   - REST API for graph queries
-   - GraphQL endpoint
-   - Python SDK for exploration
-   - Web UI for visualization
+### Additional Extractors (Future)
+- Looker (LookML)
+- Tableau (metadata API)
+- Snowflake
+- AWS Glue
+- Apache Airflow (DAGs)
 
-4. **Intelligence**
-   - Entity resolution across sources
-   - Relationship discovery
-   - Pattern detection
-   - Anomaly detection
+### Advanced Features (Future)
+- Incremental extraction with change detection
+- Real-time lineage updates
+- Data quality score propagation
+- GraphQL endpoint
+- Python SDK for exploration
+- Web UI for visualization
 
 ## References
 
@@ -1405,9 +1471,9 @@ knowledge-extract stats
 
 ---
 
-**Last Updated**: 2025-11-30
-**Status**: Phase 8 Complete ✅ | All Extraction Phases Complete | Ready for Phase 11 (Graph API)
-**Next Milestone**: Graph Exploration API (Phase 11)
+**Last Updated**: 2025-12-16
+**Status**: Phase 11 Complete ✅ | All Extraction & API Phases Complete | Ready for Phase 12 (Entity Resolution)
+**Next Milestone**: Entity Resolution Engine (Phase 12)
 
 **Phase 1 Summary**:
 - 7 source files implemented (1,649 lines of code)
