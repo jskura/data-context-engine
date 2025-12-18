@@ -1,0 +1,11 @@
+campaign_id,campaign_name,channel,start_date,end_date,budget,target_audience,campaign_status,created_at,updated_at
+MKT001,New Year Electronics Sale,email,2024-01-01,2024-01-15,5000.00,electronics_buyers,completed,2023-12-15 10:00:00,2024-01-16 09:00:00
+MKT002,Winter Fitness Push,social_media,2024-01-10,2024-02-10,8000.00,fitness_enthusiasts,completed,2024-01-05 14:30:00,2024-02-11 10:00:00
+MKT003,Valentine's Day Special,paid_search,2024-02-01,2024-02-14,6500.00,gift_shoppers,completed,2024-01-25 11:00:00,2024-02-15 08:30:00
+MKT004,Spring Home Refresh,display,2024-03-01,2024-03-31,10000.00,homeowners,completed,2024-02-20 16:00:00,2024-04-01 09:15:00
+MKT005,Tech Gear Spotlight,email,2024-03-15,2024-04-15,4500.00,tech_savvy,completed,2024-03-10 09:00:00,2024-04-16 10:30:00
+MKT006,Easter Sale Event,social_media,2024-03-25,2024-04-01,3000.00,all_customers,completed,2024-03-20 13:45:00,2024-04-02 11:00:00
+MKT007,Mother's Day Gifts,paid_search,2024-04-25,2024-05-12,7500.00,gift_shoppers,completed,2024-04-20 10:00:00,2024-05-13 09:00:00
+MKT008,Summer Sports Campaign,display,2024-05-01,2024-06-30,12000.00,sports_enthusiasts,active,2024-04-25 14:00:00,2024-06-15 11:30:00
+MKT009,Father's Day Promotion,email,2024-06-01,2024-06-16,5500.00,gift_shoppers,active,2024-05-25 09:30:00,2024-06-10 15:00:00
+MKT010,Back to School Prep,affiliate,2024-07-15,2024-08-31,9000.00,parents,draft,2024-06-01 11:00:00,2024-06-01 11:00:00

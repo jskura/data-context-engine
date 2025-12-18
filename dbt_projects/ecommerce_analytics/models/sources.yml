@@ -1,0 +1,302 @@
+version: 2
+
+sources:
+  - name: raw
+    description: |
+      Raw e-commerce data loaded from seed files.
+      This data simulates the operational database for analytics development.
+      In production, this would be replaced with actual source tables.
+    database: jsk-playground
+    schema: ecommerce_analytics  # Seeds load into target schema
+    loader: dbt_seed
+
+    tables:
+      - name: customers
+        description: |
+          Customer master data including contact information and account details.
+          Each row represents a unique customer who has created an account.
+          PII data is included - handle with care per GDPR requirements.
+        identifier: raw_customers
+        columns:
+          - name: customer_id
+            description: Unique identifier for the customer
+            tests:
+              - unique
+              - not_null
+          - name: email
+            description: Customer email address - used for account login and communications
+            tests:
+              - unique
+              - not_null
+          - name: first_name
+            description: Customer's first name as provided during registration
+          - name: last_name
+            description: Customer's last name as provided during registration
+          - name: phone
+            description: Customer phone number (optional)
+          - name: address_line1
+            description: Primary address line
+          - name: city
+            description: City name
+          - name: state
+            description: State/Province code
+          - name: postal_code
+            description: Postal/ZIP code
+          - name: country
+            description: Country name
+          - name: date_of_birth
+            description: Customer date of birth (PII)
+          - name: created_at
+            description: Timestamp when the customer account was created
+          - name: updated_at
+            description: Timestamp of last customer record update
+          - name: is_active
+            description: Whether the customer account is active
+          - name: preferred_language
+            description: Customer's preferred language code
+          - name: marketing_opt_in
+            description: Whether customer has opted in to marketing communications
+
+      - name: products
+        description: |
+          Product catalog containing all items available for sale.
+          Includes both active and discontinued products.
+          Pricing is in USD.
+        identifier: raw_products
+        columns:
+          - name: product_id
+            description: Unique product identifier
+            tests:
+              - unique
+              - not_null
+          - name: sku
+            description: Stock keeping unit - unique product code
+            tests:
+              - unique
+              - not_null
+          - name: product_name
+            description: Display name of the product
+            tests:
+              - not_null
+          - name: description
+            description: Product description text
+          - name: category
+            description: Primary product category
+          - name: subcategory
+            description: Product subcategory for more granular classification
+          - name: brand
+            description: Brand or manufacturer name
+          - name: unit_price
+            description: Current selling price in USD
+          - name: cost_price
+            description: Cost of goods sold (COGS) in USD
+          - name: weight_kg
+            description: Product weight in kilograms
+          - name: is_active
+            description: Whether the product is currently available for sale
+          - name: created_at
+            description: When the product was added to the catalog
+          - name: updated_at
+            description: Last update to product information
+
+      - name: orders
+        description: |
+          Order header information for all customer purchases.
+          One row per order. Order line items are in a separate table.
+          Orders can have statuses: pending, confirmed, shipped, delivered, cancelled, refunded.
+        identifier: raw_orders
+        columns:
+          - name: order_id
+            description: Unique order identifier
+            tests:
+              - unique
+              - not_null
+          - name: customer_id
+            description: Foreign key to the customer who placed the order
+            tests:
+              - not_null
+              - relationships:
+                  to: source('raw', 'customers')
+                  field: customer_id
+          - name: order_status
+            description: Current status of the order
+            tests:
+              - accepted_values:
+                  values: ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refunded']
+          - name: payment_method
+            description: Payment method used (credit_card, paypal, bank_transfer)
+          - name: shipping_method
+            description: Selected shipping method (standard, express)
+          - name: subtotal
+            description: Order subtotal before tax and shipping
+          - name: tax_amount
+            description: Tax amount charged
+          - name: shipping_amount
+            description: Shipping cost charged
+          - name: discount_amount
+            description: Total discounts applied
+          - name: total_amount
+            description: Final order total
+          - name: order_timestamp
+            description: When the order was placed
+          - name: created_at
+            description: Order creation timestamp
+          - name: updated_at
+            description: Last order update timestamp
+
+      - name: order_items
+        description: |
+          Individual line items within each order.
+          Multiple items per order. Links orders to products.
+        identifier: raw_order_items
+        columns:
+          - name: order_item_id
+            description: Unique identifier for the order line item
+            tests:
+              - unique
+              - not_null
+          - name: order_id
+            description: Foreign key to the parent order
+            tests:
+              - not_null
+          - name: product_id
+            description: Foreign key to the product purchased
+            tests:
+              - not_null
+          - name: quantity
+            description: Number of units ordered
+          - name: unit_price
+            description: Price per unit at time of order
+          - name: discount_amount
+            description: Discount applied to this line item
+          - name: created_at
+            description: When the line item was created
+
+      - name: marketing_campaigns
+        description: |
+          Marketing campaign definitions and metadata.
+          Tracks all marketing initiatives across channels.
+        identifier: raw_marketing_campaigns
+        columns:
+          - name: campaign_id
+            description: Unique campaign identifier
+            tests:
+              - unique
+              - not_null
+          - name: campaign_name
+            description: Human-readable campaign name
+          - name: channel
+            description: Marketing channel (email, social_media, paid_search, display, affiliate, direct_mail)
+            tests:
+              - accepted_values:
+                  values: ['email', 'social_media', 'paid_search', 'display', 'affiliate', 'direct_mail']
+          - name: start_date
+            description: Campaign start date
+          - name: end_date
+            description: Campaign end date
+          - name: budget
+            description: Campaign budget in USD
+          - name: target_audience
+            description: Description of target audience segment
+          - name: campaign_status
+            description: Campaign status (draft, active, paused, completed, cancelled)
+          - name: created_at
+            description: When the campaign was created
+          - name: updated_at
+            description: Last campaign update
+
+      - name: marketing_events
+        description: |
+          Marketing touchpoint events from customers.
+          Captures impressions, clicks, and conversions for attribution.
+        identifier: raw_marketing_events
+        columns:
+          - name: event_id
+            description: Unique event identifier
+            tests:
+              - unique
+              - not_null
+          - name: campaign_id
+            description: Associated marketing campaign
+            tests:
+              - not_null
+          - name: customer_id
+            description: Customer who triggered the event
+          - name: event_type
+            description: Type of event (impression, click, conversion)
+            tests:
+              - accepted_values:
+                  values: ['impression', 'click', 'conversion']
+          - name: event_timestamp
+            description: When the event occurred
+          - name: device_type
+            description: Device used (desktop, mobile, tablet)
+          - name: created_at
+            description: Event record creation timestamp
+
+      - name: payments
+        description: |
+          Payment transactions for orders.
+          One order may have multiple payment attempts.
+        identifier: raw_payments
+        columns:
+          - name: payment_id
+            description: Unique payment transaction identifier
+            tests:
+              - unique
+              - not_null
+          - name: order_id
+            description: Associated order
+            tests:
+              - not_null
+          - name: payment_method
+            description: Payment method used
+          - name: payment_amount
+            description: Payment amount in USD
+          - name: payment_status
+            description: Payment status (pending, completed, failed, refunded)
+            tests:
+              - accepted_values:
+                  values: ['pending', 'completed', 'failed', 'refunded']
+          - name: payment_date
+            description: When payment was processed
+          - name: processor_reference
+            description: External payment processor reference
+          - name: created_at
+            description: Record creation timestamp
+          - name: updated_at
+            description: Last record update
+
+      - name: customer_segments
+        description: |
+          Customer segment definitions for RFM analysis.
+          Defines rules for categorizing customers by value and engagement.
+        identifier: raw_customer_segments
+        columns:
+          - name: segment_id
+            description: Unique segment identifier
+            tests:
+              - unique
+              - not_null
+          - name: segment_name
+            description: Human-readable segment name
+          - name: segment_description
+            description: Detailed description of the segment criteria
+          - name: min_lifetime_value
+            description: Minimum lifetime value for this segment
+          - name: max_lifetime_value
+            description: Maximum lifetime value for this segment
+          - name: min_order_count
+            description: Minimum number of orders
+          - name: max_order_count
+            description: Maximum number of orders
+          - name: days_since_last_purchase_min
+            description: Minimum days since last purchase
+          - name: days_since_last_purchase_max
+            description: Maximum days since last purchase
+          - name: is_active
+            description: Whether segment is currently used
+          - name: created_at
+            description: Segment creation timestamp
+          - name: updated_at
+            description: Last update timestamp

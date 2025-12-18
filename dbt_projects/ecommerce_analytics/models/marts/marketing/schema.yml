@@ -1,0 +1,57 @@
+version: 2
+
+models:
+  - name: mkt_campaign_performance
+    description: |
+      Marketing campaign performance metrics with attribution analysis.
+
+      **Primary Use Cases**:
+      - Campaign ROI analysis and optimization
+      - Channel effectiveness comparison
+      - Budget allocation decisions
+      - Marketing mix modeling inputs
+
+      **Key Metrics**:
+      - `click_through_rate`: CTR percentage
+      - `conversion_rate`: Conversion percentage from clicks
+      - `cpm`: Cost per thousand impressions
+      - `cpc`: Cost per click
+      - `cpa`: Cost per acquisition
+
+      **Data Quality Notes**:
+      - Attribution is last-touch based
+      - Campaigns without events show zero metrics
+    columns:
+      - name: campaign_id
+        description: Unique identifier for the marketing campaign
+        tests:
+          - unique
+          - not_null
+      - name: campaign_name
+        description: Human-readable campaign name
+      - name: channel
+        description: Marketing channel (email, social, paid_search, etc.)
+        tests:
+          - accepted_values:
+              values: ['email', 'social_media', 'paid_search', 'display', 'affiliate', 'direct_mail']
+      - name: campaign_status
+        description: Current campaign status
+        tests:
+          - accepted_values:
+              values: ['draft', 'active', 'paused', 'completed', 'cancelled']
+      - name: impressions
+        description: Total number of ad impressions
+      - name: clicks
+        description: Total number of clicks
+      - name: conversions
+        description: Total number of conversions attributed to campaign
+      - name: click_through_rate
+        description: Click-through rate as percentage (clicks/impressions * 100)
+      - name: conversion_rate
+        description: Conversion rate as percentage (conversions/clicks * 100)
+      - name: cpm
+        description: Cost per mille (cost per 1000 impressions)
+      - name: cpc
+        description: Cost per click
+      - name: cpa
+        description: Cost per acquisition (cost per conversion)

@@ -1,0 +1,128 @@
+version: 2
+
+models:
+  - name: dim_customers
+    description: |
+      Customer dimension table combining demographic information with lifetime
+      value metrics and behavioral segmentation.
+
+      **Primary Use Cases**:
+      - Customer segmentation for targeted marketing
+      - Lifetime value (LTV) analysis and prediction
+      - Churn analysis and prevention
+      - Personalization and recommendation systems
+
+      **Key Metrics**:
+      - `lifetime_revenue`: Total revenue from completed orders
+      - `lifetime_profit`: Total profit after COGS
+      - `customer_value_tier`: Value-based segmentation
+      - `recency_segment`: Engagement-based segmentation
+
+      **Data Quality Notes**:
+      - Contains PII (email, phone) - handle per GDPR/CCPA
+      - Customers without orders have null order metrics
+    columns:
+      - name: customer_key
+        description: Surrogate key for dimension table joins
+        tests:
+          - unique
+          - not_null
+      - name: customer_id
+        description: Natural key from source system
+        tests:
+          - unique
+          - not_null
+      - name: customer_value_tier
+        description: Customer segmentation based on lifetime revenue
+        tests:
+          - accepted_values:
+              values: ['High Value', 'Medium Value', 'Low Value', 'No Purchases']
+      - name: recency_segment
+        description: Segmentation based on days since last purchase
+        tests:
+          - accepted_values:
+              values: ['Active', 'At Risk', 'Lapsed', 'Dormant']
+      - name: is_churned
+        description: Flag indicating if customer has churned (>90 days inactive)
+
+  - name: dim_products
+    description: |
+      Product dimension table with catalog information and sales performance.
+
+      **Primary Use Cases**:
+      - Product performance analysis
+      - Category management
+      - Pricing and margin optimization
+      - Inventory planning
+
+      **Key Metrics**:
+      - `total_revenue`: Lifetime revenue from this product
+      - `total_units_sold`: Total quantity sold
+      - `gross_margin_pct`: Percentage margin at list price
+    columns:
+      - name: product_key
+        description: Surrogate key for dimension table joins
+        tests:
+          - unique
+          - not_null
+      - name: product_id
+        description: Natural key (SKU) from source system
+        tests:
+          - unique
+          - not_null
+      - name: price_tier
+        description: Price tier classification
+        tests:
+          - accepted_values:
+              values: ['Budget', 'Standard', 'Premium', 'Luxury']
+      - name: performance_tier
+        description: Sales performance classification
+        tests:
+          - accepted_values:
+              values: ['Top Performer', 'Strong Performer', 'Regular', 'No Sales']
+
+  - name: fct_orders
+    description: |
+      Order fact table containing all order-level metrics and dimension keys.
+
+      **Primary Use Cases**:
+      - Revenue reporting
+      - Order fulfillment analysis
+      - Customer purchase behavior
+      - Financial reconciliation
+
+      **Partitioning**: Monthly by order_date
+      **Clustering**: customer_id, order_status
+
+      **Key Metrics**:
+      - `total_amount`: Final order total
+      - `gross_profit`: Order profit after COGS
+      - `gross_margin_pct`: Margin percentage
+    columns:
+      - name: order_key
+        description: Surrogate key for the order
+        tests:
+          - unique
+          - not_null
+      - name: order_id
+        description: Natural key from source system
+        tests:
+          - unique
+          - not_null
+      - name: customer_key
+        description: Foreign key to dim_customers
+        tests:
+          - relationships:
+              to: ref('dim_customers')
+              field: customer_key
+      - name: order_status
+        description: Current order fulfillment status
+        tests:
+          - accepted_values:
+              values: ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refunded']
+      - name: total_amount
+        description: Final order total in USD
+        tests:
+          - not_null
+      - name: gross_profit
+        description: Order profit (revenue minus COGS)

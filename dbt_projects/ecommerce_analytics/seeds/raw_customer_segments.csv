@@ -1,0 +1,13 @@
+segment_id,segment_name,segment_description,min_lifetime_value,max_lifetime_value,min_order_count,max_order_count,days_since_last_purchase_min,days_since_last_purchase_max,is_active,created_at,updated_at
+SEG001,VIP,High-value customers with frequent purchases and recent activity,1000.00,999999.99,5,999,0,30,true,2023-01-01 00:00:00,2024-01-15 10:00:00
+SEG002,High Value,Customers with significant lifetime value,500.00,999.99,3,999,0,60,true,2023-01-01 00:00:00,2024-01-15 10:00:00
+SEG003,Medium Value,Average customers with moderate purchase history,200.00,499.99,2,999,0,90,true,2023-01-01 00:00:00,2024-01-15 10:00:00
+SEG004,Low Value,Customers with minimal purchase history,0.01,199.99,1,999,0,180,true,2023-01-01 00:00:00,2024-01-15 10:00:00
+SEG005,New Customer,First-time buyers within last 30 days,0.00,999999.99,1,1,0,30,true,2023-01-01 00:00:00,2024-01-15 10:00:00
+SEG006,At Risk,Previously active customers showing declining engagement,100.00,999999.99,2,999,61,120,true,2023-01-01 00:00:00,2024-01-15 10:00:00
+SEG007,Lapsed,Inactive customers who have not purchased recently,0.00,999999.99,1,999,121,365,true,2023-01-01 00:00:00,2024-01-15 10:00:00
+SEG008,Churned,Customers with no activity for over a year,0.00,999999.99,1,999,366,9999,true,2023-01-01 00:00:00,2024-01-15 10:00:00
+SEG009,No Purchase,Registered users who have never made a purchase,0.00,0.00,0,0,0,9999,true,2023-01-01 00:00:00,2024-01-15 10:00:00
+SEG010,Electronics Enthusiast,Customers who primarily purchase electronics,0.00,999999.99,1,999,0,180,true,2023-06-01 00:00:00,2024-03-20 14:30:00
+SEG011,Fitness Focused,Customers who primarily purchase sports and fitness items,0.00,999999.99,1,999,0,180,true,2023-06-01 00:00:00,2024-03-20 14:30:00
+SEG012,Home Improver,Customers who primarily purchase home products,0.00,999999.99,1,999,0,180,true,2023-06-01 00:00:00,2024-03-20 14:30:00

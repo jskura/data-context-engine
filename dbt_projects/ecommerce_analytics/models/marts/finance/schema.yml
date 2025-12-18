@@ -1,0 +1,70 @@
+version: 2
+
+models:
+  - name: fin_daily_revenue
+    description: |
+      Daily revenue summary for financial reporting and forecasting.
+
+      **Primary Use Cases**:
+      - Daily revenue tracking and monitoring
+      - Financial reporting and reconciliation
+      - Trend analysis and forecasting
+      - Budget vs actual comparisons
+
+      **Partitioning**: Monthly by report_date
+
+      **Key Metrics**:
+      - `gross_revenue`: Total revenue before discounts
+      - `net_revenue`: Revenue after discounts
+      - `gross_profit`: Revenue minus COGS
+      - `gross_margin_pct`: Profit as percentage of revenue
+
+      **Data Quality Notes**:
+      - Only includes completed orders
+      - Day-over-day comparisons may be null for first day
+    columns:
+      - name: report_date
+        description: Date of the revenue summary
+        tests:
+          - unique
+          - not_null
+      - name: report_year
+        description: Year extracted from report_date
+      - name: report_month
+        description: Month extracted from report_date
+      - name: report_quarter
+        description: Quarter extracted from report_date
+      - name: day_of_week
+        description: Day of week (1=Sunday, 7=Saturday)
+      - name: day_name
+        description: Full day name (Monday, Tuesday, etc.)
+      - name: total_orders
+        description: Count of distinct orders
+        tests:
+          - not_null
+      - name: unique_customers
+        description: Count of distinct customers who ordered
+      - name: gross_revenue
+        description: Total revenue before discounts in USD
+        tests:
+          - not_null
+      - name: total_discounts
+        description: Total discount amount applied
+      - name: net_revenue
+        description: Gross revenue minus discounts
+      - name: total_tax
+        description: Total tax collected
+      - name: total_shipping
+        description: Total shipping revenue
+      - name: total_cogs
+        description: Total cost of goods sold
+      - name: gross_profit
+        description: Net revenue minus COGS
+      - name: gross_margin_pct
+        description: Gross profit as percentage of gross revenue
+      - name: avg_order_value
+        description: Average order total for the day
+      - name: cumulative_revenue
+        description: Running total of gross revenue from start
+      - name: revenue_change_pct
+        description: Percentage change from previous day

@@ -1,0 +1,148 @@
+version: 2
+
+models:
+  - name: stg_customers
+    description: |
+      Staged customer data with standardized column names, data types, and
+      derived fields for downstream analysis. One row per customer.
+
+      **Business Context**: This is the foundation for all customer analytics.
+      Contains PII data subject to GDPR requirements.
+    columns:
+      - name: customer_id
+        description: Unique identifier for the customer
+        tests:
+          - unique
+          - not_null
+      - name: email
+        description: Customer email address
+        tests:
+          - unique
+          - not_null
+      - name: full_name
+        description: Concatenated first and last name
+      - name: signup_date
+        description: Date the customer created their account
+      - name: has_valid_email
+        description: Boolean flag indicating if email format is valid
+
+  - name: stg_products
+    description: |
+      Staged product catalog with calculated margins and price tiers.
+      One row per product (SKU).
+
+      **Business Context**: Central product master data used across
+      all order and inventory analysis.
+    columns:
+      - name: product_id
+        description: Unique product identifier (SKU)
+        tests:
+          - unique
+          - not_null
+      - name: current_price
+        description: Current selling price in USD
+      - name: unit_cost
+        description: Cost of goods sold per unit
+      - name: gross_margin_pct
+        description: Gross margin percentage ((price-cost)/price * 100)
+      - name: price_tier
+        description: Price tier classification (Budget, Standard, Premium, Luxury)
+        tests:
+          - accepted_values:
+              values: ['Budget', 'Standard', 'Premium', 'Luxury']
+
+  - name: stg_orders
+    description: |
+      Staged order headers with status categorization and date dimensions.
+      One row per order.
+
+      **Business Context**: Core order data for revenue and operational metrics.
+    columns:
+      - name: order_id
+        description: Unique order identifier
+        tests:
+          - unique
+          - not_null
+      - name: customer_id
+        description: Customer who placed the order
+        tests:
+          - not_null
+      - name: order_status
+        description: Current order status
+        tests:
+          - accepted_values:
+              values: ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refunded']
+      - name: order_status_category
+        description: Simplified status grouping (Processing, In Transit, Completed, Cancelled)
+      - name: total_amount
+        description: Final order total in USD
+      - name: order_date
+        description: Date the order was placed
+
+  - name: stg_order_items
+    description: |
+      Staged order line items with calculated totals.
+      One row per line item within an order.
+
+      **Business Context**: Item-level detail for product performance and basket analysis.
+    columns:
+      - name: order_item_id
+        description: Unique line item identifier
+        tests:
+          - unique
+          - not_null
+      - name: order_id
+        description: Parent order
+        tests:
+          - not_null
+      - name: product_id
+        description: Product purchased
+        tests:
+          - not_null
+      - name: net_line_total
+        description: Line total after discounts
+
+  - name: stg_marketing_campaigns
+    description: |
+      Staged marketing campaign definitions.
+      One row per campaign.
+    columns:
+      - name: campaign_id
+        description: Unique campaign identifier
+        tests:
+          - unique
+          - not_null
+      - name: campaign_status
+        description: Calculated status (Active, Scheduled, Completed)
+
+  - name: stg_marketing_events
+    description: |
+      Staged marketing touchpoint events (impressions, clicks, conversions).
+      One row per event.
+    columns:
+      - name: event_id
+        description: Unique event identifier
+        tests:
+          - unique
+          - not_null
+      - name: event_type
+        description: Type of marketing event
+        tests:
+          - accepted_values:
+              values: ['impression', 'click', 'conversion']
+
+  - name: stg_payments
+    description: |
+      Staged payment transactions.
+      One row per payment attempt.
+    columns:
+      - name: payment_id
+        description: Unique payment identifier
+        tests:
+          - unique
+          - not_null
+      - name: payment_status
+        description: Payment processing status
+        tests:
+          - accepted_values:
+              values: ['pending', 'completed', 'failed', 'refunded']

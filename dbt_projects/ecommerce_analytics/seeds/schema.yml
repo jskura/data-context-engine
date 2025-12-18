@@ -1,0 +1,166 @@
+version: 2
+
+seeds:
+  - name: raw_customers
+    description: |
+      Customer master data including demographics and contact information.
+      This seed data simulates the raw customer table from an e-commerce platform.
+    config:
+      column_types:
+        customer_id: int64
+    columns:
+      - name: customer_id
+        description: Unique identifier for each customer
+        tests:
+          - unique
+          - not_null
+      - name: email
+        description: Customer email address (PII - handle appropriately)
+      - name: is_active
+        description: Whether the customer account is active
+
+  - name: raw_products
+    description: |
+      Product catalog with pricing and category information.
+      Includes both active and discontinued products.
+    config:
+      column_types:
+        product_id: int64
+        unit_price: float64
+        cost_price: float64
+        weight_kg: float64
+    columns:
+      - name: product_id
+        description: Unique identifier for each product
+        tests:
+          - unique
+          - not_null
+      - name: sku
+        description: Stock keeping unit - unique product code
+      - name: unit_price
+        description: Current selling price in USD
+      - name: cost_price
+        description: Cost of goods sold price in USD
+
+  - name: raw_orders
+    description: |
+      Order header records with financial totals and status.
+      One record per order placed by customers.
+    config:
+      column_types:
+        order_id: int64
+        customer_id: int64
+        subtotal: float64
+        tax_amount: float64
+        shipping_amount: float64
+        discount_amount: float64
+        total_amount: float64
+    columns:
+      - name: order_id
+        description: Unique identifier for each order
+        tests:
+          - unique
+          - not_null
+      - name: customer_id
+        description: Foreign key to raw_customers
+      - name: order_status
+        description: Current status (pending, confirmed, shipped, delivered, cancelled, refunded)
+
+  - name: raw_order_items
+    description: |
+      Order line items linking orders to products.
+      One record per product in an order.
+    config:
+      column_types:
+        order_item_id: int64
+        order_id: int64
+        product_id: int64
+        quantity: int64
+        unit_price: float64
+        discount_amount: float64
+    columns:
+      - name: order_item_id
+        description: Unique identifier for each order line item
+        tests:
+          - unique
+          - not_null
+      - name: order_id
+        description: Foreign key to raw_orders
+      - name: product_id
+        description: Foreign key to raw_products
+
+  - name: raw_marketing_campaigns
+    description: |
+      Marketing campaign definitions with budget and targeting.
+      Includes email, social, paid search, display, and affiliate channels.
+    config:
+      column_types:
+        budget: float64
+    columns:
+      - name: campaign_id
+        description: Unique identifier for each campaign
+        tests:
+          - unique
+          - not_null
+      - name: channel
+        description: Marketing channel (email, social_media, paid_search, display, affiliate)
+
+  - name: raw_marketing_events
+    description: |
+      Marketing interaction events (impressions, clicks, conversions).
+      Links customer interactions to campaigns for attribution.
+    config:
+      column_types:
+        customer_id: int64
+    columns:
+      - name: event_id
+        description: Unique identifier for each event
+        tests:
+          - unique
+          - not_null
+      - name: campaign_id
+        description: Foreign key to raw_marketing_campaigns
+      - name: customer_id
+        description: Foreign key to raw_customers
+      - name: event_type
+        description: Type of event (impression, click, conversion)
+
+  - name: raw_payments
+    description: |
+      Payment transaction records for orders.
+      Includes successful, pending, failed, and refunded payments.
+    config:
+      column_types:
+        order_id: int64
+        payment_amount: float64
+    columns:
+      - name: payment_id
+        description: Unique identifier for each payment attempt
+        tests:
+          - unique
+          - not_null
+      - name: order_id
+        description: Foreign key to raw_orders
+      - name: payment_status
+        description: Payment status (completed, pending, failed, refunded)
+
+  - name: raw_customer_segments
+    description: |
+      Customer segment definitions for RFM analysis.
+      Used to classify customers based on recency, frequency, and monetary value.
+    config:
+      column_types:
+        min_lifetime_value: float64
+        max_lifetime_value: float64
+        min_order_count: int64
+        max_order_count: int64
+        days_since_last_purchase_min: int64
+        days_since_last_purchase_max: int64
+    columns:
+      - name: segment_id
+        description: Unique identifier for each segment
+        tests:
+          - unique
+          - not_null
+      - name: segment_name
+        description: Human-readable segment name

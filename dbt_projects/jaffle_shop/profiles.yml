@@ -1,0 +1,12 @@
+jaffle_shop:
+  target: dev
+  outputs:
+    dev:
+      type: bigquery
+      method: oauth
+      project: jsk-playground
+      dataset: jaffle_shop
+      location: US
+      threads: 4
+      timeout_seconds: 300
+      priority: interactive

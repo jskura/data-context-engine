@@ -1,0 +1,62 @@
+name: 'ecommerce_analytics'
+version: '1.0.0'
+config-version: 2
+
+profile: 'ecommerce_analytics'
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+target-path: "target"
+clean-targets:
+  - "target"
+  - "dbt_packages"
+  - "logs"
+
+require-dbt-version: [">=1.0.0", "<2.0.0"]
+
+# Seed configuration - seeds load into the ecommerce_analytics dataset
+seeds:
+  ecommerce_analytics:
+    +quote_columns: true
+
+# Model configuration
+models:
+  ecommerce_analytics:
+    # Staging layer - light transformations, 1:1 with source tables
+    staging:
+      +materialized: view
+      +tags: ['staging', 'daily']
+
+    # Intermediate layer - business logic, joins, calculations
+    intermediate:
+      +materialized: ephemeral
+      +tags: ['intermediate']
+
+    # Marts layer - final business-facing models
+    marts:
+      +materialized: table
+      +tags: ['marts', 'reporting']
+      core:
+        +tags: ['core']
+      marketing:
+        +tags: ['marketing']
+      finance:
+        +tags: ['finance']
+
+# Variable definitions
+vars:
+  # Date range for analysis
+  start_date: '2023-01-01'
+  end_date: '2024-12-31'
+
+  # Business rules
+  high_value_customer_threshold: 500
+  churn_days_threshold: 90
+
+  # Marketing attribution window (days)
+  attribution_window: 30
