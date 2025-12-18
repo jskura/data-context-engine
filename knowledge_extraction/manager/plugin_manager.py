@@ -204,6 +204,7 @@ class PluginManager:
             password=storage_config.password,
             database=storage_config.database,
             max_connection_pool_size=storage_config.pool_size,
+            encrypted=storage_config.encrypted,
         )
 
         # Create and connect adapter

@@ -77,6 +77,7 @@ class StorageConfiguration:
     password: str
     database: str = "neo4j"
     pool_size: int = 10
+    encrypted: bool = True
     custom: Dict[str, Any] = field(default_factory=dict)
 
     def validate(self) -> None:
@@ -360,6 +361,7 @@ class ConfigLoader:
             password=storage_dict.get("password", ""),
             database=storage_dict.get("database", "neo4j"),
             pool_size=storage_dict.get("pool_size", 10),
+            encrypted=storage_dict.get("encrypted", True),
             custom=storage_dict.get("custom", {})
         )
 

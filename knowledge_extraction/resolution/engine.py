@@ -259,11 +259,11 @@ class EntityResolutionEngine:
         params: Dict[str, Any] = {}
 
         if entity_types:
-            type_filter = "AND n.entity_type IN $entity_types"
+            type_filter = "AND n.type IN $entity_types"
             params["entity_types"] = entity_types
 
         if source_systems:
-            source_filter = "AND n.source_system IN $source_systems"
+            source_filter = "AND n.source_plugin IN $source_systems"
             params["source_systems"] = source_systems
 
         query = f"""
@@ -277,15 +277,23 @@ class EntityResolutionEngine:
         entities = []
         for record in records:
             node = record["n"]
+            # Map stored properties to EntityData fields
+            # Our storage uses: id, type, source_plugin, table_id/model_name
+            entity_id = node.get("id", "")
+            entity_type = node.get("type", "unknown")
+            # Extract name from various possible sources
+            name = (node.get("table_id") or node.get("model_name") or
+                    node.get("name") or entity_id.split(":")[-1].split(".")[-1])
+            source_system = node.get("source_plugin", "unknown")
+
             entity = EntityData(
-                canonical_id=node.get("canonical_id", node.get("id", "")),
-                entity_type=node.get("entity_type", "unknown"),
-                name=node.get("name", ""),
-                source_system=node.get("source_system", "unknown"),
+                canonical_id=entity_id,
+                entity_type=entity_type,
+                name=name,
+                source_system=source_system,
                 properties={
                     k: v for k, v in node.items()
-                    if k not in {"canonical_id", "id", "entity_type",
-                                "name", "source_system"}
+                    if k not in {"id", "type", "source_plugin", "name"}
                 }
             )
             entities.append(entity)

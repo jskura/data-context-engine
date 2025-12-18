@@ -11,6 +11,7 @@ storage:
   password: ${NEO4J_PASSWORD}
   database: ${NEO4J_DATABASE:-test_kg}
   pool_size: 10
+  encrypted: false
 
 # =============================================================================
 # Global Settings
@@ -41,26 +42,17 @@ plugins:
       # Test project ID
       project_id: ${GCP_PROJECT_ID}
 
-      # Authentication
-      auth_method: SERVICE_ACCOUNT
-      service_account_key: ${TEST_SERVICE_ACCOUNT_KEY}
-
-      # Only extract test datasets
+      # Only extract test datasets (uses ADC by default)
       datasets:
         - test_analytics
         - test_raw
 
       # Extract all metadata features
-      extract_columns: true
+      extract_column_metadata: true
       detect_pii: true
-      extract_partitioning: true
-      extract_clustering: true
 
       # Smaller batch size for testing
       batch_size: 50
-
-      # No dataset limit
-      max_datasets: 0
 
   # ===========================================================================
   # dbt Extractor - Test Project
@@ -76,11 +68,11 @@ plugins:
       manifest_path: ${TEST_DBT_PROJECT_DIR}/target/manifest.json
       catalog_path: ${TEST_DBT_PROJECT_DIR}/target/catalog.json
 
-      # Extract all features
+      # Extract column-level lineage
       extract_column_lineage: true
-      extract_tests: true
-      extract_exposures: true
-      extract_macros: false
+
+      # Include test results if available
+      extract_test_results: true
 
       # Smaller batch size for testing
       batch_size: 50

@@ -8,6 +8,7 @@ using Neo4j 5.x as the backend database.
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 import time
+import json
 
 from neo4j import GraphDatabase, Driver, Session, Transaction
 from neo4j.exceptions import (
@@ -179,6 +180,45 @@ class Neo4jAdapter(GraphStorageAdapter):
             bool: True if connected and driver is available
         """
         return self._connected and self._driver is not None
+
+    def _sanitize_properties(self, properties: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Sanitize properties for Neo4j storage.
+
+        Neo4j only supports primitive types (str, int, float, bool) and arrays
+        of primitives. This method converts unsupported types:
+        - Dicts are converted to JSON strings
+        - None values are removed
+        - Lists containing dicts are converted to JSON strings
+        - datetime objects are converted to ISO format strings
+
+        Args:
+            properties: Dictionary of properties to sanitize
+
+        Returns:
+            Dict[str, Any]: Sanitized properties safe for Neo4j
+        """
+        sanitized = {}
+        for key, value in properties.items():
+            if value is None:
+                continue
+            elif isinstance(value, dict):
+                # Convert dicts to JSON strings
+                sanitized[key] = json.dumps(value) if value else None
+            elif isinstance(value, list):
+                if value and isinstance(value[0], dict):
+                    # List of dicts -> JSON string
+                    sanitized[key] = json.dumps(value)
+                else:
+                    # Keep primitive lists as-is
+                    sanitized[key] = value
+            elif isinstance(value, datetime):
+                sanitized[key] = value.isoformat()
+            else:
+                sanitized[key] = value
+
+        # Remove None values that resulted from empty dict conversion
+        return {k: v for k, v in sanitized.items() if v is not None}
 
     def create_node(
         self,
@@ -403,18 +443,20 @@ class Neo4jAdapter(GraphStorageAdapter):
                 node_data = []
                 for entity in batch:
                     labels = self._get_labels_for_entity(entity)
+                    # Merge properties and sanitize for Neo4j
+                    raw_props = {
+                        **entity.properties,
+                        "source_plugin": entity.source_plugin,
+                        "extraction_timestamp": entity.metadata.get(
+                            "extraction_timestamp"
+                        ),
+                    }
                     node_data.append(
                         {
                             "id": entity.id,
                             "type": entity.type,
                             "labels": labels,
-                            "properties": {
-                                **entity.properties,
-                                "source_plugin": entity.source_plugin,
-                                "extraction_timestamp": entity.metadata.get(
-                                    "extraction_timestamp"
-                                ),
-                            },
+                            "properties": self._sanitize_properties(raw_props),
                         }
                     )
 
@@ -548,7 +590,9 @@ class Neo4jAdapter(GraphStorageAdapter):
                         {
                             "source_id": rel.source_id,
                             "target_id": rel.target_id,
-                            "properties": {**rel.properties, "confidence": rel.confidence},
+                            "properties": self._sanitize_properties(
+                                {**rel.properties, "confidence": rel.confidence}
+                            ),
                         }
                         for rel in rels
                     ]
