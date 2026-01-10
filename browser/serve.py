@@ -6,7 +6,6 @@ Serves the browser UI and starts the FastAPI backend together.
 Run with: python browser/serve.py
 """
 
-import asyncio
 import subprocess
 import sys
 import time
@@ -14,7 +13,6 @@ import webbrowser
 from pathlib import Path
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from threading import Thread
-import signal
 
 
 class CORSHandler(SimpleHTTPRequestHandler):
@@ -44,8 +42,6 @@ def start_browser_server(port=3000):
 
 def start_api_server():
     """Start the FastAPI backend."""
-    api_dir = Path(__file__).parent.parent / "knowledge_extraction" / "api"
-
     # Find python executable
     if sys.platform == "win32":
         python = Path(__file__).parent.parent / "venv" / "Scripts" / "python.exe"
@@ -73,39 +69,39 @@ def start_api_server():
 
 def main():
     print("""
-╔═══════════════════════════════════════════════════════════════╗
-║                                                               ║
-║   🚀 Knowledge Graph Explorer                                 ║
-║                                                               ║
-║   Starting services...                                        ║
-║                                                               ║
-╚═══════════════════════════════════════════════════════════════╝
++---------------------------------------------------------------+
+|                                                               |
+|   Knowledge Graph Explorer                                    |
+|                                                               |
+|   Starting services...                                        |
+|                                                               |
++---------------------------------------------------------------+
     """)
 
     # Start API server
-    print("📡 Starting API server on port 8000...")
+    print("[*] Starting API server on port 8000...")
     api_process = start_api_server()
 
     # Give the API a moment to start
     time.sleep(2)
 
     # Start browser server
-    print("🌐 Starting browser server on port 3000...")
+    print("[*] Starting browser server on port 3000...")
     browser_thread = Thread(target=start_browser_server, args=(3000,), daemon=True)
     browser_thread.start()
 
     print("""
-╔═══════════════════════════════════════════════════════════════╗
-║                                                               ║
-║   ✅ All services running!                                    ║
-║                                                               ║
-║   🌐 Browser:  http://localhost:3000                          ║
-║   📡 API:      http://localhost:8000                          ║
-║   📚 API Docs: http://localhost:8000/docs                     ║
-║                                                               ║
-║   Press Ctrl+C to stop all services                           ║
-║                                                               ║
-╚═══════════════════════════════════════════════════════════════╝
++---------------------------------------------------------------+
+|                                                               |
+|   All services running!                                       |
+|                                                               |
+|   Browser:  http://localhost:3000                             |
+|   API:      http://localhost:8000                             |
+|   API Docs: http://localhost:8000/docs                        |
+|                                                               |
+|   Press Ctrl+C to stop all services                           |
+|                                                               |
++---------------------------------------------------------------+
     """)
 
     # Open browser automatically
@@ -119,10 +115,10 @@ def main():
             if output:
                 print(f"  API: {output.decode().strip()}")
     except KeyboardInterrupt:
-        print("\n\n🛑 Shutting down...")
+        print("\n\n[!] Shutting down...")
         api_process.terminate()
         api_process.wait()
-        print("👋 Goodbye!")
+        print("[*] Goodbye!")
 
 
 if __name__ == "__main__":

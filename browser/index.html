@@ -353,7 +353,7 @@
 
             <!-- Entity Cards Grid -->
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 reveal">
-                <template x-for="entity in entities.slice(0, 9)" :key="entity.id">
+                <template x-for="entity in entities.slice(0, displayLimit)" :key="entity.id">
                     <div class="glass-strong rounded-2xl p-6 card-hover cursor-pointer"
                          @click="showEntityDetail(entity)">
                         <div class="flex items-start justify-between mb-4">
@@ -380,11 +380,20 @@
             </div>
 
             <!-- Load More -->
-            <div class="text-center mt-12" x-show="entities.length > 9">
+            <div class="text-center mt-12" x-show="entities.length > displayLimit || entities.length >= 50">
                 <button @click="loadMoreEntities()"
-                        class="px-8 py-3 glass rounded-xl font-medium hover:bg-white/10 transition-all gradient-border">
-                    Load More Entities
+                        class="px-8 py-3 glass rounded-xl font-medium hover:bg-white/10 transition-all gradient-border"
+                        :disabled="loadingMore">
+                    <span x-show="!loadingMore">Load More Entities</span>
+                    <span x-show="loadingMore" class="flex items-center space-x-2">
+                        <svg class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <span>Loading...</span>
+                    </span>
                 </button>
+                <p class="text-sm text-gray-500 mt-2">Showing <span x-text="Math.min(displayLimit, entities.length)"></span> of <span x-text="entities.length"></span> loaded</p>
             </div>
         </div>
     </section>
@@ -706,6 +715,8 @@
                 // Entities
                 entities: [],
                 entitiesPage: 1,
+                displayLimit: 9,
+                loadingMore: false,
 
                 // Lineage
                 lineageQuery: '',
@@ -1135,26 +1146,38 @@
                 },
 
                 async loadMoreEntities() {
-                    this.entitiesPage++;
-                    try {
-                        const offset = (this.entitiesPage - 1) * 50;
-                        const response = await fetch(`${this.apiBase}/entities/?limit=50&offset=${offset}`);
-                        const data = await response.json();
-                        const newEntities = (data.entities || data.items || []).map(e => ({
-                            id: e.canonical_id || e.id,
-                            type: e.entity_type || e.type || 'unknown',
-                            name: e.name || e.canonical_id?.split(':').pop() || 'Unknown',
-                            source_system: e.source_system || 'unknown',
-                            properties: e.properties || {}
-                        }));
-                        // Append new entities to the existing list
-                        this.entities = [...this.entities, ...newEntities];
-                        console.log(`Loaded ${newEntities.length} more entities, total: ${this.entities.length}`);
-                    } catch (e) {
-                        console.error('Failed to load more entities:', e);
-                        // Revert page counter if load failed
-                        this.entitiesPage--;
+                    this.loadingMore = true;
+
+                    // First, increase display limit to show more of already loaded entities
+                    const newDisplayLimit = this.displayLimit + 9;
+
+                    // If we need more entities than we have, fetch from API
+                    if (newDisplayLimit > this.entities.length && this.connected) {
+                        try {
+                            this.entitiesPage++;
+                            const offset = (this.entitiesPage - 1) * 50;
+                            const response = await fetch(`${this.apiBase}/entities/?limit=50&offset=${offset}`);
+                            const data = await response.json();
+                            const newEntities = (data.entities || data.items || []).map(e => ({
+                                id: e.canonical_id || e.id,
+                                type: e.entity_type || e.type || 'unknown',
+                                name: e.name || e.canonical_id?.split(':').pop() || 'Unknown',
+                                source_system: e.source_system || 'unknown',
+                                properties: e.properties || {}
+                            }));
+                            // Append new entities to the existing list
+                            this.entities = [...this.entities, ...newEntities];
+                            console.log(`Loaded ${newEntities.length} more entities, total: ${this.entities.length}`);
+                        } catch (e) {
+                            console.error('Failed to load more entities:', e);
+                            // Revert page counter if load failed
+                            this.entitiesPage--;
+                        }
                     }
+
+                    // Update display limit
+                    this.displayLimit = newDisplayLimit;
+                    this.loadingMore = false;
                 },
 
                 getEntityColor(type) {

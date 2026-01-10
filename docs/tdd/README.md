@@ -649,8 +649,100 @@ From this project:
 - Added glossary-specific API endpoints
 - Updated effort estimate: 50 hours total
 
+### Phase 14: NL2SQL Context API (Intelligence Layer) - CORE FEATURE
+
+**NL2SQL_CONTEXT_API_TDD.md** (NEW)
+- **Purpose**: CORE feature - generating context packages for LLM query generation
+- **Scope**: Concept extraction, graph traversal, semantic mapping, context assembly
+- **Status**: Design Phase
+- **Phase**: 14
+- **Created**: 2026-01-10
+- **Estimated Effort**: 120 hours (~3 weeks)
+
+**Key Features**:
+- Graph traversal from business terms to physical columns (7-step process)
+- Multi-layer resolution (Business -> Semantic -> Logical -> Physical)
+- ContextPackage schema with confidence scoring
+- Integration formats: Google CA, OpenAI function calling, Anthropic tool use
+- Join path discovery and recommendation
+- LLM-optimized prompt generation
+- Personalization support via UserContext
+- Full API: POST /context/generate, GET /context/terms/{term}, POST /context/sql/validate
+
+**Context Package Contents**:
+- BusinessConcept extraction (metrics, dimensions, filters)
+- SemanticMapping (glossary terms to SQL expressions)
+- TableRecommendation with column details
+- JoinPath with conditions and confidence
+- ExampleQuery from historical patterns
+- Pre-formatted prompt_context for LLM consumption
+
+**Use Cases**:
+- NL2SQL query generation with high accuracy
+- Personalized context based on user role
+- Business term disambiguation
+- Optimal table and join path selection
+
 ---
 
-**Last Updated**: 2025-11-30
-**Total TDDs**: 14 documents (10 implemented, 3 ready for implementation, 1 design phase)
-**Next**: Implement Phase 11 (Graph Exploration API)
+### Phase 14.5: Query Path Discovery
+
+**QUERY_PATH_DISCOVERY_TDD.md** (NEW)
+- **Purpose**: Specification for finding optimal join paths between entities
+- **Scope**: Path finding algorithms, path scoring, path recommendation APIs
+- **Status**: Design Phase
+- **Phase**: 14.5
+- **Created**: 2026-01-10
+- **Estimated Effort**: 60 hours
+
+**Key Features**:
+- Shortest path discovery (BFS/Dijkstra)
+- All paths enumeration up to N hops
+- Weighted path finding with quality metrics
+- Path scoring system with 5 factors (hops, quality, freshness, usage, tests)
+- Reachability analysis (entities within N hops)
+- Multi-table join path recommendations
+- REST API endpoints (`/api/v1/paths/`)
+- Neo4j Cypher queries for path operations
+- UI wireframes for path finder interface
+
+**Use Cases**:
+- Query optimization
+- NL2SQL context generation
+- Self-service analytics
+- Impact analysis
+
+### Phase 15: Entity Similarity Engine
+
+**ENTITY_SIMILARITY_ENGINE_TDD.md** (NEW)
+- **Purpose**: Specification for finding structurally similar entities in the graph
+- **Scope**: Similarity algorithms, duplicate detection, comparison APIs, caching
+- **Status**: Draft
+- **Phase**: 15
+- **Created**: 2026-01-10
+- **Estimated Effort**: 40 hours
+
+**Key Features**:
+- Column overlap similarity (Jaccard index)
+- Name similarity (Levenshtein, Jaro-Winkler, token-based)
+- Schema structure comparison (type distributions, nullable patterns)
+- Statistical profile similarity (row counts, sizes)
+- Composite similarity with configurable weights
+- SIMILAR_TO relationship creation with confidence scores
+- Caching layer for performance
+- REST API endpoints (`/api/v1/similarity/`)
+- Neo4j Cypher queries for similarity operations
+- UI wireframes for similarity exploration
+
+**Use Cases**:
+- Duplicate model prevention
+- Asset discovery
+- Data consolidation
+- Migration planning
+- Impact analysis for similar entities
+
+---
+
+**Last Updated**: 2026-01-10
+**Total TDDs**: 17 documents (10 implemented, 4 ready for implementation, 3 design phase)
+**Next**: Implement Phase 11 (Graph Exploration API), then Phase 14 (NL2SQL Context API - CORE FEATURE)
