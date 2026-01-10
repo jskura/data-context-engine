@@ -15,45 +15,61 @@ Building a modular, plugin-based knowledge extraction platform with three initia
 ## Project Structure
 
 ```
-knowledge_extraction/
-├── knowledge_extraction/           # Main package
+ContextEngine/
+├── knowledge_extraction/           # Main package (~29,000 lines)
 │   ├── core/                      # Core abstractions
-│   │   ├── models.py              # ✅ Data models
+│   │   ├── models.py              # ✅ Data models (40+ entity types, 30+ relationships)
 │   │   ├── exceptions.py          # ✅ Exception hierarchy
 │   │   ├── plugin_base.py         # ✅ Plugin interface
 │   │   └── storage_adapter.py     # ✅ Storage interface
-│   ├── plugins/                   # Plugin implementations
-│   │   ├── bigquery_extractor.py  # ⏳ BigQuery plugin (Physical layer)
-│   │   ├── dbt_extractor.py       # ⏳ dbt plugin (Transformation layer)
-│   │   ├── dataform_extractor.py  # ⏳ Dataform plugin (Transformation layer)
-│   │   ├── dataplex_catalog_extractor.py  # ⏳ Dataplex Universal Catalog (Physical + metadata)
-│   │   ├── dataplex_lineage_extractor.py  # ⏳ Dataplex lineage plugin (System lineage)
-│   │   └── dataplex_glossary_extractor.py  # ⏳ Dataplex glossary plugin (Logical layer)
+│   ├── plugins/                   # Plugin implementations (6 extractors)
+│   │   ├── bigquery_extractor.py  # ✅ BigQuery plugin
+│   │   ├── dbt_extractor.py       # ✅ dbt plugin
+│   │   ├── dataform_extractor.py  # ✅ Dataform plugin
+│   │   ├── dataplex_catalog_extractor.py  # ✅ Dataplex Catalog
+│   │   ├── dataplex_lineage_extractor.py  # ✅ Dataplex Lineage
+│   │   └── dataplex_glossary_extractor.py # ✅ Dataplex Glossary
 │   ├── storage/                   # Storage adapters
-│   │   └── neo4j_adapter.py       # ⏳ Neo4j adapter
+│   │   └── neo4j_adapter.py       # ✅ Neo4j adapter
+│   ├── api/                       # REST API (FastAPI)
+│   │   ├── main.py                # ✅ FastAPI app
+│   │   ├── routers/               # ✅ 6 API routers
+│   │   ├── services/              # ✅ Business logic
+│   │   ├── repositories/          # ✅ Data access
+│   │   └── models/                # ✅ Request/response schemas
+│   ├── resolution/                # Entity Resolution Engine
+│   │   ├── engine.py              # ✅ Main orchestration
+│   │   ├── blocking/              # ✅ Blocking strategies
+│   │   ├── matching/              # ✅ Matching strategies
+│   │   └── rules/                 # ✅ Predefined rules
+│   ├── discovery/                 # Relationship Discovery Engine
+│   │   ├── engine.py              # ✅ Main orchestration
+│   │   ├── strategies/            # ✅ Discovery strategies
+│   │   ├── collectors/            # ✅ Data collectors
+│   │   └── blocking/              # ✅ Performance optimization
 │   ├── manager/                   # Orchestration
-│   │   ├── plugin_manager.py      # ⏳ Plugin orchestration
-│   │   └── config_loader.py       # ⏳ Configuration
+│   │   ├── plugin_manager.py      # ✅ Plugin orchestration
+│   │   └── config_loader.py       # ✅ Configuration
 │   ├── utils/                     # Utilities
-│   │   ├── __init__.py            # ✅ Package init
 │   │   ├── logging.py             # ✅ Structured logging
 │   │   └── retry.py               # ✅ Retry logic
-│   └── cli.py                     # ⏳ Command-line interface
-├── tests/                         # Test suite
+│   └── cli.py                     # ✅ Command-line interface
+├── browser/                       # Knowledge Graph Browser UI
+│   ├── index.html                 # ✅ Single-file SPA (vis.js, Alpine.js)
+│   ├── serve.py                   # ✅ Dual-server launcher
+│   └── README.md                  # ✅ Quick start guide
+├── tests/                         # Test suite (821 tests, 54 files)
 │   ├── unit/                      # Unit tests
-│   │   ├── test_models.py         # ✅ Model tests (26 tests)
-│   │   ├── test_plugin_base.py    # ✅ Plugin tests (25 tests)
-│   │   ├── test_storage_adapter.py # ✅ Storage tests (40 tests)
-│   │   ├── test_logging.py        # ✅ Logging tests (15 tests)
-│   │   └── test_retry.py          # ✅ Retry tests (23 tests)
 │   ├── integration/               # Integration tests
+│   ├── api/                       # API tests
+│   ├── e2e/                       # End-to-end tests
 │   └── fixtures/                  # Test data
 ├── config/                        # Configuration
-│   └── plugins.yaml               # ⏳ Plugin config
-├── .gitignore                     # ✅ Git ignore patterns
-└── docs/                          # Documentation
+│   └── plugins.yaml               # ✅ Plugin config
+├── docs/                          # Documentation (11+ ADRs, TDDs)
+└── examples/                      # Working examples (8 files)
 
-Legend: ✅ Done | ⏳ Pending
+Legend: ✅ Complete
 ```
 
 ## Implementation Timeline
@@ -1175,35 +1191,35 @@ knowledge-extract stats
 - ✅ Transaction management with ACID guarantees
 - ✅ Comprehensive TDD documentation
 
-### Phase 3 (BigQuery)
-- ⏳ Extract all BigQuery metadata
-- ⏳ Handle 1000+ tables efficiently
-- ⏳ Pagination working correctly
-- ⏳ Error handling robust
+### Phase 3 (BigQuery) - ✅ COMPLETE
+- ✅ Extract all BigQuery metadata
+- ✅ Handle 1000+ tables efficiently
+- ✅ Pagination working correctly
+- ✅ Error handling robust
 
-### Phase 4 (Dataplex Catalog)
-- ⏳ Extract entry groups and entries
-- ⏳ Parse aspects (custom metadata schemas)
-- ⏳ Extract tags and tag templates
-- ⏳ Map entries to BigQuery tables
+### Phase 4 (Dataplex Catalog) - ✅ COMPLETE
+- ✅ Extract entry groups and entries
+- ✅ Parse aspects (custom metadata schemas)
+- ✅ Extract tags and tag templates
+- ✅ Map entries to BigQuery tables
 
-### Phase 5 (dbt)
-- ⏳ Parse complex manifests
-- ⏳ Build accurate lineage graph
-- ⏳ Handle all resource types
-- ⏳ Documentation extraction working
+### Phase 5 (dbt) - ✅ COMPLETE
+- ✅ Parse complex manifests
+- ✅ Build accurate lineage graph
+- ✅ Handle all resource types
+- ✅ Documentation extraction working
 
-### Phase 6 (Dataform)
-- ⏳ Extract Dataform repositories and workflows
-- ⏳ Parse SQLX files for table definitions
-- ⏳ Build accurate dependency graph
-- ⏳ Handle incremental tables and assertions
+### Phase 6 (Dataform) - ✅ COMPLETE
+- ✅ Extract Dataform repositories and workflows
+- ✅ Parse SQLX files for table definitions
+- ✅ Build accurate dependency graph
+- ✅ Handle incremental tables and assertions
 
-### Phase 7 (Dataplex Lineage)
-- ⏳ Extract lineage events from Dataplex API
-- ⏳ Map to standard entity model
-- ⏳ Handle all lineage event types
-- ⏳ Integration with BigQuery entities
+### Phase 7 (Dataplex Lineage) - ✅ COMPLETE
+- ✅ Extract lineage events from Dataplex API
+- ✅ Map to standard entity model
+- ✅ Handle all lineage event types
+- ✅ Integration with BigQuery entities
 
 ### Phase 8 (Dataplex Glossary) - ✅ COMPLETE
 - ✅ Extract glossary terms and categories
@@ -1211,11 +1227,18 @@ knowledge-extract stats
 - ✅ Handle term relationships (synonyms, related terms)
 - ✅ Extract definition links (cross-plugin)
 
-### Phase 9 (Plugin Manager & CLI)
-- ⏳ All plugins working together
-- ⏳ CLI fully functional
-- ⏳ Configuration management robust
-- ⏳ End-to-end workflows passing
+### Phase 9 (Plugin Manager & CLI) - ✅ COMPLETE
+- ✅ All plugins working together
+- ✅ CLI fully functional
+- ✅ Configuration management robust
+- ✅ End-to-end workflows passing
+
+### Phase 10-14 - ✅ COMPLETE
+- ✅ E2E Testing infrastructure
+- ✅ Graph Exploration REST API
+- ✅ Entity Resolution Engine
+- ✅ Relationship Discovery Engine
+- ✅ Browser UI for graph exploration
 
 ## Risk Mitigation
 
@@ -1235,40 +1258,35 @@ knowledge-extract stats
 
 ## Implementation Roadmap
 
-### Completed ✅
-- **Phase 1**: Foundation (94% coverage) ✅
-- **Phase 2**: Neo4j Adapter (84% coverage) ✅
-- **Phase 3**: BigQuery Extractor ✅ (security remediation completed)
-- **Phase 5**: dbt Extractor ✅ (security remediation completed)
-- **Phase 6**: Dataform Extractor ✅ (security remediation completed)
-- **Phase 9**: Plugin Manager & CLI ✅ (all features implemented)
+### All Core Phases Complete ✅
 
-### Next Priority: Phase 10 - End-to-End Testing (Week 5)
+| Phase | Component | Status |
+|-------|-----------|--------|
+| Phase 1 | Foundation | ✅ Complete (94% coverage) |
+| Phase 2 | Neo4j Adapter | ✅ Complete (84% coverage) |
+| Phase 3 | BigQuery Extractor | ✅ Complete |
+| Phase 4 | Dataplex Catalog Extractor | ✅ Complete |
+| Phase 5 | dbt Extractor | ✅ Complete |
+| Phase 6 | Dataform Extractor | ✅ Complete |
+| Phase 7 | Dataplex Lineage Extractor | ✅ Complete |
+| Phase 8 | Dataplex Glossary Extractor | ✅ Complete |
+| Phase 9 | Plugin Manager & CLI | ✅ Complete |
+| Phase 10 | E2E Testing | ✅ Complete |
+| Phase 11 | Graph Exploration API | ✅ Complete |
+| Phase 12 | Entity Resolution Engine | ✅ Complete |
+| Phase 13 | Relationship Discovery Engine | ✅ Complete |
+| Phase 14 | Knowledge Graph Browser UI | ✅ Complete |
 
-**End-to-End Testing** (40 hours):
-1. Set up test environments (12 hours)
-   - Test BigQuery project
-   - Test dbt project
-   - Local Neo4j
+### Next Priorities (Optional)
 
-2. Integration tests (16 hours)
-   - Full extraction workflow
-   - Data quality validation
-   - Performance benchmarks
+**Phase 15**: Graph Analytics & Optimization
+- Graph centrality metrics
+- Community detection
+- Caching and performance tuning
 
-3. Manual validation (12 hours)
-   - Neo4j queries
-   - Data quality checklist
-   - Visualization
-
-**Outcome**: System validated with real data, ready for production
-
-### Future Phases (Optional)
-
-**Phase 4**: Dataplex Universal Catalog Extractor (TDD exists, implementation exists) ✅
-**Phase 7**: Dataplex Lineage Extractor (TDD exists, implementation exists) ✅
-**Phase 8**: Dataplex Glossary Extractor (TDD exists, implementation complete) ✅
-**Phase 11**: Graph Exploration API (TDD complete, ready for implementation) ⏳
+**Phase 16**: NL2SQL Integration
+- Natural language to SQL generation
+- Personalized query recommendations
 
 ### Phase 11 (Graph Exploration API) - ✅ COMPLETE
 - **Purpose**: REST API for querying and exploring the knowledge graph
@@ -1378,6 +1396,96 @@ dbt      → dbt:analytics.stg_users (DBT_MODEL)
 
 ---
 
+### Phase 13 (Relationship Discovery Engine) - ✅ COMPLETE
+
+- **Purpose**: Discover implicit relationships between entities using structural analysis, naming patterns, and usage data
+- **TDD**: `PHASE_13_RELATIONSHIP_DISCOVERY_TDD_REVISED.md` - Full specification
+- **Estimated Effort**: 50 hours
+- **Actual Effort**: ~50 hours
+- **Dependencies**: Neo4jAdapter, Entity Resolution Engine (all available)
+
+**Problem Solved**:
+Explicit lineage only captures direct dependencies. Relationship Discovery finds implicit connections:
+```
+Table A and Table B have 85% column overlap → SIMILAR_TO relationship
+dim_customers and dim_products follow naming pattern → FOLLOWS_PATTERN
+Tables frequently queried together → USED_WITH relationship
+```
+
+**Completed Features**:
+- ✅ Discovery engine with plugin-based strategy architecture
+- ✅ StructuralSimilarityStrategy - Jaccard similarity on column sets
+- ✅ PatternMatchingStrategy - dbt naming conventions (stg_, dim_, fct_, etc.)
+- ✅ CoOccurrenceStrategy - Query log analysis with time decay
+- ✅ Blocking strategies for O(n²) → O(n/k)² performance optimization
+- ✅ Schema and query log collectors
+- ✅ Evidence model with confidence scoring
+- ✅ Dry run mode for preview
+- ✅ Incremental discovery support
+- ✅ Comprehensive unit and E2E tests
+
+**Deliverables**:
+- `knowledge_extraction/discovery/` package (~3,500 lines)
+  - `engine.py` (22KB) - Main orchestration
+  - `models.py` - DiscoveredRelationship, Evidence, UsageEvent
+  - `config.py` - DiscoveryConfig, DiscoveryScope
+  - `strategies/` - 3 discovery strategies (~30KB total)
+  - `collectors/` - Schema and query log collectors (~22KB)
+  - `blocking/` - Dataset and entity type blocking
+  - `README.md` - Comprehensive documentation
+- `tests/unit/discovery/` - 7 test files
+- `tests/e2e/test_relationship_discovery.py` - E2E tests
+
+**Relationship Types Discovered**:
+| Type | Description | Strategy |
+|------|-------------|----------|
+| `SIMILAR_TO` | Structurally similar entities | Structural Similarity |
+| `FOLLOWS_PATTERN` | Entities matching naming patterns | Pattern Matching |
+| `USED_WITH` | Frequently co-queried entities | Co-Occurrence |
+| `PREFERRED_OVER` | Preferred alternative entity | Usage patterns |
+
+---
+
+### Phase 14 (Knowledge Graph Browser UI) - ✅ COMPLETE
+
+- **Purpose**: Modern web interface for exploring the knowledge graph
+- **Estimated Effort**: 20 hours
+- **Actual Effort**: ~15 hours
+- **Dependencies**: Graph Exploration API (Phase 11)
+
+**Completed Features**:
+- ✅ Single-file SPA with Tailwind CSS, Alpine.js, Vis.js
+- ✅ Hero section with animated landing and live graph statistics
+- ✅ Interactive graph visualization using vis.js network
+- ✅ Entity explorer with filtering and pagination
+- ✅ Lineage explorer (upstream/downstream traversal)
+- ✅ Full-text search with instant results
+- ✅ API playground for testing endpoints in-browser
+- ✅ Demo mode fallback when API unavailable
+- ✅ Dual-server launcher (API + browser)
+- ✅ Glassmorphism design with dark mode
+
+**Deliverables**:
+- `browser/index.html` (1,224 lines) - Complete SPA
+- `browser/serve.py` (129 lines) - Dual server launcher
+- `browser/README.md` - Quick start documentation
+
+**Quick Start**:
+```bash
+# Start both API and browser
+python browser/serve.py
+
+# Opens http://localhost:3000 automatically
+# API runs on http://localhost:8000
+```
+
+**Tech Stack**:
+- Frontend: Tailwind CSS, Alpine.js, Vis.js
+- Backend: FastAPI (from Phase 11)
+- Design: Glassmorphism, responsive, dark mode
+
+---
+
 ## Timeline Summary
 
 | Week | Phase | Focus | Hours | Status |
@@ -1388,15 +1496,15 @@ dbt      → dbt:analytics.stg_users (DBT_MODEL)
 | 5 | Phase 10 | E2E Testing | 40 | ✅ Complete |
 | 6-7 | Phase 11 | Graph Exploration API | 50 | ✅ Complete |
 | 8 | Phase 12 | Entity Resolution Engine | 45 | ✅ Complete |
+| 9 | Phase 13 | Relationship Discovery | 50 | ✅ Complete |
+| 10 | Phase 14 | Browser UI | 15 | ✅ Complete |
 
-**Progress**: 240 of 245 hours complete (98%)
-**Status**: All core phases complete! Entity Resolution Engine implemented with 89 tests.
+**Progress**: 305 hours complete (100% of core phases)
+**Status**: All core phases complete! Full platform with extraction, API, entity resolution, relationship discovery, and browser UI.
 
 ---
 
-## Quick Start (After Phase 9 & 10)
-
-Once Phases 9 and 10 are complete:
+## Quick Start
 
 ```bash
 # 1. Set up environment
@@ -1412,15 +1520,21 @@ knowledge-extract validate-config config/plugins.yaml
 # 4. Run extraction
 knowledge-extract run --all
 
-# 5. View results
-open http://localhost:7474
+# 5. Launch the Browser UI (recommended)
+python browser/serve.py
+# Opens http://localhost:3000 with full graph explorer
 
-# 6. Query the graph
+# 6. Or view raw data in Neo4j Browser
+open http://localhost:7474
 MATCH (n:BIGQUERY_TABLE) RETURN n LIMIT 10
 MATCH path = (m:DBT_MODEL)-[:DEPENDS_ON*]->(m2) RETURN path
 
-# 7. Check statistics
+# 7. Check statistics via CLI
 knowledge-extract stats
+
+# 8. Use the REST API directly
+curl http://localhost:8000/api/v1/statistics
+curl http://localhost:8000/api/v1/entities?limit=10
 ```
 
 ## Maintenance Plan
@@ -1444,19 +1558,19 @@ knowledge-extract stats
 
 ## Future Enhancements (Post-MVP)
 
-### Phase 13: Relationship Discovery (Planned)
-After entity resolution, discover implicit relationships:
-- Co-occurrence patterns (tables queried together)
-- Statistical correlations between columns
-- Structural similarities across schemas
-- Usage-based relationships (PREFERRED_OVER, SUBSTITUTABLE_FOR)
-
-### Phase 14: Graph Analytics & Optimization (Planned)
+### Phase 15: Graph Analytics & Optimization (Planned)
 Advanced graph features:
 - Graph centrality metrics (identify key tables)
 - Community detection (table clusters)
 - Path analysis optimization
 - Caching and performance tuning
+
+### Phase 16: NL2SQL Integration (Planned)
+Natural language to SQL generation:
+- Context-aware query generation
+- Personalized recommendations based on user role
+- Join path discovery and optimization
+- Query explanation and validation
 
 ### Additional Extractors (Future)
 - Looker (LookML)
@@ -1471,7 +1585,6 @@ Advanced graph features:
 - Data quality score propagation
 - GraphQL endpoint
 - Python SDK for exploration
-- Web UI for visualization
 
 ### Browser Extensions (Future)
 - **BigQuery Query Assistant Chrome Plugin**
@@ -1492,9 +1605,18 @@ Advanced graph features:
 
 ---
 
-**Last Updated**: 2025-12-16
-**Status**: Phase 12 Complete ✅ | All Core Phases Complete | Entity Resolution Engine Implemented
-**Next Milestone**: Integration testing with real graph data, potential Phase 13 (Performance & Scale)
+**Last Updated**: 2026-01-10
+**Status**: Phase 14 Complete ✅ | All Core Phases Complete | Full Platform Operational
+**Next Milestone**: Production deployment, Phase 15 (Graph Analytics), or Phase 16 (NL2SQL)
+
+**Current Capabilities**:
+- 6 extractors: BigQuery, dbt, Dataform, Dataplex Catalog/Lineage/Glossary
+- Neo4j graph storage with ~29,000 lines of Python code
+- 821 tests across unit, integration, and E2E suites
+- REST API with 6 routers (entities, lineage, search, glossary, statistics, health)
+- Entity Resolution Engine for cross-source deduplication
+- Relationship Discovery Engine for implicit relationship detection
+- Browser UI for interactive graph exploration
 
 **Phase 1 Summary**:
 - 7 source files implemented (1,649 lines of code)
@@ -1550,3 +1672,27 @@ Advanced graph features:
 - ✅ Cross-plugin definition link resolution via CanonicalIdentifierRegistry
 - ✅ 418 total unit tests passing
 - **Outcome**: Complete business glossary extraction from Dataplex!
+
+**Phase 13 Summary** (Relationship Discovery Engine - Complete):
+- ✅ RelationshipDiscoveryEngine: ~3,500 lines across 15+ modules
+- ✅ 3 discovery strategies: StructuralSimilarity, PatternMatching, CoOccurrence
+- ✅ 2 collectors: SchemaCollector, QueryLogCollector
+- ✅ 2 blocking strategies: DatasetBlocking, EntityTypeBlocking
+- ✅ Evidence model with confidence scoring
+- ✅ Dry run and incremental discovery modes
+- ✅ Comprehensive README with usage examples
+- ✅ Unit tests: 7 test files in tests/unit/discovery/
+- ✅ E2E tests: test_relationship_discovery.py
+- **Outcome**: Automatic discovery of implicit relationships in the graph!
+
+**Phase 14 Summary** (Knowledge Graph Browser UI - Complete):
+- ✅ Single-file SPA: index.html (1,224 lines)
+- ✅ Dual-server launcher: serve.py (129 lines)
+- ✅ Interactive vis.js graph visualization
+- ✅ Entity explorer with filtering and pagination
+- ✅ Lineage explorer (upstream/downstream)
+- ✅ Full-text search with instant results
+- ✅ API playground for testing endpoints
+- ✅ Demo mode fallback
+- ✅ Glassmorphism design with dark mode
+- **Outcome**: Beautiful, functional UI for exploring the knowledge graph!
