@@ -557,18 +557,19 @@ pytest tests/e2e/ -v
 ### Neo4j Connection Refused
 
 ```bash
-# Solution 1: Check Neo4j is running
-docker ps | grep neo4j
+# Solution 1: Check Neo4j Desktop is running
+# Open Neo4j Desktop and verify your database is started
 
-# Solution 2: Start Neo4j
-docker run -d --name neo4j \
-  -p 7474:7474 -p 7687:7687 \
-  -e NEO4J_AUTH=neo4j/your_password \
-  neo4j:latest
+# Solution 2: Start Neo4j via Desktop
+# - Open Neo4j Desktop application
+# - Create a new database or select existing one
+# - Click "Start" to run the database
 
 # Solution 3: Check connection string
 echo $NEO4J_URI  # Should be bolt://localhost:7687
 ```
+
+**Note**: This project uses Neo4j Desktop (not Docker) for local development.
 
 ### Tests Leave Data in Neo4j
 

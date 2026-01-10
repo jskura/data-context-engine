@@ -1,0 +1,252 @@
+# dbt Semantic Layer Metrics Definitions
+#
+# This file defines semantic models and metrics for the dbt semantic layer.
+# These definitions enable consistent metric calculations across tools.
+#
+# Note: This uses dbt 1.6+ semantic layer syntax.
+
+version: 2
+
+# ============================================
+# TIME SPINE (Required for Semantic Layer)
+# ============================================
+models:
+  - name: metricflow_time_spine
+    description: "MetricFlow time spine for semantic layer time-based metrics"
+    config:
+      meta:
+        metricflow:
+          time_spine:
+            standard_granularity_column: date_day
+
+# ============================================
+# SEMANTIC MODEL: Customer Metrics
+# ============================================
+semantic_models:
+  - name: customer_metrics
+    description: |
+      Customer-centric semantic model providing dimensions and measures
+      for customer analytics. Links to glossary terms for business context.
+
+    model: ref('dim_customers')
+
+    defaults:
+      agg_time_dimension: signup_date
+
+    entities:
+      - name: customer
+        type: primary
+        expr: customer_id
+        description: "Unique customer identifier"
+
+    dimensions:
+      - name: customer_id
+        type: categorical
+        expr: customer_id
+        description: "Unique customer identifier"
+
+      - name: segment
+        type: categorical
+        expr: segment
+        description: "Customer segment (Enterprise, Mid-Market, SMB, Consumer)"
+
+      - name: region
+        type: categorical
+        expr: region
+        description: "Geographic region (NA, EMEA, APAC, LATAM)"
+
+      - name: industry
+        type: categorical
+        expr: industry
+        description: "Customer industry vertical"
+
+      - name: customer_tier
+        type: categorical
+        expr: customer_tier
+        description: "Value tier based on ARR"
+
+      - name: ltv_tier
+        type: categorical
+        expr: ltv_tier
+        description: "Customer value tier based on lifetime value"
+
+      - name: is_active
+        type: categorical
+        expr: cast(is_active as string)
+        description: "Whether customer account is currently active"
+
+      - name: signup_date
+        type: time
+        type_params:
+          time_granularity: day
+        expr: signup_date
+        description: "Date customer signed up"
+
+    measures:
+      - name: customer_count
+        agg: count_distinct
+        expr: customer_id
+        description: "Count of unique customers"
+
+      - name: active_customer_count
+        agg: count_distinct
+        expr: "case when is_active then customer_id end"
+        description: "Count of active customers"
+
+      - name: total_lifetime_value
+        agg: sum
+        expr: customer_lifetime_value
+        description: "Sum of all customer lifetime values"
+
+      - name: average_lifetime_value
+        agg: average
+        expr: customer_lifetime_value
+        description: "Average customer lifetime value"
+
+      - name: total_mrr
+        agg: sum
+        expr: current_mrr
+        description: "Total Monthly Recurring Revenue"
+
+      - name: total_arr
+        agg: sum
+        expr: current_arr
+        description: "Total Annual Recurring Revenue"
+
+      - name: total_orders
+        agg: sum
+        expr: total_orders
+        description: "Total number of orders"
+
+      - name: total_spend
+        agg: sum
+        expr: total_spend
+        description: "Total customer spend"
+
+      - name: average_order_value
+        agg: average
+        expr: avg_order_value
+        description: "Average order value per customer"
+
+  # ============================================
+  # SEMANTIC MODEL: Revenue Metrics
+  # ============================================
+  - name: revenue_metrics
+    description: |
+      Revenue-focused semantic model for financial analytics.
+      Provides daily, weekly, and monthly revenue aggregations.
+
+    model: ref('fct_revenue')
+
+    defaults:
+      agg_time_dimension: revenue_date
+
+    entities:
+      - name: revenue_day
+        type: primary
+        expr: revenue_date
+
+    dimensions:
+      - name: revenue_date
+        type: time
+        type_params:
+          time_granularity: day
+        expr: revenue_date
+        description: "Date of revenue"
+
+    measures:
+      - name: gross_revenue
+        agg: sum
+        expr: gross_revenue
+        description: "Total gross revenue"
+
+      - name: net_revenue
+        agg: sum
+        expr: net_revenue
+        description: "Net revenue after discounts"
+
+      - name: total_discounts
+        agg: sum
+        expr: total_discounts
+        description: "Total discounts given"
+
+      - name: order_count
+        agg: sum
+        expr: order_count
+        description: "Number of orders"
+
+      - name: unique_customers
+        agg: sum
+        expr: unique_customers
+        description: "Unique customers who ordered"
+
+      - name: daily_avg_order_value
+        agg: average
+        expr: avg_order_value
+        description: "Average order value"
+
+      - name: web_revenue
+        agg: sum
+        expr: web_revenue
+        description: "Revenue from web channel"
+
+      - name: mobile_revenue
+        agg: sum
+        expr: mobile_revenue
+        description: "Revenue from mobile app"
+
+# ============================================
+# METRICS (dbt 1.6+ syntax)
+# ============================================
+metrics:
+  # Revenue Metrics
+  - name: monthly_revenue
+    description: "Total monthly revenue from all channels"
+    type: simple
+    type_params:
+      measure: gross_revenue
+    label: "Monthly Revenue"
+
+  - name: monthly_net_revenue
+    description: "Monthly revenue after discounts"
+    type: simple
+    type_params:
+      measure: net_revenue
+    label: "Monthly Net Revenue"
+
+  # Customer Metrics
+  - name: customer_lifetime_value
+    description: "Average customer lifetime value"
+    type: simple
+    type_params:
+      measure: average_lifetime_value
+    label: "Customer LTV"
+
+  - name: total_mrr
+    description: "Total Monthly Recurring Revenue"
+    type: simple
+    type_params:
+      measure: total_mrr
+    label: "MRR"
+
+  - name: total_arr
+    description: "Total Annual Recurring Revenue (MRR * 12)"
+    type: simple
+    type_params:
+      measure: total_arr
+    label: "ARR"
+
+  # Order Metrics
+  - name: average_order_value
+    description: "Average value per order"
+    type: simple
+    type_params:
+      measure: daily_avg_order_value
+    label: "AOV"
+
+  - name: customer_count
+    description: "Total number of customers"
+    type: simple
+    type_params:
+      measure: customer_count
+    label: "Customer Count"

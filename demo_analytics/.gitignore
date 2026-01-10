@@ -1,0 +1,25 @@
+# dbt artifacts
+target/
+dbt_packages/
+logs/
+
+# dbt user files
+profiles.yml
+.user.yml
+
+# IDE
+.idea/
+.vscode/
+
+# Python
+__pycache__/
+*.pyc
+.env
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temp files
+*.tmp
+*.bak

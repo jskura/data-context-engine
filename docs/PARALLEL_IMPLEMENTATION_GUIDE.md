@@ -75,13 +75,13 @@ This document enables multiple Claude instances to work on different tasks simul
 
 | Task | Status | Dependencies | Assignee |
 |------|--------|--------------|----------|
-| 1A: BigQuery Datasets | AVAILABLE | None | - |
-| 1B: dbt Project | AVAILABLE | None | - |
-| 1C: Dataplex Glossary | AVAILABLE | None | - |
-| 1D: Run Extractors | BLOCKED | 1A, 1B, 1C | - |
-| 2A: Similarity Service | BLOCKED | 1D | - |
-| 2B: Path Finder Service | BLOCKED | 1D | - |
-| 2C: Layer Classification | BLOCKED | 1D | - |
+| 1A: BigQuery Datasets | COMPLETE | None | Claude |
+| 1B: dbt Project | COMPLETE | None | Claude |
+| 1C: Dataplex Glossary | COMPLETE | None | Claude |
+| 1D: Run Extractors | COMPLETE | 1A, 1B, 1C | Claude |
+| 2A: Similarity Service | AVAILABLE | 1D | - |
+| 2B: Path Finder Service | AVAILABLE | 1D | - |
+| 2C: Layer Classification | AVAILABLE | 1D | - |
 | 3: NL2SQL Context API | BLOCKED | 2A, 2B, 2C | - |
 | 4A: Landing Page | BLOCKED | 3 | - |
 | 4B: NL2SQL Demo Page | BLOCKED | 3 | - |
@@ -97,7 +97,7 @@ This document enables multiple Claude instances to work on different tasks simul
 
 ## Task 1A: BigQuery Demo Datasets
 
-**Status:** AVAILABLE
+**Status:** COMPLETE
 **Dependencies:** None
 **TDD Reference:** `docs/tdd/DEMO_DATA_INFRASTRUCTURE_TDD.md` (Section 2.1-2.3)
 **Estimated Effort:** 8-12 hours
@@ -167,7 +167,7 @@ scripts/demo_data/
 
 ## Task 1B: dbt Demo Project
 
-**Status:** AVAILABLE
+**Status:** COMPLETE
 **Dependencies:** None (can use mock sources initially)
 **TDD Reference:** `docs/tdd/DEMO_DATA_INFRASTRUCTURE_TDD.md` (Section 2.4-2.6)
 **Estimated Effort:** 10-15 hours
@@ -272,7 +272,7 @@ demo_analytics/
 
 ## Task 1C: Dataplex Glossary Configuration
 
-**Status:** AVAILABLE
+**Status:** COMPLETE
 **Dependencies:** None
 **TDD Reference:** `docs/tdd/DEMO_DATA_INFRASTRUCTURE_TDD.md` (Section 2.7-2.8)
 **Estimated Effort:** 4-6 hours
@@ -374,7 +374,7 @@ scripts/demo_data/dataplex/
 
 ## Task 1D: Run Extractors & Verify Graph
 
-**Status:** BLOCKED (needs 1A, 1B, 1C)
+**Status:** COMPLETE
 **Dependencies:** Tasks 1A, 1B, 1C must be COMPLETE
 **TDD Reference:** `docs/tdd/DEMO_DATA_INFRASTRUCTURE_TDD.md` (Section 3)
 **Estimated Effort:** 4-6 hours

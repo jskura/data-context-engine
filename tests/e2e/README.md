@@ -17,10 +17,9 @@ The E2E test suite validates:
 ### Required Infrastructure
 
 1. **Neo4j Database**
-   ```bash
-   docker compose up -d neo4j
-   # Or use existing Neo4j instance
-   ```
+   - Run Neo4j Desktop manually (not Docker)
+   - Create or select a database and start it
+   - Default connection: `bolt://localhost:7687`
 
 2. **Google Cloud Platform Access**
    - GCP project with BigQuery enabled
@@ -239,11 +238,10 @@ Defined in .env.test:
 
 ### Tests Fail with "Neo4j connection refused"
 
-**Solution**: Start Neo4j
-```bash
-docker compose up -d neo4j
-# Verify: docker compose ps
-```
+**Solution**: Start Neo4j Desktop
+- Open Neo4j Desktop application
+- Start your database instance
+- Verify connection at `bolt://localhost:7687`
 
 ### Tests Fail with "GCP_PROJECT_ID not set"
 

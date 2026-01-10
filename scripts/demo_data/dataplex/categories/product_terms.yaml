@@ -1,0 +1,121 @@
+# Product and Operations Terms
+terms:
+  - id: conversion_rate
+    display_name: Conversion Rate
+    description: Percentage of visitors who complete a purchase
+    category: product/product_performance
+    formula: (completed_purchases / total_visitors) * 100
+    synonyms: [CR, Purchase Rate]
+    related_terms: [cart_abandonment_rate, aov]
+    examples: ["3.2% e-commerce", "15% trial-to-paid"]
+    owner: marketing-team@company.com
+
+  - id: cart_abandonment_rate
+    display_name: Cart Abandonment Rate
+    description: Percentage of carts abandoned before checkout
+    category: product/product_performance
+    formula: ((carts_created - orders_completed) / carts_created) * 100
+    synonyms: [Checkout Abandonment]
+    related_terms: [conversion_rate]
+    examples: ["68% industry avg", "45% optimized"]
+    owner: product-team@company.com
+
+  - id: product_return_rate
+    display_name: Product Return Rate
+    description: Percentage of products returned by customers
+    category: product/product_performance
+    formula: (returned_units / sold_units) * 100
+    synonyms: [Return Rate, RMA Rate]
+    related_terms: [revenue, csat]
+    examples: ["8% electronics", "25% apparel"]
+    owner: operations-team@company.com
+
+  - id: feature_adoption
+    display_name: Feature Adoption
+    description: Percentage of users actively using a feature
+    category: product/product_performance
+    formula: (users_using_feature / total_active_users) * 100
+    synonyms: [Feature Usage, Adoption Rate]
+    related_terms: [active_users, time_to_value]
+    examples: ["45% optional", "95% core feature"]
+    owner: product-team@company.com
+
+  - id: time_to_value
+    display_name: Time to Value
+    abbreviation: TTV
+    description: Time for new user to realize product value
+    category: product/product_performance
+    formula: AVG(DATEDIFF(first_value_event, signup_date))
+    synonyms: [Activation Time, Aha Moment Time]
+    related_terms: [feature_adoption, retention_rate]
+    examples: ["2 days simple", "14 days complex B2B"]
+    owner: product-team@company.com
+
+  - id: units_sold
+    display_name: Units Sold
+    description: Total product units sold in a period
+    category: product/product_metrics
+    formula: SUM(order_items.quantity)
+    synonyms: [Quantity Sold, Sales Volume]
+    related_terms: [revenue, inventory_turnover]
+    owner: sales-team@company.com
+
+  - id: revenue_per_product
+    display_name: Revenue per Product
+    description: Total revenue by product
+    category: product/product_metrics
+    formula: SUM(quantity * unit_price) GROUP BY product_id
+    synonyms: [Product Revenue, SKU Revenue]
+    related_terms: [revenue, units_sold]
+    owner: sales-team@company.com
+
+  - id: inventory_turnover
+    display_name: Inventory Turnover
+    description: Times inventory is sold and replaced per period
+    category: product/product_metrics
+    formula: cost_of_goods_sold / average_inventory_value
+    synonyms: [Stock Turnover, Inventory Turns]
+    related_terms: [units_sold]
+    examples: ["8x healthy", "2x slow-moving"]
+    owner: operations-team@company.com
+
+  - id: order_fulfillment_time
+    display_name: Order Fulfillment Time
+    description: Average time from order to shipment
+    category: operations/fulfillment
+    formula: AVG(DATEDIFF(ship_date, order_date))
+    synonyms: [Fulfillment Time, Processing Time]
+    related_terms: [on_time_delivery_rate]
+    examples: ["1.5 days fast", "5 days slow"]
+    owner: operations-team@company.com
+
+  - id: on_time_delivery_rate
+    display_name: On-Time Delivery Rate
+    description: Percentage of orders delivered by promised date
+    category: operations/fulfillment
+    formula: (orders_on_time / total_delivered) * 100
+    synonyms: [OTD Rate, Delivery Accuracy]
+    related_terms: [order_fulfillment_time, csat]
+    examples: ["95% excellent", "85% below target"]
+    owner: operations-team@company.com
+
+  - id: csat
+    display_name: Customer Satisfaction Score
+    abbreviation: CSAT
+    description: Customer satisfaction percentage (ratings 4-5 out of 5)
+    category: operations/quality
+    formula: (ratings_4_or_5 / total_ratings) * 100
+    synonyms: [Customer Satisfaction, Satisfaction Score]
+    related_terms: [nps, retention_rate]
+    examples: ["92% excellent", "75% needs work"]
+    owner: customer-success@company.com
+
+  - id: usage_frequency
+    display_name: Usage Frequency
+    description: How often users engage with the product
+    category: product/product_performance
+    formula: COUNT(sessions) / COUNT(DISTINCT users)
+    synonyms: [Session Frequency, Engagement Frequency]
+    related_terms: [active_users, dau]
+    examples: ["5x/week high", "2x/month low"]
+    owner: product-team@company.com

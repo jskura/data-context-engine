@@ -1,0 +1,635 @@
+# Staging Layer Documentation and Tests
+#
+# This file documents and tests all staging models.
+# Staging models are views that clean and standardize raw source data.
+
+version: 2
+
+models:
+  # ========================================
+  # STG_CUSTOMERS
+  # ========================================
+  - name: stg_customers
+    description: |
+      Cleaned and standardized customer data from the raw customers table.
+
+      This staging model:
+      - Applies consistent naming conventions
+      - Derives customer tier based on ARR
+      - Adds referral indicator
+      - Preserves all source columns
+      - Adds dbt metadata fields
+
+      **Materialization**: View
+      **Contains PII**: Yes (email, phone, name fields)
+      **Source**: demo_raw.customers
+
+    meta:
+      owner: "ContextEngine Demo"
+      layer: "staging"
+      domain: "customer"
+      contains_pii: true
+      pii_columns: ["email", "first_name", "last_name", "full_name", "phone"]
+
+    columns:
+      - name: customer_id
+        description: "Unique customer identifier (primary key)"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_primary_key: true
+
+      - name: email
+        description: "Customer email address - PII"
+        meta:
+          is_pii: true
+          pii_type: "email"
+
+      - name: first_name
+        description: "Customer first name - PII"
+        meta:
+          is_pii: true
+
+      - name: last_name
+        description: "Customer last name - PII"
+        meta:
+          is_pii: true
+
+      - name: full_name
+        description: "Combined first and last name - PII"
+        meta:
+          is_pii: true
+
+      - name: phone
+        description: "Customer phone number - PII"
+        meta:
+          is_pii: true
+          pii_type: "phone"
+
+      - name: region
+        description: "Geographic region: NA, EMEA, APAC, LATAM"
+        tests:
+          - accepted_values:
+              values: ['NA', 'EMEA', 'APAC', 'LATAM']
+
+      - name: country
+        description: "ISO 3166-1 alpha-2 country code"
+
+      - name: segment
+        description: "Customer segment: Enterprise, Mid-Market, SMB, Consumer"
+        tests:
+          - accepted_values:
+              values: ['Enterprise', 'Mid-Market', 'SMB', 'Consumer']
+
+      - name: industry
+        description: "Customer industry vertical"
+
+      - name: company_name
+        description: "Company name for B2B customers"
+
+      - name: company_size
+        description: "Company size category"
+
+      - name: arr_amount
+        description: "Annual Recurring Revenue in USD"
+
+      - name: customer_tier
+        description: "Customer value tier derived from ARR: platinum, gold, silver, bronze"
+        tests:
+          - accepted_values:
+              values: ['platinum', 'gold', 'silver', 'bronze']
+
+      - name: is_active
+        description: "Whether customer account is active"
+
+      - name: is_referred
+        description: "Whether customer signed up via referral"
+
+      - name: lead_source
+        description: "Marketing channel that acquired the customer"
+
+      - name: referral_code
+        description: "Referral code used at signup"
+
+      - name: signup_date
+        description: "Date customer first signed up"
+
+      - name: created_at
+        description: "Record creation timestamp"
+
+      - name: updated_at
+        description: "Record last update timestamp"
+
+      - name: _dbt_loaded_at
+        description: "Timestamp when this record was loaded by dbt"
+        tests:
+          - not_null
+
+  # ========================================
+  # STG_ORDERS
+  # ========================================
+  - name: stg_orders
+    description: |
+      Cleaned and standardized order data from the raw orders table.
+
+      This staging model:
+      - Preserves all source columns
+      - Adds calculated status flags
+      - Extracts date components for filtering
+      - Calculates net revenue
+
+      **Materialization**: View
+      **Source**: demo_raw.orders
+
+    meta:
+      owner: "ContextEngine Demo"
+      layer: "staging"
+      domain: "orders"
+
+    columns:
+      - name: order_id
+        description: "Unique order identifier (primary key)"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_primary_key: true
+
+      - name: customer_id
+        description: "Foreign key to customers table"
+        tests:
+          - not_null
+          - relationships:
+              to: ref('stg_customers')
+              field: customer_id
+        meta:
+          is_foreign_key: true
+          references: "stg_customers.customer_id"
+
+      - name: order_date
+        description: "Date order was placed"
+        tests:
+          - not_null
+
+      - name: order_timestamp
+        description: "Exact timestamp of order"
+
+      - name: total_amount
+        description: "Total order value in USD before discounts"
+
+      - name: discount_amount
+        description: "Total discount applied"
+
+      - name: tax_amount
+        description: "Tax amount in USD"
+
+      - name: shipping_amount
+        description: "Shipping cost in USD"
+
+      - name: net_amount
+        description: "Final amount: total - discount + tax + shipping"
+
+      - name: status
+        description: "Order status"
+        tests:
+          - accepted_values:
+              values: ['pending', 'processing', 'shipped', 'delivered', 'cancelled', 'refunded']
+
+      - name: is_completed
+        description: "Flag for delivered orders"
+
+      - name: is_cancelled
+        description: "Flag for cancelled orders"
+
+      - name: is_refunded
+        description: "Flag for refunded orders"
+
+      - name: payment_method
+        description: "Payment method used"
+
+      - name: shipping_method
+        description: "Shipping method selected"
+
+      - name: channel
+        description: "Sales channel"
+
+      - name: promo_code
+        description: "Promotional code applied"
+
+      - name: has_promo
+        description: "Whether a promo code was used"
+
+      - name: order_year
+        description: "Year when order was placed"
+
+      - name: order_month
+        description: "Month when order was placed (1-12)"
+
+      - name: order_day
+        description: "Day of month when order was placed"
+
+      - name: order_month_key
+        description: "Year-Month key in YYYY-MM format"
+
+      - name: created_at
+        description: "Record creation timestamp"
+
+      - name: updated_at
+        description: "Record last update timestamp"
+
+      - name: _dbt_loaded_at
+        description: "Timestamp when this record was loaded by dbt"
+        tests:
+          - not_null
+
+  # ========================================
+  # STG_ORDER_ITEMS
+  # ========================================
+  - name: stg_order_items
+    description: |
+      Cleaned and standardized order line items.
+
+      This staging model:
+      - Links orders to products
+      - Calculates line totals with discounts
+      - Preserves all source columns
+
+      **Materialization**: View
+      **Source**: demo_raw.order_items
+
+    meta:
+      owner: "ContextEngine Demo"
+      layer: "staging"
+      domain: "orders"
+
+    columns:
+      - name: item_id
+        description: "Unique line item identifier (primary key)"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_primary_key: true
+
+      - name: order_id
+        description: "Foreign key to orders table"
+        tests:
+          - not_null
+        meta:
+          is_foreign_key: true
+          references: "stg_orders.order_id"
+
+      - name: product_id
+        description: "Foreign key to products table"
+        tests:
+          - not_null
+        meta:
+          is_foreign_key: true
+          references: "stg_products.product_id"
+
+      - name: quantity
+        description: "Quantity ordered"
+
+      - name: unit_price
+        description: "Price per unit at time of order"
+
+      - name: line_total
+        description: "quantity * unit_price"
+
+      - name: discount_percent
+        description: "Line item discount percentage"
+
+      - name: discount_amount
+        description: "Calculated discount amount"
+
+      - name: net_line_total
+        description: "Line total after discount"
+
+      - name: created_at
+        description: "Record creation timestamp"
+
+      - name: _dbt_loaded_at
+        description: "Timestamp when this record was loaded by dbt"
+        tests:
+          - not_null
+
+  # ========================================
+  # STG_PRODUCTS
+  # ========================================
+  - name: stg_products
+    description: |
+      Cleaned and standardized product catalog data.
+
+      This staging model:
+      - Preserves all source columns
+      - Adds price tier classification
+      - Calculates margin metrics
+      - Adds availability status
+
+      **Materialization**: View
+      **Source**: demo_raw.products
+
+    meta:
+      owner: "ContextEngine Demo"
+      layer: "staging"
+      domain: "product"
+
+    columns:
+      - name: product_id
+        description: "Unique product identifier (primary key)"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_primary_key: true
+
+      - name: product_name
+        description: "Product display name"
+        tests:
+          - not_null
+
+      - name: description
+        description: "Product description text"
+
+      - name: category_id
+        description: "Primary category identifier"
+
+      - name: category_name
+        description: "Primary category name"
+
+      - name: subcategory_name
+        description: "Subcategory name"
+
+      - name: brand
+        description: "Product brand"
+
+      - name: price
+        description: "Current list price in USD"
+        tests:
+          - not_null
+
+      - name: cost
+        description: "Product cost (COGS) in USD"
+
+      - name: margin
+        description: "Price - Cost"
+
+      - name: margin_percent
+        description: "Margin as percentage of price"
+
+      - name: price_tier
+        description: "Price categorization: premium, standard, budget"
+        tests:
+          - accepted_values:
+              values: ['premium', 'standard', 'budget']
+
+      - name: weight_kg
+        description: "Product weight in kilograms"
+
+      - name: is_active
+        description: "Whether product is currently available"
+
+      - name: is_digital
+        description: "Whether product is digital/downloadable"
+
+      - name: availability_status
+        description: "Readable availability status"
+
+      - name: launch_date
+        description: "Date product was first available"
+
+      - name: days_since_launch
+        description: "Days since product launch"
+
+      - name: created_at
+        description: "Record creation timestamp"
+
+      - name: updated_at
+        description: "Record last update timestamp"
+
+      - name: _dbt_loaded_at
+        description: "Timestamp when this record was loaded by dbt"
+        tests:
+          - not_null
+
+  # ========================================
+  # STG_PAYMENTS
+  # ========================================
+  - name: stg_payments
+    description: |
+      Cleaned and standardized payment transactions.
+
+      This staging model:
+      - Preserves all source columns
+      - Adds status flags
+      - Standardizes payment method names
+
+      **Materialization**: View
+      **Source**: demo_raw.payments
+
+    meta:
+      owner: "ContextEngine Demo"
+      layer: "staging"
+      domain: "finance"
+
+    columns:
+      - name: payment_id
+        description: "Unique payment identifier (primary key)"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_primary_key: true
+
+      - name: order_id
+        description: "Foreign key to orders table"
+        tests:
+          - not_null
+        meta:
+          is_foreign_key: true
+          references: "stg_orders.order_id"
+
+      - name: customer_id
+        description: "Foreign key to customers table"
+        meta:
+          is_foreign_key: true
+          references: "stg_customers.customer_id"
+
+      - name: amount
+        description: "Payment amount in USD"
+
+      - name: currency
+        description: "Payment currency code"
+
+      - name: payment_method
+        description: "Payment method used"
+
+      - name: status
+        description: "Payment status"
+        tests:
+          - accepted_values:
+              values: ['pending', 'authorized', 'captured', 'failed', 'refunded', 'chargeback']
+
+      - name: is_successful
+        description: "Whether payment was successfully captured"
+
+      - name: is_failed
+        description: "Whether payment failed"
+
+      - name: is_refunded
+        description: "Whether payment was refunded"
+
+      - name: payment_date
+        description: "Date payment was processed"
+
+      - name: payment_timestamp
+        description: "Exact timestamp of payment"
+
+      - name: processor
+        description: "Payment processor used"
+
+      - name: processor_transaction_id
+        description: "External transaction ID"
+
+      - name: card_last_four
+        description: "Last 4 digits of card"
+
+      - name: card_brand
+        description: "Card brand"
+
+      - name: failure_reason
+        description: "Reason for payment failure"
+
+      - name: created_at
+        description: "Record creation timestamp"
+
+      - name: _dbt_loaded_at
+        description: "Timestamp when this record was loaded by dbt"
+        tests:
+          - not_null
+
+  # ========================================
+  # STG_SUBSCRIPTIONS
+  # ========================================
+  - name: stg_subscriptions
+    description: |
+      Cleaned and standardized subscription data.
+
+      This staging model:
+      - Preserves all source columns
+      - Adds subscription lifecycle flags
+      - Calculates MRR/ARR metrics
+      - Determines subscription age
+
+      **Materialization**: View
+      **Source**: demo_raw.subscriptions
+
+    meta:
+      owner: "ContextEngine Demo"
+      layer: "staging"
+      domain: "subscription"
+
+    columns:
+      - name: subscription_id
+        description: "Unique subscription identifier (primary key)"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_primary_key: true
+
+      - name: customer_id
+        description: "Foreign key to customers table"
+        tests:
+          - not_null
+          - relationships:
+              to: ref('stg_customers')
+              field: customer_id
+        meta:
+          is_foreign_key: true
+          references: "stg_customers.customer_id"
+
+      - name: plan_id
+        description: "Subscription plan identifier"
+
+      - name: plan_name
+        description: "Plan name"
+
+      - name: plan_type
+        description: "Billing frequency: monthly, annual"
+        tests:
+          - accepted_values:
+              values: ['monthly', 'annual']
+
+      - name: mrr
+        description: "Monthly Recurring Revenue"
+        meta:
+          glossary_term: "MRR"
+
+      - name: arr
+        description: "Annual Recurring Revenue"
+        meta:
+          glossary_term: "ARR"
+
+      - name: quantity
+        description: "Number of seats/units"
+
+      - name: unit_price
+        description: "Price per unit"
+
+      - name: currency
+        description: "Subscription currency"
+
+      - name: status
+        description: "Subscription status"
+        tests:
+          - accepted_values:
+              values: ['active', 'cancelled', 'paused', 'trial', 'churned']
+
+      - name: is_active
+        description: "Whether subscription is currently active"
+
+      - name: is_churned
+        description: "Whether customer has churned"
+
+      - name: is_trial
+        description: "Whether subscription is in trial"
+
+      - name: trial_start_date
+        description: "Trial period start date"
+
+      - name: trial_end_date
+        description: "Trial period end date"
+
+      - name: start_date
+        description: "Subscription start date"
+
+      - name: end_date
+        description: "Subscription end date"
+
+      - name: cancelled_date
+        description: "Date subscription was cancelled"
+
+      - name: cancellation_reason
+        description: "Reason for cancellation"
+
+      - name: renewal_date
+        description: "Next renewal date"
+
+      - name: subscription_age_days
+        description: "Days since subscription started"
+
+      - name: subscription_age_months
+        description: "Months since subscription started"
+
+      - name: created_at
+        description: "Record creation timestamp"
+
+      - name: updated_at
+        description: "Record last update timestamp"
+
+      - name: _dbt_loaded_at
+        description: "Timestamp when this record was loaded by dbt"
+        tests:
+          - not_null

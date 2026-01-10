@@ -1,0 +1,126 @@
+# Finance Category Terms
+terms:
+  - id: revenue
+    display_name: Revenue
+    description: Total income from sales before expenses
+    category: finance/revenue_metrics
+    formula: SUM(orders.total_amount) + SUM(subscriptions.arr_amount / 12)
+    synonyms: [Sales, Gross Revenue, Top Line]
+    related_terms: [mrr, arr, net_revenue]
+    examples: ["$1.2M monthly", "$12.5M annual"]
+    owner: finance-team@company.com
+
+  - id: mrr
+    display_name: Monthly Recurring Revenue
+    abbreviation: MRR
+    description: Predictable monthly subscription revenue from active subscriptions
+    category: finance/revenue_metrics
+    formula: SUM(subscriptions.mrr) WHERE status = 'active'
+    synonyms: [Monthly Subscriptions, Recurring Revenue]
+    related_terms: [arr, revenue, churn_rate]
+    examples: ["$125,000", "$500,000"]
+    owner: finance-team@company.com
+
+  - id: arr
+    display_name: Annual Recurring Revenue
+    abbreviation: ARR
+    description: Annualized subscription revenue (MRR * 12)
+    category: finance/revenue_metrics
+    formula: SUM(subscriptions.mrr) * 12 WHERE status = 'active'
+    synonyms: [Annualized Revenue]
+    related_terms: [mrr, revenue]
+    examples: ["$1.5M", "$6M"]
+    owner: finance-team@company.com
+
+  - id: net_revenue
+    display_name: Net Revenue
+    description: Revenue after refunds, discounts, and returns
+    category: finance/revenue_metrics
+    formula: SUM(orders.total_amount) - SUM(refunds.amount) - SUM(discounts.amount)
+    synonyms: [Net Sales, Adjusted Revenue]
+    related_terms: [revenue, gross_margin]
+    owner: finance-team@company.com
+
+  - id: clv
+    display_name: Customer Lifetime Value
+    abbreviation: CLV
+    description: Total expected revenue from a customer over their relationship
+    category: finance/customer_value
+    formula: historical_spend + (current_mrr * expected_lifetime_months)
+    synonyms: [LTV, Lifetime Value, Customer Value]
+    related_terms: [cac, churn_rate, retention_rate]
+    examples: ["$15,000 SMB", "$150,000 Enterprise"]
+    owner: finance-team@company.com
+
+  - id: aov
+    display_name: Average Order Value
+    abbreviation: AOV
+    description: Average dollar amount per order
+    category: finance/customer_value
+    formula: SUM(orders.total_amount) / COUNT(DISTINCT orders.order_id)
+    synonyms: [Average Transaction Value, Basket Size]
+    related_terms: [revenue, conversion_rate]
+    examples: ["$85 consumer", "$2,500 B2B"]
+    owner: finance-team@company.com
+
+  - id: cac
+    display_name: Customer Acquisition Cost
+    abbreviation: CAC
+    description: Total cost to acquire a new customer
+    category: finance/customer_value
+    formula: (SUM(marketing_spend) + SUM(sales_cost)) / COUNT(new_customers)
+    synonyms: [Acquisition Cost, Cost per Acquisition]
+    related_terms: [clv, ltv_cac_ratio, payback_period]
+    examples: ["$500 organic", "$2,000 enterprise"]
+    owner: marketing-team@company.com
+
+  - id: arpu
+    display_name: Average Revenue Per User
+    abbreviation: ARPU
+    description: Average revenue generated per active user
+    category: finance/customer_value
+    formula: SUM(revenue) / COUNT(DISTINCT active_users)
+    synonyms: [Revenue Per User]
+    related_terms: [mrr, active_users]
+    examples: ["$29 starter", "$499 enterprise"]
+    owner: finance-team@company.com
+
+  - id: gross_margin
+    display_name: Gross Margin
+    description: Revenue minus cost of goods sold as percentage
+    category: finance/profitability
+    formula: ((revenue - cogs) / revenue) * 100
+    synonyms: [Gross Profit Margin]
+    related_terms: [revenue, net_profit_margin]
+    examples: ["75% SaaS", "65% e-commerce"]
+    owner: finance-team@company.com
+
+  - id: net_profit_margin
+    display_name: Net Profit Margin
+    description: Net income as percentage of revenue
+    category: finance/profitability
+    formula: (net_income / revenue) * 100
+    synonyms: [Profit Margin, Bottom Line Margin]
+    related_terms: [gross_margin, revenue]
+    examples: ["15% mature", "-5% growth stage"]
+    owner: finance-team@company.com
+
+  - id: payback_period
+    display_name: Payback Period
+    description: Months to recover customer acquisition cost
+    category: finance/profitability
+    formula: cac / (arpu * gross_margin)
+    synonyms: [CAC Payback]
+    related_terms: [cac, clv, arpu]
+    examples: ["8 months SMB", "18 months enterprise"]
+    owner: finance-team@company.com
+
+  - id: ltv_cac_ratio
+    display_name: LTV to CAC Ratio
+    description: Customer lifetime value divided by acquisition cost
+    category: finance/profitability
+    formula: clv / cac
+    synonyms: [CLV to CAC, Unit Economics Ratio]
+    related_terms: [clv, cac]
+    examples: ["4:1 healthy", "1.5:1 warning"]
+    owner: finance-team@company.com

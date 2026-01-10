@@ -1,0 +1,125 @@
+# Customer Category Terms
+terms:
+  - id: enterprise_customer
+    display_name: Enterprise Customer
+    description: Customer with ARR greater than $100,000
+    category: customer/customer_segments
+    criteria: arr_amount > 100000
+    synonyms: [Large Account, Strategic Account]
+    related_terms: [mid_market_customer, smb_customer, arr]
+    sql_filter: "WHERE segment = 'Enterprise'"
+    owner: sales-team@company.com
+
+  - id: mid_market_customer
+    display_name: Mid-Market Customer
+    description: Customer with ARR between $25,000 and $100,000
+    category: customer/customer_segments
+    criteria: arr_amount BETWEEN 25000 AND 100000
+    synonyms: [Growth Account, Commercial Account]
+    related_terms: [enterprise_customer, smb_customer]
+    sql_filter: "WHERE segment = 'Mid-Market'"
+    owner: sales-team@company.com
+
+  - id: smb_customer
+    display_name: SMB Customer
+    description: Small/Medium Business with ARR between $1,000 and $25,000
+    category: customer/customer_segments
+    criteria: arr_amount BETWEEN 1000 AND 25000
+    synonyms: [Small Business, Self-Service Customer]
+    related_terms: [mid_market_customer, consumer]
+    sql_filter: "WHERE segment = 'SMB'"
+    owner: sales-team@company.com
+
+  - id: consumer
+    display_name: Consumer
+    description: Individual customer with ARR under $1,000
+    category: customer/customer_segments
+    criteria: arr_amount < 1000
+    synonyms: [Individual, Personal, B2C Customer]
+    related_terms: [smb_customer]
+    sql_filter: "WHERE segment = 'Consumer'"
+    owner: marketing-team@company.com
+
+  - id: churn_rate
+    display_name: Churn Rate
+    description: Percentage of customers who cancel within a time period
+    category: customer/customer_health
+    formula: (churned_customers / total_customers_start) * 100
+    synonyms: [Attrition Rate, Customer Turnover, Cancellation Rate]
+    related_terms: [retention_rate, clv, nrr]
+    examples: ["3% healthy", "8% warning"]
+    healthy_range: "< 5% monthly"
+    owner: customer-success@company.com
+
+  - id: retention_rate
+    display_name: Retention Rate
+    description: Percentage of customers retained over a time period
+    category: customer/customer_health
+    formula: 100 - churn_rate
+    synonyms: [Customer Retention, Renewal Rate]
+    related_terms: [churn_rate, clv, nps]
+    examples: ["95% monthly", "88% annual"]
+    healthy_range: "> 90% monthly"
+    owner: customer-success@company.com
+
+  - id: nps
+    display_name: Net Promoter Score
+    abbreviation: NPS
+    description: Customer loyalty metric from -100 to +100
+    category: customer/customer_health
+    formula: "%promoters - %detractors"
+    synonyms: [Net Promoter, Loyalty Score]
+    related_terms: [csat, retention_rate]
+    examples: ["+50 excellent", "+20 good", "-10 poor"]
+    owner: customer-success@company.com
+
+  - id: nrr
+    display_name: Net Revenue Retention
+    abbreviation: NRR
+    description: Revenue retained from existing customers including expansion
+    category: customer/customer_health
+    formula: ((start_mrr + expansion - contraction - churn) / start_mrr) * 100
+    synonyms: [Net Dollar Retention, NDR]
+    related_terms: [retention_rate, churn_rate, mrr]
+    examples: ["115% excellent", "95% net contraction"]
+    healthy_range: "> 100%"
+    owner: finance-team@company.com
+
+  - id: active_users
+    display_name: Active Users
+    description: Users who engaged with the product in a time period
+    category: customer/customer_behavior
+    formula: COUNT(DISTINCT user_id) WHERE last_activity >= date_threshold
+    synonyms: [Engaged Users, Active Accounts]
+    related_terms: [dau, mau, arpu]
+    owner: product-team@company.com
+
+  - id: dau
+    display_name: Daily Active Users
+    abbreviation: DAU
+    description: Unique users engaging on a given day
+    category: customer/customer_behavior
+    formula: COUNT(DISTINCT user_id) WHERE DATE(activity) = target_date
+    synonyms: [Daily Users]
+    related_terms: [mau, active_users]
+    owner: product-team@company.com
+
+  - id: mau
+    display_name: Monthly Active Users
+    abbreviation: MAU
+    description: Unique users engaging within a calendar month
+    category: customer/customer_behavior
+    formula: COUNT(DISTINCT user_id) WHERE MONTH(activity) = target_month
+    synonyms: [Monthly Users]
+    related_terms: [dau, active_users, arpu]
+    owner: product-team@company.com
+
+  - id: repeat_purchase_rate
+    display_name: Repeat Purchase Rate
+    description: Percentage of customers with multiple purchases
+    category: customer/customer_behavior
+    formula: (customers_multiple_orders / total_customers) * 100
+    synonyms: [Repeat Rate, Return Customer Rate]
+    related_terms: [retention_rate, clv]
+    examples: ["35% typical", "60% strong loyalty"]
+    owner: marketing-team@company.com

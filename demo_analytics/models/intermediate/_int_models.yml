@@ -1,0 +1,185 @@
+# Intermediate Layer Documentation
+#
+# This file documents all intermediate models.
+# Intermediate models are ephemeral (CTEs) that contain business logic
+# transformations used by multiple downstream models.
+
+version: 2
+
+models:
+  # ========================================
+  # INT_CUSTOMER_ORDERS
+  # ========================================
+  - name: int_customer_orders
+    description: |
+      Aggregated customer order metrics.
+
+      This intermediate model:
+      - Summarizes order data at the customer level
+      - Calculates order counts by status
+      - Computes revenue metrics
+      - Identifies first and last order dates
+
+      **Materialization**: Ephemeral (CTE)
+      **Used by**: dim_customers, fct_customer_ltv
+
+    meta:
+      owner: "ContextEngine Demo"
+      layer: "intermediate"
+      domain: "customer"
+
+    columns:
+      - name: customer_id
+        description: "Customer identifier (join key)"
+
+      - name: email
+        description: "Customer email"
+
+      - name: full_name
+        description: "Customer full name"
+
+      - name: region
+        description: "Customer region"
+
+      - name: segment
+        description: "Customer segment"
+
+      - name: signup_date
+        description: "Customer signup date"
+
+      - name: total_orders
+        description: "Total number of orders"
+
+      - name: delivered_orders
+        description: "Count of delivered orders"
+
+      - name: cancelled_orders
+        description: "Count of cancelled orders"
+
+      - name: refunded_orders
+        description: "Count of refunded orders"
+
+      - name: total_spend
+        description: "Total spend across all orders"
+
+      - name: avg_order_value
+        description: "Average order value"
+
+      - name: first_order_date
+        description: "Date of first order"
+
+      - name: last_order_date
+        description: "Date of most recent order"
+
+  # ========================================
+  # INT_DAILY_REVENUE
+  # ========================================
+  - name: int_daily_revenue
+    description: |
+      Daily revenue aggregations.
+
+      This intermediate model:
+      - Aggregates orders by day
+      - Calculates daily revenue metrics
+      - Breaks down revenue by channel
+      - Tracks promo code usage
+
+      **Materialization**: Ephemeral (CTE)
+      **Used by**: fct_revenue
+
+    meta:
+      owner: "ContextEngine Demo"
+      layer: "intermediate"
+      domain: "finance"
+
+    columns:
+      - name: revenue_date
+        description: "Date of revenue"
+
+      - name: order_count
+        description: "Number of orders"
+
+      - name: unique_customers
+        description: "Unique customers who ordered"
+
+      - name: gross_revenue
+        description: "Total gross revenue"
+
+      - name: total_discounts
+        description: "Total discounts given"
+
+      - name: total_tax
+        description: "Total tax collected"
+
+      - name: total_shipping
+        description: "Total shipping revenue"
+
+      - name: web_revenue
+        description: "Revenue from web channel"
+
+      - name: mobile_revenue
+        description: "Revenue from mobile app"
+
+      - name: store_revenue
+        description: "Revenue from in-store"
+
+      - name: other_revenue
+        description: "Revenue from other channels"
+
+      - name: avg_order_value
+        description: "Average order value"
+
+      - name: orders_with_promo
+        description: "Orders using promo codes"
+
+  # ========================================
+  # INT_CUSTOMER_LIFETIME
+  # ========================================
+  - name: int_customer_lifetime
+    description: |
+      Customer lifetime value components.
+
+      This intermediate model:
+      - Aggregates subscription data per customer
+      - Calculates current MRR
+      - Identifies churned subscriptions
+      - Computes subscription tenure
+
+      **Materialization**: Ephemeral (CTE)
+      **Used by**: dim_customers, fct_customer_ltv
+
+    meta:
+      owner: "ContextEngine Demo"
+      layer: "intermediate"
+      domain: "subscription"
+
+    columns:
+      - name: customer_id
+        description: "Customer identifier (join key)"
+
+      - name: total_subscriptions
+        description: "Total subscription count"
+
+      - name: active_subscriptions
+        description: "Currently active subscriptions"
+
+      - name: churned_subscriptions
+        description: "Churned subscription count"
+
+      - name: current_mrr
+        description: "Current Monthly Recurring Revenue"
+
+      - name: current_arr
+        description: "Current Annual Recurring Revenue"
+
+      - name: churned_arr
+        description: "ARR lost to churn"
+
+      - name: first_subscription_date
+        description: "Date of first subscription"
+
+      - name: most_recent_churn_date
+        description: "Date of most recent churn"
+
+      - name: avg_subscription_age_months
+        description: "Average subscription age in months"

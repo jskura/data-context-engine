@@ -97,6 +97,10 @@ class APIConfig(BaseSettings):
         default=50,
         description="Maximum Neo4j connection pool size"
     )
+    neo4j_encrypted: bool = Field(
+        default=False,
+        description="Whether to use encrypted connection to Neo4j"
+    )
 
     # Thread pool for async wrapper
     thread_pool_max_workers: Optional[int] = Field(

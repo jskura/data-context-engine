@@ -1,0 +1,237 @@
+# BigQuery Demo Data Configuration
+# Context Engine Knowledge Graph Platform
+#
+# This configuration defines settings for generating demo data
+# that demonstrates the Knowledge Graph's capabilities.
+
+# GCP Project Configuration
+gcp:
+  # Set via environment variable or replace placeholder
+  project_id: "${GCP_PROJECT:-context-engine-demo}"
+  location: "US"
+
+# Dataset Configuration
+datasets:
+  raw:
+    name: "demo_raw"
+    description: "Raw source data simulating operational systems"
+    labels:
+      layer: "raw"
+      purpose: "demo"
+      environment: "development"
+
+  analytics:
+    name: "demo_analytics"
+    description: "Transformed analytics tables from dbt models"
+    labels:
+      layer: "analytics"
+      purpose: "demo"
+      environment: "development"
+
+# Data Generation Parameters
+data_generation:
+  # Seed for reproducibility
+  random_seed: 42
+
+  # Table row counts
+  row_counts:
+    customers: 10000
+    products: 500
+    orders: 100000
+    order_items: 300000
+    payments: 120000
+    subscriptions: 8000
+
+  # Date ranges for generated data
+  date_ranges:
+    customer_signup:
+      start: "2020-01-01"
+      end: "2025-06-30"
+    orders:
+      start: "2022-01-01"
+      end: "2024-12-31"
+    subscriptions:
+      start: "2021-01-01"
+      end: "2024-12-31"
+
+  # Business domain constants
+  constants:
+    regions:
+      - "NA"
+      - "EMEA"
+      - "APAC"
+      - "LATAM"
+
+    customer_segments:
+      - name: "Enterprise"
+        weight: 5
+        arr_min: 100000
+        arr_max: 1000000
+      - name: "Mid-Market"
+        weight: 15
+        arr_min: 25000
+        arr_max: 100000
+      - name: "SMB"
+        weight: 40
+        arr_min: 1000
+        arr_max: 25000
+      - name: "Consumer"
+        weight: 40
+        arr_min: 0
+        arr_max: 1000
+
+    industries:
+      - "Technology"
+      - "Healthcare"
+      - "Finance"
+      - "Retail"
+      - "Manufacturing"
+      - "Education"
+      - "Media"
+      - "Real Estate"
+
+    company_sizes:
+      - "1-10"
+      - "11-50"
+      - "51-200"
+      - "201-1000"
+      - "1000+"
+
+    lead_sources:
+      - "Organic"
+      - "Paid Search"
+      - "Social"
+      - "Referral"
+      - "Event"
+      - "Partner"
+      - "Direct"
+
+    product_categories:
+      Electronics:
+        - "Laptops"
+        - "Phones"
+        - "Tablets"
+        - "Accessories"
+        - "Audio"
+        - "Smart Home"
+      Software:
+        - "Productivity"
+        - "Security"
+        - "Design"
+        - "Development"
+        - "Analytics"
+      Services:
+        - "Consulting"
+        - "Training"
+        - "Support"
+        - "Implementation"
+      Hardware:
+        - "Servers"
+        - "Networking"
+        - "Storage"
+        - "Peripherals"
+
+    subscription_plans:
+      - plan_id: "starter_monthly"
+        plan_name: "Starter"
+        plan_type: "monthly"
+        base_price: 29
+      - plan_id: "starter_annual"
+        plan_name: "Starter"
+        plan_type: "annual"
+        base_price: 290
+      - plan_id: "professional_monthly"
+        plan_name: "Professional"
+        plan_type: "monthly"
+        base_price: 99
+      - plan_id: "professional_annual"
+        plan_name: "Professional"
+        plan_type: "annual"
+        base_price: 990
+      - plan_id: "enterprise_monthly"
+        plan_name: "Enterprise"
+        plan_type: "monthly"
+        base_price: 499
+      - plan_id: "enterprise_annual"
+        plan_name: "Enterprise"
+        plan_type: "annual"
+        base_price: 4990
+      - plan_id: "ultimate_annual"
+        plan_name: "Ultimate"
+        plan_type: "annual"
+        base_price: 9990
+
+    order_statuses:
+      - name: "pending"
+        weight: 5
+      - name: "processing"
+        weight: 10
+      - name: "shipped"
+        weight: 15
+      - name: "delivered"
+        weight: 60
+      - name: "cancelled"
+        weight: 7
+      - name: "refunded"
+        weight: 3
+
+    payment_methods:
+      - "credit_card"
+      - "debit_card"
+      - "paypal"
+      - "wire_transfer"
+      - "ach"
+
+    shipping_methods:
+      - "standard"
+      - "express"
+      - "overnight"
+      - "pickup"
+
+    sales_channels:
+      - name: "web"
+        weight: 40
+      - name: "mobile_app"
+        weight: 30
+      - name: "phone"
+        weight: 5
+      - name: "in_store"
+        weight: 15
+      - name: "partner"
+        weight: 10
+
+# Data Quality Settings
+# Controls intentional data quality issues for realistic demos
+data_quality:
+  # Percentage of records with null values in optional fields
+  null_percentages:
+    customer_company_name: 0.40  # 40% null (Consumer segment)
+    customer_referral_code: 0.70  # 70% null
+    order_promo_code: 0.80  # 80% null
+    product_weight: 0.30  # 30% null (digital products)
+    payment_card_info: 0.30  # 30% null (non-card payments)
+
+  # Percentage of inactive/churned records
+  status_percentages:
+    customer_inactive: 0.15  # 15% inactive customers
+    product_inactive: 0.10  # 10% discontinued products
+    subscription_churned: 0.25  # 25% churned subscriptions
+
+# Dry Run Configuration
+dry_run:
+  # Output directory for CSV files
+  output_dir: "output/demo_data"
+  # Whether to create preview files with limited rows
+  create_preview: true
+  preview_rows: 100
+  # CSV encoding
+  encoding: "utf-8"
+
+# BigQuery Load Configuration
+bigquery:
+  # Write disposition for loading data
+  write_disposition: "WRITE_TRUNCATE"
+  # Batch size for streaming inserts
+  batch_size: 10000
+  # Maximum bad records allowed
+  max_bad_records: 0

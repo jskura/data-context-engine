@@ -147,18 +147,19 @@ class LineageRepository:
             Tuple of (nodes, relationships, truncated)
         """
         # Build relationship pattern based on direction
+        # NOTE: max_depth is interpolated directly because Neo4j doesn't support
+        # parameters in variable-length relationship patterns [r*1..N]
         if direction == "upstream":
             # Upstream: incoming relationships (n <- ... <- ancestor)
-            rel_pattern = "<-[r*1..$max_depth]-"
+            rel_pattern = f"<-[r*1..{max_depth}]-"
         else:  # downstream
             # Downstream: outgoing relationships (n -> ... -> descendant)
-            rel_pattern = "-[r*1..$max_depth]->"
+            rel_pattern = f"-[r*1..{max_depth}]->"
 
         # Build relationship type filter
         rel_type_filter = ""
         params: Dict[str, Any] = {
             "entity_id": entity_id,
-            "max_depth": max_depth,
             "max_nodes": max_nodes + 1  # Fetch one extra to detect truncation
         }
 
@@ -171,8 +172,10 @@ class LineageRepository:
 
         # CRITICAL: Single query that fetches everything
         # Uses LIMIT to cap memory usage
+        # NOTE: Handles both 'id' and 'canonical_id' property names for compatibility
         query = f"""
-            MATCH (root:Entity {{canonical_id: $entity_id}})
+            MATCH (root:Entity)
+            WHERE root.id = $entity_id OR root.canonical_id = $entity_id
             MATCH path = (root){rel_pattern}(related:Entity)
             WHERE 1=1 {rel_type_filter}
             WITH DISTINCT path,
@@ -180,15 +183,15 @@ class LineageRepository:
                  length(path) as depth,
                  [rel IN relationships(path) | type(rel)] as rel_path,
                  relationships(path) as rels
-            ORDER BY depth, related.canonical_id
+            ORDER BY depth, coalesce(related.canonical_id, related.id)
             LIMIT $max_nodes
             RETURN
                 related,
                 depth,
                 rel_path,
                 [rel IN rels | {{
-                    source: startNode(rel).canonical_id,
-                    target: endNode(rel).canonical_id,
+                    source: coalesce(startNode(rel).canonical_id, startNode(rel).id),
+                    target: coalesce(endNode(rel).canonical_id, endNode(rel).id),
                     type: type(rel),
                     properties: properties(rel)
                 }}] as rel_details
@@ -221,6 +224,11 @@ class LineageRepository:
         for record in results:
             # Build LineageNode
             related_node = record["related"]
+            # Convert Neo4j Node to dict if needed
+            if hasattr(related_node, 'items'):
+                related_node = dict(related_node.items())
+            elif hasattr(related_node, '_properties'):
+                related_node = dict(related_node._properties)
             depth = record["depth"]
             rel_path = record["rel_path"]
 
@@ -237,11 +245,16 @@ class LineageRepository:
             for rel in record["rel_details"]:
                 rel_key = f"{rel['source']}->{rel['target']}->{rel['type']}"
                 if rel_key not in relationships_dict:
+                    # Serialize relationship properties to handle Neo4j types
+                    rel_props = rel.get("properties", {}) or {}
+                    serialized_props = {
+                        k: self._serialize_value(v) for k, v in rel_props.items()
+                    } if rel_props else {}
                     relationships_dict[rel_key] = RelationshipResponse(
                         source_id=rel["source"],
                         target_id=rel["target"],
                         relationship_type=rel["type"],
-                        properties=rel.get("properties", {}) or {}
+                        properties=serialized_props
                     )
 
         relationships = list(relationships_dict.values())
@@ -264,9 +277,10 @@ class LineageRepository:
             EntityResponse model
         """
         canonical_id = node.get("canonical_id", node.get("id", ""))
-        entity_type = node.get("entity_type", "unknown")
+        # Try both naming conventions: entity_type/source_system and type/source_plugin
+        entity_type = node.get("entity_type") or node.get("type") or "unknown"
         name = node.get("name", "")
-        source_system = node.get("source_system", "unknown")
+        source_system = node.get("source_system") or node.get("source_plugin") or "unknown"
         extracted_at = node.get("extracted_at", "")
 
         # Convert datetime to ISO string if needed
@@ -283,7 +297,7 @@ class LineageRepository:
                 "source_system", "extracted_at", "last_updated"
             }
             properties = {
-                k: v for k, v in node.items()
+                k: self._serialize_value(v) for k, v in node.items()
                 if k not in core_fields and not k.startswith("_")
             }
 
@@ -295,3 +309,29 @@ class LineageRepository:
             extracted_at=extracted_at,
             properties=properties
         )
+
+    def _serialize_value(self, value: Any) -> Any:
+        """
+        Serialize Neo4j types to JSON-compatible Python types.
+
+        Args:
+            value: Any value from Neo4j
+
+        Returns:
+            JSON-serializable value
+        """
+        if value is None:
+            return None
+        if isinstance(value, (str, int, float, bool)):
+            return value
+        if isinstance(value, datetime):
+            return value.isoformat()
+        if hasattr(value, 'isoformat'):
+            # Handle Neo4j DateTime, Date, Time types
+            return value.isoformat()
+        if isinstance(value, (list, tuple)):
+            return [self._serialize_value(v) for v in value]
+        if isinstance(value, dict):
+            return {k: self._serialize_value(v) for k, v in value.items()}
+        # Fallback: convert to string
+        return str(value)

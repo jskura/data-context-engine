@@ -54,7 +54,8 @@ def get_neo4j_adapter() -> Neo4jAdapter:
             username=config.neo4j_username,
             password=config.neo4j_password,
             database=config.neo4j_database,
-            max_connection_pool_size=config.neo4j_max_pool_size
+            max_connection_pool_size=config.neo4j_max_pool_size,
+            encrypted=config.neo4j_encrypted
         )
 
         # Create and connect adapter

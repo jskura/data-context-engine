@@ -1,0 +1,56 @@
+# Example profiles.yml for demo_analytics
+#
+# Copy this file to ~/.dbt/profiles.yml and update the values.
+# DO NOT commit your actual profiles.yml to source control.
+#
+# This profile supports BigQuery with OAuth authentication.
+
+demo_analytics:
+  target: dev
+  outputs:
+    # Development environment
+    dev:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('GCP_PROJECT', 'context-engine-demo') }}"
+      dataset: demo_analytics_dev
+      threads: 4
+      timeout_seconds: 300
+      location: US
+      priority: interactive
+      maximum_bytes_billed: 10000000000  # 10 GB limit for safety
+
+    # Production environment
+    prod:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('GCP_PROJECT', 'context-engine-demo') }}"
+      dataset: demo_analytics
+      threads: 8
+      timeout_seconds: 600
+      location: US
+      priority: interactive
+
+    # CI environment (for testing without BigQuery)
+    ci:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('GCP_PROJECT', 'context-engine-demo') }}"
+      dataset: demo_analytics_ci
+      threads: 4
+      timeout_seconds: 300
+      location: US
+
+# Alternative: Service Account authentication
+# demo_analytics:
+#   target: dev
+#   outputs:
+#     dev:
+#       type: bigquery
+#       method: service-account
+#       project: context-engine-demo
+#       dataset: demo_analytics_dev
+#       threads: 4
+#       keyfile: /path/to/service-account-key.json
+#       timeout_seconds: 300
+#       location: US

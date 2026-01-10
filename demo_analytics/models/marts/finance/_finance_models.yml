@@ -1,0 +1,226 @@
+# Finance Marts Layer Documentation and Tests
+#
+# This file documents the finance-specific fact tables.
+# These tables support revenue, LTV, and churn analysis.
+
+version: 2
+
+models:
+  # ========================================
+  # FCT_REVENUE
+  # ========================================
+  - name: fct_revenue
+    description: |
+      Daily revenue fact table.
+
+      Contains daily aggregations of revenue metrics for trend analysis
+      and financial reporting.
+
+      **Materialization**: Table
+      **Schema**: marts_finance
+      **Grain**: One row per day
+
+    meta:
+      owner: "ContextEngine Demo"
+      layer: "marts"
+      domain: "finance"
+      glossary_terms: ["Revenue", "Average Order Value"]
+
+    columns:
+      - name: revenue_date
+        description: "Date of revenue"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_primary_key: true
+
+      - name: revenue_date_key
+        description: "Foreign key to dim_dates"
+        meta:
+          is_foreign_key: true
+          references: "dim_dates.date_key"
+
+      - name: order_count
+        description: "Number of orders"
+
+      - name: unique_customers
+        description: "Unique customers who ordered"
+
+      - name: gross_revenue
+        description: "Total gross revenue"
+        meta:
+          glossary_term: "Revenue"
+
+      - name: total_discounts
+        description: "Total discounts given"
+
+      - name: total_tax
+        description: "Total tax collected"
+
+      - name: total_shipping
+        description: "Total shipping revenue"
+
+      - name: net_revenue
+        description: "Gross revenue minus discounts"
+
+      - name: web_revenue
+        description: "Revenue from web channel"
+
+      - name: mobile_revenue
+        description: "Revenue from mobile app"
+
+      - name: store_revenue
+        description: "Revenue from in-store"
+
+      - name: other_revenue
+        description: "Revenue from other channels"
+
+      - name: avg_order_value
+        description: "Average order value"
+        meta:
+          glossary_term: "Average Order Value"
+
+      - name: orders_with_promo
+        description: "Orders using promo codes"
+
+      - name: cumulative_revenue
+        description: "Running total of revenue"
+
+      - name: revenue_7_days_ago
+        description: "Revenue from 7 days prior"
+
+      - name: wow_growth_rate
+        description: "Week-over-week growth rate"
+
+      - name: dbt_updated_at
+        description: "dbt processing timestamp"
+        tests:
+          - not_null
+
+  # ========================================
+  # FCT_CUSTOMER_LTV
+  # ========================================
+  - name: fct_customer_ltv
+    description: |
+      Customer Lifetime Value fact table.
+
+      Contains LTV calculations and tier classifications for each customer.
+
+      **Materialization**: Table
+      **Schema**: marts_finance
+      **Grain**: One row per customer
+
+    meta:
+      owner: "ContextEngine Demo"
+      layer: "marts"
+      domain: "finance"
+      glossary_terms: ["Customer Lifetime Value", "CLV"]
+
+    columns:
+      - name: customer_id
+        description: "Customer identifier"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_primary_key: true
+
+      - name: segment
+        description: "Customer segment"
+
+      - name: region
+        description: "Customer region"
+
+      - name: signup_date
+        description: "Customer signup date"
+
+      - name: historical_spend
+        description: "Total historical spend from orders"
+
+      - name: total_orders
+        description: "Total number of orders"
+
+      - name: current_mrr
+        description: "Current Monthly Recurring Revenue"
+        meta:
+          glossary_term: "MRR"
+
+      - name: projected_subscription_value
+        description: "Projected subscription revenue (MRR * 24)"
+
+      - name: customer_lifetime_value
+        description: "Total calculated CLV"
+        meta:
+          glossary_term: "Customer Lifetime Value"
+
+      - name: ltv_tier
+        description: "LTV tier: Platinum, Gold, Silver, Bronze"
+
+      - name: tenure_months
+        description: "Months since signup"
+
+      - name: avg_monthly_spend
+        description: "Average monthly spend"
+
+      - name: dbt_updated_at
+        description: "dbt processing timestamp"
+        tests:
+          - not_null
+
+  # ========================================
+  # FCT_CHURN
+  # ========================================
+  - name: fct_churn
+    description: |
+      Churn analysis fact table.
+
+      Contains cohort-based churn metrics for subscription analysis.
+
+      **Materialization**: Table
+      **Schema**: marts_finance
+      **Grain**: One row per cohort per month
+
+    meta:
+      owner: "ContextEngine Demo"
+      layer: "marts"
+      domain: "finance"
+      glossary_terms: ["Churn Rate", "Retention Rate"]
+
+    columns:
+      - name: cohort_month
+        description: "Cohort start month"
+        tests:
+          - not_null
+
+      - name: months_since_signup
+        description: "Months since cohort start"
+        tests:
+          - not_null
+
+      - name: cohort_size
+        description: "Number of customers in cohort"
+
+      - name: active_customers
+        description: "Active customers at this point"
+
+      - name: churned_customers
+        description: "Churned customers at this point"
+
+      - name: retention_rate
+        description: "Percentage retained"
+        meta:
+          glossary_term: "Retention Rate"
+
+      - name: churn_rate
+        description: "Percentage churned"
+        meta:
+          glossary_term: "Churn Rate"
+
+      - name: cumulative_churn_rate
+        description: "Cumulative churn to date"
+
+      - name: dbt_updated_at
+        description: "dbt processing timestamp"
+        tests:
+          - not_null

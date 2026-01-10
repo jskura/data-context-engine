@@ -226,6 +226,134 @@ def test_setup_test_data():
     assert counts.datasets == 2
 ```
 
+---
+
+### run_demo_extraction.py
+
+**Purpose**: Orchestrate demo data extraction from all configured sources
+
+**Description**:
+Runs all enabled extractors (BigQuery, dbt, Dataplex Glossary) against demo data and populates the Neo4j knowledge graph. Supports mock mode for testing without GCP credentials.
+
+**Usage**:
+```bash
+# Run with real GCP credentials
+python scripts/run_demo_extraction.py
+
+# Run with custom config
+python scripts/run_demo_extraction.py --config config/plugins_demo.yaml
+
+# Run in mock mode (no GCP required)
+python scripts/run_demo_extraction.py --mock
+
+# Run specific extractors only
+python scripts/run_demo_extraction.py --extractors bigquery,dbt
+
+# Dry run (don't persist to Neo4j)
+python scripts/run_demo_extraction.py --dry-run
+
+# Verbose output
+python scripts/run_demo_extraction.py --verbose
+```
+
+**Features**:
+- **Mock Mode**: Generate realistic test data without GCP credentials
+- **Dry Run**: Test extraction without persisting to Neo4j
+- **Selective Extraction**: Run only specific extractors
+- **Error Handling**: Continues extraction even if one plugin fails
+- **Statistics**: Detailed report of extracted entities and relationships
+
+**Configuration**:
+```bash
+# Environment variables
+NEO4J_PASSWORD=your-password
+GCP_PROJECT=your-gcp-project
+DBT_PROJECT_DIR=demo_analytics
+
+# Or use config file
+python scripts/run_demo_extraction.py --config config/plugins_demo.yaml
+```
+
+**Output**:
+- Entity counts by type
+- Relationship counts by type
+- Duration and timing statistics
+- Error and warning reports
+
+---
+
+### verify_demo_graph.py
+
+**Purpose**: Verify the knowledge graph was populated correctly
+
+**Description**:
+Runs verification checks against the Neo4j graph to ensure demo data extraction was successful. Checks entity counts, relationship counts, cross-layer connections, and data quality.
+
+**Usage**:
+```bash
+# Basic verification
+python scripts/verify_demo_graph.py
+
+# Verbose output with all details
+python scripts/verify_demo_graph.py --verbose
+
+# Generate JSON report
+python scripts/verify_demo_graph.py --output report.json
+
+# Check against specific expected counts
+python scripts/verify_demo_graph.py --config config/plugins_demo.yaml
+
+# Quick health check
+python scripts/verify_demo_graph.py --quick
+```
+
+**Verification Checks**:
+- **Entity Counts**: Minimum entities by type (datasets, tables, columns, dbt models, glossary terms)
+- **Relationship Counts**: Key relationship types exist (CONTAINS, HAS_COLUMN, DEPENDS_ON, SOURCES_FROM)
+- **Layer Coverage**: Physical, Logical, and Business layers have entities
+- **Cross-Layer Connections**:
+  - BigQuery tables linked to dbt models
+  - dbt model dependencies exist
+  - Glossary terms applied to assets
+- **Lineage Depth**: Lineage reaches at least 3 hops
+- **Data Quality**: 90%+ entities have names, <10% orphaned entities
+
+**Expected Counts** (from TDD):
+- Total Entities: >= 500
+- Total Relationships: >= 1000
+- Datasets: 2
+- Tables: 6
+- Columns: ~80
+- dbt Models: ~15
+- dbt Sources: 6
+- Glossary Terms: ~20
+
+**Output**:
+```
+DEMO GRAPH VERIFICATION REPORT
+==============================
+Total Entities:      523
+Total Relationships: 1047
+Checks Passed:       12/12
+Overall Status:      PASS
+
+LAYER STATISTICS
+----------------
+PHYSICAL LAYER:
+  Total Entities: 88
+  Health Score:   100%
+
+LOGICAL LAYER:
+  Total Entities: 41
+  Health Score:   100%
+
+BUSINESS LAYER:
+  Total Entities: 18
+  Health Score:   100%
+```
+
+---
+
 ## Future Scripts
 
 Potential scripts to add:
@@ -321,5 +449,5 @@ python scripts/setup_test_data.py --row-count 10  # Smaller dataset
 
 ---
 
-**Last Updated**: 2024-01-23
-**Script Count**: 1 (setup_test_data.py)
+**Last Updated**: 2026-01-10
+**Script Count**: 3 (setup_test_data.py, run_demo_extraction.py, verify_demo_graph.py)

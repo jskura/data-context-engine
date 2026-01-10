@@ -1,0 +1,57 @@
+date_key,date_day,is_holiday,holiday_name
+20200101,2020-01-01,true,New Year's Day
+20200120,2020-01-20,true,MLK Day
+20200217,2020-02-17,true,Presidents Day
+20200525,2020-05-25,true,Memorial Day
+20200704,2020-07-04,true,Independence Day
+20200907,2020-09-07,true,Labor Day
+20201126,2020-11-26,true,Thanksgiving
+20201225,2020-12-25,true,Christmas Day
+20210101,2021-01-01,true,New Year's Day
+20210118,2021-01-18,true,MLK Day
+20210215,2021-02-15,true,Presidents Day
+20210531,2021-05-31,true,Memorial Day
+20210704,2021-07-04,true,Independence Day
+20210906,2021-09-06,true,Labor Day
+20211125,2021-11-25,true,Thanksgiving
+20211225,2021-12-25,true,Christmas Day
+20220101,2022-01-01,true,New Year's Day
+20220117,2022-01-17,true,MLK Day
+20220221,2022-02-21,true,Presidents Day
+20220530,2022-05-30,true,Memorial Day
+20220704,2022-07-04,true,Independence Day
+20220905,2022-09-05,true,Labor Day
+20221124,2022-11-24,true,Thanksgiving
+20221225,2022-12-25,true,Christmas Day
+20230101,2023-01-01,true,New Year's Day
+20230116,2023-01-16,true,MLK Day
+20230220,2023-02-20,true,Presidents Day
+20230529,2023-05-29,true,Memorial Day
+20230704,2023-07-04,true,Independence Day
+20230904,2023-09-04,true,Labor Day
+20231123,2023-11-23,true,Thanksgiving
+20231225,2023-12-25,true,Christmas Day
+20240101,2024-01-01,true,New Year's Day
+20240115,2024-01-15,true,MLK Day
+20240219,2024-02-19,true,Presidents Day
+20240527,2024-05-27,true,Memorial Day
+20240704,2024-07-04,true,Independence Day
+20240902,2024-09-02,true,Labor Day
+20241128,2024-11-28,true,Thanksgiving
+20241225,2024-12-25,true,Christmas Day
+20250101,2025-01-01,true,New Year's Day
+20250120,2025-01-20,true,MLK Day
+20250217,2025-02-17,true,Presidents Day
+20250526,2025-05-26,true,Memorial Day
+20250704,2025-07-04,true,Independence Day
+20250901,2025-09-01,true,Labor Day
+20251127,2025-11-27,true,Thanksgiving
+20251225,2025-12-25,true,Christmas Day
+20260101,2026-01-01,true,New Year's Day
+20260119,2026-01-19,true,MLK Day
+20260216,2026-02-16,true,Presidents Day
+20260525,2026-05-25,true,Memorial Day
+20260703,2026-07-03,true,Independence Day (Observed)
+20260907,2026-09-07,true,Labor Day
+20261126,2026-11-26,true,Thanksgiving
+20261225,2026-12-25,true,Christmas Day

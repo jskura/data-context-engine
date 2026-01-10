@@ -1,0 +1,434 @@
+# Core Marts Layer Documentation and Tests
+#
+# This file documents the core dimension and fact tables.
+# These are the primary analytics tables for business intelligence.
+
+version: 2
+
+models:
+  # ========================================
+  # DIM_CUSTOMERS
+  # ========================================
+  - name: dim_customers
+    description: |
+      Customer dimension table with aggregated metrics.
+
+      This is the primary customer dimension combining:
+      - Customer profile information
+      - Order metrics (counts, revenue, dates)
+      - Subscription metrics (MRR, ARR, churn status)
+      - Customer Lifetime Value calculation
+
+      **Materialization**: Table
+      **Schema**: marts
+      **Contains PII**: Yes (email)
+      **Grain**: One row per customer
+
+    meta:
+      owner: "ContextEngine Demo"
+      layer: "marts"
+      domain: "customer"
+      contains_pii: true
+      pii_columns: ["email", "full_name"]
+      glossary_terms: ["Customer Lifetime Value", "Customer Segment"]
+
+    columns:
+      - name: customer_key
+        description: "Surrogate key for the customer dimension"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_surrogate_key: true
+
+      - name: customer_id
+        description: "Natural key - unique customer identifier"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_natural_key: true
+
+      - name: email
+        description: "Customer email address - PII"
+        meta:
+          is_pii: true
+          pii_type: "email"
+
+      - name: full_name
+        description: "Customer full name - PII"
+        meta:
+          is_pii: true
+
+      - name: region
+        description: "Geographic region"
+        tests:
+          - accepted_values:
+              values: ['NA', 'EMEA', 'APAC', 'LATAM']
+
+      - name: country
+        description: "Country code"
+
+      - name: segment
+        description: "Customer segment"
+        tests:
+          - accepted_values:
+              values: ['Enterprise', 'Mid-Market', 'SMB', 'Consumer']
+
+      - name: industry
+        description: "Industry vertical"
+
+      - name: company_name
+        description: "Company name for B2B"
+
+      - name: company_size
+        description: "Company size category"
+
+      - name: customer_tier
+        description: "Value tier based on ARR"
+
+      - name: lead_source
+        description: "Acquisition channel"
+
+      - name: is_active
+        description: "Whether account is active"
+
+      - name: is_referred
+        description: "Whether customer was referred"
+
+      - name: total_orders
+        description: "Total number of orders"
+
+      - name: total_spend
+        description: "Total order revenue"
+
+      - name: first_order_date
+        description: "Date of first order"
+
+      - name: last_order_date
+        description: "Date of most recent order"
+
+      - name: avg_order_value
+        description: "Average order value"
+
+      - name: total_subscriptions
+        description: "Total subscription count"
+
+      - name: active_subscriptions
+        description: "Current active subscriptions"
+
+      - name: current_mrr
+        description: "Current Monthly Recurring Revenue"
+        meta:
+          glossary_term: "MRR"
+
+      - name: current_arr
+        description: "Current Annual Recurring Revenue"
+        meta:
+          glossary_term: "ARR"
+
+      - name: first_subscription_date
+        description: "Date of first subscription"
+
+      - name: customer_lifetime_value
+        description: "Total expected lifetime value"
+        meta:
+          glossary_term: "Customer Lifetime Value"
+
+      - name: ltv_tier
+        description: "LTV tier: Platinum, Gold, Silver, Bronze"
+
+      - name: signup_date
+        description: "Customer signup date"
+
+      - name: created_at
+        description: "Record creation timestamp"
+
+      - name: updated_at
+        description: "Record update timestamp"
+
+      - name: dbt_updated_at
+        description: "dbt processing timestamp"
+        tests:
+          - not_null
+
+  # ========================================
+  # DIM_PRODUCTS
+  # ========================================
+  - name: dim_products
+    description: |
+      Product dimension table.
+
+      Contains product catalog information with derived attributes.
+
+      **Materialization**: Table
+      **Schema**: marts
+      **Grain**: One row per product
+
+    meta:
+      owner: "ContextEngine Demo"
+      layer: "marts"
+      domain: "product"
+
+    columns:
+      - name: product_key
+        description: "Surrogate key for the product dimension"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_surrogate_key: true
+
+      - name: product_id
+        description: "Natural key - unique product identifier"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_natural_key: true
+
+      - name: product_name
+        description: "Product display name"
+        tests:
+          - not_null
+
+      - name: description
+        description: "Product description"
+
+      - name: category_id
+        description: "Category identifier"
+
+      - name: category_name
+        description: "Category name"
+
+      - name: subcategory_name
+        description: "Subcategory name"
+
+      - name: brand
+        description: "Product brand"
+
+      - name: price
+        description: "List price"
+
+      - name: cost
+        description: "Product cost"
+
+      - name: margin
+        description: "Price minus cost"
+
+      - name: margin_percent
+        description: "Margin as percentage"
+
+      - name: price_tier
+        description: "Price tier classification"
+
+      - name: is_active
+        description: "Whether product is available"
+
+      - name: is_digital
+        description: "Whether product is digital"
+
+      - name: availability_status
+        description: "Readable availability status"
+
+      - name: launch_date
+        description: "Product launch date"
+
+      - name: days_since_launch
+        description: "Days since product launch"
+
+      - name: dbt_updated_at
+        description: "dbt processing timestamp"
+        tests:
+          - not_null
+
+  # ========================================
+  # DIM_DATES
+  # ========================================
+  - name: dim_dates
+    description: |
+      Date dimension table.
+
+      Contains calendar attributes for date-based analysis.
+
+      **Materialization**: Table
+      **Schema**: marts
+      **Grain**: One row per day
+
+    meta:
+      owner: "ContextEngine Demo"
+      layer: "marts"
+      domain: "shared"
+
+    columns:
+      - name: date_key
+        description: "Date key in YYYYMMDD format"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_primary_key: true
+
+      - name: date_day
+        description: "Calendar date"
+        tests:
+          - unique
+          - not_null
+
+      - name: day_of_week
+        description: "Day of week (1=Sunday, 7=Saturday)"
+
+      - name: day_of_week_name
+        description: "Day name (Monday, Tuesday, etc.)"
+
+      - name: day_of_month
+        description: "Day of month (1-31)"
+
+      - name: day_of_year
+        description: "Day of year (1-366)"
+
+      - name: week_of_year
+        description: "Week number (1-53)"
+
+      - name: month_of_year
+        description: "Month number (1-12)"
+
+      - name: month_name
+        description: "Month name (January, February, etc.)"
+
+      - name: quarter_of_year
+        description: "Quarter (1-4)"
+
+      - name: year_number
+        description: "Year (YYYY)"
+
+      - name: is_weekend
+        description: "Whether date is weekend"
+
+      - name: month_start_date
+        description: "First day of the month"
+
+      - name: month_end_date
+        description: "Last day of the month"
+
+      - name: quarter_start_date
+        description: "First day of the quarter"
+
+      - name: quarter_end_date
+        description: "Last day of the quarter"
+
+      - name: year_start_date
+        description: "First day of the year"
+
+      - name: year_end_date
+        description: "Last day of the year"
+
+  # ========================================
+  # FCT_ORDERS
+  # ========================================
+  - name: fct_orders
+    description: |
+      Orders fact table.
+
+      Contains order-level transactions with dimension keys.
+
+      **Materialization**: Table
+      **Schema**: marts
+      **Grain**: One row per order
+
+    meta:
+      owner: "ContextEngine Demo"
+      layer: "marts"
+      domain: "orders"
+
+    columns:
+      - name: order_key
+        description: "Surrogate key for the order"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_surrogate_key: true
+
+      - name: order_id
+        description: "Natural key - order identifier"
+        tests:
+          - unique
+          - not_null
+        meta:
+          is_natural_key: true
+
+      - name: customer_key
+        description: "Foreign key to dim_customers"
+        meta:
+          is_foreign_key: true
+          references: "dim_customers.customer_key"
+
+      - name: customer_id
+        description: "Customer identifier"
+        tests:
+          - not_null
+
+      - name: order_date_key
+        description: "Foreign key to dim_dates"
+        meta:
+          is_foreign_key: true
+          references: "dim_dates.date_key"
+
+      - name: order_date
+        description: "Order date"
+        tests:
+          - not_null
+
+      - name: order_timestamp
+        description: "Order timestamp"
+
+      - name: total_amount
+        description: "Gross order total"
+
+      - name: discount_amount
+        description: "Total discount"
+
+      - name: tax_amount
+        description: "Tax amount"
+
+      - name: shipping_amount
+        description: "Shipping cost"
+
+      - name: net_amount
+        description: "Net order amount"
+
+      - name: item_count
+        description: "Number of line items"
+
+      - name: total_quantity
+        description: "Total units ordered"
+
+      - name: status
+        description: "Order status"
+
+      - name: is_completed
+        description: "Whether order is delivered"
+
+      - name: is_cancelled
+        description: "Whether order is cancelled"
+
+      - name: payment_method
+        description: "Payment method used"
+
+      - name: shipping_method
+        description: "Shipping method"
+
+      - name: channel
+        description: "Sales channel"
+
+      - name: has_promo
+        description: "Whether promo code used"
+
+      - name: promo_code
+        description: "Promo code if used"
+
+      - name: dbt_updated_at
+        description: "dbt processing timestamp"
+        tests:
+          - not_null

@@ -20,7 +20,7 @@ sources:
 
       **Important**: This data must exist in BigQuery before running dbt commands.
 
-    database: "{{ var('source_project', env_var('GCP_PROJECT_ID')) }}"
+    database: jsk-playground
     schema: test_analytics
 
     # Metadata
@@ -221,7 +221,7 @@ sources:
       This dataset contains event and log data with partitioning and clustering
       to test metadata extraction of these BigQuery features.
 
-    database: "{{ var('source_project', env_var('GCP_PROJECT_ID')) }}"
+    database: jsk-playground
     schema: test_raw
 
     meta:

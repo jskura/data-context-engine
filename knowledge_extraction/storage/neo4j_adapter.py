@@ -443,10 +443,17 @@ class Neo4jAdapter(GraphStorageAdapter):
                 node_data = []
                 for entity in batch:
                     labels = self._get_labels_for_entity(entity)
+                    # Get entity type value (handle both Enum and string types)
+                    entity_type_value = entity.type.value if hasattr(entity.type, 'value') else str(entity.type)
                     # Merge properties and sanitize for Neo4j
+                    # Include BOTH naming conventions for compatibility:
+                    # - source_plugin/type: Used by storage layer
+                    # - source_system/entity_type: Used by API queries
                     raw_props = {
                         **entity.properties,
                         "source_plugin": entity.source_plugin,
+                        "source_system": entity.source_plugin,  # API compatibility
+                        "entity_type": entity_type_value,  # API compatibility
                         "extraction_timestamp": entity.metadata.get(
                             "extraction_timestamp"
                         ),

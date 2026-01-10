@@ -1,0 +1,430 @@
+{
+  "glossary": {
+    "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary",
+    "displayName": "E-Commerce Analytics Glossary",
+    "description": "Business terminology for e-commerce and SaaS analytics",
+    "labels": {
+      "domain": "analytics",
+      "purpose": "demo"
+    }
+  },
+  "categories": [
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/finance",
+      "displayName": "Finance",
+      "description": "Financial metrics and KPIs"
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/revenue_metrics",
+      "displayName": "Revenue Metrics",
+      "description": "Revenue and income metrics",
+      "parentCategory": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/finance"
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/customer_value",
+      "displayName": "Customer Value",
+      "description": "Customer value metrics",
+      "parentCategory": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/finance"
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/profitability",
+      "displayName": "Profitability",
+      "description": "Profit and margin metrics",
+      "parentCategory": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/finance"
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/customer",
+      "displayName": "Customer",
+      "description": "Customer-related metrics and segments"
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/customer_segments",
+      "displayName": "Customer Segments",
+      "description": "Customer classification",
+      "parentCategory": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/customer"
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/customer_health",
+      "displayName": "Customer Health",
+      "description": "Retention and satisfaction metrics",
+      "parentCategory": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/customer"
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/customer_behavior",
+      "displayName": "Customer Behavior",
+      "description": "Activity and behavior patterns",
+      "parentCategory": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/customer"
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/product",
+      "displayName": "Product",
+      "description": "Product performance metrics"
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/product_performance",
+      "displayName": "Product Performance",
+      "description": "Conversion and sales metrics",
+      "parentCategory": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/product"
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/product_metrics",
+      "displayName": "Product Metrics",
+      "description": "Inventory and operational metrics",
+      "parentCategory": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/product"
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/operations",
+      "displayName": "Operations",
+      "description": "Operational metrics"
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/fulfillment",
+      "displayName": "Fulfillment",
+      "description": "Order and shipping metrics",
+      "parentCategory": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/operations"
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/quality",
+      "displayName": "Quality",
+      "description": "Quality and satisfaction metrics",
+      "parentCategory": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/categories/operations"
+    }
+  ],
+  "terms": [
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/revenue",
+      "displayName": "Revenue",
+      "description": "Total income from sales before expenses",
+      "synonyms": [
+        "Sales",
+        "Gross Revenue",
+        "Top Line"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/mrr",
+      "displayName": "Monthly Recurring Revenue",
+      "description": "Predictable monthly subscription revenue from active subscriptions",
+      "synonyms": [
+        "Monthly Subscriptions",
+        "Recurring Revenue"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/arr",
+      "displayName": "Annual Recurring Revenue",
+      "description": "Annualized subscription revenue (MRR * 12)",
+      "synonyms": [
+        "Annualized Revenue"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/net_revenue",
+      "displayName": "Net Revenue",
+      "description": "Revenue after refunds, discounts, and returns",
+      "synonyms": [
+        "Net Sales",
+        "Adjusted Revenue"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/clv",
+      "displayName": "Customer Lifetime Value",
+      "description": "Total expected revenue from a customer over their relationship",
+      "synonyms": [
+        "LTV",
+        "Lifetime Value",
+        "Customer Value"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/aov",
+      "displayName": "Average Order Value",
+      "description": "Average dollar amount per order",
+      "synonyms": [
+        "Average Transaction Value",
+        "Basket Size"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/cac",
+      "displayName": "Customer Acquisition Cost",
+      "description": "Total cost to acquire a new customer",
+      "synonyms": [
+        "Acquisition Cost",
+        "Cost per Acquisition"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/arpu",
+      "displayName": "Average Revenue Per User",
+      "description": "Average revenue generated per active user",
+      "synonyms": [
+        "Revenue Per User"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/gross_margin",
+      "displayName": "Gross Margin",
+      "description": "Revenue minus cost of goods sold as percentage",
+      "synonyms": [
+        "Gross Profit Margin"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/net_profit_margin",
+      "displayName": "Net Profit Margin",
+      "description": "Net income as percentage of revenue",
+      "synonyms": [
+        "Profit Margin",
+        "Bottom Line Margin"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/payback_period",
+      "displayName": "Payback Period",
+      "description": "Months to recover customer acquisition cost",
+      "synonyms": [
+        "CAC Payback"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/ltv_cac_ratio",
+      "displayName": "LTV to CAC Ratio",
+      "description": "Customer lifetime value divided by acquisition cost",
+      "synonyms": [
+        "CLV to CAC",
+        "Unit Economics Ratio"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/enterprise_customer",
+      "displayName": "Enterprise Customer",
+      "description": "Customer with ARR greater than $100,000",
+      "synonyms": [
+        "Large Account",
+        "Strategic Account"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/mid_market_customer",
+      "displayName": "Mid-Market Customer",
+      "description": "Customer with ARR between $25,000 and $100,000",
+      "synonyms": [
+        "Growth Account",
+        "Commercial Account"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/smb_customer",
+      "displayName": "SMB Customer",
+      "description": "Small/Medium Business with ARR between $1,000 and $25,000",
+      "synonyms": [
+        "Small Business",
+        "Self-Service Customer"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/consumer",
+      "displayName": "Consumer",
+      "description": "Individual customer with ARR under $1,000",
+      "synonyms": [
+        "Individual",
+        "Personal",
+        "B2C Customer"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/churn_rate",
+      "displayName": "Churn Rate",
+      "description": "Percentage of customers who cancel within a time period",
+      "synonyms": [
+        "Attrition Rate",
+        "Customer Turnover",
+        "Cancellation Rate"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/retention_rate",
+      "displayName": "Retention Rate",
+      "description": "Percentage of customers retained over a time period",
+      "synonyms": [
+        "Customer Retention",
+        "Renewal Rate"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/nps",
+      "displayName": "Net Promoter Score",
+      "description": "Customer loyalty metric from -100 to +100",
+      "synonyms": [
+        "Net Promoter",
+        "Loyalty Score"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/nrr",
+      "displayName": "Net Revenue Retention",
+      "description": "Revenue retained from existing customers including expansion",
+      "synonyms": [
+        "Net Dollar Retention",
+        "NDR"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/active_users",
+      "displayName": "Active Users",
+      "description": "Users who engaged with the product in a time period",
+      "synonyms": [
+        "Engaged Users",
+        "Active Accounts"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/dau",
+      "displayName": "Daily Active Users",
+      "description": "Unique users engaging on a given day",
+      "synonyms": [
+        "Daily Users"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/mau",
+      "displayName": "Monthly Active Users",
+      "description": "Unique users engaging within a calendar month",
+      "synonyms": [
+        "Monthly Users"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/repeat_purchase_rate",
+      "displayName": "Repeat Purchase Rate",
+      "description": "Percentage of customers with multiple purchases",
+      "synonyms": [
+        "Repeat Rate",
+        "Return Customer Rate"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/conversion_rate",
+      "displayName": "Conversion Rate",
+      "description": "Percentage of visitors who complete a purchase",
+      "synonyms": [
+        "CR",
+        "Purchase Rate"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/cart_abandonment_rate",
+      "displayName": "Cart Abandonment Rate",
+      "description": "Percentage of carts abandoned before checkout",
+      "synonyms": [
+        "Checkout Abandonment"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/product_return_rate",
+      "displayName": "Product Return Rate",
+      "description": "Percentage of products returned by customers",
+      "synonyms": [
+        "Return Rate",
+        "RMA Rate"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/feature_adoption",
+      "displayName": "Feature Adoption",
+      "description": "Percentage of users actively using a feature",
+      "synonyms": [
+        "Feature Usage",
+        "Adoption Rate"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/time_to_value",
+      "displayName": "Time to Value",
+      "description": "Time for new user to realize product value",
+      "synonyms": [
+        "Activation Time",
+        "Aha Moment Time"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/units_sold",
+      "displayName": "Units Sold",
+      "description": "Total product units sold in a period",
+      "synonyms": [
+        "Quantity Sold",
+        "Sales Volume"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/revenue_per_product",
+      "displayName": "Revenue per Product",
+      "description": "Total revenue by product",
+      "synonyms": [
+        "Product Revenue",
+        "SKU Revenue"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/inventory_turnover",
+      "displayName": "Inventory Turnover",
+      "description": "Times inventory is sold and replaced per period",
+      "synonyms": [
+        "Stock Turnover",
+        "Inventory Turns"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/order_fulfillment_time",
+      "displayName": "Order Fulfillment Time",
+      "description": "Average time from order to shipment",
+      "synonyms": [
+        "Fulfillment Time",
+        "Processing Time"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/on_time_delivery_rate",
+      "displayName": "On-Time Delivery Rate",
+      "description": "Percentage of orders delivered by promised date",
+      "synonyms": [
+        "OTD Rate",
+        "Delivery Accuracy"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/csat",
+      "displayName": "Customer Satisfaction Score",
+      "description": "Customer satisfaction percentage (ratings 4-5 out of 5)",
+      "synonyms": [
+        "Customer Satisfaction",
+        "Satisfaction Score"
+      ]
+    },
+    {
+      "name": "projects/context-engine-demo/locations/us-central1/glossaries/e-commerce-analytics-glossary/terms/usage_frequency",
+      "displayName": "Usage Frequency",
+      "description": "How often users engage with the product",
+      "synonyms": [
+        "Session Frequency",
+        "Engagement Frequency"
+      ]
+    }
+  ],
+  "statistics": {
+    "total_categories": 14,
+    "total_terms": 36,
+    "terms_by_category": {
+      "finance": 12,
+      "customer": 12,
+      "product": 9,
+      "operations": 3
+    }
+  },
+  "metadata": {
+    "generated_at": "2026-01-10T18:18:38.032831",
+    "mock_mode": true
+  }
+}

@@ -1,0 +1,114 @@
+# Column Mappings - Links terms to BigQuery columns and dbt models
+# Reference: Task 1A BigQuery schema, Task 1B dbt models
+
+project:
+  gcp_project: context-engine-demo
+  raw_dataset: demo_raw
+  analytics_dataset: demo_analytics
+  dbt_project: demo_analytics
+
+mappings:
+  # Finance terms
+  - term_id: revenue
+    assets:
+      - uri: bigquery://context-engine-demo.demo_raw.orders.total_amount
+        role: source
+      - uri: dbt://demo_analytics.fct_revenue
+        role: mart
+
+  - term_id: mrr
+    assets:
+      - uri: bigquery://context-engine-demo.demo_raw.subscriptions.mrr
+        role: source
+      - uri: dbt://demo_analytics.stg_subscriptions.mrr
+        role: staging
+
+  - term_id: arr
+    assets:
+      - uri: bigquery://context-engine-demo.demo_raw.customers.arr_amount
+        role: source
+      - uri: dbt://demo_analytics.dim_customers.arr_amount
+        role: dimension
+
+  - term_id: clv
+    assets:
+      - uri: dbt://demo_analytics.fct_customer_ltv
+        role: mart
+      - uri: dbt://demo_analytics.dim_customers.customer_lifetime_value
+        role: dimension
+
+  - term_id: aov
+    assets:
+      - uri: bigquery://context-engine-demo.demo_raw.orders.total_amount
+        role: source
+      - uri: dbt://demo_analytics.fct_orders
+        role: mart
+
+  # Customer terms
+  - term_id: enterprise_customer
+    assets:
+      - uri: bigquery://context-engine-demo.demo_raw.customers.segment
+        role: source
+        filter: "segment = 'Enterprise'"
+      - uri: dbt://demo_analytics.dim_customers.segment
+        role: dimension
+
+  - term_id: churn_rate
+    assets:
+      - uri: bigquery://context-engine-demo.demo_raw.subscriptions.status
+        role: source
+      - uri: dbt://demo_analytics.fct_churn
+        role: mart
+
+  - term_id: active_users
+    assets:
+      - uri: bigquery://context-engine-demo.demo_raw.customers.is_active
+        role: source
+      - uri: dbt://demo_analytics.dim_customers.is_active
+        role: dimension
+
+  # Product terms
+  - term_id: conversion_rate
+    assets:
+      - uri: dbt://demo_analytics.fct_orders
+        role: mart
+
+  - term_id: units_sold
+    assets:
+      - uri: bigquery://context-engine-demo.demo_raw.order_items.quantity
+        role: source
+      - uri: dbt://demo_analytics.fct_orders.total_units
+        role: mart
+
+  - term_id: order_fulfillment_time
+    assets:
+      - uri: bigquery://context-engine-demo.demo_raw.orders.order_date
+        role: source
+      - uri: bigquery://context-engine-demo.demo_raw.orders.shipped_date
+        role: source
+
+# Index by BigQuery table
+bigquery_index:
+  demo_raw.customers:
+    - column: segment
+      terms: [enterprise_customer, mid_market_customer, smb_customer, consumer]
+    - column: arr_amount
+      terms: [arr, enterprise_customer]
+    - column: is_active
+      terms: [active_users]
+
+  demo_raw.orders:
+    - column: total_amount
+      terms: [revenue, aov]
+    - column: order_date
+      terms: [order_fulfillment_time]
+
+  demo_raw.subscriptions:
+    - column: mrr
+      terms: [mrr, arr]
+    - column: status
+      terms: [churn_rate]
+
+  demo_raw.order_items:
+    - column: quantity
+      terms: [units_sold]

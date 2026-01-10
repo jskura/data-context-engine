@@ -1,0 +1,69 @@
+# Dataplex Business Glossary Configuration
+glossary:
+  id: e-commerce-analytics-glossary
+  display_name: E-Commerce Analytics Glossary
+  description: Business terminology for e-commerce and SaaS analytics
+  location: us-central1
+  project: ${GCP_PROJECT:-context-engine-demo}
+  labels:
+    domain: analytics
+    purpose: demo
+
+categories:
+  - id: finance
+    display_name: Finance
+    description: Financial metrics and KPIs
+    subcategories:
+      - id: revenue_metrics
+        display_name: Revenue Metrics
+        description: Revenue and income metrics
+      - id: customer_value
+        display_name: Customer Value
+        description: Customer value metrics
+      - id: profitability
+        display_name: Profitability
+        description: Profit and margin metrics
+
+  - id: customer
+    display_name: Customer
+    description: Customer-related metrics and segments
+    subcategories:
+      - id: customer_segments
+        display_name: Customer Segments
+        description: Customer classification
+      - id: customer_health
+        display_name: Customer Health
+        description: Retention and satisfaction metrics
+      - id: customer_behavior
+        display_name: Customer Behavior
+        description: Activity and behavior patterns
+
+  - id: product
+    display_name: Product
+    description: Product performance metrics
+    subcategories:
+      - id: product_performance
+        display_name: Product Performance
+        description: Conversion and sales metrics
+      - id: product_metrics
+        display_name: Product Metrics
+        description: Inventory and operational metrics
+
+  - id: operations
+    display_name: Operations
+    description: Operational metrics
+    subcategories:
+      - id: fulfillment
+        display_name: Fulfillment
+        description: Order and shipping metrics
+      - id: quality
+        display_name: Quality
+        description: Quality and satisfaction metrics
+
+term_files:
+  - categories/finance_terms.yaml
+  - categories/customer_terms.yaml
+  - categories/product_terms.yaml
+
+relationship_file: term_relationships.yaml
+column_mapping_file: column_mappings.yaml

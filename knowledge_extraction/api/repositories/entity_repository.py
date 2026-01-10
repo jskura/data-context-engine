@@ -194,8 +194,10 @@ class EntityRepository:
         Raises:
             StorageException: If query fails
         """
+        # Check both 'id' and 'canonical_id' properties for compatibility
         query = """
-            MATCH (n:Entity {canonical_id: $entity_id})
+            MATCH (n:Entity)
+            WHERE n.id = $entity_id OR n.canonical_id = $entity_id
             RETURN n
         """
 
@@ -238,12 +240,13 @@ class EntityRepository:
             StorageException: If query fails
         """
         # Build query based on direction
+        # All patterns include 'n' to ensure we only get relationships for the entity
         if direction == "outgoing":
             pattern = "(n)-[r]->(target:Entity)"
         elif direction == "incoming":
             pattern = "(source:Entity)-[r]->(n)"
-        else:  # both
-            pattern = "(source:Entity)-[r]-(target:Entity)"
+        else:  # both - n is on either side of the relationship
+            pattern = "(n)-[r]-(other:Entity)"
 
         # Build WHERE clause for relationship type filter
         rel_filter = ""
@@ -254,8 +257,10 @@ class EntityRepository:
             params["relationship_types"] = relationship_types
 
         # Query for total count
+        # NOTE: Check both 'id' and 'canonical_id' for compatibility
         count_query = f"""
-            MATCH (n:Entity {{canonical_id: $entity_id}})
+            MATCH (n:Entity)
+            WHERE n.id = $entity_id OR n.canonical_id = $entity_id
             MATCH {pattern}
             WHERE 1=1 {rel_filter}
             RETURN count(r) as total
@@ -263,12 +268,13 @@ class EntityRepository:
 
         # Query for relationships
         data_query = f"""
-            MATCH (n:Entity {{canonical_id: $entity_id}})
+            MATCH (n:Entity)
+            WHERE n.id = $entity_id OR n.canonical_id = $entity_id
             MATCH {pattern}
             WHERE 1=1 {rel_filter}
             RETURN
-                startNode(r).canonical_id as source_id,
-                endNode(r).canonical_id as target_id,
+                coalesce(startNode(r).canonical_id, startNode(r).id) as source_id,
+                coalesce(endNode(r).canonical_id, endNode(r).id) as target_id,
                 type(r) as relationship_type,
                 properties(r) as properties
             ORDER BY relationship_type, source_id, target_id
@@ -290,12 +296,15 @@ class EntityRepository:
         # Convert to RelationshipResponse models
         relationships = []
         for record in data_results:
+            # Serialize properties to handle Neo4j types
+            raw_props = record.get("properties", {}) or {}
+            props = {k: self._serialize_value(v) for k, v in raw_props.items()} if raw_props else {}
             relationships.append(
                 RelationshipResponse(
                     source_id=record["source_id"],
                     target_id=record["target_id"],
                     relationship_type=record["relationship_type"],
-                    properties=record.get("properties", {}) or {}
+                    properties=props
                 )
             )
 
@@ -317,9 +326,10 @@ class EntityRepository:
         """
         # Core fields that map directly to EntityResponse
         canonical_id = node.get("canonical_id", node.get("id", ""))
-        entity_type = node.get("entity_type", "unknown")
+        # Try both naming conventions: entity_type/source_system and type/source_plugin
+        entity_type = node.get("entity_type") or node.get("type") or "unknown"
         name = node.get("name", "")
-        source_system = node.get("source_system", "unknown")
+        source_system = node.get("source_system") or node.get("source_plugin") or "unknown"
         extracted_at = node.get("extracted_at", "")
 
         # Convert datetime to ISO string if needed
@@ -346,3 +356,29 @@ class EntityRepository:
             extracted_at=extracted_at,
             properties=properties
         )
+
+    def _serialize_value(self, value: Any) -> Any:
+        """
+        Serialize Neo4j types to JSON-compatible Python types.
+
+        Args:
+            value: Any value from Neo4j
+
+        Returns:
+            JSON-serializable value
+        """
+        if value is None:
+            return None
+        if isinstance(value, (str, int, float, bool)):
+            return value
+        if isinstance(value, datetime):
+            return value.isoformat()
+        if hasattr(value, 'isoformat'):
+            # Handle Neo4j DateTime, Date, Time types
+            return value.isoformat()
+        if isinstance(value, (list, tuple)):
+            return [self._serialize_value(v) for v in value]
+        if isinstance(value, dict):
+            return {k: self._serialize_value(v) for k, v in value.items()}
+        # Fallback: convert to string
+        return str(value)

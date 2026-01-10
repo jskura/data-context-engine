@@ -106,7 +106,7 @@ class StatisticsService:
             # Process source system counts
             source_system_counts: Dict[str, int] = {}
             for record in source_system_results:
-                source_system = record.get("source_system", "unknown")
+                source_system = record.get("source_system") or "unknown"
                 count = record["count"]
                 source_system_counts[source_system] = count
 

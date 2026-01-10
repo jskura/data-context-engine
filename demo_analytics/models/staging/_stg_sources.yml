@@ -1,0 +1,726 @@
+# Source Definitions for Demo Analytics
+#
+# These sources reference the BigQuery demo_raw tables created by
+# the demo data generator script.
+#
+# The DbtExtractor should extract:
+# - Source definitions as SOURCE entities
+# - Source → Model relationships (SOURCES_FROM)
+# - Source tables should link to BigQuery TABLE entities (SAME_AS)
+
+version: 2
+
+sources:
+  - name: demo_raw
+    description: |
+      Raw operational data from e-commerce and SaaS systems.
+
+      This dataset contains:
+      - Customer master data from CRM
+      - Order transactions from e-commerce platform
+      - Order line items
+      - Product catalog
+      - Payment transactions from payment processor
+      - Subscription data for SaaS metrics
+
+      **Created by**: scripts/demo_data_generator.py
+      **Refresh**: On-demand (demo data is static)
+
+    database: "{{ env_var('GCP_PROJECT', 'context-engine-demo') }}"
+    schema: demo_raw
+
+    meta:
+      owner: "ContextEngine Demo"
+      data_classification: "demo_data"
+      layer: "raw"
+      refresh_frequency: "on_demand"
+
+    freshness:
+      warn_after: {count: 7, period: day}
+      error_after: {count: 30, period: day}
+
+    quoting:
+      database: false
+      schema: false
+      identifier: false
+
+    tables:
+      # ========================================
+      # CUSTOMERS TABLE
+      # ========================================
+      - name: customers
+        description: |
+          Customer master data from CRM system.
+
+          Contains customer profiles, contact information, and segmentation data.
+          This is the primary customer dimension source.
+
+          **Expected Row Count**: 10,000
+          **Contains PII**: Yes (email, phone, name fields)
+          **Primary Key**: customer_id
+
+        meta:
+          contains_pii: true
+          pii_columns: ["email", "first_name", "last_name", "full_name", "phone"]
+          primary_key: "customer_id"
+          domain: "customer"
+
+        columns:
+          - name: customer_id
+            description: "Unique customer identifier (UUID format)"
+            tests:
+              - unique
+              - not_null
+            meta:
+              is_primary_key: true
+              data_type: "STRING"
+
+          - name: email
+            description: "Customer email address - PII"
+            meta:
+              is_pii: true
+              pii_type: "email"
+              data_type: "STRING"
+
+          - name: first_name
+            description: "Customer first name - PII"
+            meta:
+              is_pii: true
+              data_type: "STRING"
+
+          - name: last_name
+            description: "Customer last name - PII"
+            meta:
+              is_pii: true
+              data_type: "STRING"
+
+          - name: full_name
+            description: "Combined first and last name - PII"
+            meta:
+              is_pii: true
+              data_type: "STRING"
+
+          - name: phone
+            description: "Customer phone number - PII"
+            meta:
+              is_pii: true
+              pii_type: "phone"
+              data_type: "STRING"
+
+          - name: region
+            description: "Geographic region: NA, EMEA, APAC, LATAM"
+            tests:
+              - accepted_values:
+                  values: ['NA', 'EMEA', 'APAC', 'LATAM']
+            meta:
+              data_type: "STRING"
+
+          - name: country
+            description: "ISO 3166-1 alpha-2 country code"
+            meta:
+              data_type: "STRING"
+
+          - name: segment
+            description: "Customer segment: Enterprise, Mid-Market, SMB, Consumer"
+            tests:
+              - accepted_values:
+                  values: ['Enterprise', 'Mid-Market', 'SMB', 'Consumer']
+            meta:
+              data_type: "STRING"
+              glossary_term: "Customer Segment"
+
+          - name: industry
+            description: "Customer industry vertical"
+            meta:
+              data_type: "STRING"
+
+          - name: company_name
+            description: "Company name for B2B customers"
+            meta:
+              data_type: "STRING"
+
+          - name: company_size
+            description: "Company size: 1-10, 11-50, 51-200, 201-1000, 1000+"
+            meta:
+              data_type: "STRING"
+
+          - name: arr_amount
+            description: "Annual Recurring Revenue in USD"
+            meta:
+              data_type: "NUMERIC"
+              glossary_term: "ARR"
+
+          - name: signup_date
+            description: "Date customer first signed up"
+            meta:
+              data_type: "DATE"
+
+          - name: created_at
+            description: "Record creation timestamp"
+            meta:
+              data_type: "TIMESTAMP"
+
+          - name: updated_at
+            description: "Record last update timestamp"
+            meta:
+              data_type: "TIMESTAMP"
+
+          - name: is_active
+            description: "Whether customer account is active"
+            meta:
+              data_type: "BOOL"
+
+          - name: lead_source
+            description: "Marketing channel that acquired the customer"
+            meta:
+              data_type: "STRING"
+
+          - name: referral_code
+            description: "Referral code used at signup"
+            meta:
+              data_type: "STRING"
+
+      # ========================================
+      # ORDERS TABLE
+      # ========================================
+      - name: orders
+        description: |
+          E-commerce order transactions.
+
+          Contains order header information including totals, status, and metadata.
+          Links to customers and has detail records in order_items.
+
+          **Expected Row Count**: 100,000
+          **Primary Key**: order_id
+
+        meta:
+          primary_key: "order_id"
+          domain: "orders"
+          foreign_keys:
+            - column: "customer_id"
+              references: "demo_raw.customers.customer_id"
+
+        columns:
+          - name: order_id
+            description: "Unique order identifier"
+            tests:
+              - unique
+              - not_null
+            meta:
+              is_primary_key: true
+              data_type: "STRING"
+
+          - name: customer_id
+            description: "Foreign key to customers table"
+            tests:
+              - not_null
+              - relationships:
+                  to: source('demo_raw', 'customers')
+                  field: customer_id
+            meta:
+              is_foreign_key: true
+              references: "demo_raw.customers.customer_id"
+              data_type: "STRING"
+
+          - name: order_date
+            description: "Date order was placed"
+            tests:
+              - not_null
+            meta:
+              data_type: "DATE"
+
+          - name: order_timestamp
+            description: "Exact timestamp of order"
+            meta:
+              data_type: "TIMESTAMP"
+
+          - name: total_amount
+            description: "Total order value in USD before discounts"
+            meta:
+              data_type: "NUMERIC"
+
+          - name: discount_amount
+            description: "Total discount applied"
+            meta:
+              data_type: "NUMERIC"
+
+          - name: tax_amount
+            description: "Tax amount in USD"
+            meta:
+              data_type: "NUMERIC"
+
+          - name: shipping_amount
+            description: "Shipping cost in USD"
+            meta:
+              data_type: "NUMERIC"
+
+          - name: net_amount
+            description: "Final amount: total - discount + tax + shipping"
+            meta:
+              data_type: "NUMERIC"
+              glossary_term: "Revenue"
+
+          - name: status
+            description: "Order status"
+            tests:
+              - accepted_values:
+                  values: ['pending', 'processing', 'shipped', 'delivered', 'cancelled', 'refunded']
+            meta:
+              data_type: "STRING"
+
+          - name: payment_method
+            description: "Payment method used"
+            meta:
+              data_type: "STRING"
+
+          - name: shipping_method
+            description: "Shipping method selected"
+            meta:
+              data_type: "STRING"
+
+          - name: billing_country
+            description: "Billing address country"
+            meta:
+              data_type: "STRING"
+
+          - name: shipping_country
+            description: "Shipping address country"
+            meta:
+              data_type: "STRING"
+
+          - name: promo_code
+            description: "Promotional code applied"
+            meta:
+              data_type: "STRING"
+
+          - name: channel
+            description: "Sales channel: web, mobile_app, phone, in_store, partner"
+            meta:
+              data_type: "STRING"
+
+          - name: created_at
+            description: "Record creation timestamp"
+            meta:
+              data_type: "TIMESTAMP"
+
+          - name: updated_at
+            description: "Record last update timestamp"
+            meta:
+              data_type: "TIMESTAMP"
+
+      # ========================================
+      # ORDER ITEMS TABLE
+      # ========================================
+      - name: order_items
+        description: |
+          Individual line items within orders.
+
+          Links orders to products with quantity and pricing details.
+
+          **Expected Row Count**: 300,000
+          **Primary Key**: item_id
+
+        meta:
+          primary_key: "item_id"
+          domain: "orders"
+          foreign_keys:
+            - column: "order_id"
+              references: "demo_raw.orders.order_id"
+            - column: "product_id"
+              references: "demo_raw.products.product_id"
+
+        columns:
+          - name: item_id
+            description: "Unique line item identifier"
+            tests:
+              - unique
+              - not_null
+            meta:
+              is_primary_key: true
+              data_type: "STRING"
+
+          - name: order_id
+            description: "Foreign key to orders table"
+            tests:
+              - not_null
+            meta:
+              is_foreign_key: true
+              references: "demo_raw.orders.order_id"
+              data_type: "STRING"
+
+          - name: product_id
+            description: "Foreign key to products table"
+            tests:
+              - not_null
+            meta:
+              is_foreign_key: true
+              references: "demo_raw.products.product_id"
+              data_type: "STRING"
+
+          - name: quantity
+            description: "Quantity ordered"
+            meta:
+              data_type: "INT64"
+
+          - name: unit_price
+            description: "Price per unit at time of order"
+            meta:
+              data_type: "NUMERIC"
+
+          - name: line_total
+            description: "quantity * unit_price"
+            meta:
+              data_type: "NUMERIC"
+
+          - name: discount_percent
+            description: "Line item discount percentage"
+            meta:
+              data_type: "NUMERIC"
+
+          - name: created_at
+            description: "Record creation timestamp"
+            meta:
+              data_type: "TIMESTAMP"
+
+      # ========================================
+      # PRODUCTS TABLE
+      # ========================================
+      - name: products
+        description: |
+          Product catalog with categories and pricing.
+
+          Contains product master data for the e-commerce platform.
+
+          **Expected Row Count**: 500
+          **Primary Key**: product_id
+
+        meta:
+          primary_key: "product_id"
+          domain: "product"
+
+        columns:
+          - name: product_id
+            description: "Unique product identifier (SKU)"
+            tests:
+              - unique
+              - not_null
+            meta:
+              is_primary_key: true
+              data_type: "STRING"
+
+          - name: product_name
+            description: "Product display name"
+            meta:
+              data_type: "STRING"
+
+          - name: description
+            description: "Product description text"
+            meta:
+              data_type: "STRING"
+
+          - name: category_id
+            description: "Primary category identifier"
+            meta:
+              data_type: "STRING"
+
+          - name: category_name
+            description: "Primary category name"
+            meta:
+              data_type: "STRING"
+
+          - name: subcategory_name
+            description: "Subcategory name"
+            meta:
+              data_type: "STRING"
+
+          - name: brand
+            description: "Product brand"
+            meta:
+              data_type: "STRING"
+
+          - name: price
+            description: "Current list price in USD"
+            meta:
+              data_type: "NUMERIC"
+
+          - name: cost
+            description: "Product cost (COGS) in USD"
+            meta:
+              data_type: "NUMERIC"
+
+          - name: weight_kg
+            description: "Product weight in kilograms"
+            meta:
+              data_type: "NUMERIC"
+
+          - name: is_active
+            description: "Whether product is currently available"
+            meta:
+              data_type: "BOOL"
+
+          - name: is_digital
+            description: "Whether product is digital/downloadable"
+            meta:
+              data_type: "BOOL"
+
+          - name: launch_date
+            description: "Date product was first available"
+            meta:
+              data_type: "DATE"
+
+          - name: created_at
+            description: "Record creation timestamp"
+            meta:
+              data_type: "TIMESTAMP"
+
+          - name: updated_at
+            description: "Record last update timestamp"
+            meta:
+              data_type: "TIMESTAMP"
+
+      # ========================================
+      # PAYMENTS TABLE
+      # ========================================
+      - name: payments
+        description: |
+          Payment transactions from payment processor.
+
+          Contains payment events linked to orders with status and processor details.
+
+          **Expected Row Count**: 120,000
+          **Primary Key**: payment_id
+
+        meta:
+          primary_key: "payment_id"
+          domain: "finance"
+          foreign_keys:
+            - column: "order_id"
+              references: "demo_raw.orders.order_id"
+            - column: "customer_id"
+              references: "demo_raw.customers.customer_id"
+
+        columns:
+          - name: payment_id
+            description: "Unique payment identifier"
+            tests:
+              - unique
+              - not_null
+            meta:
+              is_primary_key: true
+              data_type: "STRING"
+
+          - name: order_id
+            description: "Foreign key to orders table"
+            tests:
+              - not_null
+            meta:
+              is_foreign_key: true
+              references: "demo_raw.orders.order_id"
+              data_type: "STRING"
+
+          - name: customer_id
+            description: "Foreign key to customers table"
+            meta:
+              is_foreign_key: true
+              references: "demo_raw.customers.customer_id"
+              data_type: "STRING"
+
+          - name: amount
+            description: "Payment amount in USD"
+            meta:
+              data_type: "NUMERIC"
+
+          - name: currency
+            description: "Payment currency code"
+            meta:
+              data_type: "STRING"
+
+          - name: payment_method
+            description: "Payment method used"
+            meta:
+              data_type: "STRING"
+
+          - name: status
+            description: "Payment status"
+            tests:
+              - accepted_values:
+                  values: ['pending', 'authorized', 'captured', 'failed', 'refunded', 'chargeback']
+            meta:
+              data_type: "STRING"
+
+          - name: payment_date
+            description: "Date payment was processed"
+            meta:
+              data_type: "DATE"
+
+          - name: payment_timestamp
+            description: "Exact timestamp of payment"
+            meta:
+              data_type: "TIMESTAMP"
+
+          - name: processor
+            description: "Payment processor used"
+            meta:
+              data_type: "STRING"
+
+          - name: processor_transaction_id
+            description: "External transaction ID from processor"
+            meta:
+              data_type: "STRING"
+
+          - name: card_last_four
+            description: "Last 4 digits of card if applicable"
+            meta:
+              data_type: "STRING"
+
+          - name: card_brand
+            description: "Card brand: visa, mastercard, amex, discover"
+            meta:
+              data_type: "STRING"
+
+          - name: failure_reason
+            description: "Reason for payment failure if applicable"
+            meta:
+              data_type: "STRING"
+
+          - name: created_at
+            description: "Record creation timestamp"
+            meta:
+              data_type: "TIMESTAMP"
+
+      # ========================================
+      # SUBSCRIPTIONS TABLE
+      # ========================================
+      - name: subscriptions
+        description: |
+          SaaS subscription data for recurring revenue analysis.
+
+          Contains subscription lifecycle events for MRR/ARR calculations.
+
+          **Expected Row Count**: 8,000
+          **Primary Key**: subscription_id
+
+        meta:
+          primary_key: "subscription_id"
+          domain: "subscription"
+          foreign_keys:
+            - column: "customer_id"
+              references: "demo_raw.customers.customer_id"
+
+        columns:
+          - name: subscription_id
+            description: "Unique subscription identifier"
+            tests:
+              - unique
+              - not_null
+            meta:
+              is_primary_key: true
+              data_type: "STRING"
+
+          - name: customer_id
+            description: "Foreign key to customers table"
+            tests:
+              - not_null
+              - relationships:
+                  to: source('demo_raw', 'customers')
+                  field: customer_id
+            meta:
+              is_foreign_key: true
+              references: "demo_raw.customers.customer_id"
+              data_type: "STRING"
+
+          - name: plan_id
+            description: "Subscription plan identifier"
+            meta:
+              data_type: "STRING"
+
+          - name: plan_name
+            description: "Plan name: Starter, Professional, Enterprise, Ultimate"
+            meta:
+              data_type: "STRING"
+
+          - name: plan_type
+            description: "Billing frequency: monthly, annual"
+            meta:
+              data_type: "STRING"
+
+          - name: mrr
+            description: "Monthly Recurring Revenue for this subscription"
+            meta:
+              data_type: "NUMERIC"
+              glossary_term: "MRR"
+
+          - name: arr
+            description: "Annual Recurring Revenue (MRR * 12)"
+            meta:
+              data_type: "NUMERIC"
+              glossary_term: "ARR"
+
+          - name: quantity
+            description: "Number of seats/units"
+            meta:
+              data_type: "INT64"
+
+          - name: unit_price
+            description: "Price per unit per billing period"
+            meta:
+              data_type: "NUMERIC"
+
+          - name: currency
+            description: "Subscription currency"
+            meta:
+              data_type: "STRING"
+
+          - name: status
+            description: "Subscription status"
+            tests:
+              - accepted_values:
+                  values: ['active', 'cancelled', 'paused', 'trial', 'churned']
+            meta:
+              data_type: "STRING"
+
+          - name: trial_start_date
+            description: "Trial period start date"
+            meta:
+              data_type: "DATE"
+
+          - name: trial_end_date
+            description: "Trial period end date"
+            meta:
+              data_type: "DATE"
+
+          - name: start_date
+            description: "Subscription start date"
+            meta:
+              data_type: "DATE"
+
+          - name: end_date
+            description: "Subscription end date (for cancelled)"
+            meta:
+              data_type: "DATE"
+
+          - name: cancelled_date
+            description: "Date subscription was cancelled"
+            meta:
+              data_type: "DATE"
+
+          - name: cancellation_reason
+            description: "Reason for cancellation"
+            meta:
+              data_type: "STRING"
+              glossary_term: "Churn Rate"
+
+          - name: renewal_date
+            description: "Next renewal date"
+            meta:
+              data_type: "DATE"
+
+          - name: created_at
+            description: "Record creation timestamp"
+            meta:
+              data_type: "TIMESTAMP"
+
+          - name: updated_at
+            description: "Record last update timestamp"
+            meta:
+              data_type: "TIMESTAMP"

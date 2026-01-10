@@ -1,0 +1,62 @@
+# Term Relationships
+# Defines synonyms, related terms, and calculated relationships
+
+synonyms:
+  # Terms that mean the same thing
+  - terms: [clv, ltv]
+    notes: CLV and LTV used interchangeably
+
+related_terms:
+  # Revenue ecosystem
+  - source: revenue
+    targets: [mrr, arr, net_revenue, gross_margin]
+
+  - source: mrr
+    targets: [arr, churn_rate, nrr]
+
+  - source: clv
+    targets: [cac, churn_rate, retention_rate, ltv_cac_ratio]
+
+  # Customer health
+  - source: churn_rate
+    targets: [retention_rate, clv, nrr]
+
+  - source: retention_rate
+    targets: [churn_rate, clv, nps]
+
+  # Segments
+  - source: enterprise_customer
+    targets: [mid_market_customer, arr]
+
+  - source: mid_market_customer
+    targets: [enterprise_customer, smb_customer]
+
+  # User activity
+  - source: active_users
+    targets: [dau, mau, arpu]
+
+  - source: dau
+    targets: [mau, usage_frequency]
+
+calculations:
+  - result: retention_rate
+    formula: 100 - churn_rate
+    inputs: [churn_rate]
+
+  - result: arr
+    formula: mrr * 12
+    inputs: [mrr]
+
+  - result: ltv_cac_ratio
+    formula: clv / cac
+    inputs: [clv, cac]
+
+hierarchies:
+  - parent: revenue
+    children: [mrr, arr, net_revenue]
+
+  - parent: active_users
+    children: [dau, mau]
+
+  - parent: customer_segments
+    children: [enterprise_customer, mid_market_customer, smb_customer, consumer]
