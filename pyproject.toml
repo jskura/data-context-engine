@@ -31,6 +31,7 @@ dependencies = [
     "google-api-core>=2.11.0",
     "neo4j>=5.14.0",
     "pydantic>=2.4.0",
+    "pydantic-settings>=2.0.0",
     "pyyaml>=6.0",
     "click>=8.1.0",
     "rich>=13.0.0",
@@ -52,6 +53,22 @@ dev = [
     "ruff>=0.0.292",
     "types-PyYAML>=6.0.12",
     "httpx>=0.25.0",
+]
+
+# LLM provider dependencies (install with pip install .[llm] or specific providers)
+llm = [
+    "anthropic>=0.18.0",
+    "openai>=1.12.0",
+    "google-generativeai>=0.4.0",
+]
+llm-anthropic = [
+    "anthropic>=0.18.0",
+]
+llm-openai = [
+    "openai>=1.12.0",
+]
+llm-google = [
+    "google-generativeai>=0.4.0",
 ]
 
 [project.scripts]
