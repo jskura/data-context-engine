@@ -743,6 +743,92 @@ From this project:
 
 ---
 
-**Last Updated**: 2026-01-10
-**Total TDDs**: 17 documents (10 implemented, 4 ready for implementation, 3 design phase)
-**Next**: Implement Phase 11 (Graph Exploration API), then Phase 14 (NL2SQL Context API - CORE FEATURE)
+### Phase 2: Real Data & LLM Integration (NEW)
+
+**PHASE_2_REAL_DATA_CRITICAL_ANALYSIS.md** (NEW)
+- **Purpose**: Critical examination of Phase 2 enhancement proposals
+- **Scope**: Risk assessment, recommendations, implementation order
+- **Status**: Complete ✅
+- **Created**: 2026-01-11
+
+**Key Analysis**:
+- LLM integration feasibility and cost controls
+- Complex demo data design approach
+- Usage statistics permission tiers
+- Lineage strength weighting complexity
+
+---
+
+**LLM_INTEGRATION_TDD.md** (NEW)
+- **Purpose**: Specification for integrating real LLM calls into NL2SQL pipeline
+- **Scope**: Multi-provider support (OpenAI, Anthropic, Google), cost controls, caching, SQL validation
+- **Status**: Ready for Implementation
+- **Phase**: 2.2
+- **Created**: 2026-01-11
+- **Estimated Effort**: 25-30 hours
+
+**Key Features**:
+- LLM client abstraction with provider factory
+- Rate limiting and cost tracking
+- Query caching (24h TTL)
+- SQL validation with sqlglot
+- Demo mode fallback
+- Streaming response support
+
+---
+
+**COMPLEX_DEMO_DATA_TDD.md** (NEW)
+- **Purpose**: Specification for realistic demo data with long path traversals
+- **Scope**: 18+ BigQuery tables, 29+ dbt models, 5 demo scenarios
+- **Status**: Ready for Implementation
+- **Phase**: 2.1
+- **Created**: 2026-01-11
+- **Estimated Effort**: 20-25 hours
+
+**Key Features**:
+- Long path traversals (5+ hops)
+- Non-obvious naming conventions (20% of tables)
+- Bridge/crossref tables for complex joins
+- Red herring tables for disambiguation testing
+- 5 documented demo scenarios with expected paths
+
+---
+
+**BIGQUERY_USAGE_STATS_EXTRACTOR_TDD.md** (NEW)
+- **Purpose**: Specification for extracting usage statistics from BigQuery INFORMATION_SCHEMA
+- **Scope**: Query log analysis, column usage tracking, co-occurrence patterns
+- **Status**: Ready for Implementation
+- **Phase**: 2.3
+- **Created**: 2026-01-11
+- **Estimated Effort**: 30-35 hours
+
+**Key Features**:
+- Permission tier detection (basic/standard/advanced)
+- Query parsing with sqlglot for column extraction
+- TableUsageStats and ColumnUsageStats entities
+- QUERIED_TOGETHER relationship discovery
+- Configurable time windows and sampling
+
+---
+
+**USAGE_BASED_LINEAGE_STRENGTH_TDD.md** (NEW)
+- **Purpose**: Specification for weighting lineage based on usage patterns
+- **Scope**: Strength calculation, implicit lineage discovery, explainability
+- **Status**: Ready for Implementation (P2 - after 2.3)
+- **Phase**: 2.4
+- **Created**: 2026-01-11
+- **Estimated Effort**: 20-25 hours
+- **Dependencies**: BigQuery Usage Stats Extractor (Phase 2.3)
+
+**Key Features**:
+- Usage-based strength scoring (0.1 to 1.0)
+- Time decay with 30-day half-life
+- USAGE_CORRELATION relationship discovery
+- Human-readable strength explanations
+- Path finder integration
+
+---
+
+**Last Updated**: 2026-01-11
+**Total TDDs**: 22 documents (10 implemented, 4 ready for implementation, 3 design phase, 5 Phase 2 new)
+**Next**: Phase 2 parallel tasks (2.1, 2.2, 2.3 can run in parallel)

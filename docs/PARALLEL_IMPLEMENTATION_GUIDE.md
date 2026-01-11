@@ -79,15 +79,15 @@ This document enables multiple Claude instances to work on different tasks simul
 | 1B: dbt Project | COMPLETE | None | Claude |
 | 1C: Dataplex Glossary | COMPLETE | None | Claude |
 | 1D: Run Extractors | COMPLETE | 1A, 1B, 1C | Claude |
-| 2A: Similarity Service | AVAILABLE | 1D | - |
-| 2B: Path Finder Service | AVAILABLE | 1D | - |
-| 2C: Layer Classification | AVAILABLE | 1D | - |
-| 3: NL2SQL Context API | BLOCKED | 2A, 2B, 2C | - |
-| 4A: Landing Page | BLOCKED | 3 | - |
-| 4B: NL2SQL Demo Page | BLOCKED | 3 | - |
-| 4C: Similarity Demo | BLOCKED | 3 | - |
-| 4D: Layer Demo Page | BLOCKED | 3 | - |
-| 5: Polish & Test | BLOCKED | 4A-4D | - |
+| 2A: Similarity Service | COMPLETE | 1D | Claude |
+| 2B: Path Finder Service | COMPLETE | 1D | Claude |
+| 2C: Layer Classification | COMPLETE | 1D | Claude |
+| 3: NL2SQL Context API | COMPLETE | 2A, 2B, 2C | Claude |
+| 4A: Landing Page | COMPLETE | 3 | Claude |
+| 4B: NL2SQL Demo Page | COMPLETE | 3 | Claude |
+| 4C: Similarity Demo | COMPLETE | 3 | Claude |
+| 4D: Layer Demo Page | COMPLETE | 3 | Claude |
+| 5: Polish & Test | COMPLETE | 4A-4D | Claude |
 
 ---
 
@@ -434,7 +434,7 @@ When complete, update docs/PARALLEL_IMPLEMENTATION_GUIDE.md to mark Task 1D as C
 
 ## Task 2A: Entity Similarity Service
 
-**Status:** BLOCKED (needs 1D)
+**Status:** COMPLETE
 **Dependencies:** Task 1D must be COMPLETE
 **TDD Reference:** `docs/tdd/ENTITY_SIMILARITY_ENGINE_TDD.md`
 **Estimated Effort:** 12-16 hours
@@ -579,7 +579,7 @@ tests/unit/test_pathfinder_engine.py
 
 ## Task 2C: Layer Classification Service
 
-**Status:** BLOCKED (needs 1D)
+**Status:** COMPLETE
 **Dependencies:** Task 1D must be COMPLETE
 **TDD Reference:** `docs/tdd/LAYER_OVERVIEW_DASHBOARD_TDD.md` (Sections 2-3)
 **Estimated Effort:** 8-10 hours
@@ -667,10 +667,11 @@ tests/unit/test_layer_classification.py
 
 ## Task 3: NL2SQL Context Generator API
 
-**Status:** BLOCKED (needs 2A, 2B, 2C)
+**Status:** COMPLETE
 **Dependencies:** Tasks 2A, 2B, 2C must be COMPLETE
 **TDD Reference:** `docs/tdd/NL2SQL_CONTEXT_API_TDD.md`
 **Estimated Effort:** 20-25 hours
+**Completed:** 2026-01-10
 
 ### Prompt for Claude Instance
 
@@ -769,8 +770,9 @@ tests/unit/test_context_generator.py
 
 ## Task 4A: Enhance Main Landing Page
 
-**Status:** BLOCKED (needs 3)
+**Status:** COMPLETE
 **Dependencies:** Task 3 must be COMPLETE
+**Completed:** 2026-01-11
 **TDD Reference:** `docs/tdd/INTERACTIVE_LANDING_PAGES_TDD.md` (Section 2.1)
 **Estimated Effort:** 8-10 hours
 
@@ -826,8 +828,9 @@ When complete, update docs/PARALLEL_IMPLEMENTATION_GUIDE.md to mark Task 4A as C
 
 ## Task 4B: NL2SQL Demo Page
 
-**Status:** BLOCKED (needs 3)
+**Status:** COMPLETE
 **Dependencies:** Task 3 must be COMPLETE
+**Completed:** 2026-01-11
 **TDD Reference:** `docs/tdd/INTERACTIVE_LANDING_PAGES_TDD.md` (Section 2.2)
 **Estimated Effort:** 12-15 hours
 
@@ -892,8 +895,9 @@ When complete, update docs/PARALLEL_IMPLEMENTATION_GUIDE.md to mark Task 4B as C
 
 ## Task 4C: Similarity Demo Page
 
-**Status:** BLOCKED (needs 3)
+**Status:** COMPLETE
 **Dependencies:** Task 3 must be COMPLETE (or 2A minimum)
+**Completed:** 2026-01-11
 **TDD Reference:** `docs/tdd/INTERACTIVE_LANDING_PAGES_TDD.md` (Section 2.3)
 **Estimated Effort:** 8-10 hours
 
@@ -1034,8 +1038,9 @@ When complete, update docs/PARALLEL_IMPLEMENTATION_GUIDE.md to mark Task 4D as C
 
 ## Task 5: Polish, Testing & Documentation
 
-**Status:** BLOCKED (needs 4A, 4B, 4C, 4D)
+**Status:** COMPLETE
 **Dependencies:** All Phase 4 tasks must be COMPLETE
+**Completed:** 2026-01-11
 **TDD Reference:** `docs/IMPLEMENTATION_ROADMAP.md` (Phase 5)
 **Estimated Effort:** 15-20 hours
 
@@ -1132,4 +1137,438 @@ python browser/serve.py
 ---
 
 *Document created: 2026-01-10*
-*Last updated: 2026-01-10*
+*Last updated: 2026-01-11*
+*Task 3 completed: 2026-01-10 - NL2SQL Context Generator API implemented with 48 unit tests passing*
+*Task 4B completed: 2026-01-11 - NL2SQL Demo Page with graph traversal visualization, SQL syntax highlighting, and context package viewer*
+*Task 4C completed: 2026-01-11 - Similarity Demo Page with entity search, similar entities grid, column comparison matrix, network visualization, and duplicate detection*
+*Task 4A completed: 2026-01-11 - Enhanced landing page with GSAP animations, typing effect, four-layer architecture SVG visualization, demo feature cards, animated stats counters, and mobile-responsive navigation*
+*Task 4D completed: 2026-01-11 - Layer Overview Demo Page with four-layer visualization, click-to-expand details, health metrics dashboard, cross-layer connections, and orphan entity detection*
+*Task 5 completed: 2026-01-11 - Polish, Testing & Documentation with enhanced docker-compose, Dockerfile, integration tests, E2E tests, performance benchmarks, demo walkthrough guide, and deployment documentation*
+
+---
+
+## ALL TASKS COMPLETE
+
+The parallel implementation is now complete. All demo pages and APIs are functional.
+
+**Summary:**
+- Phase 1: Data Infrastructure (Tasks 1A-1D) - Demo data and extractors
+- Phase 2: Intelligence Services (Tasks 2A-2C) - Similarity, paths, layers
+- Phase 3: Context Generation (Task 3) - NL2SQL context API
+- Phase 4: Interactive Demos (Tasks 4A-4D) - Landing page, NL2SQL, Similarity, Layers
+- Phase 5: Polish & Documentation (Task 5) - Testing, deployment, guides
+
+**Start the demo:**
+```bash
+docker-compose --profile demo up -d
+# Open http://localhost:3000
+```
+
+---
+
+# PHASE 2: REAL DATA & LLM INTEGRATION (NEW)
+
+This section documents the next phase of development focused on making demos work with real data and real LLM integration.
+
+## Quick Reference: Phase 2 Dependencies
+
+```
+                    ┌─────────────────────────────────────────────────────┐
+                    │       PHASE 2: REAL DATA & LLM INTEGRATION          │
+                    │     (3 tasks can run in parallel, 1 sequential)     │
+                    └─────────────────────────────────────────────────────┘
+                              │              │              │
+                    ┌─────────┴───┐    ┌─────┴─────┐    ┌───┴─────────┐
+                    │ 2.1: Complex│    │ 2.2: LLM  │    │2.3: Usage   │
+                    │ Demo Data   │    │Integration│    │Stats Extract│
+                    └─────────────┘    └───────────┘    └─────────────┘
+                              │              │              │
+                              └──────────────┼──────────────┘
+                                             │
+                                             ▼ (requires 2.3)
+                              ┌──────────────────────────────┐
+                              │  2.4: Usage-Based Lineage    │
+                              │       Strength (P2)          │
+                              └──────────────────────────────┘
+```
+
+## Phase 2 Task Status
+
+| Task | Status | Dependencies | TDD Document |
+|------|--------|--------------|--------------|
+| 2.1: Complex Demo Data | AVAILABLE | None | `COMPLEX_DEMO_DATA_TDD.md` |
+| 2.2: LLM Integration | AVAILABLE | None | `LLM_INTEGRATION_TDD.md` |
+| 2.3: Usage Stats Extractor | AVAILABLE | None | `BIGQUERY_USAGE_STATS_EXTRACTOR_TDD.md` |
+| 2.4: Lineage Strength | BLOCKED | 2.3 | `USAGE_BASED_LINEAGE_STRENGTH_TDD.md` |
+
+**Critical Analysis**: See `PHASE_2_REAL_DATA_CRITICAL_ANALYSIS.md` for detailed risk assessment.
+
+---
+
+## Task 2.1: Complex Demo Data Infrastructure
+
+**Status:** AVAILABLE
+**Dependencies:** None (can run in parallel)
+**TDD Reference:** `docs/tdd/COMPLEX_DEMO_DATA_TDD.md`
+**Estimated Effort:** 20-25 hours
+
+### Prompt for Claude Instance
+
+```
+I'm working on the ContextEngine project at C:\Projects\ContextEngine
+
+Your task is to implement Task 2.1: Complex Demo Data Infrastructure from the Phase 2 parallel implementation guide.
+
+**Objective:** Create realistic demo data in BigQuery and dbt with:
+- Long path traversals (5+ hops)
+- Non-obvious joins through intermediate tables
+- Non-obvious naming conventions
+- Multiple valid paths between entities
+- "Red herrings" (similar-looking but wrong tables)
+
+**Read these files first:**
+1. docs/tdd/COMPLEX_DEMO_DATA_TDD.md - Complete TDD (this is your primary reference)
+2. docs/tdd/PHASE_2_REAL_DATA_CRITICAL_ANALYSIS.md - Risk analysis
+3. scripts/demo_data/ - Existing demo data generators
+
+**Deliverables:**
+1. Extended BigQuery schema with 18+ tables
+   - Raw transactional tables (5)
+   - Subscription tables with non-obvious naming (3)
+   - Support tables with non-obvious naming (3)
+   - Bridge/crossref tables with abbreviated names (3)
+   - Lookup tables (3)
+   - Red herring tables (3)
+
+2. Enhanced dbt project with 29+ models
+   - Staging models for all raw tables
+   - Intermediate models for complex joins
+   - Mart models for final entities
+
+3. Data generator with correlated data
+   - Customer journeys that make sense
+   - Churn → cancellation → support ticket correlation
+   - Seasonal patterns in orders
+
+4. 5 documented demo scenarios with expected paths
+
+**Technical Requirements:**
+- See TDD Section 3 for full ERD
+- See TDD Section 4 for demo scenarios
+- See TDD Section 5 for DDL statements
+
+**Test your work:**
+- Run extractors against new data
+- Verify path lengths in graph
+- Test each demo scenario
+
+When complete, update docs/PARALLEL_IMPLEMENTATION_GUIDE.md to mark Task 2.1 as COMPLETE.
+```
+
+### Expected Output Files
+```
+scripts/demo_data/
+├── generate_complex_demo.py      # Main generator
+├── sql/create_tables.sql         # DDL for 18+ tables
+└── generators/                   # Domain-specific generators
+
+demo_analytics/
+├── models/staging/               # 13 staging models
+├── models/intermediate/          # 9 intermediate models
+└── models/marts/                 # 7 mart models
+
+tests/demo/
+└── test_demo_scenarios.py        # Path validation tests
+```
+
+---
+
+## Task 2.2: LLM Integration for NL2SQL
+
+**Status:** AVAILABLE
+**Dependencies:** None (can run in parallel)
+**TDD Reference:** `docs/tdd/LLM_INTEGRATION_TDD.md`
+**Estimated Effort:** 25-30 hours
+
+### Prompt for Claude Instance
+
+```
+I'm working on the ContextEngine project at C:\Projects\ContextEngine
+
+Your task is to implement Task 2.2: LLM Integration for NL2SQL from the Phase 2 parallel implementation guide.
+
+**Objective:** Integrate actual LLM calls into the NL2SQL pipeline to generate real SQL queries from natural language questions.
+
+**Read these files first:**
+1. docs/tdd/LLM_INTEGRATION_TDD.md - Complete TDD (this is your primary reference)
+2. docs/tdd/PHASE_2_REAL_DATA_CRITICAL_ANALYSIS.md - Risk analysis
+3. knowledge_extraction/context/ - Existing context generation code
+
+**Deliverables:**
+1. LLM module: `knowledge_extraction/llm/`
+   - models.py - Pydantic models
+   - client.py - Base client and factory
+   - orchestrator.py - Main orchestration logic
+   - validator.py - SQL validation
+   - cache.py - Query caching
+   - rate_limiter.py - Rate limiting and cost tracking
+   - prompts.py - LLM prompts
+   - providers/ - Provider implementations (OpenAI, Anthropic, Google, Demo)
+
+2. Updated API endpoints in context router
+   - POST /api/v1/context/generate?with_sql=true
+   - GET /api/v1/context/rate-limit
+
+3. Cost controls and rate limiting
+   - Daily/monthly budget caps
+   - Per-session rate limits
+   - Query caching
+
+4. SQL validation layer
+   - Syntax validation with sqlglot
+   - Table/column existence check
+   - SQL injection detection
+
+**Technical Requirements:**
+- Support OpenAI, Anthropic, Google providers
+- Implement demo mode fallback
+- Stream SQL generation for UX
+- Cache identical queries (24h TTL)
+
+**Test your work:**
+- Unit tests pass
+- API endpoints work with demo mode
+- Test with real API key (if available)
+
+When complete, update docs/PARALLEL_IMPLEMENTATION_GUIDE.md to mark Task 2.2 as COMPLETE.
+```
+
+### Expected Output Files
+```
+knowledge_extraction/
+├── llm/
+│   ├── __init__.py
+│   ├── models.py
+│   ├── client.py
+│   ├── orchestrator.py
+│   ├── validator.py
+│   ├── cache.py
+│   ├── rate_limiter.py
+│   ├── prompts.py
+│   └── providers/
+│       ├── openai.py
+│       ├── anthropic.py
+│       ├── google.py
+│       └── demo.py
+
+tests/unit/test_llm_integration.py
+tests/integration/test_llm_api.py
+```
+
+---
+
+## Task 2.3: BigQuery Usage Statistics Extractor
+
+**Status:** AVAILABLE
+**Dependencies:** None (can run in parallel)
+**TDD Reference:** `docs/tdd/BIGQUERY_USAGE_STATS_EXTRACTOR_TDD.md`
+**Estimated Effort:** 30-35 hours
+
+### Prompt for Claude Instance
+
+```
+I'm working on the ContextEngine project at C:\Projects\ContextEngine
+
+Your task is to implement Task 2.3: BigQuery Usage Statistics Extractor from the Phase 2 parallel implementation guide.
+
+**Objective:** Extract usage statistics from BigQuery INFORMATION_SCHEMA to understand table/column usage patterns.
+
+**Read these files first:**
+1. docs/tdd/BIGQUERY_USAGE_STATS_EXTRACTOR_TDD.md - Complete TDD (primary reference)
+2. docs/tdd/PHASE_2_REAL_DATA_CRITICAL_ANALYSIS.md - Risk analysis
+3. knowledge_extraction/plugins/bigquery_extractor.py - Existing BQ extractor
+
+**Deliverables:**
+1. Usage extractor plugin: `knowledge_extraction/plugins/bigquery_usage/`
+   - models.py - Pydantic models (TableUsageStats, ColumnUsageStats, etc.)
+   - query_reader.py - Query log reader from INFORMATION_SCHEMA
+   - query_parser.py - SQL parser for column extraction
+   - aggregator.py - Statistics aggregation
+   - extractor.py - Main plugin
+
+2. New entity types
+   - TableUsageStats
+   - ColumnUsageStats
+
+3. New relationship types
+   - HAS_USAGE_STATS (table → stats)
+   - QUERIED_TOGETHER (table ↔ table)
+
+4. Permission tier detection
+   - Basic: Table names only
+   - Standard: Tables + columns
+   - Advanced: Full query patterns
+
+5. API endpoints
+   - GET /api/v1/usage/tables/{table_fqn}/stats
+   - GET /api/v1/usage/tables/top
+   - GET /api/v1/usage/co-occurrence
+
+**Technical Requirements:**
+- Use INFORMATION_SCHEMA.JOBS_TIMELINE_BY_PROJECT
+- Support configurable time windows (7d, 30d, 90d)
+- Implement query sampling for large projects
+- Parse SQL with sqlglot for column extraction
+
+**Test your work:**
+- Unit tests pass
+- Permission detection works
+- Integration test with real BQ (if available)
+
+When complete, update docs/PARALLEL_IMPLEMENTATION_GUIDE.md to mark Task 2.3 as COMPLETE.
+```
+
+### Expected Output Files
+```
+knowledge_extraction/
+├── plugins/
+│   └── bigquery_usage/
+│       ├── __init__.py
+│       ├── models.py
+│       ├── query_reader.py
+│       ├── query_parser.py
+│       ├── aggregator.py
+│       └── extractor.py
+├── api/
+│   └── routers/
+│       └── usage.py
+
+tests/unit/test_bigquery_usage.py
+tests/integration/test_bigquery_usage_integration.py
+```
+
+---
+
+## Task 2.4: Usage-Based Lineage Strength
+
+**Status:** BLOCKED (requires Task 2.3)
+**Dependencies:** Task 2.3 must be COMPLETE
+**TDD Reference:** `docs/tdd/USAGE_BASED_LINEAGE_STRENGTH_TDD.md`
+**Estimated Effort:** 20-25 hours
+**Priority:** P2 (implement after validating Phase 2.3)
+
+### Prompt for Claude Instance
+
+```
+I'm working on the ContextEngine project at C:\Projects\ContextEngine
+
+Your task is to implement Task 2.4: Usage-Based Lineage Strength from the Phase 2 parallel implementation guide.
+
+**Prerequisites:** Task 2.3 (Usage Stats Extractor) must be complete.
+
+**Objective:** Weight lineage relationships based on actual usage patterns to improve path recommendations.
+
+**Read these files first:**
+1. docs/tdd/USAGE_BASED_LINEAGE_STRENGTH_TDD.md - Complete TDD (primary reference)
+2. docs/tdd/PHASE_2_REAL_DATA_CRITICAL_ANALYSIS.md - Risk analysis
+3. knowledge_extraction/plugins/bigquery_usage/ - Usage stats from Task 2.3
+4. knowledge_extraction/pathfinder/ - Path finding code to update
+
+**Deliverables:**
+1. Lineage strength module: `knowledge_extraction/lineage_strength/`
+   - models.py - StrengthExplanation, LineageStrengthConfig, etc.
+   - calculator.py - Strength calculation with decay
+   - updater.py - Graph relationship updates
+
+2. Implicit lineage discovery
+   - USAGE_CORRELATION relationship type
+   - Discovery from co-occurrence patterns
+
+3. Updated path finder scoring
+   - Incorporate strength in path ranking
+   - Weight: 30% strength factor
+
+4. API endpoints
+   - GET /api/v1/lineage/strength/{source_id}/{target_id}
+   - GET /api/v1/lineage/strength/explain/{source_id}/{target_id}
+   - POST /api/v1/lineage/strength/calculate
+
+5. Explainability
+   - Human-readable explanations for all strength values
+   - "Based on 1,234 queries in last 30 days"
+
+**Technical Requirements:**
+- Strength range: 0.1 to 1.0 (never below 0.1)
+- Time decay with 30-day half-life
+- Conservative adjustments (min 10 queries)
+- Clear precedence: explicit > usage > implicit
+
+**Test your work:**
+- Unit tests pass
+- Path rankings improve with strength
+- Explanations are understandable
+
+When complete, update docs/PARALLEL_IMPLEMENTATION_GUIDE.md to mark Task 2.4 as COMPLETE.
+```
+
+### Expected Output Files
+```
+knowledge_extraction/
+├── lineage_strength/
+│   ├── __init__.py
+│   ├── models.py
+│   ├── calculator.py
+│   └── updater.py
+├── api/
+│   └── routers/
+│       └── lineage_strength.py
+├── pathfinder/
+│   └── scoring.py  # Updated
+
+tests/unit/test_lineage_strength.py
+tests/integration/test_lineage_strength_integration.py
+```
+
+---
+
+## Phase 2 Quick Commands
+
+### Starting a Phase 2 Task
+
+1. Choose an AVAILABLE task (2.1, 2.2, or 2.3)
+2. Open new Claude instance
+3. Copy the prompt for your task
+4. Update this file: Change task status to `IN_PROGRESS`
+5. Begin implementation following the TDD
+
+### Checking Phase 2 Dependencies
+
+```bash
+# Check if Phase 2.3 is complete (needed for 2.4)
+ls knowledge_extraction/plugins/bigquery_usage/
+
+# Check if all TDDs exist
+ls docs/tdd/COMPLEX_DEMO_DATA_TDD.md
+ls docs/tdd/LLM_INTEGRATION_TDD.md
+ls docs/tdd/BIGQUERY_USAGE_STATS_EXTRACTOR_TDD.md
+ls docs/tdd/USAGE_BASED_LINEAGE_STRENGTH_TDD.md
+ls docs/tdd/PHASE_2_REAL_DATA_CRITICAL_ANALYSIS.md
+```
+
+### Environment Setup for Phase 2
+
+```bash
+# For Task 2.2 (LLM Integration)
+export ANTHROPIC_API_KEY=sk-ant-...
+export OPENAI_API_KEY=sk-...
+export LLM_DAILY_BUDGET_USD=10.0
+export LLM_MONTHLY_BUDGET_USD=100.0
+
+# For Task 2.3 (Usage Stats)
+export GOOGLE_APPLICATION_CREDENTIALS=/path/to/credentials.json
+```
+
+---
+
+*Phase 2 TDDs created: 2026-01-11*
+*Critical Analysis completed: 2026-01-11*
