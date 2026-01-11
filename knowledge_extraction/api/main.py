@@ -21,6 +21,7 @@ from .dependencies import close_storage
 from .routers import (
     entities_router,
     lineage_router,
+    lineage_strength_router,
     search_router,
     statistics_router,
     health_router,
@@ -223,6 +224,7 @@ API_V1_PREFIX = "/api/v1"
 
 app.include_router(entities_router, prefix=API_V1_PREFIX)
 app.include_router(lineage_router, prefix=API_V1_PREFIX)
+app.include_router(lineage_strength_router, prefix=API_V1_PREFIX)
 app.include_router(search_router, prefix=API_V1_PREFIX)
 app.include_router(statistics_router, prefix=API_V1_PREFIX)
 app.include_router(health_router, prefix=API_V1_PREFIX)
@@ -258,6 +260,7 @@ async def root():
         "endpoints": {
             "entities": f"{API_V1_PREFIX}/entities",
             "lineage": f"{API_V1_PREFIX}/lineage",
+            "lineage_strength": f"{API_V1_PREFIX}/lineage/strength",
             "search": f"{API_V1_PREFIX}/search",
             "statistics": f"{API_V1_PREFIX}/statistics",
             "health": f"{API_V1_PREFIX}/health",
