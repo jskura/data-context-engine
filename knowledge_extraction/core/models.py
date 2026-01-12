@@ -82,6 +82,10 @@ class EntityType(str, Enum):
     SCHEMA = "schema"
     DATABASE = "database"
 
+    # Usage Statistics Layer: Query usage patterns
+    TABLE_USAGE_STATS = "table_usage_stats"  # Usage statistics for a table
+    COLUMN_USAGE_STATS = "column_usage_stats"  # Usage statistics for a column
+
 
 class RelationshipType(str, Enum):
     """
@@ -152,6 +156,12 @@ class RelationshipType(str, Enum):
     PRODUCED_BY = "PRODUCED_BY"  # Table → Job/Process
     GENERATES = "GENERATES"  # Run → LineageEvent (run generates event)
     EXECUTED_BY = "EXECUTED_BY"  # Run → Process (run is executed by process)
+
+    # Usage: Query usage patterns
+    HAS_USAGE_STATS = "HAS_USAGE_STATS"  # Table/Column → UsageStats
+    # Example: bigquery:project.dataset.table HAS_USAGE_STATS usage:project.dataset.table
+    QUERIED_TOGETHER = "QUERIED_TOGETHER"  # Table ↔ Table (co-occurrence in queries)
+    # Example: customers QUERIED_TOGETHER orders (frequently in same queries)
 
 
 @dataclass

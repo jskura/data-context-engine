@@ -6,6 +6,7 @@ All extractors implement the KnowledgeExtractorPlugin interface defined in core.
 
 Available Extractors:
 - BigQueryExtractor: Extracts metadata from Google BigQuery
+- BigQueryUsageExtractor: Extracts usage statistics from BigQuery query logs
 - DbtExtractor: Extracts models, tests, and lineage from dbt projects
 - DataformExtractor: Extracts workflows and transformations from Dataform
 - DataplexCatalogExtractor: Extracts entries and aspects from Dataplex Catalog
@@ -14,6 +15,7 @@ Available Extractors:
 """
 
 from .bigquery_extractor import BigQueryExtractor, BigQueryExtractorConfig, AuthenticationMethod
+from .bigquery_usage import BigQueryUsageExtractor, BigQueryUsageConfig, UsageExtractionConfig
 from .dbt_extractor import DbtExtractor, DbtExtractorConfig
 from .dataform_extractor import DataformExtractor, DataformExtractorConfig
 from .dataplex_catalog_extractor import DataplexCatalogExtractor, DataplexCatalogExtractorConfig
@@ -25,6 +27,10 @@ __all__ = [
     "BigQueryExtractor",
     "BigQueryExtractorConfig",
     "AuthenticationMethod",
+    # BigQuery Usage
+    "BigQueryUsageExtractor",
+    "BigQueryUsageConfig",
+    "UsageExtractionConfig",
     # dbt
     "DbtExtractor",
     "DbtExtractorConfig",
