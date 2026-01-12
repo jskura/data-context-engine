@@ -7,6 +7,7 @@ and handle request/response processing.
 Routers:
     - entities: Entity CRUD and relationship queries
     - lineage: Lineage traversal (upstream/downstream)
+    - lineage_strength: Usage-based lineage strength (Phase 2.4)
     - search: Full-text and semantic search
     - statistics: Graph statistics and metrics
     - health: Health check endpoints
@@ -17,6 +18,7 @@ Routers:
 
 from .entities import router as entities_router
 from .lineage import router as lineage_router
+from .lineage_strength import router as lineage_strength_router
 from .search import router as search_router
 from .statistics import router as statistics_router
 from .health import router as health_router
@@ -27,6 +29,7 @@ from .context import router as context_router
 __all__ = [
     "entities_router",
     "lineage_router",
+    "lineage_strength_router",
     "search_router",
     "statistics_router",
     "health_router",

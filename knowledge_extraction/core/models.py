@@ -157,11 +157,15 @@ class RelationshipType(str, Enum):
     GENERATES = "GENERATES"  # Run → LineageEvent (run generates event)
     EXECUTED_BY = "EXECUTED_BY"  # Run → Process (run is executed by process)
 
-    # Usage: Query usage patterns
+    # Usage: Query usage patterns (Phase 2.3)
     HAS_USAGE_STATS = "HAS_USAGE_STATS"  # Table/Column → UsageStats
     # Example: bigquery:project.dataset.table HAS_USAGE_STATS usage:project.dataset.table
     QUERIED_TOGETHER = "QUERIED_TOGETHER"  # Table ↔ Table (co-occurrence in queries)
     # Example: customers QUERIED_TOGETHER orders (frequently in same queries)
+
+    # Usage-based: Implicit lineage from usage patterns (Phase 2.4)
+    USAGE_CORRELATION = "USAGE_CORRELATION"  # Table ↔ Table (discovered from query patterns)
+    # Example: customers USAGE_CORRELATION orders (frequently queried together)
 
 
 @dataclass

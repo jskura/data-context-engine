@@ -1196,12 +1196,10 @@ This section documents the next phase of development focused on making demos wor
 
 | Task | Status | Dependencies | TDD Document |
 |------|--------|--------------|--------------|
-| 2.1: Complex Demo Data | AVAILABLE | None | `COMPLEX_DEMO_DATA_TDD.md` |
-| 2.2: LLM Integration | COMPLETE | None | `LLM_INTEGRATION_TDD.md` |
 | 2.1: Complex Demo Data | COMPLETE | None | `COMPLEX_DEMO_DATA_TDD.md` |
-| 2.2: LLM Integration | AVAILABLE | None | `LLM_INTEGRATION_TDD.md` |
+| 2.2: LLM Integration | COMPLETE | None | `LLM_INTEGRATION_TDD.md` |
 | 2.3: Usage Stats Extractor | COMPLETE | None | `BIGQUERY_USAGE_STATS_EXTRACTOR_TDD.md` |
-| 2.4: Lineage Strength | AVAILABLE | 2.3 | `USAGE_BASED_LINEAGE_STRENGTH_TDD.md` |
+| 2.4: Lineage Strength | COMPLETE | 2.3 | `USAGE_BASED_LINEAGE_STRENGTH_TDD.md` |
 
 **Critical Analysis**: See `PHASE_2_REAL_DATA_CRITICAL_ANALYSIS.md` for detailed risk assessment.
 
@@ -1454,11 +1452,11 @@ tests/integration/test_bigquery_usage_integration.py
 
 ## Task 2.4: Usage-Based Lineage Strength
 
-**Status:** BLOCKED (requires Task 2.3)
-**Dependencies:** Task 2.3 must be COMPLETE
+**Status:** COMPLETE
+**Dependencies:** Task 2.3 (optional - works without usage data)
 **TDD Reference:** `docs/tdd/USAGE_BASED_LINEAGE_STRENGTH_TDD.md`
 **Estimated Effort:** 20-25 hours
-**Priority:** P2 (implement after validating Phase 2.3)
+**Completed:** 2026-01-12
 
 ### Prompt for Claude Instance
 
