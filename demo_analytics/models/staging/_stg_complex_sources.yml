@@ -1,0 +1,530 @@
+# Extended Source Definitions for Complex Demo Data
+#
+# These sources reference the additional BigQuery tables created by
+# the complex demo data generator (generate_complex_demo.py).
+#
+# Tables included:
+#   - Subscription Events (tbl_sub_evt) - non-obvious naming
+#   - Support Tables (raw_tickets, tbl_ticket_ev, raw_nps_responses)
+#   - Bridge/Crossref Tables (xref_p2c, xref_cust_seg, xref_sub_plan)
+#   - Lookup Tables (lkp_categories, lkp_countries, lkp_segments, raw_plans)
+#   - Red Herring Tables (dm_ltv_calc_v2, tmp_cust_bkup, raw_customers_archive)
+
+version: 2
+
+sources:
+  - name: demo_raw
+    # Additional tables extend the demo_raw source defined in _stg_sources.yml
+    tables:
+      # ========================================
+      # SUBSCRIPTION EVENTS (NON-OBVIOUS NAMING)
+      # ========================================
+      - name: tbl_sub_evt
+        description: |
+          Subscription lifecycle events table (non-obvious naming).
+
+          Contains subscription state change events critical for churn analysis.
+          Named with abbreviated convention to demonstrate graph traversal
+          with non-obvious table names.
+
+          **Expected Row Count**: 150,000
+          **Primary Key**: event_id
+          **Naming**: Abbreviated (tbl_sub_evt = subscription events)
+
+        meta:
+          primary_key: "event_id"
+          domain: "subscription"
+          naming_convention: "abbreviated"
+          foreign_keys:
+            - column: "subscription_id"
+              references: "demo_raw.raw_subscriptions.subscription_id"
+
+        columns:
+          - name: event_id
+            description: "Unique event identifier"
+            tests:
+              - unique
+              - not_null
+            meta:
+              is_primary_key: true
+
+          - name: subscription_id
+            description: "Foreign key to subscriptions table"
+            tests:
+              - not_null
+            meta:
+              is_foreign_key: true
+
+          - name: event_type
+            description: "Event type: created, activated, paused, resumed, upgraded, downgraded, cancelled, expired"
+            tests:
+              - accepted_values:
+                  values: ['created', 'activated', 'paused', 'resumed', 'upgraded', 'downgraded', 'cancelled', 'expired']
+
+          - name: event_timestamp
+            description: "When the event occurred"
+
+          - name: reason
+            description: "Reason for event (e.g., cancellation reason)"
+
+      # ========================================
+      # SUPPORT TICKETS
+      # ========================================
+      - name: raw_tickets
+        description: |
+          Customer support tickets.
+
+          Contains support ticket records with category, priority, and resolution data.
+          Important for customer health scoring and churn prediction.
+
+          **Expected Row Count**: 100,000
+          **Primary Key**: ticket_id
+
+        meta:
+          primary_key: "ticket_id"
+          domain: "support"
+          foreign_keys:
+            - column: "customer_id"
+              references: "demo_raw.raw_customers.customer_id"
+
+        columns:
+          - name: ticket_id
+            description: "Unique ticket identifier"
+            tests:
+              - unique
+              - not_null
+
+          - name: customer_id
+            description: "Foreign key to customers table"
+            tests:
+              - not_null
+
+          - name: subject
+            description: "Ticket subject line"
+
+          - name: category
+            description: "Ticket category: billing, technical, general, cancellation, feature_request"
+            tests:
+              - accepted_values:
+                  values: ['billing', 'technical', 'general', 'cancellation', 'feature_request']
+
+          - name: priority
+            description: "Priority level: low, medium, high, urgent"
+            tests:
+              - accepted_values:
+                  values: ['low', 'medium', 'high', 'urgent']
+
+          - name: status
+            description: "Ticket status: open, pending, resolved, closed"
+            tests:
+              - accepted_values:
+                  values: ['open', 'pending', 'resolved', 'closed']
+
+          - name: created_at
+            description: "Ticket creation timestamp"
+
+          - name: resolved_at
+            description: "Ticket resolution timestamp (if resolved)"
+
+          - name: satisfaction_rating
+            description: "Customer satisfaction rating 1-5"
+
+      # ========================================
+      # TICKET EVENTS (NON-OBVIOUS NAMING)
+      # ========================================
+      - name: tbl_ticket_ev
+        description: |
+          Ticket event log (non-obvious naming).
+
+          Tracks full ticket lifecycle for resolution time analysis.
+          Named with abbreviated convention.
+
+          **Expected Row Count**: 300,000
+          **Primary Key**: event_id
+          **Naming**: Abbreviated (tbl_ticket_ev = ticket events)
+
+        meta:
+          primary_key: "event_id"
+          domain: "support"
+          naming_convention: "abbreviated"
+          foreign_keys:
+            - column: "ticket_id"
+              references: "demo_raw.raw_tickets.ticket_id"
+
+        columns:
+          - name: event_id
+            description: "Unique event identifier"
+            tests:
+              - unique
+              - not_null
+
+          - name: ticket_id
+            description: "Foreign key to tickets table"
+            tests:
+              - not_null
+
+          - name: event_type
+            description: "Event type: created, assigned, updated, escalated, resolved, reopened, closed"
+
+          - name: event_timestamp
+            description: "When the event occurred"
+
+          - name: agent_id
+            description: "Support agent identifier"
+
+          - name: notes
+            description: "Event notes or comments"
+
+      # ========================================
+      # NPS RESPONSES
+      # ========================================
+      - name: raw_nps_responses
+        description: |
+          Net Promoter Score survey responses.
+
+          Contains NPS survey data for customer satisfaction analysis.
+          Score 0-10 where 9-10 are Promoters, 7-8 are Passive, 0-6 are Detractors.
+
+          **Expected Row Count**: 25,000
+          **Primary Key**: response_id
+
+        meta:
+          primary_key: "response_id"
+          domain: "support"
+          foreign_keys:
+            - column: "customer_id"
+              references: "demo_raw.raw_customers.customer_id"
+
+        columns:
+          - name: response_id
+            description: "Unique response identifier"
+            tests:
+              - unique
+              - not_null
+
+          - name: customer_id
+            description: "Foreign key to customers table"
+            tests:
+              - not_null
+
+          - name: score
+            description: "NPS score 0-10"
+
+          - name: feedback
+            description: "Optional feedback text"
+
+          - name: survey_date
+            description: "Survey response date"
+
+      # ========================================
+      # BRIDGE TABLES (NON-OBVIOUS NAMING)
+      # ========================================
+      - name: xref_p2c
+        description: |
+          Product to category cross-reference (non-obvious naming).
+
+          Maps products to categories. Products can belong to multiple categories.
+          Named with abbreviated convention (xref_p2c = cross-reference product to category).
+
+          **Expected Row Count**: 5,000
+          **Naming**: Abbreviated
+
+        meta:
+          domain: "product"
+          naming_convention: "abbreviated"
+          table_type: "bridge"
+
+        columns:
+          - name: product_id
+            description: "Foreign key to products table"
+            tests:
+              - not_null
+
+          - name: category_id
+            description: "Foreign key to categories lookup"
+            tests:
+              - not_null
+
+          - name: is_primary
+            description: "Whether this is the primary category"
+
+      - name: xref_cust_seg
+        description: |
+          Customer to segment cross-reference (non-obvious naming).
+
+          Maps customers to segments with ML confidence scores.
+          Named with abbreviated convention (xref_cust_seg = cross-reference customer segment).
+
+          **Expected Row Count**: 50,000
+          **Naming**: Abbreviated
+
+        meta:
+          domain: "customer"
+          naming_convention: "abbreviated"
+          table_type: "bridge"
+
+        columns:
+          - name: customer_id
+            description: "Foreign key to customers table"
+            tests:
+              - not_null
+
+          - name: segment_id
+            description: "Foreign key to segments lookup"
+            tests:
+              - not_null
+
+          - name: assigned_at
+            description: "Segment assignment timestamp"
+
+          - name: confidence_score
+            description: "ML model confidence score 0-1"
+
+      - name: xref_sub_plan
+        description: |
+          Subscription plan history (non-obvious naming).
+
+          Tracks subscription plan changes over time for upgrade/downgrade analysis.
+          Named with abbreviated convention.
+
+          **Expected Row Count**: 30,000
+          **Naming**: Abbreviated
+
+        meta:
+          domain: "subscription"
+          naming_convention: "abbreviated"
+          table_type: "bridge"
+
+        columns:
+          - name: subscription_id
+            description: "Foreign key to subscriptions table"
+            tests:
+              - not_null
+
+          - name: plan_id
+            description: "Foreign key to plans table"
+            tests:
+              - not_null
+
+          - name: effective_from
+            description: "Plan effective start date"
+
+          - name: effective_to
+            description: "Plan effective end date (NULL for current)"
+
+          - name: change_reason
+            description: "Reason: initial, upgrade, downgrade"
+
+      # ========================================
+      # LOOKUP TABLES
+      # ========================================
+      - name: lkp_categories
+        description: |
+          Product category hierarchy lookup.
+
+          Supports multi-level product categorization (level 1-3).
+
+          **Expected Row Count**: 50
+          **Naming**: Lookup prefix (lkp_)
+
+        meta:
+          domain: "product"
+          table_type: "lookup"
+
+        columns:
+          - name: category_id
+            description: "Unique category identifier"
+            tests:
+              - unique
+              - not_null
+
+          - name: name
+            description: "Category display name"
+
+          - name: parent_category_id
+            description: "Parent category for hierarchy"
+
+          - name: level
+            description: "Category level: 1=top, 2=mid, 3=leaf"
+
+      - name: lkp_countries
+        description: |
+          Country reference lookup.
+
+          ISO country codes with regional groupings.
+
+          **Expected Row Count**: 250
+          **Naming**: Lookup prefix (lkp_)
+
+        meta:
+          domain: "reference"
+          table_type: "lookup"
+
+        columns:
+          - name: country_code
+            description: "ISO 3166-1 alpha-2 code"
+            tests:
+              - unique
+              - not_null
+
+          - name: country_name
+            description: "Full country name"
+
+          - name: region
+            description: "Geographic region"
+
+          - name: currency
+            description: "ISO 4217 currency code"
+
+      - name: lkp_segments
+        description: |
+          Customer segment definitions lookup.
+
+          Contains segment rules for customer classification.
+
+          **Expected Row Count**: 10
+          **Naming**: Lookup prefix (lkp_)
+
+        meta:
+          domain: "customer"
+          table_type: "lookup"
+
+        columns:
+          - name: segment_id
+            description: "Unique segment identifier"
+            tests:
+              - unique
+              - not_null
+
+          - name: segment_name
+            description: "Segment display name"
+
+          - name: description
+            description: "Segment description"
+
+          - name: criteria
+            description: "JSON-encoded segmentation criteria"
+
+      - name: raw_plans
+        description: |
+          Subscription plan definitions.
+
+          Contains pricing and feature information for subscription plans.
+
+          **Expected Row Count**: 10
+          **Primary Key**: plan_id
+
+        meta:
+          primary_key: "plan_id"
+          domain: "subscription"
+
+        columns:
+          - name: plan_id
+            description: "Unique plan identifier"
+            tests:
+              - unique
+              - not_null
+
+          - name: name
+            description: "Plan display name"
+
+          - name: price_monthly
+            description: "Monthly price in USD"
+
+          - name: price_annual
+            description: "Annual price in USD"
+
+          - name: features
+            description: "JSON array of included features"
+
+          - name: is_active
+            description: "Whether plan is currently available"
+
+      # ========================================
+      # RED HERRING TABLES (DEPRECATED/INTERNAL)
+      # ========================================
+      - name: dm_ltv_calc_v2
+        description: |
+          DEPRECATED: Old LTV calculation table.
+
+          Do NOT use for new analysis. Uses outdated formula from 2024.
+          Use the dbt model int_customer_ltv instead.
+
+          **Status**: DEPRECATED
+          **Replacement**: int_customer_ltv
+
+        meta:
+          status: "deprecated"
+          warning: "do_not_use"
+          replacement: "int_customer_ltv"
+          domain: "finance"
+
+        columns:
+          - name: customer_id
+            description: "DEPRECATED: Customer ID"
+
+          - name: calculated_ltv
+            description: "DEPRECATED: Old LTV value - DO NOT USE"
+
+          - name: calculation_date
+            description: "DEPRECATED: Last calculation date"
+
+          - name: formula_version
+            description: "DEPRECATED: Always 'v2_deprecated'"
+
+      - name: tmp_cust_bkup
+        description: |
+          INTERNAL: Customer backup snapshot from June 2024.
+
+          Historical backup only. Not for production analysis.
+          Use raw_customers for current data.
+
+          **Status**: INTERNAL
+          **Replacement**: raw_customers
+
+        meta:
+          status: "internal"
+          warning: "backup_only"
+          replacement: "raw_customers"
+
+        columns:
+          - name: customer_id
+            description: "INTERNAL: Customer ID from backup"
+
+          - name: email
+            description: "INTERNAL: Email (may be outdated)"
+
+          - name: name
+            description: "INTERNAL: Name (may be outdated)"
+
+          - name: backup_date
+            description: "INTERNAL: Backup creation date"
+
+      - name: raw_customers_archive
+        description: |
+          Archived customers (deleted accounts).
+
+          Contains deleted customer records for compliance/audit.
+          Not for active customer analysis.
+
+          **Status**: ARCHIVED
+
+        meta:
+          status: "archived"
+          warning: "deleted_accounts"
+
+        columns:
+          - name: customer_id
+            description: "ARCHIVED: Customer ID of deleted account"
+
+          - name: email
+            description: "ARCHIVED: Anonymized email"
+
+          - name: name
+            description: "ARCHIVED: Marked name"
+
+          - name: archived_at
+            description: "ARCHIVED: Deletion timestamp"
+
+          - name: archive_reason
+            description: "ARCHIVED: Reason for archival"
