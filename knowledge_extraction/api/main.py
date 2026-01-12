@@ -25,6 +25,7 @@ from .routers import (
     statistics_router,
     health_router,
     glossary_router,
+    context_router,
 )
 from ..utils.logging import get_logger, setup_logging as configure_logging
 
@@ -226,6 +227,7 @@ app.include_router(search_router, prefix=API_V1_PREFIX)
 app.include_router(statistics_router, prefix=API_V1_PREFIX)
 app.include_router(health_router, prefix=API_V1_PREFIX)
 app.include_router(glossary_router, prefix=API_V1_PREFIX)
+app.include_router(context_router, prefix=API_V1_PREFIX)
 
 
 # ============================================================================
@@ -260,6 +262,7 @@ async def root():
             "statistics": f"{API_V1_PREFIX}/statistics",
             "health": f"{API_V1_PREFIX}/health",
             "glossary": f"{API_V1_PREFIX}/glossary",
+            "context": f"{API_V1_PREFIX}/context",
         },
         "timestamp": datetime.utcnow().isoformat() + "Z",
     }
