@@ -1452,11 +1452,11 @@ tests/integration/test_bigquery_usage_integration.py
 
 ## Task 2.4: Usage-Based Lineage Strength
 
-**Status:** BLOCKED (requires Task 2.3)
-**Dependencies:** Task 2.3 must be COMPLETE
+**Status:** COMPLETE
+**Dependencies:** Task 2.3 (optional - works without usage data)
 **TDD Reference:** `docs/tdd/USAGE_BASED_LINEAGE_STRENGTH_TDD.md`
 **Estimated Effort:** 20-25 hours
-**Priority:** P2 (implement after validating Phase 2.3)
+**Completed:** 2026-01-12
 
 ### Prompt for Claude Instance
 
