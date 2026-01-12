@@ -1198,6 +1198,8 @@ This section documents the next phase of development focused on making demos wor
 |------|--------|--------------|--------------|
 | 2.1: Complex Demo Data | AVAILABLE | None | `COMPLEX_DEMO_DATA_TDD.md` |
 | 2.2: LLM Integration | COMPLETE | None | `LLM_INTEGRATION_TDD.md` |
+| 2.1: Complex Demo Data | COMPLETE | None | `COMPLEX_DEMO_DATA_TDD.md` |
+| 2.2: LLM Integration | AVAILABLE | None | `LLM_INTEGRATION_TDD.md` |
 | 2.3: Usage Stats Extractor | AVAILABLE | None | `BIGQUERY_USAGE_STATS_EXTRACTOR_TDD.md` |
 | 2.4: Lineage Strength | BLOCKED | 2.3 | `USAGE_BASED_LINEAGE_STRENGTH_TDD.md` |
 
@@ -1207,10 +1209,11 @@ This section documents the next phase of development focused on making demos wor
 
 ## Task 2.1: Complex Demo Data Infrastructure
 
-**Status:** AVAILABLE
+**Status:** COMPLETE
 **Dependencies:** None (can run in parallel)
 **TDD Reference:** `docs/tdd/COMPLEX_DEMO_DATA_TDD.md`
 **Estimated Effort:** 20-25 hours
+**Completed:** 2026-01-11
 
 ### Prompt for Claude Instance
 
