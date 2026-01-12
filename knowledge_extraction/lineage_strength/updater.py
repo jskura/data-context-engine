@@ -509,3 +509,120 @@ class LineageStrengthUpdater:
             )
 
         return self.calculator.calculate_strength(base_source, usage)
+
+    # =========================================================================
+    # Integration with Task 2.3: BigQuery Usage Stats Extractor
+    # =========================================================================
+
+    @staticmethod
+    def convert_table_usage_stats(
+        table_stats: List[Any]
+    ) -> Dict[str, Dict[str, Any]]:
+        """
+        Convert Task 2.3 TableUsageStats to usage_stats dict format.
+
+        Args:
+            table_stats: List of TableUsageStats from bigquery_usage extractor
+
+        Returns:
+            Dict mapping table FQN to usage statistics
+        """
+        usage_stats = {}
+
+        for stats in table_stats:
+            # Handle both Pydantic models and dicts
+            if hasattr(stats, 'model_dump'):
+                data = stats.model_dump()
+            elif hasattr(stats, '__dict__'):
+                data = vars(stats)
+            else:
+                data = stats
+
+            # Build FQN
+            fqn = f"{data.get('project_id', '')}.{data.get('dataset_id', '')}.{data.get('table_id', '')}"
+
+            usage_stats[fqn] = {
+                "query_count": data.get("query_count", 0),
+                "unique_users": data.get("unique_users", 0),
+                "last_query_date": data.get("last_query_date"),
+                "window_days": data.get("window_days", 30),
+            }
+
+        return usage_stats
+
+    @staticmethod
+    def convert_co_occurrences(
+        co_occurrences: List[Any]
+    ) -> List[Dict[str, Any]]:
+        """
+        Convert Task 2.3 TableCoOccurrence to co_occurrences dict format.
+
+        Args:
+            co_occurrences: List of TableCoOccurrence from bigquery_usage extractor
+
+        Returns:
+            List of co-occurrence dicts compatible with update_all_strengths
+        """
+        result = []
+
+        for co_occ in co_occurrences:
+            # Handle both Pydantic models and dicts
+            if hasattr(co_occ, 'model_dump'):
+                data = co_occ.model_dump()
+            elif hasattr(co_occ, '__dict__'):
+                data = vars(co_occ)
+            else:
+                data = co_occ
+
+            result.append({
+                "table1_fqn": data.get("table1_fqn", ""),
+                "table2_fqn": data.get("table2_fqn", ""),
+                "co_occurrence_count": data.get("co_occurrence_count", 0),
+                "join_count": data.get("join_count", 0),
+                "common_users": data.get("common_users", 0),
+                "common_join_columns": data.get("common_join_columns", []),
+            })
+
+        return result
+
+    def update_from_extractor_results(
+        self,
+        table_stats: Optional[List[Any]] = None,
+        co_occurrences: Optional[List[Any]] = None
+    ) -> StrengthUpdateSummary:
+        """
+        Update lineage strengths directly from Task 2.3 extractor results.
+
+        This is the recommended integration point between Task 2.3 and Task 2.4.
+
+        Args:
+            table_stats: List of TableUsageStats from BigQueryUsageExtractor
+            co_occurrences: List of TableCoOccurrence from BigQueryUsageExtractor
+
+        Returns:
+            StrengthUpdateSummary with results
+
+        Example:
+            >>> from knowledge_extraction.plugins.bigquery_usage import BigQueryUsageExtractor
+            >>> extractor = BigQueryUsageExtractor(config)
+            >>> result = extractor.extract()
+            >>>
+            >>> updater = LineageStrengthUpdater(graph_adapter)
+            >>> summary = updater.update_from_extractor_results(
+            ...     table_stats=result.table_stats,
+            ...     co_occurrences=result.co_occurrences
+            ... )
+        """
+        # Convert to internal format
+        usage_stats = {}
+        if table_stats:
+            usage_stats = self.convert_table_usage_stats(table_stats)
+            logger.info(f"Converted {len(usage_stats)} table usage stats")
+
+        co_occ_dicts = []
+        if co_occurrences:
+            co_occ_dicts = self.convert_co_occurrences(co_occurrences)
+            logger.info(f"Converted {len(co_occ_dicts)} co-occurrence records")
+
+        # Run update
+        return self.update_all_strengths(usage_stats, co_occ_dicts)

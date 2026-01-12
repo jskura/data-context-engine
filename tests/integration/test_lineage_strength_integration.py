@@ -271,3 +271,86 @@ class TestEndToEndScenarios:
         assert len(discoveries) == 1
         assert discoveries[0].confidence > 0.6  # High join ratio
         assert discoveries[0].suggested_strength > 0.1
+
+
+class TestTask23Integration:
+    """Integration tests for Task 2.3 (BigQuery Usage Stats) integration."""
+
+    def test_convert_table_usage_stats(self):
+        """Should convert TableUsageStats to internal format."""
+        from knowledge_extraction.lineage_strength import LineageStrengthUpdater
+
+        # Simulate Task 2.3 TableUsageStats as dicts
+        table_stats = [
+            {
+                "project_id": "my-project",
+                "dataset_id": "analytics",
+                "table_id": "customers",
+                "query_count": 1500,
+                "unique_users": 25,
+            },
+            {
+                "project_id": "my-project",
+                "dataset_id": "analytics",
+                "table_id": "orders",
+                "query_count": 2000,
+                "unique_users": 30,
+            }
+        ]
+
+        result = LineageStrengthUpdater.convert_table_usage_stats(table_stats)
+
+        assert "my-project.analytics.customers" in result
+        assert "my-project.analytics.orders" in result
+        assert result["my-project.analytics.customers"]["query_count"] == 1500
+        assert result["my-project.analytics.orders"]["unique_users"] == 30
+
+    def test_convert_co_occurrences(self):
+        """Should convert TableCoOccurrence to internal format."""
+        from knowledge_extraction.lineage_strength import LineageStrengthUpdater
+
+        # Simulate Task 2.3 TableCoOccurrence as dicts
+        co_occurrences = [
+            {
+                "table1_fqn": "project.dataset.customers",
+                "table2_fqn": "project.dataset.orders",
+                "co_occurrence_count": 500,
+                "join_count": 450,
+                "common_users": 20,
+                "common_join_columns": [{"table1_col": "customer_id", "table2_col": "customer_id"}]
+            }
+        ]
+
+        result = LineageStrengthUpdater.convert_co_occurrences(co_occurrences)
+
+        assert len(result) == 1
+        assert result[0]["table1_fqn"] == "project.dataset.customers"
+        assert result[0]["co_occurrence_count"] == 500
+        assert result[0]["join_count"] == 450
+
+    def test_update_from_extractor_results(self):
+        """Should update strengths from Task 2.3 extractor results."""
+        from unittest.mock import Mock
+        from knowledge_extraction.lineage_strength import LineageStrengthUpdater
+
+        # Create mock adapter
+        mock_adapter = Mock()
+        mock_adapter.query = Mock(return_value=[])
+
+        updater = LineageStrengthUpdater(mock_adapter)
+
+        # Simulate extractor results
+        table_stats = [
+            {"project_id": "p", "dataset_id": "d", "table_id": "t", "query_count": 100, "unique_users": 5}
+        ]
+        co_occurrences = [
+            {"table1_fqn": "p.d.t1", "table2_fqn": "p.d.t2", "co_occurrence_count": 50, "join_count": 40}
+        ]
+
+        summary = updater.update_from_extractor_results(
+            table_stats=table_stats,
+            co_occurrences=co_occurrences
+        )
+
+        assert summary is not None
+        assert summary.completed_at is not None

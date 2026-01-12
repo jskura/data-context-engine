@@ -76,6 +76,39 @@ print(f"Explanation: {result.explanation_text}")
 - **Task 2.3 (BigQuery Usage Stats Extractor)**: Provides the usage statistics data
 - **Task 2B (Path Finder Service)**: Consumes strength values for path scoring
 
+## Integration with Task 2.3 (BigQuery Usage Stats)
+
+The `LineageStrengthUpdater` provides direct integration with Task 2.3:
+
+```python
+from knowledge_extraction.plugins.bigquery_usage import BigQueryUsageExtractor
+from knowledge_extraction.lineage_strength import LineageStrengthUpdater
+
+# Extract usage stats from BigQuery
+extractor = BigQueryUsageExtractor(config)
+result = extractor.extract()
+
+# Update lineage strengths using the extracted data
+updater = LineageStrengthUpdater(graph_adapter)
+summary = updater.update_from_extractor_results(
+    table_stats=result.table_stats,
+    co_occurrences=result.co_occurrences
+)
+
+print(f"Updated {summary.relationships_updated} relationships")
+print(f"Created {summary.implicit_relationships_created} implicit relationships")
+```
+
+The updater also provides static conversion methods for manual integration:
+
+```python
+# Convert TableUsageStats to dict format
+usage_stats = LineageStrengthUpdater.convert_table_usage_stats(table_stats_list)
+
+# Convert TableCoOccurrence to dict format
+co_occurrences = LineageStrengthUpdater.convert_co_occurrences(co_occ_list)
+```
+
 ## Testing
 
 ```bash
