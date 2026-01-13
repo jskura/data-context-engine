@@ -6,6 +6,7 @@
     <title>NL2SQL Demo - Transparent SQL Generation</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -125,6 +126,19 @@
         .step-active { background: rgba(99, 102, 241, 0.3); border-color: rgba(99, 102, 241, 0.6); animation: pulse 2s infinite; }
         .step-completed { background: rgba(52, 211, 153, 0.2); border-color: rgba(52, 211, 153, 0.5); }
         .step-error { background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.5); }
+
+        /* Graph visualization */
+        #traversal-graph {
+            width: 100%;
+            height: 350px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 0.75rem;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .layer-business { color: #fbbf24; }
+        .layer-semantic { color: #a78bfa; }
+        .layer-logical { color: #f472b6; }
+        .layer-physical { color: #60a5fa; }
     </style>
 </head>
 <body class="font-sans text-white min-h-screen hero-gradient" x-data="nl2sqlApp()">
@@ -398,35 +412,72 @@
                             </template>
                             <template x-if="traversal">
                                 <div class="space-y-4">
-                                    <div class="grid grid-cols-2 gap-4">
-                                        <div class="p-3 bg-white/5 rounded-lg">
-                                            <div class="text-xs text-gray-400">Algorithm</div>
-                                            <div class="font-medium" x-text="traversal.traversal_path?.algorithm"></div>
+                                    <!-- Graph Legend -->
+                                    <div class="flex flex-wrap items-center gap-4 text-sm">
+                                        <span class="text-gray-400">Layers:</span>
+                                        <div class="flex items-center gap-1.5">
+                                            <div class="w-3 h-3 rounded-full bg-amber-400"></div>
+                                            <span class="text-amber-400">Business</span>
                                         </div>
-                                        <div class="p-3 bg-white/5 rounded-lg">
-                                            <div class="text-xs text-gray-400">Nodes Visited</div>
-                                            <div class="font-medium" x-text="traversal.traversal_path?.statistics?.nodes_visited"></div>
+                                        <div class="flex items-center gap-1.5">
+                                            <div class="w-3 h-3 rounded-full bg-purple-400"></div>
+                                            <span class="text-purple-400">Semantic</span>
+                                        </div>
+                                        <div class="flex items-center gap-1.5">
+                                            <div class="w-3 h-3 rounded-full bg-pink-400"></div>
+                                            <span class="text-pink-400">Logical</span>
+                                        </div>
+                                        <div class="flex items-center gap-1.5">
+                                            <div class="w-3 h-3 rounded-full bg-blue-400"></div>
+                                            <span class="text-blue-400">Physical</span>
                                         </div>
                                     </div>
 
+                                    <!-- Graph Visualization -->
+                                    <div id="traversal-graph" x-init="$watch('traversal', () => renderGraph())"></div>
+
+                                    <!-- Stats Row -->
+                                    <div class="grid grid-cols-4 gap-3">
+                                        <div class="p-3 bg-white/5 rounded-lg text-center">
+                                            <div class="text-lg font-bold text-indigo-400" x-text="traversal.traversal_path?.statistics?.nodes_visited || 0"></div>
+                                            <div class="text-xs text-gray-400">Nodes</div>
+                                        </div>
+                                        <div class="p-3 bg-white/5 rounded-lg text-center">
+                                            <div class="text-lg font-bold text-purple-400" x-text="traversal.traversal_path?.statistics?.edges_traversed || 0"></div>
+                                            <div class="text-xs text-gray-400">Edges</div>
+                                        </div>
+                                        <div class="p-3 bg-white/5 rounded-lg text-center">
+                                            <div class="text-lg font-bold text-emerald-400" x-text="(traversal.tables_found || []).length"></div>
+                                            <div class="text-xs text-gray-400">Tables</div>
+                                        </div>
+                                        <div class="p-3 bg-white/5 rounded-lg text-center">
+                                            <div class="text-lg font-bold text-amber-400" x-text="(traversal.traversal_path?.statistics?.time_ms || 0) + 'ms'"></div>
+                                            <div class="text-xs text-gray-400">Time</div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Tables Found -->
                                     <div>
                                         <div class="text-sm text-gray-400 mb-2">Tables Found:</div>
-                                        <div class="space-y-2">
+                                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
                                             <template x-for="table in traversal.tables_found || []">
-                                                <div class="p-3 bg-white/5 rounded-lg">
-                                                    <div class="font-medium text-indigo-300" x-text="table.name"></div>
-                                                    <div class="text-sm text-gray-400" x-text="table.reason"></div>
-                                                    <div class="text-xs text-emerald-400 mt-1" x-text="'Score: ' + Math.round(table.relevance_score * 100) + '%'"></div>
+                                                <div class="p-3 bg-white/5 rounded-lg hover:bg-white/10 transition-colors">
+                                                    <div class="font-medium text-blue-300 text-sm truncate" x-text="table.name"></div>
+                                                    <div class="flex justify-between items-center mt-1">
+                                                        <span class="text-xs text-gray-500 truncate flex-1" x-text="table.reason"></span>
+                                                        <span class="text-xs text-emerald-400 ml-2" x-text="Math.round(table.relevance_score * 100) + '%'"></span>
+                                                    </div>
                                                 </div>
                                             </template>
                                         </div>
                                     </div>
 
+                                    <!-- Join Paths -->
                                     <div x-show="traversal.join_paths?.length > 0">
                                         <div class="text-sm text-gray-400 mb-2">Join Paths:</div>
                                         <div class="space-y-2">
                                             <template x-for="join in traversal.join_paths || []">
-                                                <div class="p-3 bg-white/5 rounded-lg font-mono text-sm text-purple-300" x-text="join.condition"></div>
+                                                <div class="p-3 bg-white/5 rounded-lg font-mono text-xs text-purple-300" x-text="join.condition"></div>
                                             </template>
                                         </div>
                                     </div>
@@ -521,6 +572,7 @@
                 llmTrace: null,
                 validation: null,
                 clarification: null,
+                network: null,
 
                 // Pipeline steps
                 pipelineSteps: [
@@ -631,6 +683,8 @@
                             strategy: 'SEMANTIC_FIRST'
                         });
                         this.traversal = traverseResult;
+                        this.activeTab = 'traversal'; // Switch to traversal tab to show graph
+                        setTimeout(() => this.renderGraph(), 150); // Render graph after DOM update
                         this.updateStep(1, 'completed');
 
                         // Step 3: Context
@@ -726,6 +780,219 @@
                     } catch (err) {
                         console.error('Feedback error:', err);
                     }
+                },
+
+                renderGraph() {
+                    if (!this.traversal) return;
+
+                    const container = document.getElementById('traversal-graph');
+                    if (!container) {
+                        // Container not in DOM yet, try again after a short delay
+                        setTimeout(() => this.renderGraph(), 100);
+                        return;
+                    }
+
+                    // Layer colors
+                    const layerColors = {
+                        business: '#fbbf24',   // amber
+                        semantic: '#a78bfa',   // purple
+                        logical: '#f472b6',    // pink
+                        physical: '#60a5fa',   // blue
+                    };
+
+                    // Build nodes and edges from traversal data
+                    const nodes = [];
+                    const edges = [];
+                    const nodeIds = new Set();
+
+                    // Process traversal steps to build the graph
+                    const steps = this.traversal.traversal_path?.steps || [];
+
+                    steps.forEach((step, stepIndex) => {
+                        const layer = step.layer?.toLowerCase() || 'semantic';
+                        const color = layerColors[layer] || layerColors.semantic;
+
+                        // Add nodes from matches
+                        (step.matches || []).forEach((match, matchIndex) => {
+                            const nodeId = match.glossary_id || match.to || match.from || `step${stepIndex}_match${matchIndex}`;
+
+                            if (!nodeIds.has(nodeId)) {
+                                nodeIds.add(nodeId);
+                                nodes.push({
+                                    id: nodeId,
+                                    label: match.term || nodeId.split(':').pop() || nodeId,
+                                    title: `${match.term || nodeId}\n${step.layer || 'Unknown'} Layer\nConfidence: ${Math.round((match.confidence || 0.8) * 100)}%`,
+                                    color: {
+                                        background: color,
+                                        border: color,
+                                        highlight: { background: color, border: '#fff' }
+                                    },
+                                    shape: 'dot',
+                                    size: 15 + (match.confidence || 0.8) * 10,
+                                    font: { color: '#ffffff', size: 11 },
+                                    level: stepIndex
+                                });
+                            }
+
+                            // Add edge from previous step
+                            if (match.from && match.to && match.from !== match.to) {
+                                edges.push({
+                                    from: match.from,
+                                    to: match.to,
+                                    arrows: 'to',
+                                    color: { color: 'rgba(255,255,255,0.3)', highlight: color },
+                                    smooth: { type: 'cubicBezier' },
+                                    title: step.relationships?.join(', ') || 'RELATES_TO'
+                                });
+                            }
+                        });
+                    });
+
+                    // Add tables as physical layer nodes
+                    (this.traversal.tables_found || []).forEach((table, idx) => {
+                        const tableId = table.id || `table_${idx}`;
+                        if (!nodeIds.has(tableId)) {
+                            nodeIds.add(tableId);
+                            nodes.push({
+                                id: tableId,
+                                label: table.name,
+                                title: `${table.name}\nPhysical Layer\nRelevance: ${Math.round(table.relevance_score * 100)}%`,
+                                color: {
+                                    background: layerColors.physical,
+                                    border: layerColors.physical,
+                                    highlight: { background: layerColors.physical, border: '#fff' }
+                                },
+                                shape: 'database',
+                                size: 20,
+                                font: { color: '#ffffff', size: 12 },
+                                level: steps.length
+                            });
+                        }
+                    });
+
+                    // Add join path edges between tables
+                    (this.traversal.join_paths || []).forEach(join => {
+                        if (join.tables && join.tables.length >= 2) {
+                            const table1Id = this.findTableId(join.tables[0]);
+                            const table2Id = this.findTableId(join.tables[1]);
+                            if (table1Id && table2Id) {
+                                edges.push({
+                                    from: table1Id,
+                                    to: table2Id,
+                                    arrows: '',
+                                    dashes: true,
+                                    color: { color: 'rgba(52, 211, 153, 0.5)' },
+                                    title: join.condition,
+                                    label: 'JOIN',
+                                    font: { color: '#6ee7b7', size: 9 }
+                                });
+                            }
+                        }
+                    });
+
+                    // If no nodes from traversal steps, create visualization from concepts
+                    if (nodes.length === 0 && this.concepts.length > 0) {
+                        // Create concept nodes
+                        this.concepts.forEach((concept, idx) => {
+                            const conceptId = `concept_${idx}`;
+                            nodes.push({
+                                id: conceptId,
+                                label: concept.text,
+                                title: `${concept.text}\nType: ${concept.type}`,
+                                color: {
+                                    background: layerColors.business,
+                                    border: layerColors.business
+                                },
+                                shape: 'ellipse',
+                                size: 15,
+                                font: { color: '#ffffff', size: 11 },
+                                level: 0
+                            });
+                        });
+
+                        // Connect concepts to tables
+                        (this.traversal.tables_found || []).forEach((table, tidx) => {
+                            const tableId = table.id || `table_${tidx}`;
+                            if (!nodeIds.has(tableId)) {
+                                nodes.push({
+                                    id: tableId,
+                                    label: table.name,
+                                    title: `${table.name}\nRelevance: ${Math.round(table.relevance_score * 100)}%`,
+                                    color: {
+                                        background: layerColors.physical,
+                                        border: layerColors.physical
+                                    },
+                                    shape: 'database',
+                                    size: 20,
+                                    font: { color: '#ffffff', size: 12 },
+                                    level: 1
+                                });
+                            }
+
+                            // Connect first concept to each table (simplified)
+                            if (this.concepts.length > 0) {
+                                edges.push({
+                                    from: 'concept_0',
+                                    to: tableId,
+                                    arrows: 'to',
+                                    color: { color: 'rgba(255,255,255,0.2)' }
+                                });
+                            }
+                        });
+                    }
+
+                    // Create network
+                    const data = {
+                        nodes: new vis.DataSet(nodes),
+                        edges: new vis.DataSet(edges)
+                    };
+
+                    const options = {
+                        physics: {
+                            enabled: true,
+                            solver: 'hierarchicalRepulsion',
+                            hierarchicalRepulsion: {
+                                nodeDistance: 120,
+                                centralGravity: 0.2
+                            },
+                            stabilization: { iterations: 50 }
+                        },
+                        interaction: {
+                            hover: true,
+                            tooltipDelay: 100
+                        },
+                        layout: {
+                            hierarchical: {
+                                enabled: nodes.length > 2,
+                                direction: 'UD',
+                                sortMethod: 'directed',
+                                levelSeparation: 80,
+                                nodeSpacing: 100
+                            }
+                        },
+                        nodes: {
+                            borderWidth: 2,
+                            shadow: true
+                        },
+                        edges: {
+                            width: 2,
+                            shadow: false
+                        }
+                    };
+
+                    // Destroy previous network if exists
+                    if (this.network) {
+                        this.network.destroy();
+                    }
+
+                    this.network = new vis.Network(container, data, options);
+                },
+
+                findTableId(tableName) {
+                    const table = (this.traversal?.tables_found || []).find(t =>
+                        t.name === tableName || t.name.endsWith(tableName)
+                    );
+                    return table?.id || null;
                 }
             };
         }
