@@ -2540,3 +2540,136 @@ Response:
 
 *Phase 15 added: 2026-01-13*
 *Reference: docs/DEMO_ISSUES.md*
+
+---
+
+## Phase 16: Rich Test Dataset & Ontology
+
+**Goal**: Create comprehensive test fixtures for validating NL2SQL disambiguation
+
+**Status**: Planned
+**Priority**: High (required for robust NL2SQL testing)
+**Reference**: `docs/tdd/RICH_TEST_DATASET_TDD.md`
+
+### 16.1 Ambiguous Business Terms
+
+**Tasks**:
+- [ ] Define 20+ ambiguous terms (revenue, customer, churn, etc.)
+- [ ] Create disambiguation options for each term
+- [ ] Document expected clarification flows
+- [ ] Add to glossary fixtures
+
+**Ambiguity Categories**:
+- **Financial**: revenue (gross/net/arr), cost (cogs/cac/opex), margin
+- **Customer**: customer (account/org/user), active (login/subscription/purchase)
+- **Temporal**: quarter (calendar/fiscal), month (previous/rolling/mtd)
+
+### 16.2 Rich Ontology Structure
+
+**Tasks**:
+- [ ] Build 3+ level hierarchy (Domain → Category → Term → Variant)
+- [ ] Create 100+ synonym mappings
+- [ ] Define cross-domain relationships
+- [ ] Document hierarchy in fixtures
+
+### 16.3 Enterprise dbt Test Project
+
+**Tasks**:
+- [ ] Create 50+ dbt model test project
+- [ ] Include 5 domains (CRM, Billing, Product, Support, Marketing)
+- [ ] Add non-obvious naming patterns
+- [ ] Create deep lineage (6+ hops)
+- [ ] Add semantic layer definitions
+
+### 16.4 Test Scenario Documentation
+
+**Tasks**:
+- [ ] Document 30+ disambiguation test cases
+- [ ] Create synonym resolution tests
+- [ ] Add hierarchy navigation tests
+- [ ] Include cross-domain tests
+
+**Deliverables**:
+- `tests/fixtures/ontology/` - Rich ontology fixtures
+- `tests/fixtures/dbt/enterprise_project/` - 50+ model dbt project
+- `tests/fixtures/disambiguation/` - Disambiguation test cases
+- Updated `docs/tdd/RICH_TEST_DATASET_TDD.md` with full specification
+
+**Estimated Effort**: 30-40 hours
+
+---
+
+## Phase 17: Talk to My Data - Conversational Interface (Extended)
+
+**Goal**: Build conversational AI interface for business users to explore data
+
+**Status**: Requirements gathering phase
+**Priority**: High (flagship feature)
+**Reference**: `docs/tdd/TALK_TO_MY_DATA_TDD.md`
+
+> **Note**: Task 15.8 covers the basic "Talk to My Data Model" feature. Phase 17 extends this with multi-turn conversations, memory, and proactive intelligence as detailed in the TDD.
+
+### 17.1 Core Capabilities
+
+- **Multi-turn Conversations**: Context-aware dialogue about data
+- **Memory & Personalization**: Remember preferences, learn from corrections
+- **Proactive Intelligence**: Surface anomalies, suggest insights
+- **Data Actions**: Create reports, set alerts, export data
+
+### 17.2 Key Components
+
+- [ ] Conversation Manager (multi-turn orchestration)
+- [ ] Context Builder (comprehensive context assembly)
+- [ ] Response Generator (natural language + visualizations)
+- [ ] Memory Store (session + user + organizational memory)
+- [ ] Insight Suggester (proactive recommendations)
+
+### 17.3 Interface Types
+
+- Chat interface with cards and visualizations
+- Suggested follow-up questions
+- Inline charts and data summaries
+- Action buttons (drill-down, export, alert)
+
+### 17.4 Memory Architecture
+
+```
+Session Memory     → Current conversation context
+User Memory        → Preferences, corrections, vocabulary
+Organizational     → Team patterns, shared insights
+```
+
+### 17.5 Interview Questions (Requirements Gathering)
+
+1. What types of questions should users be able to ask?
+2. How much context should persist between sessions?
+3. Should the system suggest follow-up questions?
+4. What visualizations should be supported inline?
+5. Should users be able to save/share conversations?
+6. What actions beyond Q&A should be supported?
+7. How should corrections/feedback be handled?
+8. What's the acceptable response latency?
+9. Should there be different modes (exploration vs reporting)?
+10. How should ambiguity be handled in multi-turn context?
+11. What proactive insights should be surfaced?
+12. Should there be role-based customization?
+13. What integrations are needed (Slack, email, etc.)?
+
+**Estimated Effort**: TBD after requirements interview
+
+---
+
+## Updated Timeline Overview
+
+```
+Phase 1-14:  Foundation & Core Platform     [✅ COMPLETE]
+Phase 15:    Demo App Improvements          [Planned - 68 hours]
+Phase 16:    Rich Test Dataset & Ontology   [Planned - 30-40 hours]
+Phase 17:    Talk to My Data (Extended)     [TBD after interview]
+```
+
+---
+
+*Document created: 2026-01-07*
+*Last updated: 2026-01-13*
+*Phase 16 & 17 added: 2026-01-13*
