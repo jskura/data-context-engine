@@ -498,5 +498,95 @@ Similarity Service <────────────────────
 
 ---
 
+---
+
+## Phase 6: Rich Test Dataset & Ontology
+
+**Goal**: Create comprehensive test fixtures for validating NL2SQL disambiguation
+
+### 6.1 Ambiguous Business Terms
+
+**Tasks**:
+- [ ] Define 20+ ambiguous terms (revenue, customer, churn, etc.)
+- [ ] Create disambiguation options for each term
+- [ ] Document expected clarification flows
+- [ ] Add to glossary fixtures
+
+**Ambiguity Categories**:
+- Financial: revenue (gross/net/arr), cost (cogs/cac/opex), margin
+- Customer: customer (account/org/user), active (login/subscription/purchase)
+- Temporal: quarter (calendar/fiscal), month (previous/rolling/mtd)
+
+### 6.2 Rich Ontology Structure
+
+**Tasks**:
+- [ ] Build 3+ level hierarchy (Domain → Category → Term → Variant)
+- [ ] Create 100+ synonym mappings
+- [ ] Define cross-domain relationships
+- [ ] Document hierarchy in fixtures
+
+### 6.3 Enterprise dbt Test Project
+
+**Tasks**:
+- [ ] Create 50+ dbt model test project
+- [ ] Include 5 domains (CRM, Billing, Product, Support, Marketing)
+- [ ] Add non-obvious naming patterns
+- [ ] Create deep lineage (6+ hops)
+- [ ] Add semantic layer definitions
+
+### 6.4 Test Scenario Documentation
+
+**Tasks**:
+- [ ] Document 30+ disambiguation test cases
+- [ ] Create synonym resolution tests
+- [ ] Add hierarchy navigation tests
+- [ ] Include cross-domain tests
+
+**See**: `docs/tdd/RICH_TEST_DATASET_TDD.md` for full specification
+
+---
+
+## Phase 7: Talk to My Data (Conversational Interface)
+
+**Goal**: Build conversational AI interface for business users to explore data
+
+### 7.1 Core Capabilities
+
+- **Multi-turn Conversations**: Context-aware dialogue about data
+- **Memory & Personalization**: Remember preferences, learn from corrections
+- **Proactive Intelligence**: Surface anomalies, suggest insights
+- **Data Actions**: Create reports, set alerts, export data
+
+### 7.2 Key Components
+
+- [ ] Conversation Manager (multi-turn orchestration)
+- [ ] Context Builder (comprehensive context assembly)
+- [ ] Response Generator (natural language + visualizations)
+- [ ] Memory Store (session + user + organizational memory)
+- [ ] Insight Suggester (proactive recommendations)
+
+### 7.3 Interface Types
+
+- Chat interface with cards and visualizations
+- Suggested follow-up questions
+- Inline charts and data summaries
+- Action buttons (drill-down, export, alert)
+
+**See**: `docs/tdd/TALK_TO_MY_DATA_TDD.md` for full specification
+
+**Status**: Requirements interview needed to finalize scope
+
+---
+
+## Updated Timeline Overview
+
+```
+Phase 1-5:   Foundation & Demo Infrastructure     [Existing]
+Phase 6:     Rich Test Dataset & Ontology         [NEW - 30-40 hours]
+Phase 7:     Talk to My Data                      [NEW - TBD after interview]
+```
+
+---
+
 *Document created: 2026-01-10*
-*Last updated: 2026-01-10*
+*Last updated: 2026-01-13*
