@@ -1696,3 +1696,847 @@ Natural language to SQL generation:
 - ✅ Demo mode fallback
 - ✅ Glassmorphism design with dark mode
 - **Outcome**: Beautiful, functional UI for exploring the knowledge graph!
+
+---
+
+## Demo Pages Architecture
+
+The browser UI includes several specialized demo pages that showcase specific platform capabilities. Each demo operates in **hybrid mode** - working with either real API data or hardcoded fallback data.
+
+### Demo Pages Overview
+
+| Demo Page | File | Lines | Purpose |
+|-----------|------|-------|---------|
+| Main Explorer | `index.html` | 1,224 | Full graph exploration and API playground |
+| NL2SQL Demo | `demo-nl2sql.html` | 1,310 | Natural language to SQL conversion |
+| Layer Analysis | `demo-layers.html` | 1,400+ | Four-layer architecture visualization |
+| Lineage Explorer | `demo-lineage.html` | 600+ | Upstream/downstream lineage traversal |
+| Similarity Analysis | `demo-similarity.html` | 1,100+ | Entity similarity and duplicate detection |
+
+### Hybrid Architecture Pattern
+
+All demos follow this pattern:
+
+```javascript
+// 1. Check connection on page load
+async checkConnection() {
+    try {
+        const response = await fetch(`${this.apiBase}/health`);
+        this.connected = response.ok;
+    } catch (e) {
+        this.connected = false;  // Fallback to demo mode
+    }
+}
+
+// 2. Branch logic based on connection status
+if (this.connected) {
+    await this.callRealAPI();  // Use live data
+} else {
+    this.loadDemoData();       // Use hardcoded data
+}
+```
+
+**Benefits**:
+- Works offline without backend
+- Easy to demo without infrastructure
+- Graceful degradation
+- Quick prototyping
+
+---
+
+### NL2SQL Demo (demo-nl2sql.html) - ✅ COMPLETE
+
+**Purpose**: Demonstrate natural language to SQL generation using knowledge graph context
+
+**Status**: Fully functional demo with 4-step processing pipeline and real-time graph visualization
+
+**File Details**:
+- Location: `browser/demo-nl2sql.html`
+- Size: 1,310 lines
+- Tech Stack: Alpine.js, vis.js, Tailwind CSS, Prism.js (SQL highlighting), GSAP (animations)
+
+#### Architecture
+
+The demo implements a **4-step NL2SQL pipeline** with animated progress indicators and real-time graph traversal visualization:
+
+```
+┌─────────────────────────────────────────────────────────┐
+│  User Question: "Top products by revenue this quarter"  │
+└───────────────────────┬─────────────────────────────────┘
+                        │
+                        ▼
+┌─────────────────────────────────────────────────────────┐
+│  STEP 1: Parse Question (800ms animation)               │
+│  ─────────────────────────────────────────────────────  │
+│  • extractConceptsFromQuestion()                        │
+│  • Keyword matching: includes('revenue'), ('product')   │
+│  • Output: Business layer concepts                      │
+│    - { name: 'Revenue', type: 'metric', layer: 'business' } │
+│    - { name: 'Products', type: 'dimension', layer: 'business' } │
+└───────────────────────┬─────────────────────────────────┘
+                        │
+                        ▼
+┌─────────────────────────────────────────────────────────┐
+│  STEP 2: Find Tables (1000ms animation)                 │
+│  ─────────────────────────────────────────────────────  │
+│  • findRelevantTables(concepts)                         │
+│  • Maps concepts to physical tables                     │
+│  • Output: [dim_products, fact_sales]                   │
+└───────────────────────┬─────────────────────────────────┘
+                        │
+                        ▼
+┌─────────────────────────────────────────────────────────┐
+│  STEP 3: Resolve Joins (800ms animation)                │
+│  ─────────────────────────────────────────────────────  │
+│  • resolveJoinPaths(tables)                             │
+│  • Discovers join relationships                         │
+│  • Output: [{ from: 'dim_products', to: 'fact_sales' }] │
+└───────────────────────┬─────────────────────────────────┘
+                        │
+                        ▼
+┌─────────────────────────────────────────────────────────┐
+│  STEP 4: Generate SQL (600ms animation)                 │
+│  ─────────────────────────────────────────────────────  │
+│  • Demo: generateDemoSQL() - Template matching          │
+│  • Live: POST /api/v1/context/generate                  │
+│  • Output: Complete SQL with JOINs, GROUP BY, ORDER BY  │
+└─────────────────────────────────────────────────────────┘
+```
+
+#### Visual Components
+
+**1. Step Progress Indicator** (Redesigned - Ring Style)
+```
+○ ────── ○ ────── ○ ────── ○     (Pending - subtle gray rings)
+◉ ══════ ○ ────── ○ ────── ○     (Active - cyan glowing ring)
+✓ ══════ ✓ ══════ ✓ ══════ ✓     (Complete - gradient border rings)
+```
+
+Features:
+- Transparent ring design (no filled squares)
+- Gradient borders (green → cyan → purple) for completed steps
+- Pulsing glow effect on active step
+- Animated connecting lines with gradient fill
+- Checkmarks with glow effect
+
+**2. Knowledge Graph Visualization** (vis.js)
+
+Real-time 4-layer hierarchical graph:
+```
+Business Layer (🟡)  →  Semantic Layer (🟣)  →  Catalog Layer (🟢)  →  Physical Layer (🔵)
+    [Revenue]       →   [Revenue Metric]     →    [fact_sales]     →  [analytics.fact_sales]
+    [Products]      →   [Products Metric]    →   [dim_products]    → [analytics.dim_products]
+```
+
+Layout configuration:
+```javascript
+layout: {
+    hierarchical: {
+        enabled: true,
+        direction: 'LR',      // Left to right
+        sortMethod: 'directed',
+        levelSeparation: 200,
+        nodeSpacing: 100
+    }
+}
+```
+
+**3. Generated SQL Display**
+
+Syntax-highlighted SQL with Prism.js:
+- Copy to clipboard button
+- Explanation section with query breakdown
+- Performance metrics (parse time, traversal time, nodes visited)
+
+**4. Context Package Viewer**
+
+Tabbed interface showing:
+- **Schema Tab**: Tables, columns, relationships
+- **Semantic Tab**: Metrics, dimensions, business terms
+- **Samples Tab**: Example queries, sample values
+- **Full Package Tab**: Complete JSON structure
+
+#### Demo Mode Implementation
+
+**Concept Extraction** (Keyword-based):
+```javascript
+extractConceptsFromQuestion() {
+    const q = this.question.toLowerCase();
+    const concepts = [];
+
+    if (q.includes('revenue') || q.includes('sales')) {
+        concepts.push({ name: 'Revenue', type: 'metric', layer: 'business' });
+    }
+    if (q.includes('product')) {
+        concepts.push({ name: 'Products', type: 'dimension', layer: 'business' });
+    }
+    // ... more patterns
+
+    return concepts;
+}
+```
+
+**Table Discovery** (Pattern matching):
+```javascript
+findRelevantTables(concepts) {
+    if (conceptNames.includes('product') || conceptNames.includes('revenue')) {
+        return [
+            { name: 'dim_products', schema: 'analytics' },
+            { name: 'fact_sales', schema: 'analytics' }
+        ];
+    }
+    // ... more mappings
+}
+```
+
+**SQL Generation** (Template-based):
+```javascript
+generateDemoSQL() {
+    const q = this.question.toLowerCase();
+
+    if (q.includes('top') && q.includes('product') && q.includes('revenue')) {
+        return `SELECT
+    p.product_name,
+    p.category,
+    SUM(s.revenue) as total_revenue,
+    COUNT(DISTINCT s.order_id) as order_count
+FROM analytics.fact_sales s
+JOIN analytics.dim_products p ON s.product_id = p.product_id
+JOIN analytics.dim_date d ON s.date_key = d.date_key
+WHERE d.fiscal_quarter = CURRENT_QUARTER()
+GROUP BY p.product_name, p.category
+ORDER BY total_revenue DESC
+LIMIT 10;`;
+    }
+    // 5 more query templates...
+}
+```
+
+#### Live Mode (API Integration)
+
+When connected to backend, calls:
+
+```http
+POST /api/v1/context/generate
+Content-Type: application/json
+
+{
+  "question": "What are our top-selling products by revenue?",
+  "include_schema": true,
+  "include_semantic": true,
+  "include_samples": true
+}
+```
+
+Expected response structure:
+```json
+{
+  "generated_sql": "SELECT ...",
+  "explanation": "This query joins...",
+  "context_package": {
+    "schema": { "tables": [...], "relationships": [...] },
+    "semantic": { "metrics": [...], "dimensions": [...] },
+    "samples": { "queries": [...], "values": {...} }
+  }
+}
+```
+
+#### Context Package Structure
+
+The demo generates a **Google Conversational Analytics** compatible package:
+
+```javascript
+{
+  schema: {
+    tables: [
+      {
+        name: 'fact_sales',
+        schema: 'analytics',
+        columns: [
+          { name: 'order_id', type: 'STRING', description: '...' },
+          { name: 'revenue', type: 'FLOAT64', description: '...' }
+        ],
+        row_count: 15000000
+      }
+    ],
+    relationships: [
+      { from: 'fact_sales.product_id',
+        to: 'dim_products.product_id',
+        type: 'MANY_TO_ONE' }
+    ]
+  },
+  semantic: {
+    metrics: [
+      { name: 'Total Revenue',
+        expression: 'SUM(revenue)',
+        description: '...' }
+    ],
+    dimensions: [
+      { name: 'Product', table: 'dim_products', key: 'product_id' }
+    ],
+    business_terms: [
+      { term: 'revenue', maps_to: 'fact_sales.revenue' }
+    ]
+  },
+  samples: {
+    queries: [
+      { question: 'Top products', sql: 'SELECT ...' }
+    ],
+    values: {
+      'dim_products.category': ['Electronics', 'Clothing', ...]
+    }
+  }
+}
+```
+
+#### Current Limitations (Demo Mode)
+
+| Component | Demo Implementation | Production Need |
+|-----------|-------------------|----------------|
+| NL Parsing | Keyword matching (`includes()`) | LLM or NLP library |
+| Table Discovery | Hardcoded mappings (~7 patterns) | Graph traversal queries |
+| Join Resolution | Sequential linking | FK discovery from graph |
+| SQL Generation | Template matching (5 templates) | LLM with context injection |
+| Confidence | Fixed scores | Probabilistic scoring |
+
+#### Example Questions Supported
+
+1. "What are our top-selling products by revenue this quarter?"
+2. "How many customers do we have in each region?"
+3. "Show me monthly sales trends for the past year"
+4. "How many active users did we have in the last 30 days?"
+5. "Customer count by region"
+
+#### Features Implemented
+
+✅ Animated 4-step processing pipeline
+✅ Real-time graph visualization (vis.js hierarchical layout)
+✅ SQL syntax highlighting (Prism.js)
+✅ Context package generation (Google Analytics format)
+✅ Copy SQL to clipboard
+✅ Download context as JSON
+✅ Performance metrics display
+✅ Demo/Live mode switching
+✅ Autocomplete suggestions
+✅ Example question quick-select
+✅ Ring-style step indicators (redesigned 2026-01-13)
+
+#### Tech Stack Details
+
+- **Alpine.js**: Reactive state management (~680 lines of JavaScript)
+- **vis.js**: Network graph visualization (hierarchical layout)
+- **Tailwind CSS**: Styling with glassmorphism effects
+- **Prism.js**: SQL syntax highlighting
+- **GSAP**: Smooth animations (referenced but not heavily used)
+
+#### Future Enhancements for Production
+
+1. **Real NL Parsing**
+   - Integrate LLM (OpenAI, Claude, Gemini)
+   - Extract entities, intent, filters
+   - Handle ambiguity and clarification questions
+
+2. **Graph-based Discovery**
+   - Query knowledge graph for relevant tables
+   - Use relationship scores from Discovery Engine
+   - Consider data quality, freshness, usage patterns
+
+3. **Smart Join Resolution**
+   - Traverse FK relationships in graph
+   - Find optimal join paths (shortest, most reliable)
+   - Handle multiple join path options
+
+4. **LLM SQL Generation**
+   - Use context package to prompt LLM
+   - Generate multiple SQL candidates
+   - Rank by confidence and validate
+
+5. **Personalization**
+   - User role-based context filtering
+   - Query history for pattern learning
+   - Preferred tables and join paths
+
+6. **Validation & Testing**
+   - Dry-run SQL validation
+   - Cost estimation (row scans)
+   - Result preview before execution
+
+#### Testing Status
+
+- ✅ Manual testing completed
+- ✅ All demo queries working
+- ✅ Graph visualization functional
+- ✅ Step animations working correctly
+- ⚠️ No automated tests (pure frontend demo)
+- ⚠️ No API endpoint implemented yet
+
+#### API Endpoint TODO
+
+To make this production-ready, implement:
+
+```python
+# knowledge_extraction/api/routers/context.py
+@router.post("/context/generate")
+async def generate_context(
+    request: ContextGenerationRequest,
+    storage: GraphStorageAdapter = Depends(get_storage)
+) -> ContextGenerationResponse:
+    """
+    Generate context package and SQL for natural language question.
+
+    1. Parse question (NLP/LLM)
+    2. Traverse graph to find relevant tables
+    3. Extract schema and semantic metadata
+    4. Generate SQL using LLM with context
+    5. Return with confidence scores
+    """
+    pass
+```
+
+**Summary**: The NL2SQL demo provides a fully functional prototype showcasing the end-to-end vision, with clear path to production implementation once LLM integration and graph-based discovery are added.
+
+---
+
+## Phase 15: Demo App Improvements & New Features
+
+**Status**: Planned
+**Priority**: High (discovered during demo testing 2026-01-13)
+**Reference**: docs/DEMO_ISSUES.md
+
+This phase consolidates all issues and enhancements discovered during demo testing. The demo apps are crucial for stakeholder presentations and validating the platform's value proposition.
+
+### Task 15.1: Fix Lineage Explorer (High Priority)
+
+**Page**: `demo-lineage.html`
+**Status**: Bug - Critical
+
+**Problems Identified**:
+1. Graph shows dots but **relationships/edges are not drawn**
+2. Tooltips show **"undefined undefined"** - missing name and type
+3. **Main/source node appears to be missing** - only related nodes shown
+4. Without the source node, edges cannot be drawn properly
+
+**Root Cause Analysis**:
+- API returns related nodes but NOT the queried entity itself
+- Node properties `name` and `type` not being passed correctly to vis.js
+- Edge source/target IDs may not match node IDs
+
+**Required Changes**:
+
+**A. API Changes** (`/lineage/{id}/upstream`, `/lineage/{id}/downstream`):
+```python
+# Expected response structure
+{
+  "source_entity": {
+    "id": "bigquery:project.dataset.fct_orders",
+    "name": "fct_orders",
+    "type": "table"
+  },
+  "upstream": [
+    {
+      "id": "bigquery:project.dataset.stg_orders",
+      "name": "stg_orders",
+      "type": "table",
+      "relationship": "DEPENDS_ON"
+    }
+  ],
+  "edges": [
+    {"from": "source_id", "to": "target_id", "label": "DEPENDS_ON"}
+  ]
+}
+```
+
+**B. Frontend Changes**:
+1. Add source node to vis.js dataset before adding related nodes
+2. Ensure all nodes have `name` and `type` properties populated
+3. Fix edge references to use correct node IDs
+
+**Acceptance Criteria**:
+- [ ] Source entity appears as central node in graph
+- [ ] All edges are drawn connecting source to related nodes
+- [ ] Tooltips show entity name and type (not "undefined undefined")
+- [ ] Both upstream and downstream directions work correctly
+
+---
+
+### Task 15.2: NL2SQL Graph Integration Verification (High Priority)
+
+**Page**: `demo-nl2sql.html`
+**Status**: Verification Required
+
+**Questions to Verify**:
+1. Does NL2SQL actually consume extracted graph information?
+2. Is the graph data sent to LLM to construct SQL?
+3. Does the query parsing use the graph to understand user intent?
+
+**Expected Behavior**:
+- User query should be parsed using graph entities (tables, columns, glossary terms)
+- Context package should include relevant graph nodes from Neo4j
+- LLM should receive graph context to generate accurate SQL
+
+**Enhancement if Not Implemented**:
+- Match user terms to glossary terms in graph
+- Identify relevant tables/columns from graph traversal
+- Use semantic relationships to disambiguate queries
+
+**Implementation Approach**:
+```python
+# Context generation flow
+1. Parse user query → extract concepts (e.g., "revenue", "customers", "top")
+2. Match concepts to glossary terms in Neo4j
+3. Traverse APPLIES_TO relationships to find columns
+4. Follow HAS_COLUMN ← to find parent tables
+5. Rank tables by relevance score
+6. Build context package with graph-derived metadata
+7. Send to LLM for SQL generation
+```
+
+**Acceptance Criteria**:
+- [ ] API endpoint queries Neo4j for relevant entities
+- [ ] Context package contains entities from extracted graph
+- [ ] LLM receives graph-derived schema and semantic info
+
+---
+
+### Task 15.3: Add LLM Statistics to NL2SQL (Medium Priority)
+
+**Page**: `demo-nl2sql.html`
+**Status**: Enhancement
+
+**Description**:
+The Performance Metrics section should display LLM-related statistics to help users understand the query generation process.
+
+**Required Metrics**:
+- **Token Usage**:
+  - Input tokens (prompt size)
+  - Output tokens (response size)
+  - Total tokens consumed
+- **Timing**:
+  - Time to first token
+  - Total generation time
+  - Graph traversal time vs LLM time breakdown
+- **Model Information**:
+  - Model name/ID used (e.g., `gpt-4`, `claude-3-sonnet`)
+  - Model provider
+  - Temperature/parameters used
+
+**Example Display**:
+```
+Performance Metrics
+├── Graph Traversal: 45ms
+├── LLM Generation: 1.2s
+│   ├── Model: gpt-4-turbo
+│   ├── Input Tokens: 2,450
+│   ├── Output Tokens: 180
+│   └── Total Tokens: 2,630
+└── Total Time: 1.25s
+```
+
+**Implementation Notes**:
+- API should return LLM metadata in response
+- Frontend should display in collapsible metrics panel
+- Consider cost estimation based on token usage
+
+**Acceptance Criteria**:
+- [ ] API response includes `llm_stats` object
+- [ ] Frontend displays token counts and timing
+- [ ] Model name and provider shown
+
+---
+
+### Task 15.4: NL2SQL Graph Traversal Explanation & Interactivity (High Priority)
+
+**Page**: `demo-nl2sql.html`
+**Status**: Enhancement
+
+**Description**:
+The Graph Traversal visualization should explain the actual traversal algorithm used and make nodes interactive.
+
+**A. Algorithm Explanation (Below Graph)**:
+Display actual traversal logic used, for example:
+```
+Traversal Algorithm: Breadth-First Search with Semantic Weighting
+
+Steps Taken:
+1. Parsed query → Extracted concepts: ["revenue", "customers", "top"]
+2. Matched "revenue" → glossary_term:revenue (confidence: 0.95)
+3. Traversed APPLIES_TO → Found 3 linked columns
+4. Followed HAS_COLUMN ← to parent tables
+5. Ranked tables by relevance score:
+   - fct_orders (0.92) - contains revenue metrics
+   - dim_customers (0.87) - contains customer data
+6. Discovered join path via customer_id foreign key
+
+Nodes Visited: 12 | Edges Traversed: 18 | Max Depth: 4
+```
+
+**B. Interactive Nodes**:
+- **Hover (Tooltip)**: Limited info
+  - Entity name
+  - Entity type
+  - Relevance score
+
+- **Click (Full Metadata Panel)**: Complete details
+  - All properties from Neo4j
+  - Connected relationships
+  - Why this node was included in traversal
+  - Confidence/relevance scores
+
+**Example Node Metadata (on click)**:
+```json
+{
+  "id": "bigquery:project.dataset.fct_orders",
+  "type": "table",
+  "name": "fct_orders",
+  "properties": {
+    "row_count": 100000,
+    "columns": ["order_id", "customer_id", "revenue"],
+    "description": "Fact table for order transactions"
+  },
+  "traversal_info": {
+    "depth": 2,
+    "path": ["glossary:revenue", "column:total_revenue", "table:fct_orders"],
+    "relevance_score": 0.92,
+    "reason": "Contains 'revenue' column matching query concept"
+  }
+}
+```
+
+**Implementation Notes**:
+- API must return traversal path with explanation
+- Each node in response should include full metadata
+- Frontend should use vis.js events for hover/click
+- Consider animated step-by-step replay of traversal
+
+**Acceptance Criteria**:
+- [ ] Algorithm explanation appears below graph
+- [ ] Hover shows tooltip with name/type/score
+- [ ] Click opens metadata panel with full details
+- [ ] Traversal path is explained step-by-step
+
+---
+
+### Task 15.5: Fix Layers Demo Interactivity (Medium Priority)
+
+**Page**: `demo-layers.html`
+**Status**: Bug
+
+**Problems Identified**:
+- Clicking "View All" just closes the layer tab
+- Clicking on individual terms just closes the tab
+- No drill-down or detail view is shown
+
+**Expected Behavior**:
+- "View All" should show full list of entities in that layer
+- Clicking a term should show entity details
+- Should be able to explore relationships from entity
+
+**Root Cause**:
+Likely missing click handlers or incorrect element targeting in Alpine.js/JavaScript.
+
+**Required Changes**:
+1. Add proper click handlers to entity cards
+2. Implement entity detail modal/panel
+3. Add "View All" modal showing paginated entity list
+4. Connect to API endpoints for data
+
+**Acceptance Criteria**:
+- [ ] "View All" shows all entities in a layer
+- [ ] Clicking entity shows details modal
+- [ ] Entity modal shows properties and relationships
+- [ ] Navigation works without closing tabs
+
+---
+
+### Task 15.6: Fix Similarity Demo Issues (Medium Priority)
+
+**Page**: `demo-similarity.html`
+**Status**: Bug
+
+**Issue A: Search Suggestions Z-Index**:
+- Search suggestions dropdown appears BEHIND other page elements
+- Should overlay on top of all content
+
+**Fix**:
+```css
+.suggestions-dropdown {
+    z-index: 1000;
+    position: absolute;
+}
+```
+
+**Issue B: Find Similar Entities Returns No Results**:
+- Clicking "Find Similar Entities" doesn't return any results
+- Needs verification:
+  - Is the API endpoint working?
+  - Is there similar entity data in the graph?
+  - Are the similarity algorithms implemented?
+
+**Action Required**:
+- Test API: `GET /api/v1/similarity/entities/{id}/similar`
+- Check if similarity relationships exist in Neo4j
+- Verify similarity calculation logic
+
+**Acceptance Criteria**:
+- [ ] Suggestions dropdown appears on top of all elements
+- [ ] Find Similar Entities returns results for known entities
+- [ ] Similarity scores displayed correctly
+
+---
+
+### Task 15.7: Add Graph Explorer Demo Page (Medium Priority)
+
+**Page**: New - `demo-graph-explorer.html`
+**Status**: New Feature
+
+**Description**:
+Create a dedicated Graph Explorer demo page for interactive graph visualization.
+
+**Proposed Features**:
+- Full-screen graph canvas
+- Entity type color legend
+- Search bar with autocomplete
+- Filter checkboxes by entity type
+- Node click → show properties panel
+- Edge click → show relationship details
+- Zoom/pan controls
+- Export graph view as image
+
+**Tech Stack**:
+- vis.js for graph rendering
+- Alpine.js for state management
+- Tailwind CSS for styling
+
+**API Endpoints Needed**:
+- `GET /api/v1/graph/nodes?type=&limit=` - Get nodes
+- `GET /api/v1/graph/neighbors/{id}?depth=` - Get neighborhood
+- `GET /api/v1/graph/search?q=` - Search entities
+
+**Acceptance Criteria**:
+- [ ] Graph renders with color-coded entity types
+- [ ] Search finds and highlights nodes
+- [ ] Filters show/hide entity types
+- [ ] Click shows node/edge details
+- [ ] Zoom and pan work smoothly
+- [ ] Can export view as PNG
+
+---
+
+### Task 15.8: Talk to My Data Model - Conversational Q&A (High Priority)
+
+**Page**: New - `demo-chat.html` or `demo-ask.html`
+**Status**: New Feature
+
+**Description**:
+Create a conversational interface where users can ask any question about their documented data model. The system uses the knowledge graph to answer questions about tables, columns, relationships, lineage, business terms, and data quality.
+
+**Example Questions**:
+- "What tables contain customer information?"
+- "How is revenue calculated?"
+- "What is the lineage of the fct_orders table?"
+- "Which columns are marked as PII?"
+- "What business terms are related to 'churn'?"
+- "Show me all tables that depend on raw_customers"
+- "What's the difference between dim_customers and stg_customers?"
+- "Which tables have the most relationships?"
+- "Explain the data flow from raw to mart layer"
+- "What columns should I join on to connect orders and products?"
+
+**Required Components**:
+
+**A. Chat Interface**:
+- Clean chat UI with message history
+- User input with send button
+- Typing indicator while processing
+- Markdown rendering for responses
+- Code syntax highlighting for SQL/Cypher
+
+**B. Backend Processing**:
+1. **Query Understanding**: Parse user question, identify intent
+2. **Graph Query**: Generate Cypher to retrieve relevant context
+3. **LLM Response**: Send context + question to LLM for natural language answer
+4. **Source Attribution**: Show which graph nodes informed the answer
+
+**C. Response Types**:
+- Text explanations with entity references
+- Mini visualizations (lineage snippets, relationship diagrams)
+- Tables for listing results
+- Links to explore entities in detail
+
+**API Endpoint**:
+```python
+POST /api/v1/chat/ask
+{
+  "question": "What tables contain customer data?",
+  "conversation_id": "optional-for-context",
+  "include_sources": true
+}
+
+Response:
+{
+  "answer": "There are 3 tables containing customer data:\n\n1. **dim_customers** - Main customer dimension...",
+  "sources": [
+    {"id": "table:dim_customers", "relevance": 0.95},
+    {"id": "table:stg_customers", "relevance": 0.82},
+    {"id": "table:raw_customers", "relevance": 0.78}
+  ],
+  "cypher_used": "MATCH (t:Entity {type: 'table'})...",
+  "llm_stats": {
+    "model": "gpt-4",
+    "tokens": 1250,
+    "time_ms": 890
+  }
+}
+```
+
+**Key Differentiator from NL2SQL**:
+- NL2SQL: "Generate SQL to answer this business question against the data"
+- Talk to Data Model: "Tell me about my data model itself" (metadata questions)
+
+**Implementation Notes**:
+- Use RAG pattern: Retrieve from graph → Augment prompt → Generate response
+- Cache common questions for performance
+- Support follow-up questions with conversation context
+- Show confidence scores for answers
+- Allow users to upvote/downvote answers for improvement
+
+**Acceptance Criteria**:
+- [ ] Chat interface renders with message history
+- [ ] Questions about data model return accurate answers
+- [ ] Sources are attributed and clickable
+- [ ] LLM stats displayed
+- [ ] Follow-up questions work with context
+- [ ] Markdown and code rendering works
+
+---
+
+### Phase 15 Summary
+
+| Task | Priority | Type | Page | Est. Effort |
+|------|----------|------|------|-------------|
+| 15.1 | High | Bug Fix | demo-lineage.html | 4 hours |
+| 15.2 | High | Verification/Enhancement | demo-nl2sql.html | 8 hours |
+| 15.3 | Medium | Enhancement | demo-nl2sql.html | 4 hours |
+| 15.4 | High | Enhancement | demo-nl2sql.html | 8 hours |
+| 15.5 | Medium | Bug Fix | demo-layers.html | 4 hours |
+| 15.6 | Medium | Bug Fix | demo-similarity.html | 4 hours |
+| 15.7 | Medium | New Feature | demo-graph-explorer.html | 12 hours |
+| 15.8 | High | New Feature | demo-chat.html | 24 hours |
+
+**Total Estimated Effort**: ~68 hours (~2 weeks)
+
+**Dependencies**:
+- Tasks 15.2-15.4 require LLM integration (OpenAI or Claude API)
+- Task 15.8 requires LLM integration + RAG implementation
+- All tasks require API endpoints to be functional
+
+**Testing Strategy**:
+- Manual testing for all frontend changes
+- API endpoint testing with Postman/curl
+- Integration tests for graph queries
+- E2E tests with Playwright (optional)
+
+---
+
+*Phase 15 added: 2026-01-13*
+*Reference: docs/DEMO_ISSUES.md*
