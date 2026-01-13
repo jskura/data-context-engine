@@ -1,0 +1,229 @@
+"""
+NL2SQL Service - Main Application
+
+A transparent, intelligent NL2SQL system that understands data models
+and learns over time using Google Gemini and the Knowledge Graph.
+
+Run with:
+    uvicorn nl2sql_service.main:app --host 0.0.0.0 --port 8001 --reload
+"""
+
+import os
+import sys
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
+
+# Add project root to path
+project_root = Path(__file__).parent.parent
+sys.path.insert(0, str(project_root))
+
+from nl2sql_service.config import get_config
+from nl2sql_service.api.dependencies import initialize_all, shutdown_all
+from nl2sql_service.api.routers import (
+    parse_router,
+    traverse_router,
+    context_router,
+    generate_router,
+    validate_router,
+    pipeline_router,
+    session_router,
+    feedback_router,
+)
+
+
+# =============================================================================
+# Lifespan Management
+# =============================================================================
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """
+    Application lifespan manager.
+
+    Initializes and shuts down all service dependencies.
+    """
+    print("=" * 60)
+    print("NL2SQL Service Starting...")
+    print("=" * 60)
+
+    config = get_config()
+    print(f"  Gemini Model: {config.gemini.model}")
+    print(f"  Graph API: {config.graph_api.base_url}")
+    print(f"  BigQuery Project: {config.bigquery.project_id or 'Not configured'}")
+    print(f"  Neo4j: {config.neo4j.uri}")
+
+    # Initialize dependencies
+    try:
+        await initialize_all()
+        print("  Dependencies initialized successfully")
+    except Exception as e:
+        print(f"  Warning: Some dependencies failed to initialize: {e}")
+        print("  Service will run with limited functionality")
+
+    print("=" * 60)
+    print(f"NL2SQL Service ready at http://{config.host}:{config.port}")
+    print("=" * 60)
+
+    yield
+
+    # Shutdown
+    print("NL2SQL Service shutting down...")
+    await shutdown_all()
+    print("NL2SQL Service stopped")
+
+
+# =============================================================================
+# FastAPI Application
+# =============================================================================
+
+app = FastAPI(
+    title="NL2SQL Service",
+    description="""
+    Natural Language to SQL generation service.
+
+    A transparent, intelligent system that:
+    - Understands business context through the Knowledge Graph
+    - Generates SQL using Google Gemini with multi-turn refinement
+    - Learns from user feedback over time
+    - Provides full transparency at every step
+
+    ## Pipeline Stages
+
+    1. **Parse** (`/api/v1/nl2sql/parse`) - Extract business concepts
+    2. **Traverse** (`/api/v1/nl2sql/traverse`) - Find relevant tables in graph
+    3. **Context** (`/api/v1/nl2sql/context`) - Build LLM context package
+    4. **Generate** (`/api/v1/nl2sql/generate`) - Create SQL with Gemini
+    5. **Validate** (`/api/v1/nl2sql/validate`) - Dry-run against BigQuery
+
+    Or use `/api/v1/nl2sql/pipeline` for the full pipeline in one call.
+
+    ## Features
+
+    - **Full Transparency**: See every step of the process
+    - **Clarifying Questions**: Interactive disambiguation
+    - **Session Memory**: Context carried across queries
+    - **User Profiles**: Personalized preferences
+    - **Feedback Loop**: Improve with usage
+    """,
+    version="0.1.0",
+    docs_url="/docs",
+    redoc_url="/redoc",
+    lifespan=lifespan
+)
+
+
+# =============================================================================
+# CORS Middleware
+# =============================================================================
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # Allow all origins for demo
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# =============================================================================
+# API Routers
+# =============================================================================
+
+API_PREFIX = "/api/v1/nl2sql"
+
+app.include_router(parse_router, prefix=API_PREFIX)
+app.include_router(traverse_router, prefix=API_PREFIX)
+app.include_router(context_router, prefix=API_PREFIX)
+app.include_router(generate_router, prefix=API_PREFIX)
+app.include_router(validate_router, prefix=API_PREFIX)
+app.include_router(pipeline_router, prefix=API_PREFIX)
+app.include_router(session_router, prefix=API_PREFIX)
+app.include_router(feedback_router, prefix=API_PREFIX)
+
+
+# =============================================================================
+# Health Check
+# =============================================================================
+
+@app.get("/health")
+async def health_check():
+    """Service health check."""
+    config = get_config()
+    return {
+        "status": "healthy",
+        "service": "nl2sql",
+        "version": "0.1.0",
+        "config": {
+            "gemini_model": config.gemini.model,
+            "graph_api": config.graph_api.base_url,
+            "bigquery_project": config.bigquery.project_id or "not configured"
+        }
+    }
+
+
+@app.get("/")
+async def root():
+    """Root endpoint with service info."""
+    return {
+        "service": "NL2SQL Service",
+        "version": "0.1.0",
+        "docs": "/docs",
+        "health": "/health",
+        "pipeline": "/api/v1/nl2sql/pipeline"
+    }
+
+
+# =============================================================================
+# Error Handlers
+# =============================================================================
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    """Global exception handler."""
+    return JSONResponse(
+        status_code=500,
+        content={
+            "error_code": "INTERNAL_ERROR",
+            "error_message": str(exc),
+            "path": str(request.url)
+        }
+    )
+
+
+# =============================================================================
+# Static Files (Demo UI)
+# =============================================================================
+
+# Serve browser directory for demo UI
+browser_dir = project_root / "browser"
+if browser_dir.exists():
+    app.mount("/demo", StaticFiles(directory=str(browser_dir), html=True), name="demo")
+
+    @app.get("/demo-nl2sql")
+    async def serve_demo():
+        """Serve the NL2SQL demo page."""
+        demo_file = browser_dir / "demo-nl2sql-v2.html"
+        if demo_file.exists():
+            return FileResponse(demo_file)
+        return {"error": "Demo page not found. Run: python browser/serve.py"}
+
+
+# =============================================================================
+# Main Entry Point
+# =============================================================================
+
+if __name__ == "__main__":
+    import uvicorn
+
+    config = get_config()
+    uvicorn.run(
+        "nl2sql_service.main:app",
+        host=config.host,
+        port=config.port,
+        reload=config.debug
+    )
