@@ -9,6 +9,16 @@ import os
 from dataclasses import dataclass, field
 from typing import Optional
 from functools import lru_cache
+from pathlib import Path
+
+# Load .env file from project root
+try:
+    from dotenv import load_dotenv
+    env_path = Path(__file__).parent.parent / ".env"
+    if env_path.exists():
+        load_dotenv(env_path)
+except ImportError:
+    pass  # dotenv not installed, rely on system environment
 
 
 @dataclass

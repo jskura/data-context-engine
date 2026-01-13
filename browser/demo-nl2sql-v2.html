@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NL2SQL Demo - Transparent SQL Generation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    animation: {
+                        'float': 'float 6s ease-in-out infinite',
+                        'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'gradient': 'gradient 8s ease infinite',
+                        'slide-up': 'slideUp 0.5s ease-out',
+                        'fade-in': 'fadeIn 0.8s ease-out',
+                        'glow': 'glow 2s ease-in-out infinite alternate',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0px)' },
+                            '50%': { transform: 'translateY(-10px)' },
+                        },
+                        gradient: {
+                            '0%, 100%': { backgroundPosition: '0% 50%' },
+                            '50%': { backgroundPosition: '100% 50%' },
+                        },
+                        slideUp: {
+                            '0%': { transform: 'translateY(20px)', opacity: '0' },
+                            '100%': { transform: 'translateY(0)', opacity: '1' },
+                        },
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        glow: {
+                            '0%': { boxShadow: '0 0 20px rgba(99, 102, 241, 0.3)' },
+                            '100%': { boxShadow: '0 0 40px rgba(99, 102, 241, 0.6)' },
+                        },
+                    },
+                },
+            },
+        }
+    </script>
+    <style>
+        html {
+            background: linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 50%, #0f0f1a 100%);
+            min-height: 100vh;
+        }
+        body {
+            background: transparent;
+            min-height: 100vh;
+        }
+        .hero-gradient {
+            background: radial-gradient(ellipse at 50% 0%, rgba(102, 126, 234, 0.15) 0%, transparent 50%),
+                        radial-gradient(ellipse at 80% 50%, rgba(118, 75, 162, 0.1) 0%, transparent 40%),
+                        radial-gradient(ellipse at 20% 80%, rgba(240, 147, 251, 0.08) 0%, transparent 40%);
+        }
+        .glass {
+            background: rgba(255, 255, 255, 0.03) !important;
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .glass-strong {
+            background: rgba(255, 255, 255, 0.06);
+            backdrop-filter: blur(30px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .gradient-text {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+            background-size: 200% 200%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: gradient 8s ease infinite;
+        }
+        .gradient-border {
+            position: relative;
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.1), rgba(118, 75, 162, 0.1));
+        }
+        .gradient-border::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            padding: 1px;
+            background: linear-gradient(135deg, #667eea, #764ba2, #f093fb);
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask-composite: exclude;
+            opacity: 0.5;
+        }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* SQL code highlighting */
+        .sql-output {
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .sql-output pre {
+            color: #a5d6ff;
+            text-shadow: 0 0 10px rgba(165, 214, 255, 0.3);
+        }
+
+        /* Concept colors */
+        .concept-entity { background: rgba(96, 165, 250, 0.2); border-color: rgba(96, 165, 250, 0.5); color: #93c5fd; }
+        .concept-metric { background: rgba(52, 211, 153, 0.2); border-color: rgba(52, 211, 153, 0.5); color: #6ee7b7; }
+        .concept-temporal { background: rgba(251, 191, 36, 0.2); border-color: rgba(251, 191, 36, 0.5); color: #fcd34d; }
+        .concept-ranking { background: rgba(192, 132, 252, 0.2); border-color: rgba(192, 132, 252, 0.5); color: #d8b4fe; }
+        .concept-dimension { background: rgba(244, 114, 182, 0.2); border-color: rgba(244, 114, 182, 0.5); color: #f9a8d4; }
+        .concept-filter { background: rgba(129, 140, 248, 0.2); border-color: rgba(129, 140, 248, 0.5); color: #a5b4fc; }
+
+        /* Pipeline step states */
+        .step-pending { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.1); }
+        .step-active { background: rgba(99, 102, 241, 0.3); border-color: rgba(99, 102, 241, 0.6); animation: pulse 2s infinite; }
+        .step-completed { background: rgba(52, 211, 153, 0.2); border-color: rgba(52, 211, 153, 0.5); }
+        .step-error { background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.5); }
+    </style>
+</head>
+<body class="font-sans text-white min-h-screen hero-gradient" x-data="nl2sqlApp()">
+    <!-- Header -->
+    <header class="pt-8 pb-4 px-4">
+        <div class="max-w-7xl mx-auto text-center">
+            <h1 class="text-4xl md:text-5xl font-bold mb-2">
+                <span class="gradient-text">NL2SQL</span>
+            </h1>
+            <p class="text-gray-400 text-lg">Transparent, Intelligent SQL Generation</p>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 py-6">
+        <!-- Input Section -->
+        <div class="glass rounded-2xl p-6 mb-6">
+            <div class="flex flex-col md:flex-row gap-4">
+                <div class="flex-1">
+                    <textarea
+                        x-model="question"
+                        @keydown.enter.meta="runPipeline()"
+                        @keydown.enter.ctrl="runPipeline()"
+                        placeholder="Ask a question about your data..."
+                        class="w-full bg-black/30 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 resize-none font-sans"
+                        rows="2"
+                    ></textarea>
+                </div>
+                <div class="flex items-start">
+                    <button
+                        @click="runPipeline()"
+                        :disabled="isRunning"
+                        class="px-6 py-3 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 disabled:from-gray-600 disabled:to-gray-600 rounded-xl font-semibold transition-all duration-200 flex items-center gap-2 whitespace-nowrap"
+                    >
+                        <template x-if="!isRunning">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <polygon points="5 3 19 12 5 21 5 3" stroke-width="2" stroke-linejoin="round"/>
+                            </svg>
+                        </template>
+                        <template x-if="isRunning">
+                            <svg class="w-5 h-5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <circle cx="12" cy="12" r="10" stroke-width="2" stroke-dasharray="60" stroke-dashoffset="20"/>
+                            </svg>
+                        </template>
+                        <span x-text="isRunning ? 'Processing...' : 'Generate SQL'"></span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Sample Questions -->
+            <div class="mt-4 flex flex-wrap gap-2">
+                <span class="text-gray-500 text-sm">Try:</span>
+                <template x-for="sample in sampleQuestions">
+                    <button
+                        @click="question = sample"
+                        class="px-3 py-1 text-sm bg-white/5 hover:bg-white/10 border border-white/10 rounded-full text-gray-300 transition-colors"
+                        x-text="sample.split(' ').slice(0, 4).join(' ') + '...'"
+                    ></button>
+                </template>
+            </div>
+        </div>
+
+        <!-- Pipeline Steps -->
+        <div class="flex flex-wrap justify-center gap-2 mb-6">
+            <template x-for="(step, index) in pipelineSteps">
+                <div
+                    class="px-4 py-2 rounded-xl border flex items-center gap-2 transition-all duration-300"
+                    :class="getStepClass(step.status)"
+                >
+                    <span class="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center text-sm font-medium" x-text="index + 1"></span>
+                    <span class="font-medium" x-text="step.name"></span>
+                    <template x-if="step.status === 'completed'">
+                        <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                        </svg>
+                    </template>
+                    <template x-if="step.status === 'active'">
+                        <div class="w-4 h-4 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin"></div>
+                    </template>
+                </div>
+            </template>
+        </div>
+
+        <!-- Main Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Left Column: Results -->
+            <div class="space-y-6">
+                <!-- SQL Output -->
+                <div class="glass rounded-2xl overflow-hidden">
+                    <div class="px-6 py-4 border-b border-white/10 flex items-center gap-3">
+                        <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <polyline points="16 18 22 12 16 6" stroke-width="2"/>
+                            <polyline points="8 6 2 12 8 18" stroke-width="2"/>
+                        </svg>
+                        <h2 class="font-semibold">Generated SQL</h2>
+                    </div>
+                    <div class="p-6">
+                        <template x-if="!result.sql && !isRunning">
+                            <p class="text-gray-500">Enter a question and click "Generate SQL" to see results.</p>
+                        </template>
+                        <template x-if="result.sql">
+                            <div>
+                                <div class="sql-output rounded-xl p-4 overflow-x-auto">
+                                    <pre class="font-mono text-sm whitespace-pre-wrap" x-text="result.sql"></pre>
+                                </div>
+
+                                <!-- Explanation -->
+                                <div x-show="result.explanation" class="mt-4 p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-xl">
+                                    <p class="text-emerald-300 text-sm whitespace-pre-wrap" x-text="result.explanation"></p>
+                                </div>
+
+                                <!-- Confidence -->
+                                <div class="mt-4 flex items-center gap-4">
+                                    <span class="text-gray-400 text-sm">Confidence:</span>
+                                    <div class="flex-1 h-2 bg-white/10 rounded-full overflow-hidden">
+                                        <div
+                                            class="h-full rounded-full transition-all duration-500"
+                                            :class="result.confidence >= 0.8 ? 'bg-emerald-500' : result.confidence >= 0.6 ? 'bg-amber-500' : 'bg-red-500'"
+                                            :style="`width: ${result.confidence * 100}%`"
+                                        ></div>
+                                    </div>
+                                    <span class="text-white font-medium" x-text="Math.round(result.confidence * 100) + '%'"></span>
+                                </div>
+
+                                <!-- Feedback -->
+                                <div class="mt-4 pt-4 border-t border-white/10 flex items-center gap-4">
+                                    <span class="text-gray-400 text-sm">Was this helpful?</span>
+                                    <button @click="submitFeedback(1)" class="px-4 py-2 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/30 rounded-lg text-emerald-300 text-sm flex items-center gap-2 transition-colors">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/>
+                                        </svg>
+                                        Yes
+                                    </button>
+                                    <button @click="submitFeedback(-1)" class="px-4 py-2 bg-red-500/20 hover:bg-red-500/30 border border-red-500/30 rounded-lg text-red-300 text-sm flex items-center gap-2 transition-colors">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/>
+                                        </svg>
+                                        No
+                                    </button>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Clarification Card -->
+                <div x-show="clarification" x-transition class="glass rounded-2xl overflow-hidden border-2 border-amber-500/30">
+                    <div class="px-6 py-4 border-b border-white/10 bg-amber-500/10 flex items-center gap-3">
+                        <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <circle cx="12" cy="12" r="10" stroke-width="2"/>
+                            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" stroke-width="2"/>
+                            <line x1="12" y1="17" x2="12.01" y2="17" stroke-width="2"/>
+                        </svg>
+                        <h2 class="font-semibold text-amber-300">Clarification Needed</h2>
+                    </div>
+                    <div class="p-6">
+                        <p class="font-medium mb-4" x-text="clarification?.question"></p>
+                        <div class="space-y-2">
+                            <template x-for="option in clarification?.options || []">
+                                <button
+                                    @click="selectClarification(option.value)"
+                                    class="w-full p-4 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-indigo-500/30 rounded-xl text-left transition-all"
+                                >
+                                    <div class="font-medium" x-text="option.label"></div>
+                                    <div class="text-sm text-gray-400" x-text="option.description"></div>
+                                </button>
+                            </template>
+                        </div>
+                        <p class="mt-4 text-sm text-gray-500">
+                            Round <span x-text="clarification?.round"></span> of <span x-text="clarification?.max_rounds"></span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Execution Plan -->
+                <div class="glass rounded-2xl overflow-hidden" x-show="validation">
+                    <div class="px-6 py-4 border-b border-white/10 flex items-center gap-3">
+                        <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path d="M12 20V10M18 20V4M6 20v-4" stroke-width="2" stroke-linecap="round"/>
+                        </svg>
+                        <h2 class="font-semibold">Execution Plan</h2>
+                    </div>
+                    <div class="p-6">
+                        <template x-if="validation?.execution_plan">
+                            <div>
+                                <div class="grid grid-cols-2 gap-4 mb-4">
+                                    <div class="p-4 bg-white/5 rounded-xl text-center">
+                                        <div class="text-2xl font-bold text-indigo-400" x-text="((validation.execution_plan.estimated_bytes_processed || 0) / 1e9).toFixed(2) + ' GB'"></div>
+                                        <div class="text-sm text-gray-400">Data Scanned</div>
+                                    </div>
+                                    <div class="p-4 bg-white/5 rounded-xl text-center">
+                                        <div class="text-2xl font-bold text-emerald-400" x-text="'$' + (validation.execution_plan.estimated_cost_usd || 0).toFixed(4)"></div>
+                                        <div class="text-sm text-gray-400">Estimated Cost</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                        <template x-if="validation?.suggestions?.length > 0">
+                            <div class="mt-4">
+                                <p class="text-sm text-gray-400 mb-2">Suggestions:</p>
+                                <ul class="space-y-1">
+                                    <template x-for="suggestion in validation.suggestions">
+                                        <li class="text-sm text-amber-300 flex items-start gap-2">
+                                            <span class="text-amber-500">!</span>
+                                            <span x-text="suggestion"></span>
+                                        </li>
+                                    </template>
+                                </ul>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Transparency -->
+            <div class="space-y-6">
+                <!-- Tabs -->
+                <div class="glass rounded-2xl overflow-hidden">
+                    <div class="px-6 py-4 border-b border-white/10 flex items-center gap-3">
+                        <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <circle cx="12" cy="12" r="3" stroke-width="2"/>
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" stroke-width="2"/>
+                        </svg>
+                        <h2 class="font-semibold">Pipeline Transparency</h2>
+                    </div>
+
+                    <!-- Tab Buttons -->
+                    <div class="flex border-b border-white/10">
+                        <button
+                            @click="activeTab = 'concepts'"
+                            :class="activeTab === 'concepts' ? 'text-white border-indigo-500 bg-indigo-500/10' : 'text-gray-400 border-transparent hover:text-white'"
+                            class="flex-1 px-4 py-3 border-b-2 transition-colors font-medium"
+                        >Concepts</button>
+                        <button
+                            @click="activeTab = 'traversal'"
+                            :class="activeTab === 'traversal' ? 'text-white border-indigo-500 bg-indigo-500/10' : 'text-gray-400 border-transparent hover:text-white'"
+                            class="flex-1 px-4 py-3 border-b-2 transition-colors font-medium"
+                        >Traversal</button>
+                        <button
+                            @click="activeTab = 'llm'"
+                            :class="activeTab === 'llm' ? 'text-white border-indigo-500 bg-indigo-500/10' : 'text-gray-400 border-transparent hover:text-white'"
+                            class="flex-1 px-4 py-3 border-b-2 transition-colors font-medium"
+                        >LLM Trace</button>
+                    </div>
+
+                    <div class="p-6">
+                        <!-- Concepts Tab -->
+                        <div x-show="activeTab === 'concepts'">
+                            <template x-if="concepts.length === 0">
+                                <p class="text-gray-500">Extracted concepts will appear here.</p>
+                            </template>
+                            <template x-if="concepts.length > 0">
+                                <div class="flex flex-wrap gap-2">
+                                    <template x-for="concept in concepts">
+                                        <span
+                                            class="px-3 py-1.5 rounded-lg border text-sm font-medium"
+                                            :class="getConceptClass(concept.type)"
+                                        >
+                                            <span x-text="concept.text"></span>
+                                            <span class="opacity-60 ml-1" x-text="'(' + concept.type.toLowerCase() + ')'"></span>
+                                        </span>
+                                    </template>
+                                </div>
+                            </template>
+                        </div>
+
+                        <!-- Traversal Tab -->
+                        <div x-show="activeTab === 'traversal'">
+                            <template x-if="!traversal">
+                                <p class="text-gray-500">Graph traversal details will appear here.</p>
+                            </template>
+                            <template x-if="traversal">
+                                <div class="space-y-4">
+                                    <div class="grid grid-cols-2 gap-4">
+                                        <div class="p-3 bg-white/5 rounded-lg">
+                                            <div class="text-xs text-gray-400">Algorithm</div>
+                                            <div class="font-medium" x-text="traversal.traversal_path?.algorithm"></div>
+                                        </div>
+                                        <div class="p-3 bg-white/5 rounded-lg">
+                                            <div class="text-xs text-gray-400">Nodes Visited</div>
+                                            <div class="font-medium" x-text="traversal.traversal_path?.statistics?.nodes_visited"></div>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <div class="text-sm text-gray-400 mb-2">Tables Found:</div>
+                                        <div class="space-y-2">
+                                            <template x-for="table in traversal.tables_found || []">
+                                                <div class="p-3 bg-white/5 rounded-lg">
+                                                    <div class="font-medium text-indigo-300" x-text="table.name"></div>
+                                                    <div class="text-sm text-gray-400" x-text="table.reason"></div>
+                                                    <div class="text-xs text-emerald-400 mt-1" x-text="'Score: ' + Math.round(table.relevance_score * 100) + '%'"></div>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </div>
+
+                                    <div x-show="traversal.join_paths?.length > 0">
+                                        <div class="text-sm text-gray-400 mb-2">Join Paths:</div>
+                                        <div class="space-y-2">
+                                            <template x-for="join in traversal.join_paths || []">
+                                                <div class="p-3 bg-white/5 rounded-lg font-mono text-sm text-purple-300" x-text="join.condition"></div>
+                                            </template>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+
+                        <!-- LLM Trace Tab -->
+                        <div x-show="activeTab === 'llm'">
+                            <template x-if="!llmTrace">
+                                <p class="text-gray-500">LLM conversation trace will appear here.</p>
+                            </template>
+                            <template x-if="llmTrace">
+                                <div class="space-y-4">
+                                    <div class="grid grid-cols-3 gap-4 mb-4">
+                                        <div class="p-3 bg-white/5 rounded-lg text-center">
+                                            <div class="text-xs text-gray-400">Model</div>
+                                            <div class="font-medium text-sm" x-text="llmTrace.model?.split(' ')[0]"></div>
+                                        </div>
+                                        <div class="p-3 bg-white/5 rounded-lg text-center">
+                                            <div class="text-xs text-gray-400">Tokens</div>
+                                            <div class="font-medium" x-text="llmTrace.total_tokens"></div>
+                                        </div>
+                                        <div class="p-3 bg-white/5 rounded-lg text-center">
+                                            <div class="text-xs text-gray-400">Time</div>
+                                            <div class="font-medium" x-text="llmTrace.time_ms + 'ms'"></div>
+                                        </div>
+                                    </div>
+
+                                    <div class="space-y-3 max-h-80 overflow-y-auto scrollbar-hide">
+                                        <template x-for="turn in llmTrace.turns || []">
+                                            <div
+                                                class="p-4 rounded-lg"
+                                                :class="turn.role === 'user' ? 'bg-indigo-500/10 border-l-2 border-indigo-500' : 'bg-emerald-500/10 border-l-2 border-emerald-500'"
+                                            >
+                                                <div class="flex justify-between text-xs text-gray-400 mb-2">
+                                                    <span class="font-medium" :class="turn.role === 'user' ? 'text-indigo-400' : 'text-emerald-400'" x-text="turn.role + ' (Turn ' + turn.turn + ')'"></span>
+                                                    <span x-text="turn.tokens + ' tokens'"></span>
+                                                </div>
+                                                <div class="text-sm text-gray-300 whitespace-pre-wrap break-words max-h-32 overflow-y-auto" x-text="turn.content.substring(0, 500) + (turn.content.length > 500 ? '...' : '')"></div>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Error Display -->
+        <div x-show="error" x-transition class="fixed bottom-4 right-4 max-w-md p-4 bg-red-500/20 border border-red-500/50 rounded-xl backdrop-blur-xl">
+            <div class="flex items-start gap-3">
+                <svg class="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="10" stroke-width="2"/>
+                    <line x1="15" y1="9" x2="9" y2="15" stroke-width="2"/>
+                    <line x1="9" y1="9" x2="15" y2="15" stroke-width="2"/>
+                </svg>
+                <div>
+                    <div class="font-medium text-red-300">Error</div>
+                    <div class="text-sm text-red-200" x-text="error"></div>
+                </div>
+                <button @click="error = null" class="text-red-400 hover:text-red-300">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        function nl2sqlApp() {
+            return {
+                // Configuration
+                API_BASE: 'http://localhost:8001/api/v1/nl2sql',
+
+                // State
+                question: 'What are our top 10 customers by revenue this quarter?',
+                isRunning: false,
+                activeTab: 'concepts',
+                error: null,
+                sessionId: null,
+                requestId: null,
+                clarifications: [],
+
+                // Results
+                result: { sql: null, explanation: null, confidence: 0 },
+                concepts: [],
+                traversal: null,
+                llmTrace: null,
+                validation: null,
+                clarification: null,
+
+                // Pipeline steps
+                pipelineSteps: [
+                    { name: 'Parse', status: 'pending' },
+                    { name: 'Traverse', status: 'pending' },
+                    { name: 'Context', status: 'pending' },
+                    { name: 'Generate', status: 'pending' },
+                    { name: 'Validate', status: 'pending' },
+                ],
+
+                sampleQuestions: [
+                    'What are our top 10 customers by revenue this quarter?',
+                    'Show me monthly revenue trend for last year',
+                    'Which products have the highest profit margin?',
+                    'Compare sales by region this year vs last year'
+                ],
+
+                async init() {
+                    // Create session on load
+                    try {
+                        const result = await this.callAPI('/session/create', {});
+                        this.sessionId = result.session_id;
+                        console.log('Session created:', this.sessionId);
+                    } catch (err) {
+                        console.warn('Could not create session:', err);
+                    }
+                },
+
+                getStepClass(status) {
+                    const classes = {
+                        pending: 'step-pending',
+                        active: 'step-active',
+                        completed: 'step-completed',
+                        error: 'step-error'
+                    };
+                    return classes[status] || 'step-pending';
+                },
+
+                getConceptClass(type) {
+                    const classes = {
+                        'ENTITY': 'concept-entity',
+                        'METRIC': 'concept-metric',
+                        'TEMPORAL': 'concept-temporal',
+                        'RANKING': 'concept-ranking',
+                        'DIMENSION': 'concept-dimension',
+                        'FILTER': 'concept-filter',
+                        'COMPARISON': 'concept-filter'
+                    };
+                    return classes[type] || 'concept-entity';
+                },
+
+                resetSteps() {
+                    this.pipelineSteps.forEach(s => s.status = 'pending');
+                },
+
+                updateStep(index, status) {
+                    if (this.pipelineSteps[index]) {
+                        this.pipelineSteps[index].status = status;
+                    }
+                },
+
+                async runPipeline() {
+                    if (this.isRunning) return;
+                    if (!this.question.trim()) {
+                        this.error = 'Please enter a question';
+                        return;
+                    }
+
+                    this.isRunning = true;
+                    this.error = null;
+                    this.resetSteps();
+                    this.clarification = null;
+                    this.result = { sql: null, explanation: null, confidence: 0 };
+
+                    try {
+                        // Step 1: Parse
+                        this.updateStep(0, 'active');
+                        const parseResult = await this.callAPI('/parse', {
+                            question: this.question,
+                            session_id: this.sessionId,
+                            clarifications: this.clarifications.map(c => ({
+                                concept: c.concept,
+                                resolved_to: c.value
+                            }))
+                        });
+
+                        this.requestId = parseResult.request_id;
+                        this.concepts = parseResult.concepts || [];
+
+                        // Check if clarification needed
+                        if (parseResult.status === 'CLARIFICATION_NEEDED') {
+                            this.updateStep(0, 'completed');
+                            this.clarification = parseResult.clarification;
+                            this.isRunning = false;
+                            return;
+                        }
+                        this.updateStep(0, 'completed');
+
+                        // Step 2: Traverse
+                        this.updateStep(1, 'active');
+                        const traverseResult = await this.callAPI('/traverse', {
+                            request_id: this.requestId,
+                            concepts: this.concepts.map(c => ({
+                                text: c.text,
+                                type: c.type,
+                                confidence: c.confidence
+                            })),
+                            strategy: 'SEMANTIC_FIRST'
+                        });
+                        this.traversal = traverseResult;
+                        this.updateStep(1, 'completed');
+
+                        // Step 3: Context
+                        this.updateStep(2, 'active');
+                        const contextResult = await this.callAPI('/context', {
+                            request_id: this.requestId,
+                            tables: traverseResult.tables_found.map(t => ({
+                                id: t.id,
+                                name: t.name,
+                                relevance_score: t.relevance_score,
+                                columns: t.columns
+                            })),
+                            join_paths: traverseResult.join_paths
+                        });
+                        this.updateStep(2, 'completed');
+
+                        // Step 4: Generate
+                        this.updateStep(3, 'active');
+                        const generateResult = await this.callAPI('/generate', {
+                            request_id: this.requestId,
+                            question: this.question,
+                            context_package: contextResult.context_package
+                        });
+                        this.result = {
+                            sql: generateResult.sql,
+                            explanation: generateResult.explanation,
+                            confidence: generateResult.confidence
+                        };
+                        this.llmTrace = generateResult.llm_trace;
+                        this.updateStep(3, 'completed');
+
+                        // Step 5: Validate
+                        this.updateStep(4, 'active');
+                        const validateResult = await this.callAPI('/validate', {
+                            request_id: this.requestId,
+                            sql: generateResult.sql
+                        });
+                        this.validation = validateResult;
+                        this.updateStep(4, 'completed');
+
+                        // Clear clarifications for next query
+                        this.clarifications = [];
+
+                    } catch (err) {
+                        console.error('Pipeline error:', err);
+                        this.error = err.message || 'Pipeline failed';
+                        // Mark current step as error
+                        const activeStep = this.pipelineSteps.findIndex(s => s.status === 'active');
+                        if (activeStep >= 0) {
+                            this.updateStep(activeStep, 'error');
+                        }
+                    } finally {
+                        this.isRunning = false;
+                    }
+                },
+
+                async callAPI(endpoint, data) {
+                    const response = await fetch(`${this.API_BASE}${endpoint}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(data)
+                    });
+
+                    if (!response.ok) {
+                        const error = await response.json();
+                        throw new Error(error.detail || error.error_message || 'API call failed');
+                    }
+
+                    return response.json();
+                },
+
+                selectClarification(value) {
+                    const questionText = this.clarification?.question || '';
+                    const conceptMatch = questionText.match(/type of (\w+)/i) || questionText.match(/Which (\w+)/i);
+                    const concept = conceptMatch ? conceptMatch[1].toLowerCase() : 'unknown';
+
+                    this.clarifications.push({ concept, value });
+                    this.clarification = null;
+                    this.runPipeline();
+                },
+
+                async submitFeedback(score) {
+                    if (!this.requestId) return;
+
+                    try {
+                        await this.callAPI('/feedback', {
+                            request_id: this.requestId,
+                            score: score
+                        });
+                        // Show brief confirmation
+                        this.error = null;
+                        alert(score > 0 ? 'Thanks for the feedback!' : "Thanks, we'll try to improve!");
+                    } catch (err) {
+                        console.error('Feedback error:', err);
+                    }
+                }
+            };
+        }
+    </script>
+</body>
+</html>
