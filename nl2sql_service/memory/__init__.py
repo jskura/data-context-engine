@@ -13,6 +13,8 @@ from .session_manager import (
     get_session_manager,
     initialize_session_manager,
 )
+from .behavioral_store import BehavioralStore
+from .ontology_loader import OntologyLoader
 
 __all__ = [
     "SessionManager",
@@ -22,4 +24,6 @@ __all__ = [
     "FeedbackType",
     "get_session_manager",
     "initialize_session_manager",
+    "BehavioralStore",
+    "OntologyLoader",
 ]
