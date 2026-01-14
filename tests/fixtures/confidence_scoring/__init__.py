@@ -32,6 +32,9 @@ from tests.fixtures.confidence_scoring.models import (
     ComponentScore,
     TermMatch,
     ConfidenceThreshold,
+    QueryContext,
+    UserPreference,
+    MatchType,
 )
 
 from tests.fixtures.confidence_scoring.scorer import (
