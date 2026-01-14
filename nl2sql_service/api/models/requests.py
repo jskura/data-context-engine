@@ -39,6 +39,7 @@ class ParseRequest(BaseModel):
     question: str = Field(..., min_length=3, max_length=2000, description="Natural language question")
     session_id: Optional[str] = Field(None, description="Session ID for context continuity")
     user_id: Optional[str] = Field(None, description="User ID for personalization")
+    user_role: Optional[str] = Field(None, description="User role for context (e.g., FINANCE, SALES)")
     clarifications: Optional[List[Clarification]] = Field(
         default=None,
         description="Clarifications from previous rounds"
@@ -83,15 +84,26 @@ class ClarificationResponse(BaseModel):
 
 class ConceptInput(BaseModel):
     """A concept extracted from parsing."""
-    text: str
-    type: str
-    confidence: float
+    text: str = Field(..., description="Original text from query")
+    type: str = Field(..., description="Type of concept")
+    confidence: float = Field(..., ge=0, le=1, description="Extraction confidence")
+    normalized: Optional[str] = Field(None, description="Normalized form of concept")
+    source: str = Field(default="pattern", description="How it was extracted: pattern, llm, user_profile")
+
+
+# Alias for compatibility with tests
+ExtractedConcept = ConceptInput
 
 
 class TraverseRequest(BaseModel):
     """Request for traversing the knowledge graph."""
     request_id: str = Field(..., description="Request ID from parse step")
+    question: str = Field(..., description="Original natural language question")
+    user_id: Optional[str] = Field(None, description="User ID for personalization")
+    user_role: Optional[str] = Field(None, description="User role for context")
+    session_id: Optional[str] = Field(None, description="Session ID for context continuity")
     concepts: List[ConceptInput] = Field(..., description="Concepts extracted from parsing")
+    confidence_scores: Optional[Dict[str, Any]] = Field(None, description="Phase 1 confidence scores from parse")
     strategy: TraversalStrategy = Field(
         default=TraversalStrategy.SEMANTIC_FIRST,
         description="Traversal strategy"

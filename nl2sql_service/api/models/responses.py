@@ -213,6 +213,10 @@ class TraverseResponse(BaseModel):
     tables_found: List[FoundTable] = Field(default_factory=list)
     join_paths: List[JoinPath] = Field(default_factory=list)
 
+    # Phase 16.6: Confidence scoring
+    refined_confidence_scores: Optional[Dict[str, Any]] = Field(None, description="Phase 2 confidence scores with table context")
+    decision_changes: Optional[List[Dict[str, Any]]] = Field(None, description="Decision changes between Phase 1 and Phase 2")
+
     # Timing
     processing_time_ms: int
 

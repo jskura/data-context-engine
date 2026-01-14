@@ -24,7 +24,7 @@ from ..models.responses import (
     GlossaryMatch,
     MatchType,
 )
-from ..dependencies import get_graph_api_client, get_session_manager
+from ..dependencies import get_graph_api_client, get_session_manager, get_behavioral_store
 
 # Phase 16.6: Import confidence scoring system
 from tests.fixtures.confidence_scoring import (

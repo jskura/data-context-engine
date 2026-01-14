@@ -186,6 +186,7 @@ def get_concept_extractor() -> ConceptExtractor:
 # =============================================================================
 
 from knowledge_extraction.storage.neo4j_adapter import Neo4jAdapter
+from knowledge_extraction.core.storage_adapter import StorageConfig
 from ..memory.behavioral_store import BehavioralStore
 
 
@@ -194,11 +195,13 @@ def get_neo4j_adapter() -> Neo4jAdapter:
     global _neo4j_adapter
     if _neo4j_adapter is None:
         config = get_config()
-        _neo4j_adapter = Neo4jAdapter(
+        storage_config = StorageConfig(
             uri=config.neo4j.uri,
-            user=config.neo4j.user,
+            username=config.neo4j.user,
             password=config.neo4j.password,
+            database=config.neo4j.database if hasattr(config.neo4j, 'database') else "neo4j",
         )
+        _neo4j_adapter = Neo4jAdapter(config=storage_config)
     return _neo4j_adapter
 
 

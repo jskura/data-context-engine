@@ -132,7 +132,7 @@ class BehavioralStore:
         """
 
         try:
-            result = await self.neo4j.execute_read(query, user_id=user_id)
+            result = self.neo4j.query(query, {"user_id": user_id})
 
             preferences = {}
             for record in result:
@@ -282,7 +282,7 @@ class BehavioralStore:
         """
 
         try:
-            result = await self.neo4j.execute_read(query)
+            result = self.neo4j.query(query)
 
             synonyms = {}
             for record in result:

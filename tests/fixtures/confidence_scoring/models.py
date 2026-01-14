@@ -79,6 +79,7 @@ class ConfidenceScore:
             "overall_confidence": round(self.overall_confidence, 2),
             "threshold": self.threshold,
             "should_clarify": self.should_clarify,
+            # Nested format (new)
             "components": {
                 "ontology": {
                     "score": round(self.ontology_score.score, 2),
@@ -100,6 +101,23 @@ class ConfidenceScore:
                     "weighted": round(self.role_score.weighted_score, 2),
                     "explanation": self.role_score.explanation,
                 },
+            },
+            # Flat format (backward compatible)
+            "ontology_score": {
+                "score": round(self.ontology_score.score, 2),
+                "weight": self.ontology_score.weight,
+            },
+            "history_score": {
+                "score": round(self.history_score.score, 2),
+                "weight": self.history_score.weight,
+            },
+            "context_score": {
+                "score": round(self.context_score.score, 2),
+                "weight": self.context_score.weight,
+            },
+            "role_score": {
+                "score": round(self.role_score.score, 2),
+                "weight": self.role_score.weight,
             },
             "best_interpretation": self.best_interpretation,
             "interpretation_confidence": round(self.interpretation_confidence, 2),
