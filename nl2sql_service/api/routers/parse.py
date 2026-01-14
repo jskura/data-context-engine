@@ -27,7 +27,7 @@ from ..models.responses import (
     ConceptType,
     IntentType,
 )
-from ..dependencies import get_session_manager
+from ..dependencies import get_session_manager, get_behavioral_store
 
 # Phase 16.6: Import confidence scoring system
 from tests.fixtures.confidence_scoring import (
@@ -158,21 +158,66 @@ def _create_minimal_ontology() -> Dict:
     }
 
 
-# Initialize confidence scorer (singleton for parse router)
-_CONFIDENCE_SCORER = None
+# Initialize confidence scorer ontology (singleton)
+_ONTOLOGY = None
 
 
-def _get_confidence_scorer() -> ConfidenceScorer:
-    """Get or create the confidence scorer instance."""
-    global _CONFIDENCE_SCORER
-    if _CONFIDENCE_SCORER is None:
-        ontology = _create_minimal_ontology()
-        _CONFIDENCE_SCORER = ConfidenceScorer(
-            ontology=ontology,
-            preferences={},  # Will be loaded from Neo4j in Phase 16.6.2
-            llm_client=None,  # Will be added in Phase 16.6.3
-        )
-    return _CONFIDENCE_SCORER
+def _get_ontology() -> Dict:
+    """Get or create the ontology."""
+    global _ONTOLOGY
+    if _ONTOLOGY is None:
+        _ONTOLOGY = _create_minimal_ontology()
+    return _ONTOLOGY
+
+
+async def _get_confidence_scorer(user_id: Optional[str] = None) -> ConfidenceScorer:
+    """
+    Get or create confidence scorer with user preferences loaded.
+
+    Args:
+        user_id: User ID to load preferences for
+
+    Returns:
+        ConfidenceScorer instance with user preferences
+    """
+    # Get ontology (singleton)
+    ontology = _get_ontology()
+
+    # Load user preferences from Neo4j
+    preferences = {}
+    if user_id:
+        behavioral_store = get_behavioral_store()
+        neo4j_prefs = await behavioral_store.get_user_preferences(user_id)
+
+        # Convert from Neo4j UserPreference to test fixture UserPreference
+        preferences[user_id] = {}
+        for term, neo4j_pref in neo4j_prefs.items():
+            # Import the test fixture UserPreference
+            from tests.fixtures.confidence_scoring.models import UserPreference as TestUserPreference
+
+            # Convert timestamps to ISO format strings
+            created_at_str = neo4j_pref.created_at.isoformat() if neo4j_pref.created_at else ""
+            last_used_str = neo4j_pref.last_used.isoformat() if neo4j_pref.last_used else ""
+
+            # Convert to test fixture format
+            preferences[user_id][term] = TestUserPreference(
+                user_id=neo4j_pref.user_id,
+                term=neo4j_pref.term,
+                resolved_to=neo4j_pref.resolved_to,
+                created_at=created_at_str,
+                last_used=last_used_str,
+                usage_count=neo4j_pref.usage_count,
+                confidence=0.85,  # Default confidence (not stored in Neo4j)
+                is_valid=neo4j_pref.is_valid,
+                role_at_creation=neo4j_pref.user_role,
+            )
+
+    # Create scorer with loaded preferences
+    return ConfidenceScorer(
+        ontology=ontology,
+        preferences=preferences,
+        llm_client=None,  # Will be added in Phase 16.6.3
+    )
 
 
 # =============================================================================
@@ -227,8 +272,8 @@ async def parse_question(
     # Phase 16.6: Confidence Scoring Integration (Phase 1 - Parse Stage)
     # =========================================================================
 
-    # Get confidence scorer
-    confidence_scorer = _get_confidence_scorer()
+    # Get confidence scorer (with user preferences loaded from Neo4j)
+    confidence_scorer = await _get_confidence_scorer(user_id=request.user_id)
 
     # Build QueryContext for scoring (partial - no table context yet)
     query_context = QueryContext(
@@ -335,7 +380,42 @@ async def submit_clarification(
 
     Called when user selects an option from a clarification question.
     Chains back to parse with the new clarification added.
+
+    Phase 16.6: Also stores user preference and learns synonym if applicable.
     """
+    # =========================================================================
+    # Phase 16.6: Store user preference and learn synonym
+    # =========================================================================
+    if response.user_id:
+        behavioral_store = get_behavioral_store()
+
+        # Store user preference
+        try:
+            await behavioral_store.store_preference(
+                user_id=response.user_id,
+                term=response.concept,
+                resolved_to=response.selected_value,
+                user_role=response.user_role if hasattr(response, "user_role") else None,
+            )
+
+            # Learn synonym if term != resolved_to (democratic learning)
+            # Only create synonym if the user used a different term
+            if response.concept.lower() != response.selected_value.lower():
+                # Extract the canonical term from resolved_to
+                # (e.g., "fct_revenue.gross_amount" → "revenue")
+                canonical_term = response.concept  # Use the base concept as canonical
+
+                await behavioral_store.learn_synonym(
+                    from_term=response.concept,
+                    to_term=response.selected_value,
+                    user_id=response.user_id,
+                )
+        except Exception as e:
+            # Log error but don't fail the request
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Failed to store preference/synonym: {e}")
+
     # Build updated clarifications list
     clarifications = list(response.previous_clarifications or [])
     clarifications.append(Clarification(

@@ -20,6 +20,8 @@ _gemini_client: Optional["GeminiClient"] = None
 _bigquery_client: Optional["BigQueryClient"] = None
 _session_manager: Optional["SessionManager"] = None
 _concept_extractor: Optional["ConceptExtractor"] = None
+_neo4j_adapter: Optional["Neo4jAdapter"] = None
+_behavioral_store: Optional["BehavioralStore"] = None
 
 
 # =============================================================================
@@ -177,6 +179,36 @@ def get_concept_extractor() -> ConceptExtractor:
         gemini = get_gemini_client()
         _concept_extractor = ConceptExtractor(gemini)
     return _concept_extractor
+
+
+# =============================================================================
+# Neo4j Adapter & Behavioral Store (Phase 16.6)
+# =============================================================================
+
+from knowledge_extraction.storage.neo4j_adapter import Neo4jAdapter
+from ..memory.behavioral_store import BehavioralStore
+
+
+def get_neo4j_adapter() -> Neo4jAdapter:
+    """Get or create Neo4j adapter."""
+    global _neo4j_adapter
+    if _neo4j_adapter is None:
+        config = get_config()
+        _neo4j_adapter = Neo4jAdapter(
+            uri=config.neo4j.uri,
+            user=config.neo4j.user,
+            password=config.neo4j.password,
+        )
+    return _neo4j_adapter
+
+
+def get_behavioral_store() -> BehavioralStore:
+    """Get or create behavioral store."""
+    global _behavioral_store
+    if _behavioral_store is None:
+        neo4j = get_neo4j_adapter()
+        _behavioral_store = BehavioralStore(neo4j)
+    return _behavioral_store
 
 
 # =============================================================================

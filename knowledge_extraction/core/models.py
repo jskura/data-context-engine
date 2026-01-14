@@ -86,6 +86,12 @@ class EntityType(str, Enum):
     TABLE_USAGE_STATS = "table_usage_stats"  # Usage statistics for a table
     COLUMN_USAGE_STATS = "column_usage_stats"  # Usage statistics for a column
 
+    # NL2SQL Layer: Query disambiguation and user preferences (Phase 16.6)
+    USER_PREFERENCE = "user_preference"  # User's term disambiguation preference
+    LEARNED_SYNONYM = "learned_synonym"  # Synonym learned from user corrections
+    NL2SQL_QUERY = "nl2sql_query"  # Natural language query
+    NL2SQL_SESSION = "nl2sql_session"  # Conversation session
+
 
 class RelationshipType(str, Enum):
     """
@@ -166,6 +172,12 @@ class RelationshipType(str, Enum):
     # Usage-based: Implicit lineage from usage patterns (Phase 2.4)
     USAGE_CORRELATION = "USAGE_CORRELATION"  # Table ↔ Table (discovered from query patterns)
     # Example: customers USAGE_CORRELATION orders (frequently queried together)
+
+    # NL2SQL: User preferences and synonym learning (Phase 16.6)
+    PREFERS = "PREFERS"  # User → UserPreference (user has preference for term)
+    MAPS_TO = "MAPS_TO"  # LearnedSynonym → GlossaryTerm (synonym maps to term)
+    ASKED_BY = "ASKED_BY"  # NL2SQLQuery → User
+    IN_SESSION = "IN_SESSION"  # NL2SQLQuery → NL2SQLSession
 
 
 @dataclass
@@ -557,4 +569,112 @@ class ExtractionResult:
         return (
             f"ExtractionResult(entities={self.entity_count}, "
             f"relationships={self.relationship_count}, success={self.success})"
+        )
+
+
+# =============================================================================
+# Phase 16.6: NL2SQL User Preference and Synonym Learning Models
+# =============================================================================
+
+@dataclass
+class UserPreference:
+    """
+    User preference for term disambiguation (Phase 16.6).
+
+    Stores which interpretation a user prefers when encountering an ambiguous
+    business term. Used for intelligent disambiguation in NL2SQL.
+    """
+
+    id: str  # "pref:{user_id}:{term}"
+    entity_type: str = "user_preference"
+    user_id: str = ""
+    term: str = ""  # Ambiguous term (e.g., "revenue")
+    resolved_to: str = ""  # Resolved interpretation (e.g., "fct_revenue.gross_amount")
+    usage_count: int = 1
+    user_role: Optional[str] = None
+    is_valid: bool = True  # False if invalidated by correction
+    created_at: Optional[datetime] = None
+    last_used: Optional[datetime] = None
+    invalidated_at: Optional[datetime] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for Neo4j storage."""
+        return {
+            "id": self.id,
+            "entity_type": self.entity_type,
+            "user_id": self.user_id,
+            "term": self.term,
+            "resolved_to": self.resolved_to,
+            "usage_count": self.usage_count,
+            "user_role": self.user_role,
+            "is_valid": self.is_valid,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "last_used": self.last_used.isoformat() if self.last_used else None,
+            "invalidated_at": self.invalidated_at.isoformat() if self.invalidated_at else None,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "UserPreference":
+        """Create from Neo4j result dictionary."""
+        return cls(
+            id=data["id"],
+            entity_type=data.get("entity_type", "user_preference"),
+            user_id=data["user_id"],
+            term=data["term"],
+            resolved_to=data["resolved_to"],
+            usage_count=data.get("usage_count", 1),
+            user_role=data.get("user_role"),
+            is_valid=data.get("is_valid", True),
+            created_at=datetime.fromisoformat(data["created_at"]) if data.get("created_at") else None,
+            last_used=datetime.fromisoformat(data["last_used"]) if data.get("last_used") else None,
+            invalidated_at=datetime.fromisoformat(data["invalidated_at"]) if data.get("invalidated_at") else None,
+        )
+
+
+@dataclass
+class LearnedSynonym:
+    """
+    Synonym learned from user corrections (Phase 16.6).
+
+    Democratic learning: Any user can contribute synonyms, confidence increases
+    with more user confirmations.
+    """
+
+    id: str  # "synonym:{from_term}:{to_term}"
+    entity_type: str = "learned_synonym"
+    from_term: str = ""  # User's term (e.g., "sales")
+    to_term: str = ""  # Canonical term (e.g., "revenue")
+    confidence: float = 0.70  # Based on user agreement count
+    user_count: int = 1  # Number of unique users who made this mapping
+    created_at: Optional[datetime] = None
+    last_confirmed: Optional[datetime] = None
+    is_approved: bool = True  # Always true (democratic)
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for Neo4j storage."""
+        return {
+            "id": self.id,
+            "entity_type": self.entity_type,
+            "from_term": self.from_term,
+            "to_term": self.to_term,
+            "confidence": self.confidence,
+            "user_count": self.user_count,
+            "is_approved": self.is_approved,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "last_confirmed": self.last_confirmed.isoformat() if self.last_confirmed else None,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "LearnedSynonym":
+        """Create from Neo4j result dictionary."""
+        return cls(
+            id=data["id"],
+            entity_type=data.get("entity_type", "learned_synonym"),
+            from_term=data["from_term"],
+            to_term=data["to_term"],
+            confidence=data.get("confidence", 0.70),
+            user_count=data.get("user_count", 1),
+            is_approved=data.get("is_approved", True),
+            created_at=datetime.fromisoformat(data["created_at"]) if data.get("created_at") else None,
+            last_confirmed=datetime.fromisoformat(data["last_confirmed"]) if data.get("last_confirmed") else None,
         )
