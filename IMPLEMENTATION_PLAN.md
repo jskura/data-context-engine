@@ -2545,57 +2545,90 @@ Response:
 
 ## Phase 16: Rich Test Dataset & Ontology
 
-**Goal**: Create comprehensive test fixtures for validating NL2SQL disambiguation
+**Goal**: Create the most comprehensive NL2SQL disambiguation test dataset focused on maximum ambiguity richness
 
-**Status**: Planned
-**Priority**: High (required for robust NL2SQL testing)
-**Reference**: `docs/tdd/RICH_TEST_DATASET_TDD.md`
+**Status**: Specification Complete → Ready for Implementation
+**Priority**: High (critical for robust NL2SQL validation)
+**Reference**: `docs/tdd/PHASE_16_RICH_TEST_DATASET_SPEC.md` (comprehensive 1000+ line spec)
 
-### 16.1 Ambiguous Business Terms
+**Core Philosophy**: *"Ambiguity is the feature, not the bug"* - Test the system's ability to clarify, remember preferences, and adapt to user context.
 
-**Tasks**:
-- [ ] Define 20+ ambiguous terms (revenue, customer, churn, etc.)
-- [ ] Create disambiguation options for each term
-- [ ] Document expected clarification flows
-- [ ] Add to glossary fixtures
+### Key Design Decisions (From Requirements Interview)
 
-**Ambiguity Categories**:
-- **Financial**: revenue (gross/net/arr), cost (cogs/cac/opex), margin
-- **Customer**: customer (account/org/user), active (login/subscription/purchase)
-- **Temporal**: quarter (calendar/fiscal), month (previous/rolling/mtd)
+| Decision Area | Choice |
+|---------------|--------|
+| **Memory Strategy** | Query pattern context with intelligent expiration |
+| **Multi-ambiguity** | Best guess with 60% confidence threshold + user refinement |
+| **Role Defaults** | 4 departments (Finance/Sales/Product/Ops) with transparent defaults |
+| **Schema Drift** | Fail fast with clear error messages (ontology is ground truth) |
+| **Synonyms** | Stemming/lemmatization + LLM semantic matching |
+| **Test Realism** | Realistic SaaS company (Stripe/Shopify-like) |
+| **Cross-Domain** | Graph-based path discovery with FK analysis |
+| **Success Metric** | **Ambiguity richness** (60+ disambiguation scenarios) |
 
-### 16.2 Rich Ontology Structure
+### Implementation Phases
 
-**Tasks**:
-- [ ] Build 3+ level hierarchy (Domain → Category → Term → Variant)
-- [ ] Create 100+ synonym mappings
-- [ ] Define cross-domain relationships
-- [ ] Document hierarchy in fixtures
+#### 16.1 Glossary & Ontology (15 hours)
+- [ ] Define 30 ambiguous terms across 5 domains
+  - Financial (8): revenue, cost, margin, growth, profit, burn, bookings, payment
+  - Customer (7): customer, active, churn, retention, LTV, segment, new
+  - Product (5): product, usage, adoption, engagement, conversion
+  - Temporal (5): quarter, month, year, last, current
+  - Operational (5): ticket, response time, satisfaction, volume, trend
+- [ ] Create 100+ synonym mappings (explicit, abbreviations, jargon, LLM)
+- [ ] Build 3+ level hierarchy structure
+- [ ] Define role-based defaults for 4 departments
 
-### 16.3 Enterprise dbt Test Project
+#### 16.2 dbt Test Project: "ModernSaaS Analytics" (18 hours)
+- [ ] 15 staging models (source-aligned: Stripe, Salesforce, Segment, Zendesk)
+- [ ] 12 intermediate models (business logic layer)
+- [ ] 23 mart models (business-ready facts and dimensions)
+- [ ] Type 2 SCDs for customer attributes (historical queries)
+- [ ] 6+ hop lineage chains (raw → recognition)
+- [ ] Non-obvious naming patterns to test semantic resolution
 
-**Tasks**:
-- [ ] Create 50+ dbt model test project
-- [ ] Include 5 domains (CRM, Billing, Product, Support, Marketing)
-- [ ] Add non-obvious naming patterns
-- [ ] Create deep lineage (6+ hops)
-- [ ] Add semantic layer definitions
+#### 16.3 Test Scenarios (12 hours)
+- [ ] 20 disambiguation scenarios (multi-term ambiguity, confidence scoring)
+- [ ] 15 synonym resolution tests (stemming, jargon, LLM semantic)
+- [ ] 10 role-based tests (dept defaults, cross-functional warnings)
+- [ ] 10 preference memory tests (storage, expiration, confidence decay)
+- [ ] 5 Type 2 SCD temporal tests (point-in-time queries)
 
-### 16.4 Test Scenario Documentation
+#### 16.4 Confidence Scoring Implementation (8 hours)
+- [ ] Implement 4-component scoring algorithm:
+  - Ontology match (40% weight)
+  - User history (30% weight)
+  - Contextual fit (20% weight)
+  - Role default (10% weight)
+- [ ] Integrate LLM semantic similarity
+- [ ] Validate 60% confidence threshold behavior
 
-**Tasks**:
-- [ ] Document 30+ disambiguation test cases
-- [ ] Create synonym resolution tests
-- [ ] Add hierarchy navigation tests
-- [ ] Include cross-domain tests
+#### 16.5 Integration & Testing (7 hours)
+- [ ] Wire up to NL2SQL parse endpoint
+- [ ] Implement preference storage and expiration logic
+- [ ] End-to-end testing with all scenarios
+- [ ] Documentation and examples
 
 **Deliverables**:
-- `tests/fixtures/ontology/` - Rich ontology fixtures
-- `tests/fixtures/dbt/enterprise_project/` - 50+ model dbt project
-- `tests/fixtures/disambiguation/` - Disambiguation test cases
-- Updated `docs/tdd/RICH_TEST_DATASET_TDD.md` with full specification
+- `tests/fixtures/ontology/` - 30 terms, 100+ synonyms, role defaults
+- `tests/fixtures/test_scenarios/` - 60+ test scenarios
+- `tests/fixtures/dbt/modern_saas_analytics/` - 50+ model dbt project
+- Confidence scoring framework
+- Preference management system
+- Test execution framework
 
-**Estimated Effort**: 30-40 hours
+**Estimated Effort**: 60 hours (updated from 30-40 due to expanded scope)
+
+**Success Criteria**:
+✓ 30 ambiguous terms with 2+ interpretations each
+✓ 100+ synonym mappings across all layers
+✓ 60+ test scenarios passing
+✓ 50+ dbt models with 6+ hop lineage
+✓ Confidence scoring achieving 60% threshold accuracy
+✓ Role-based defaults for 4 departments
+✓ Preference memory with expiration working
+
+**Next Steps**: Begin Phase 1 (Glossary & Ontology) - 15 hours
 
 ---
 
