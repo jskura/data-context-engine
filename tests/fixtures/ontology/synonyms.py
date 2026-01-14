@@ -690,6 +690,32 @@ def get_all_synonym_mappings() -> list[SynonymMapping]:
     return ALL_SYNONYMS
 
 
+# Alias for compatibility
+get_all_mappings = get_all_synonym_mappings
+
+
+def get_mappings_by_method(method: str) -> list[SynonymMapping]:
+    """
+    Get synonym mappings filtered by method.
+
+    Args:
+        method: Method name ("EXPLICIT", "ABBREVIATION", "JARGON")
+
+    Returns:
+        List of synonym mappings for that method
+    """
+    method_upper = method.upper()
+
+    if method_upper == "EXPLICIT":
+        return EXPLICIT_SYNONYMS
+    elif method_upper == "ABBREVIATION":
+        return ABBREVIATIONS
+    elif method_upper == "JARGON":
+        return BUSINESS_JARGON
+    else:
+        return []
+
+
 # Statistics
 TOTAL_SYNONYMS = len(ALL_SYNONYMS)
 EXPLICIT_COUNT = len(EXPLICIT_SYNONYMS)

@@ -11,6 +11,18 @@ from .models import (
     Department,
     AmbiguityLevel
 )
+from .glossary_terms import (
+    REVENUE,
+    COST,
+    MARGIN,
+    GROWTH,
+    PROFIT,
+    BURN,
+    BOOKINGS,
+    PAYMENT,
+    CUSTOMER,
+    ACTIVE,
+)
 
 
 # =============================================================================
@@ -1255,3 +1267,13 @@ def get_ambiguous_terms() -> list[GlossaryTerm]:
 def get_terms_by_domain(domain: Domain) -> list[GlossaryTerm]:
     """Get all terms in a specific domain."""
     return [term for term in ALL_TERMS.values() if term.domain == domain]
+
+
+def get_high_ambiguity_terms() -> list[GlossaryTerm]:
+    """Get all terms with high ambiguity level."""
+    return [term for term in ALL_TERMS.values() if term.ambiguity_level == AmbiguityLevel.HIGH]
+
+
+def get_terms_requiring_disambiguation() -> list[GlossaryTerm]:
+    """Get all terms that require disambiguation (same as get_ambiguous_terms)."""
+    return get_ambiguous_terms()
