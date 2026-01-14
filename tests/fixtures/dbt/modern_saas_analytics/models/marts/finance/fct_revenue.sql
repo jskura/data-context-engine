@@ -1,0 +1,54 @@
+{{
+  config(
+    materialized='table',
+    tags=['mart', 'finance', 'fact']
+  )
+}}
+
+/*
+Fact: Gross Revenue (daily grain).
+
+Grain: One row per customer per day with revenue
+Purpose: Gross revenue before any deductions (returns, discounts, credits)
+
+THIS IS ONE INTERPRETATION OF "REVENUE"
+- Product team asks "revenue" → defaults to this (top-line impact)
+- Gross Revenue = Invoice amount before any adjustments
+- See also: fct_net_revenue, fct_mrr, fct_arr, fct_revenue_recognition
+*/
+
+WITH daily_revenue AS (
+  SELECT * FROM {{ ref('int_revenue__daily') }}
+),
+
+customers AS (
+  SELECT * FROM {{ ref('dim_customers') }}
+),
+
+final AS (
+  SELECT
+    -- Keys
+    {{ dbt_utils.generate_surrogate_key(['dr.customer_id', 'dr.revenue_date']) }} AS revenue_key,
+    dr.customer_id,
+    dr.revenue_date,
+    dr.subscription_id,
+
+    -- Join to customer dimension (use current record)
+    c.customer_key,
+    c.segment,
+    c.plan_tier,
+
+    -- Revenue amounts
+    dr.gross_revenue AS gross_amount,  -- This is the primary metric for this table
+    dr.invoice_count,
+
+    -- Audit
+    CURRENT_TIMESTAMP() AS _loaded_at
+
+  FROM daily_revenue dr
+  LEFT JOIN customers c
+    ON dr.customer_id = c.customer_id
+    AND c.is_current = TRUE  -- Use current customer attributes
+)
+
+SELECT * FROM final
