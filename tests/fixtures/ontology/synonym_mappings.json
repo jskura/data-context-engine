@@ -1,0 +1,952 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "version": "1.0",
+  "description": "Multi-layer synonym matching strategy for NL2SQL disambiguation",
+  "total_synonyms": 120,
+  "layers": {
+    "layer_1_exact": 30,
+    "layer_2_stemming": 25,
+    "layer_3_abbreviations": 20,
+    "layer_4_jargon": 25,
+    "layer_5_llm_semantic": 20
+  },
+
+  "layer_1_exact": {
+    "description": "Explicit synonym mappings with 1.0 confidence",
+    "confidence": 1.0,
+    "mappings": {
+      "income": {
+        "canonical_term": "revenue",
+        "confidence": 1.0,
+        "category": "financial",
+        "bidirectional": false,
+        "notes": "Income is a direct synonym for revenue"
+      },
+      "sales": {
+        "canonical_term": "revenue",
+        "confidence": 1.0,
+        "category": "financial",
+        "bidirectional": false,
+        "notes": "Sales is commonly used for revenue"
+      },
+      "earnings": {
+        "canonical_term": "revenue",
+        "confidence": 1.0,
+        "category": "financial",
+        "bidirectional": false,
+        "notes": "Earnings typically refers to revenue"
+      },
+      "turnover": {
+        "canonical_term": "revenue",
+        "confidence": 1.0,
+        "category": "financial",
+        "bidirectional": false,
+        "notes": "British English for revenue"
+      },
+      "proceeds": {
+        "canonical_term": "revenue",
+        "confidence": 1.0,
+        "category": "financial",
+        "bidirectional": false
+      },
+      "receipts": {
+        "canonical_term": "revenue",
+        "confidence": 0.95,
+        "category": "financial",
+        "bidirectional": false,
+        "notes": "Slightly lower confidence as can mean payment records"
+      },
+      "expense": {
+        "canonical_term": "cost",
+        "confidence": 1.0,
+        "category": "financial",
+        "bidirectional": true,
+        "notes": "Expense and cost are interchangeable"
+      },
+      "expenditure": {
+        "canonical_term": "cost",
+        "confidence": 1.0,
+        "category": "financial",
+        "bidirectional": false
+      },
+      "spending": {
+        "canonical_term": "cost",
+        "confidence": 0.95,
+        "category": "financial",
+        "bidirectional": false
+      },
+      "outlay": {
+        "canonical_term": "cost",
+        "confidence": 1.0,
+        "category": "financial",
+        "bidirectional": false
+      },
+      "client": {
+        "canonical_term": "customer",
+        "confidence": 1.0,
+        "category": "customer",
+        "bidirectional": true,
+        "notes": "Client and customer are interchangeable"
+      },
+      "account": {
+        "canonical_term": "customer",
+        "confidence": 0.90,
+        "category": "customer",
+        "bidirectional": false,
+        "notes": "Account often refers to customer in B2B"
+      },
+      "buyer": {
+        "canonical_term": "customer",
+        "confidence": 0.95,
+        "category": "customer",
+        "bidirectional": false
+      },
+      "patron": {
+        "canonical_term": "customer",
+        "confidence": 0.95,
+        "category": "customer",
+        "bidirectional": false
+      },
+      "subscriber": {
+        "canonical_term": "customer",
+        "confidence": 0.90,
+        "category": "customer",
+        "bidirectional": false,
+        "notes": "Subscriber is a type of customer"
+      },
+      "attrition": {
+        "canonical_term": "churn",
+        "confidence": 1.0,
+        "category": "customer",
+        "bidirectional": true
+      },
+      "defection": {
+        "canonical_term": "churn",
+        "confidence": 0.95,
+        "category": "customer",
+        "bidirectional": false
+      },
+      "item": {
+        "canonical_term": "product",
+        "confidence": 1.0,
+        "category": "product",
+        "bidirectional": false
+      },
+      "sku": {
+        "canonical_term": "product",
+        "confidence": 0.95,
+        "category": "product",
+        "bidirectional": false,
+        "notes": "SKU is product at the variant level"
+      },
+      "offering": {
+        "canonical_term": "product",
+        "confidence": 0.90,
+        "category": "product",
+        "bidirectional": false
+      },
+      "merchandise": {
+        "canonical_term": "product",
+        "confidence": 0.95,
+        "category": "product",
+        "bidirectional": false
+      },
+      "goods": {
+        "canonical_term": "product",
+        "confidence": 0.95,
+        "category": "product",
+        "bidirectional": false
+      },
+      "utilization": {
+        "canonical_term": "usage",
+        "confidence": 1.0,
+        "category": "product",
+        "bidirectional": true
+      },
+      "consumption": {
+        "canonical_term": "usage",
+        "confidence": 0.90,
+        "category": "product",
+        "bidirectional": false
+      },
+      "interaction": {
+        "canonical_term": "engagement",
+        "confidence": 0.90,
+        "category": "product",
+        "bidirectional": false
+      },
+      "involvement": {
+        "canonical_term": "engagement",
+        "confidence": 0.90,
+        "category": "product",
+        "bidirectional": false
+      },
+      "activity": {
+        "canonical_term": "engagement",
+        "confidence": 0.90,
+        "category": "product",
+        "bidirectional": false,
+        "notes": "Activity can mean many things, context-dependent"
+      },
+      "case": {
+        "canonical_term": "ticket",
+        "confidence": 0.95,
+        "category": "operational",
+        "bidirectional": false,
+        "notes": "Case is used in support/CRM contexts"
+      },
+      "issue": {
+        "canonical_term": "ticket",
+        "confidence": 0.90,
+        "category": "operational",
+        "bidirectional": false
+      },
+      "request": {
+        "canonical_term": "ticket",
+        "confidence": 0.90,
+        "category": "operational",
+        "bidirectional": false
+      },
+      "fulfillment": {
+        "canonical_term": "volume",
+        "confidence": 0.90,
+        "category": "operational",
+        "bidirectional": false,
+        "notes": "Fulfillment volume is a common metric"
+      }
+    }
+  },
+
+  "layer_2_stemming": {
+    "description": "Stemming and lemmatization rules with 0.9 confidence",
+    "confidence": 0.9,
+    "rules": [
+      {
+        "pattern": "revenues?",
+        "stem": "revenue",
+        "confidence": 0.95,
+        "examples": ["revenue", "revenues"]
+      },
+      {
+        "pattern": "customers?",
+        "stem": "customer",
+        "confidence": 0.95,
+        "examples": ["customer", "customers"]
+      },
+      {
+        "pattern": "products?",
+        "stem": "product",
+        "confidence": 0.95,
+        "examples": ["product", "products"]
+      },
+      {
+        "pattern": "costs?",
+        "stem": "cost",
+        "confidence": 0.95,
+        "examples": ["cost", "costs"]
+      },
+      {
+        "pattern": "margins?",
+        "stem": "margin",
+        "confidence": 0.95,
+        "examples": ["margin", "margins"]
+      },
+      {
+        "pattern": "profits?",
+        "stem": "profit",
+        "confidence": 0.95,
+        "examples": ["profit", "profits"]
+      },
+      {
+        "pattern": "tickets?",
+        "stem": "ticket",
+        "confidence": 0.95,
+        "examples": ["ticket", "tickets"]
+      },
+      {
+        "pattern": "segments?",
+        "stem": "segment",
+        "confidence": 0.95,
+        "examples": ["segment", "segments"]
+      },
+      {
+        "pattern": "payments?",
+        "stem": "payment",
+        "confidence": 0.95,
+        "examples": ["payment", "payments"]
+      },
+      {
+        "pattern": "quarters?",
+        "stem": "quarter",
+        "confidence": 0.95,
+        "examples": ["quarter", "quarters"]
+      },
+      {
+        "pattern": "months?",
+        "stem": "month",
+        "confidence": 0.95,
+        "examples": ["month", "months"]
+      },
+      {
+        "pattern": "years?",
+        "stem": "year",
+        "confidence": 0.95,
+        "examples": ["year", "years"]
+      },
+      {
+        "pattern": "trends?",
+        "stem": "trend",
+        "confidence": 0.95,
+        "examples": ["trend", "trends"]
+      },
+      {
+        "pattern": "growing|grows|grew|grown",
+        "lemma": "growth",
+        "confidence": 0.90,
+        "examples": ["growing", "grows", "grew", "grown"]
+      },
+      {
+        "pattern": "selling|sells|sold",
+        "lemma": "sell",
+        "confidence": 0.90,
+        "examples": ["selling", "sells", "sold"]
+      },
+      {
+        "pattern": "buying|buys|bought",
+        "lemma": "buy",
+        "confidence": 0.90,
+        "examples": ["buying", "buys", "bought"]
+      },
+      {
+        "pattern": "paying|pays|paid",
+        "lemma": "payment",
+        "confidence": 0.85,
+        "examples": ["paying", "pays", "paid"]
+      },
+      {
+        "pattern": "converting|converts|converted",
+        "lemma": "conversion",
+        "confidence": 0.90,
+        "examples": ["converting", "converts", "converted"]
+      },
+      {
+        "pattern": "adopting|adopts|adopted",
+        "lemma": "adoption",
+        "confidence": 0.90,
+        "examples": ["adopting", "adopts", "adopted"]
+      },
+      {
+        "pattern": "engaging|engages|engaged",
+        "lemma": "engagement",
+        "confidence": 0.90,
+        "examples": ["engaging", "engages", "engaged"]
+      },
+      {
+        "pattern": "retaining|retains|retained",
+        "lemma": "retention",
+        "confidence": 0.90,
+        "examples": ["retaining", "retains", "retained"]
+      },
+      {
+        "pattern": "churning|churns|churned",
+        "lemma": "churn",
+        "confidence": 0.95,
+        "examples": ["churning", "churns", "churned"]
+      },
+      {
+        "pattern": "satisfying|satisfies|satisfied",
+        "lemma": "satisfaction",
+        "confidence": 0.85,
+        "examples": ["satisfying", "satisfies", "satisfied"]
+      },
+      {
+        "pattern": "responding|responds|responded",
+        "lemma": "response_time",
+        "confidence": 0.80,
+        "examples": ["responding", "responds", "responded"]
+      },
+      {
+        "pattern": "booking|books|booked",
+        "lemma": "bookings",
+        "confidence": 0.90,
+        "examples": ["booking", "books", "booked"]
+      }
+    ]
+  },
+
+  "layer_3_abbreviations": {
+    "description": "Common business abbreviations with 0.95 confidence",
+    "confidence": 0.95,
+    "mappings": {
+      "arr": {
+        "expansion": "annual_recurring_revenue",
+        "confidence": 0.98,
+        "category": "financial",
+        "definition": "Annual Recurring Revenue - predictable revenue from subscriptions"
+      },
+      "mrr": {
+        "expansion": "monthly_recurring_revenue",
+        "confidence": 0.98,
+        "category": "financial",
+        "definition": "Monthly Recurring Revenue - predictable monthly subscription revenue"
+      },
+      "acv": {
+        "expansion": "annual_contract_value",
+        "confidence": 0.95,
+        "category": "financial",
+        "definition": "Annual Contract Value - total value of contract per year"
+      },
+      "tcv": {
+        "expansion": "total_contract_value",
+        "confidence": 0.95,
+        "category": "financial",
+        "definition": "Total Contract Value - full value of contract over its lifetime"
+      },
+      "ltv": {
+        "expansion": "lifetime_value",
+        "confidence": 0.98,
+        "category": "customer",
+        "definition": "Customer Lifetime Value - total revenue from a customer over their lifetime",
+        "synonyms": ["clv", "cltv"]
+      },
+      "clv": {
+        "expansion": "customer_lifetime_value",
+        "confidence": 0.98,
+        "category": "customer",
+        "definition": "Same as LTV"
+      },
+      "cac": {
+        "expansion": "customer_acquisition_cost",
+        "confidence": 0.98,
+        "category": "financial",
+        "definition": "Cost to acquire a new customer"
+      },
+      "arpu": {
+        "expansion": "average_revenue_per_user",
+        "confidence": 0.98,
+        "category": "financial",
+        "definition": "Average revenue generated per user"
+      },
+      "arpa": {
+        "expansion": "average_revenue_per_account",
+        "confidence": 0.98,
+        "category": "financial",
+        "definition": "Average revenue per account (B2B equivalent of ARPU)"
+      },
+      "dau": {
+        "expansion": "daily_active_users",
+        "confidence": 0.98,
+        "category": "product",
+        "definition": "Number of unique users active each day"
+      },
+      "mau": {
+        "expansion": "monthly_active_users",
+        "confidence": 0.98,
+        "category": "product",
+        "definition": "Number of unique users active each month"
+      },
+      "wau": {
+        "expansion": "weekly_active_users",
+        "confidence": 0.98,
+        "category": "product",
+        "definition": "Number of unique users active each week"
+      },
+      "gmv": {
+        "expansion": "gross_merchandise_value",
+        "confidence": 0.95,
+        "category": "financial",
+        "definition": "Total value of merchandise sold through marketplace"
+      },
+      "aov": {
+        "expansion": "average_order_value",
+        "confidence": 0.98,
+        "category": "financial",
+        "definition": "Average dollar amount of each order"
+      },
+      "cogs": {
+        "expansion": "cost_of_goods_sold",
+        "confidence": 0.98,
+        "category": "financial",
+        "definition": "Direct costs attributable to production of goods sold"
+      },
+      "nps": {
+        "expansion": "net_promoter_score",
+        "confidence": 0.98,
+        "category": "customer",
+        "definition": "Customer satisfaction and loyalty metric"
+      },
+      "csat": {
+        "expansion": "customer_satisfaction",
+        "confidence": 0.98,
+        "category": "customer",
+        "definition": "Customer satisfaction score"
+      },
+      "sla": {
+        "expansion": "service_level_agreement",
+        "confidence": 0.95,
+        "category": "operational",
+        "definition": "Commitment between service provider and customer"
+      },
+      "ttfb": {
+        "expansion": "time_to_first_byte",
+        "confidence": 0.90,
+        "category": "operational",
+        "definition": "Performance metric for web servers"
+      },
+      "ftr": {
+        "expansion": "first_time_resolution",
+        "confidence": 0.90,
+        "category": "operational",
+        "definition": "Percentage of support tickets resolved on first contact"
+      }
+    }
+  },
+
+  "layer_4_jargon": {
+    "description": "Business jargon and colloquial terms with 0.85 confidence",
+    "confidence": 0.85,
+    "mappings": {
+      "top line": {
+        "canonical_term": "revenue",
+        "confidence": 0.95,
+        "category": "financial",
+        "definition": "Refers to revenue (top line of P&L statement)"
+      },
+      "bottom line": {
+        "canonical_term": "profit",
+        "confidence": 0.95,
+        "category": "financial",
+        "definition": "Refers to net profit (bottom line of P&L statement)"
+      },
+      "burn rate": {
+        "canonical_term": "cash_burn",
+        "confidence": 0.98,
+        "category": "financial",
+        "definition": "Rate at which company spends cash reserves"
+      },
+      "runway": {
+        "canonical_term": "months_of_cash",
+        "confidence": 0.95,
+        "category": "financial",
+        "definition": "How many months before running out of cash"
+      },
+      "stickiness": {
+        "canonical_term": "retention",
+        "confidence": 0.90,
+        "category": "customer",
+        "definition": "How well product retains users over time"
+      },
+      "land and expand": {
+        "canonical_term": "expansion_revenue",
+        "confidence": 0.85,
+        "category": "financial",
+        "definition": "Strategy of acquiring customers then growing revenue"
+      },
+      "logo churn": {
+        "canonical_term": "customer_churn",
+        "confidence": 0.90,
+        "category": "customer",
+        "definition": "Loss of customers (companies/logos)"
+      },
+      "seat expansion": {
+        "canonical_term": "user_growth",
+        "confidence": 0.85,
+        "category": "customer",
+        "definition": "Growth in number of users within existing accounts"
+      },
+      "whale": {
+        "canonical_term": "enterprise_customer",
+        "confidence": 0.80,
+        "category": "customer",
+        "definition": "Very large, high-value customer"
+      },
+      "freemium": {
+        "canonical_term": "free_tier_users",
+        "confidence": 0.85,
+        "category": "customer",
+        "definition": "Users on free plan with option to upgrade"
+      },
+      "virality": {
+        "canonical_term": "viral_coefficient",
+        "confidence": 0.80,
+        "category": "product",
+        "definition": "Rate at which existing users refer new users"
+      },
+      "power user": {
+        "canonical_term": "high_engagement_user",
+        "confidence": 0.85,
+        "category": "customer",
+        "definition": "User with very high product usage"
+      },
+      "aha moment": {
+        "canonical_term": "activation_event",
+        "confidence": 0.75,
+        "category": "product",
+        "definition": "Key moment when user realizes product value"
+      },
+      "north star metric": {
+        "canonical_term": "primary_kpi",
+        "confidence": 0.80,
+        "category": "operational",
+        "definition": "Single most important metric for company"
+      },
+      "vanity metric": {
+        "canonical_term": "non_actionable_metric",
+        "confidence": 0.75,
+        "category": "operational",
+        "definition": "Metric that looks good but doesn't drive decisions"
+      },
+      "funnel": {
+        "canonical_term": "conversion_funnel",
+        "confidence": 0.90,
+        "category": "product",
+        "definition": "Steps in customer journey from awareness to purchase"
+      },
+      "cohort": {
+        "canonical_term": "user_cohort",
+        "confidence": 0.90,
+        "category": "customer",
+        "definition": "Group of users who share common characteristic"
+      },
+      "payback period": {
+        "canonical_term": "cac_payback_months",
+        "confidence": 0.85,
+        "category": "financial",
+        "definition": "Months to recover customer acquisition cost"
+      },
+      "quick ratio": {
+        "canonical_term": "revenue_growth_efficiency",
+        "confidence": 0.80,
+        "category": "financial",
+        "definition": "(New + Expansion) / (Churn + Contraction) MRR"
+      },
+      "rule of 40": {
+        "canonical_term": "growth_plus_margin",
+        "confidence": 0.75,
+        "category": "financial",
+        "definition": "Growth rate + profit margin should exceed 40%"
+      },
+      "gross retention": {
+        "canonical_term": "revenue_retention_gross",
+        "confidence": 0.90,
+        "category": "financial",
+        "definition": "Revenue retained from existing customers (excluding expansion)"
+      },
+      "net retention": {
+        "canonical_term": "revenue_retention_net",
+        "confidence": 0.90,
+        "category": "financial",
+        "definition": "Revenue retained including expansion (>100% is good)"
+      },
+      "time to value": {
+        "canonical_term": "activation_time",
+        "confidence": 0.80,
+        "category": "product",
+        "definition": "Time for customer to realize value from product"
+      },
+      "sales velocity": {
+        "canonical_term": "revenue_generation_rate",
+        "confidence": 0.75,
+        "category": "financial",
+        "definition": "Speed at which deals move through sales pipeline"
+      },
+      "magic number": {
+        "canonical_term": "sales_efficiency",
+        "confidence": 0.70,
+        "category": "financial",
+        "definition": "Net new ARR / Sales & Marketing spend"
+      }
+    }
+  },
+
+  "layer_5_llm_semantic": {
+    "description": "LLM semantic similarity test cases with 0.70-0.90 confidence",
+    "test_cases": [
+      {
+        "user_term": "how much did we make",
+        "canonical_term": "revenue",
+        "expected_confidence": 0.88,
+        "reasoning": "Direct semantic equivalence to revenue",
+        "category": "financial",
+        "method": "llm_semantic"
+      },
+      {
+        "user_term": "customer loss",
+        "canonical_term": "churn",
+        "expected_confidence": 0.92,
+        "reasoning": "Loss implies attrition/churn",
+        "category": "customer",
+        "method": "llm_semantic"
+      },
+      {
+        "user_term": "best selling items",
+        "canonical_term": "top_products_by_revenue",
+        "expected_confidence": 0.85,
+        "reasoning": "'Best' likely means highest revenue",
+        "category": "product",
+        "method": "llm_semantic"
+      },
+      {
+        "user_term": "people who left",
+        "canonical_term": "churned_customers",
+        "expected_confidence": 0.90,
+        "reasoning": "'Left' means churned in customer context",
+        "category": "customer",
+        "method": "llm_semantic"
+      },
+      {
+        "user_term": "income from subscriptions",
+        "canonical_term": "recurring_revenue",
+        "expected_confidence": 0.87,
+        "reasoning": "Subscription income is recurring revenue",
+        "category": "financial",
+        "method": "llm_semantic"
+      },
+      {
+        "user_term": "how fast are we growing",
+        "canonical_term": "growth_rate",
+        "expected_confidence": 0.80,
+        "reasoning": "'How fast' indicates rate of growth",
+        "category": "financial",
+        "method": "llm_intent"
+      },
+      {
+        "user_term": "customers who cancelled",
+        "canonical_term": "churned_customers",
+        "expected_confidence": 0.90,
+        "reasoning": "Cancelled is a clear churn indicator",
+        "category": "customer",
+        "method": "llm_multi_word"
+      },
+      {
+        "user_term": "products people buy most",
+        "canonical_term": "top_products_by_quantity",
+        "expected_confidence": 0.85,
+        "reasoning": "'Buy most' indicates quantity, not value",
+        "category": "product",
+        "method": "llm_multi_word"
+      },
+      {
+        "user_term": "revenue from new customers",
+        "canonical_term": "new_customer_revenue",
+        "expected_confidence": 0.88,
+        "reasoning": "Composite term combining revenue + new customers",
+        "category": "financial",
+        "method": "llm_composite"
+      },
+      {
+        "user_term": "average value per order",
+        "canonical_term": "average_order_value",
+        "expected_confidence": 0.92,
+        "reasoning": "Direct description of AOV metric",
+        "category": "financial",
+        "method": "llm_description"
+      },
+      {
+        "user_term": "money we're spending",
+        "canonical_term": "cost",
+        "expected_confidence": 0.85,
+        "reasoning": "'Spending' is colloquial for cost/expense",
+        "category": "financial",
+        "method": "llm_semantic"
+      },
+      {
+        "user_term": "profit margin",
+        "canonical_term": "margin",
+        "expected_confidence": 0.95,
+        "reasoning": "Nearly exact match, profit margin = margin",
+        "category": "financial",
+        "method": "llm_semantic"
+      },
+      {
+        "user_term": "users who stopped using",
+        "canonical_term": "inactive_users",
+        "expected_confidence": 0.87,
+        "reasoning": "'Stopped using' indicates inactive status",
+        "category": "customer",
+        "method": "llm_multi_word"
+      },
+      {
+        "user_term": "monthly subscribers",
+        "canonical_term": "subscription_customers",
+        "expected_confidence": 0.90,
+        "reasoning": "Monthly subscribers are subscription customers",
+        "category": "customer",
+        "method": "llm_semantic"
+      },
+      {
+        "user_term": "support requests",
+        "canonical_term": "ticket",
+        "expected_confidence": 0.88,
+        "reasoning": "Support requests are tickets in most systems",
+        "category": "operational",
+        "method": "llm_semantic"
+      },
+      {
+        "user_term": "customer happiness",
+        "canonical_term": "satisfaction",
+        "expected_confidence": 0.85,
+        "reasoning": "Happiness is synonymous with satisfaction",
+        "category": "customer",
+        "method": "llm_semantic"
+      },
+      {
+        "user_term": "time to respond",
+        "canonical_term": "response_time",
+        "expected_confidence": 0.92,
+        "reasoning": "Direct semantic match for response time",
+        "category": "operational",
+        "method": "llm_semantic"
+      },
+      {
+        "user_term": "seasonal patterns",
+        "canonical_term": "trend",
+        "expected_confidence": 0.75,
+        "reasoning": "Seasonal patterns are a type of trend",
+        "category": "temporal",
+        "method": "llm_semantic"
+      },
+      {
+        "user_term": "user engagement level",
+        "canonical_term": "engagement",
+        "expected_confidence": 0.90,
+        "reasoning": "Direct description of engagement metric",
+        "category": "product",
+        "method": "llm_description"
+      },
+      {
+        "user_term": "conversion percentage",
+        "canonical_term": "conversion",
+        "expected_confidence": 0.95,
+        "reasoning": "Nearly exact match, just adds 'percentage'",
+        "category": "product",
+        "method": "llm_semantic"
+      }
+    ]
+  },
+
+  "similarity_scores": {
+    "description": "Test cases for semantic similarity scoring (used to validate LLM similarity)",
+    "high_similarity": [
+      {
+        "term1": "income",
+        "term2": "revenue",
+        "expected_score": 0.95,
+        "category": "financial"
+      },
+      {
+        "term1": "sales",
+        "term2": "revenue",
+        "expected_score": 0.92,
+        "category": "financial"
+      },
+      {
+        "term1": "earnings",
+        "term2": "revenue",
+        "expected_score": 0.88,
+        "category": "financial"
+      },
+      {
+        "term1": "expense",
+        "term2": "cost",
+        "expected_score": 0.95,
+        "category": "financial"
+      },
+      {
+        "term1": "client",
+        "term2": "customer",
+        "expected_score": 0.95,
+        "category": "customer"
+      }
+    ],
+    "medium_similarity": [
+      {
+        "term1": "bookings",
+        "term2": "revenue",
+        "expected_score": 0.75,
+        "category": "financial",
+        "note": "Related but different - bookings occur before revenue recognition"
+      },
+      {
+        "term1": "profit",
+        "term2": "revenue",
+        "expected_score": 0.65,
+        "category": "financial",
+        "note": "Related but opposite side of P&L"
+      },
+      {
+        "term1": "spend",
+        "term2": "cost",
+        "expected_score": 0.80,
+        "category": "financial"
+      },
+      {
+        "term1": "user",
+        "term2": "customer",
+        "expected_score": 0.70,
+        "category": "customer",
+        "note": "Related but not always the same (free users vs paying customers)"
+      }
+    ],
+    "low_similarity": [
+      {
+        "term1": "customer",
+        "term2": "revenue",
+        "expected_score": 0.40,
+        "category": "cross_category",
+        "note": "Related via 'generates' but different concepts"
+      },
+      {
+        "term1": "churn",
+        "term2": "growth",
+        "expected_score": 0.25,
+        "category": "customer",
+        "note": "Opposite concepts"
+      },
+      {
+        "term1": "product",
+        "term2": "cost",
+        "expected_score": 0.35,
+        "category": "cross_category",
+        "note": "Related but different domains"
+      }
+    ],
+    "false_positives": [
+      {
+        "term1": "profit",
+        "term2": "prophet",
+        "expected_score": 0.05,
+        "note": "Typo that shouldn't match despite spelling similarity"
+      },
+      {
+        "term1": "cost",
+        "term2": "coast",
+        "expected_score": 0.05,
+        "note": "Typo that shouldn't match"
+      },
+      {
+        "term1": "customer",
+        "term2": "costume",
+        "expected_score": 0.05,
+        "note": "Spelling similarity but completely different meaning"
+      }
+    ]
+  },
+
+  "metadata": {
+    "created_at": "2026-01-14",
+    "phase": "16.1",
+    "purpose": "Multi-layer synonym matching for NL2SQL disambiguation",
+    "usage": "Used by confidence scoring system to resolve ambiguous terms",
+    "notes": [
+      "Layer 1 (Exact): Explicit mappings with highest confidence",
+      "Layer 2 (Stemming): Pattern-based normalization",
+      "Layer 3 (Abbreviations): Business acronym expansion",
+      "Layer 4 (Jargon): Colloquial business terms",
+      "Layer 5 (LLM): Semantic similarity via Gemini",
+      "Confidence scores decrease from Layer 1 (1.0) to Layer 5 (0.70-0.90)",
+      "Each layer provides fallback when previous layers don't match",
+      "LLM layer is slowest but most flexible"
+    ]
+  }
+}

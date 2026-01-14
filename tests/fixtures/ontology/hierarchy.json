@@ -1,0 +1,535 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "version": "1.0",
+  "description": "Hierarchical relationships between business concepts for drill-down analysis",
+  "total_hierarchies": 6,
+
+  "hierarchies": {
+    "temporal": {
+      "name": "Temporal Hierarchy",
+      "description": "Time-based hierarchy for date/time drill-down",
+      "type": "dimensional",
+      "direction": "top_down",
+      "levels": [
+        {
+          "level": 1,
+          "name": "Year",
+          "grain": "year",
+          "table": "dim_time",
+          "column": "year",
+          "format": "YYYY",
+          "example": "2026",
+          "aggregation": "SUM"
+        },
+        {
+          "level": 2,
+          "name": "Quarter",
+          "grain": "quarter",
+          "table": "dim_time",
+          "column": "quarter",
+          "format": "YYYY-QN",
+          "example": "2026-Q1",
+          "parent": "Year",
+          "aggregation": "SUM"
+        },
+        {
+          "level": 3,
+          "name": "Month",
+          "grain": "month",
+          "table": "dim_time",
+          "column": "month",
+          "format": "YYYY-MM",
+          "example": "2026-01",
+          "parent": "Quarter",
+          "aggregation": "SUM"
+        },
+        {
+          "level": 4,
+          "name": "Week",
+          "grain": "week",
+          "table": "dim_time",
+          "column": "week",
+          "format": "YYYY-WNN",
+          "example": "2026-W01",
+          "parent": "Month",
+          "aggregation": "SUM",
+          "note": "ISO week (may span months)"
+        },
+        {
+          "level": 5,
+          "name": "Day",
+          "grain": "day",
+          "table": "dim_time",
+          "column": "date",
+          "format": "YYYY-MM-DD",
+          "example": "2026-01-14",
+          "parent": "Week",
+          "aggregation": "SUM"
+        }
+      ],
+      "relationships": [
+        {"from": "Year", "to": "Quarter", "cardinality": "1:4"},
+        {"from": "Quarter", "to": "Month", "cardinality": "1:3"},
+        {"from": "Month", "to": "Week", "cardinality": "1:4-5"},
+        {"from": "Week", "to": "Day", "cardinality": "1:7"}
+      ],
+      "drill_paths": {
+        "default": ["Year", "Quarter", "Month", "Day"],
+        "weekly": ["Year", "Month", "Week", "Day"],
+        "quarterly": ["Year", "Quarter"]
+      },
+      "notes": [
+        "Supports both fiscal and calendar hierarchies",
+        "Quarter grain can be fiscal_quarter or calendar_quarter",
+        "Week follows ISO 8601 standard"
+      ]
+    },
+
+    "customer": {
+      "name": "Customer Hierarchy",
+      "description": "Organizational customer structure",
+      "type": "dimensional",
+      "direction": "top_down",
+      "levels": [
+        {
+          "level": 1,
+          "name": "Organization",
+          "grain": "organization",
+          "table": "dim_organizations",
+          "column": "organization_id",
+          "display_column": "organization_name",
+          "example": "Acme Corp",
+          "aggregation": "COUNT_DISTINCT"
+        },
+        {
+          "level": 2,
+          "name": "Billing Account",
+          "grain": "billing_account",
+          "table": "dim_billing_accounts",
+          "column": "billing_account_id",
+          "display_column": "account_name",
+          "example": "Acme Corp - North America",
+          "parent": "Organization",
+          "aggregation": "COUNT_DISTINCT"
+        },
+        {
+          "level": 3,
+          "name": "Subscription",
+          "grain": "subscription",
+          "table": "dim_subscriptions",
+          "column": "subscription_id",
+          "display_column": "subscription_name",
+          "example": "Enterprise Plan - Annual",
+          "parent": "Billing Account",
+          "aggregation": "COUNT_DISTINCT"
+        },
+        {
+          "level": 4,
+          "name": "User",
+          "grain": "user",
+          "table": "dim_users",
+          "column": "user_id",
+          "display_column": "user_email",
+          "example": "john.doe@acme.com",
+          "parent": "Subscription",
+          "aggregation": "COUNT_DISTINCT"
+        }
+      ],
+      "relationships": [
+        {"from": "Organization", "to": "Billing Account", "cardinality": "1:N", "note": "One org can have multiple billing accounts"},
+        {"from": "Billing Account", "to": "Subscription", "cardinality": "1:N", "note": "One account can have multiple subscriptions"},
+        {"from": "Subscription", "to": "User", "cardinality": "1:N", "note": "One subscription can have many users"}
+      ],
+      "drill_paths": {
+        "default": ["Organization", "Billing Account", "User"],
+        "sales": ["Organization", "Billing Account"],
+        "product": ["User"],
+        "finance": ["Organization", "Billing Account"]
+      },
+      "role_preferences": {
+        "SALES": "Organization",
+        "FINANCE": "Billing Account",
+        "PRODUCT": "User",
+        "OPERATIONS": "Billing Account"
+      },
+      "notes": [
+        "Different roles prefer different levels of this hierarchy",
+        "Sales tracks organizations (logos)",
+        "Finance tracks billing accounts (revenue sources)",
+        "Product tracks individual users (engagement)"
+      ]
+    },
+
+    "product": {
+      "name": "Product Hierarchy",
+      "description": "Product catalog structure",
+      "type": "dimensional",
+      "direction": "top_down",
+      "levels": [
+        {
+          "level": 1,
+          "name": "Product Line",
+          "grain": "product_line",
+          "table": "dim_products",
+          "column": "product_line",
+          "example": "Enterprise Suite",
+          "aggregation": "SUM"
+        },
+        {
+          "level": 2,
+          "name": "Product Category",
+          "grain": "product_category",
+          "table": "dim_products",
+          "column": "product_category",
+          "example": "Analytics",
+          "parent": "Product Line",
+          "aggregation": "SUM"
+        },
+        {
+          "level": 3,
+          "name": "Product",
+          "grain": "product",
+          "table": "dim_products",
+          "column": "product_id",
+          "display_column": "product_name",
+          "example": "Analytics Pro",
+          "parent": "Product Category",
+          "aggregation": "SUM"
+        },
+        {
+          "level": 4,
+          "name": "SKU",
+          "grain": "sku",
+          "table": "dim_products",
+          "column": "sku",
+          "example": "ANALYTICS-PRO-ANNUAL",
+          "parent": "Product",
+          "aggregation": "SUM"
+        },
+        {
+          "level": 5,
+          "name": "Feature",
+          "grain": "feature",
+          "table": "dim_features",
+          "column": "feature_id",
+          "display_column": "feature_name",
+          "example": "Advanced Reporting",
+          "parent": "Product",
+          "aggregation": "COUNT_DISTINCT",
+          "note": "Features belong to products (many-to-many)"
+        }
+      ],
+      "relationships": [
+        {"from": "Product Line", "to": "Product Category", "cardinality": "1:N"},
+        {"from": "Product Category", "to": "Product", "cardinality": "1:N"},
+        {"from": "Product", "to": "SKU", "cardinality": "1:N", "note": "One product can have multiple SKUs (pricing tiers)"},
+        {"from": "Product", "to": "Feature", "cardinality": "N:M", "note": "Many-to-many relationship"}
+      ],
+      "drill_paths": {
+        "default": ["Product Line", "Product Category", "Product"],
+        "sales": ["Product Line", "Product"],
+        "product": ["Product", "Feature"],
+        "finance": ["Product Line", "Product Category"]
+      },
+      "notes": [
+        "SKU represents pricing/billing variants of products",
+        "Features can belong to multiple products",
+        "Product hierarchy supports both revenue and usage analysis"
+      ]
+    },
+
+    "geography": {
+      "name": "Geographic Hierarchy",
+      "description": "Geographic location structure",
+      "type": "dimensional",
+      "direction": "top_down",
+      "levels": [
+        {
+          "level": 1,
+          "name": "Region",
+          "grain": "region",
+          "table": "dim_geography",
+          "column": "region",
+          "example": "Americas",
+          "aggregation": "SUM"
+        },
+        {
+          "level": 2,
+          "name": "Country",
+          "grain": "country",
+          "table": "dim_geography",
+          "column": "country_code",
+          "display_column": "country_name",
+          "example": "United States",
+          "parent": "Region",
+          "aggregation": "SUM"
+        },
+        {
+          "level": 3,
+          "name": "State/Province",
+          "grain": "state",
+          "table": "dim_geography",
+          "column": "state_code",
+          "display_column": "state_name",
+          "example": "California",
+          "parent": "Country",
+          "aggregation": "SUM"
+        },
+        {
+          "level": 4,
+          "name": "City",
+          "grain": "city",
+          "table": "dim_geography",
+          "column": "city",
+          "example": "San Francisco",
+          "parent": "State/Province",
+          "aggregation": "SUM"
+        }
+      ],
+      "relationships": [
+        {"from": "Region", "to": "Country", "cardinality": "1:N"},
+        {"from": "Country", "to": "State/Province", "cardinality": "1:N"},
+        {"from": "State/Province", "to": "City", "cardinality": "1:N"}
+      ],
+      "drill_paths": {
+        "default": ["Region", "Country", "State/Province", "City"],
+        "international": ["Region", "Country"],
+        "us_focused": ["State/Province", "City"]
+      },
+      "notes": [
+        "Region groupings may vary by organization",
+        "State/Province level may not apply to all countries",
+        "City level provides finest geographic grain"
+      ]
+    },
+
+    "organizational": {
+      "name": "Organizational Hierarchy",
+      "description": "Internal company structure",
+      "type": "dimensional",
+      "direction": "top_down",
+      "levels": [
+        {
+          "level": 1,
+          "name": "Company",
+          "grain": "company",
+          "table": "dim_organization_internal",
+          "column": "company_id",
+          "example": "ACME Inc.",
+          "aggregation": "SUM"
+        },
+        {
+          "level": 2,
+          "name": "Division",
+          "grain": "division",
+          "table": "dim_organization_internal",
+          "column": "division",
+          "example": "Product Division",
+          "parent": "Company",
+          "aggregation": "SUM"
+        },
+        {
+          "level": 3,
+          "name": "Department",
+          "grain": "department",
+          "table": "dim_organization_internal",
+          "column": "department",
+          "example": "Engineering",
+          "parent": "Division",
+          "aggregation": "SUM"
+        },
+        {
+          "level": 4,
+          "name": "Team",
+          "grain": "team",
+          "table": "dim_organization_internal",
+          "column": "team_id",
+          "display_column": "team_name",
+          "example": "Backend Platform",
+          "parent": "Department",
+          "aggregation": "SUM"
+        },
+        {
+          "level": 5,
+          "name": "Employee",
+          "grain": "employee",
+          "table": "dim_employees",
+          "column": "employee_id",
+          "display_column": "employee_name",
+          "example": "Jane Smith",
+          "parent": "Team",
+          "aggregation": "COUNT_DISTINCT"
+        }
+      ],
+      "relationships": [
+        {"from": "Company", "to": "Division", "cardinality": "1:N"},
+        {"from": "Division", "to": "Department", "cardinality": "1:N"},
+        {"from": "Department", "to": "Team", "cardinality": "1:N"},
+        {"from": "Team", "to": "Employee", "cardinality": "1:N"}
+      ],
+      "drill_paths": {
+        "default": ["Company", "Division", "Department", "Team"],
+        "hr": ["Department", "Team", "Employee"],
+        "executive": ["Division", "Department"]
+      },
+      "notes": [
+        "Used for internal reporting and cost allocation",
+        "Department level maps to role_defaults.json departments",
+        "May be used for chargeback and budget analysis"
+      ]
+    },
+
+    "financial_metrics": {
+      "name": "Financial Metrics Hierarchy",
+      "description": "Decomposition of financial metrics",
+      "type": "compositional",
+      "direction": "bottom_up",
+      "levels": [
+        {
+          "level": 1,
+          "name": "Revenue Components",
+          "children": [
+            {
+              "metric": "Total Revenue",
+              "formula": "Gross Revenue - Discounts - Returns",
+              "components": ["Gross Revenue", "Discounts", "Returns"]
+            },
+            {
+              "metric": "Net Revenue",
+              "formula": "Total Revenue - Payment Processing Fees",
+              "components": ["Total Revenue", "Payment Processing Fees"]
+            },
+            {
+              "metric": "Recognized Revenue",
+              "formula": "Net Revenue (GAAP adjusted)",
+              "components": ["Net Revenue", "Deferred Revenue"]
+            }
+          ]
+        },
+        {
+          "level": 2,
+          "name": "Cost Components",
+          "children": [
+            {
+              "metric": "Total Cost",
+              "formula": "COGS + Operating Expenses",
+              "components": ["COGS", "Operating Expenses"]
+            },
+            {
+              "metric": "Operating Expenses",
+              "formula": "Sales & Marketing + R&D + G&A",
+              "components": ["Sales & Marketing", "R&D", "G&A"]
+            },
+            {
+              "metric": "Fully Loaded Cost",
+              "formula": "Total Cost + Overhead Allocation",
+              "components": ["Total Cost", "Overhead Allocation"]
+            }
+          ]
+        },
+        {
+          "level": 3,
+          "name": "Margin Components",
+          "children": [
+            {
+              "metric": "Gross Margin",
+              "formula": "(Revenue - COGS) / Revenue",
+              "components": ["Revenue", "COGS"]
+            },
+            {
+              "metric": "Operating Margin",
+              "formula": "(Revenue - Total Cost) / Revenue",
+              "components": ["Revenue", "Total Cost"]
+            },
+            {
+              "metric": "Net Margin",
+              "formula": "Net Income / Revenue",
+              "components": ["Net Income", "Revenue"]
+            }
+          ]
+        }
+      ],
+      "notes": [
+        "Compositional hierarchy shows how metrics decompose",
+        "Used for drill-down to understand metric components",
+        "Different from dimensional hierarchies (aggregation vs decomposition)"
+      ]
+    }
+  },
+
+  "drill_operations": {
+    "drill_down": {
+      "description": "Move from higher to lower level of detail",
+      "example": "Year → Quarter → Month",
+      "sql_pattern": "Add GROUP BY {lower_level_column}"
+    },
+    "drill_up": {
+      "description": "Move from lower to higher level of aggregation",
+      "example": "Day → Month → Quarter",
+      "sql_pattern": "Remove GROUP BY {lower_level_column}, aggregate to {higher_level_column}"
+    },
+    "drill_across": {
+      "description": "Switch to different hierarchy at same grain",
+      "example": "Product → Geography (both at detail level)",
+      "sql_pattern": "Replace GROUP BY {old_hierarchy} with GROUP BY {new_hierarchy}"
+    },
+    "drill_through": {
+      "description": "Access underlying detail records",
+      "example": "From aggregated metric to transaction details",
+      "sql_pattern": "Remove GROUP BY, return detail rows with filters"
+    }
+  },
+
+  "usage_patterns": {
+    "temporal_questions": {
+      "examples": [
+        "What was revenue last quarter?",
+        "Show me monthly trends",
+        "Compare this year to last year"
+      ],
+      "hierarchy_used": "temporal",
+      "default_drill_path": ["Year", "Quarter", "Month"]
+    },
+    "customer_questions": {
+      "examples": [
+        "Who are our top customers?",
+        "Show me revenue by organization",
+        "Which users are most active?"
+      ],
+      "hierarchy_used": "customer",
+      "default_drill_path": ["Organization", "Billing Account"]
+    },
+    "product_questions": {
+      "examples": [
+        "What are our best selling products?",
+        "Which features are most used?",
+        "Revenue by product line"
+      ],
+      "hierarchy_used": "product",
+      "default_drill_path": ["Product Line", "Product"]
+    },
+    "geographic_questions": {
+      "examples": [
+        "Revenue by region",
+        "Which countries are growing fastest?",
+        "Top cities by customer count"
+      ],
+      "hierarchy_used": "geography",
+      "default_drill_path": ["Region", "Country"]
+    }
+  },
+
+  "metadata": {
+    "created_at": "2026-01-14",
+    "phase": "16.1",
+    "purpose": "Define hierarchical relationships for drill-down/up operations in NL2SQL",
+    "usage": "Used by context generator and SQL generator for intelligent aggregation",
+    "notes": [
+      "Hierarchies enable natural drill-down conversations",
+      "Each hierarchy has multiple drill paths for different use cases",
+      "Role preferences affect default drill paths",
+      "Compositional hierarchies differ from dimensional hierarchies",
+      "Hierarchies guide intelligent GROUP BY clause generation"
+    ]
+  }
+}

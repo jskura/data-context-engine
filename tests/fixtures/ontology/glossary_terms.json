@@ -1,0 +1,1294 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "version": "1.0",
+  "created": "2026-01-14",
+  "description": "Phase 16.1: Glossary of 30 ambiguous business terms for NL2SQL testing",
+  "total_terms": 30,
+  "categories": {
+    "financial": 8,
+    "customer": 7,
+    "product": 5,
+    "temporal": 5,
+    "operational": 5
+  },
+  "terms": {
+    "revenue": {
+      "term": "revenue",
+      "category": "financial",
+      "description": "Monetary income from business operations",
+      "disambiguation_required": true,
+      "disambiguation_question": "Which type of revenue?",
+      "interpretations": [
+        {
+          "id": "gross_revenue",
+          "label": "Gross Revenue",
+          "description": "Total revenue before any deductions",
+          "table": "fct_revenue",
+          "column": "gross_amount",
+          "sql_expression": "SUM(gross_amount)",
+          "preferred_by_roles": []
+        },
+        {
+          "id": "net_revenue",
+          "label": "Net Revenue",
+          "description": "Revenue after discounts and returns",
+          "table": "fct_revenue",
+          "column": "net_amount",
+          "sql_expression": "SUM(net_amount)",
+          "preferred_by_roles": []
+        },
+        {
+          "id": "recognized_revenue",
+          "label": "Recognized Revenue",
+          "description": "Revenue recognized per GAAP accounting standards",
+          "table": "fct_revenue_recognition",
+          "column": "recognized_amount",
+          "sql_expression": "SUM(recognized_amount)",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "arr",
+          "label": "ARR (Annual Recurring Revenue)",
+          "description": "Annualized recurring revenue from subscriptions",
+          "table": "fct_arr",
+          "column": "arr_amount",
+          "sql_expression": "SUM(arr_amount)",
+          "preferred_by_roles": ["SALES"]
+        },
+        {
+          "id": "mrr",
+          "label": "MRR (Monthly Recurring Revenue)",
+          "description": "Monthly recurring revenue from subscriptions",
+          "table": "fct_mrr",
+          "column": "mrr_amount",
+          "sql_expression": "SUM(mrr_amount)",
+          "preferred_by_roles": ["SALES"]
+        }
+      ]
+    },
+    "cost": {
+      "term": "cost",
+      "category": "financial",
+      "description": "Expenses incurred by the business",
+      "disambiguation_required": true,
+      "disambiguation_question": "What type of cost?",
+      "interpretations": [
+        {
+          "id": "cogs",
+          "label": "COGS (Cost of Goods Sold)",
+          "description": "Direct costs of producing goods or services",
+          "table": "fct_cogs",
+          "column": "cogs_amount",
+          "sql_expression": "SUM(cogs_amount)",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "cac",
+          "label": "CAC (Customer Acquisition Cost)",
+          "description": "Cost to acquire a new customer",
+          "table": "fct_cac",
+          "column": "cac_amount",
+          "sql_expression": "SUM(marketing_spend + sales_spend) / COUNT(DISTINCT new_customers)",
+          "preferred_by_roles": ["SALES", "FINANCE"]
+        },
+        {
+          "id": "operating_expenses",
+          "label": "Operating Expenses",
+          "description": "General business operating expenses",
+          "table": "fct_expenses",
+          "column": "opex_amount",
+          "sql_expression": "SUM(opex_amount)",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "fully_loaded_cost",
+          "label": "Fully Loaded Cost",
+          "description": "Total cost including all overhead allocations",
+          "table": "fct_fully_loaded_cost",
+          "column": "total_cost",
+          "sql_expression": "SUM(direct_cost + indirect_cost + overhead)",
+          "preferred_by_roles": ["FINANCE"]
+        }
+      ]
+    },
+    "margin": {
+      "term": "margin",
+      "category": "financial",
+      "description": "Profitability metric showing profit as percentage of revenue",
+      "disambiguation_required": true,
+      "disambiguation_question": "Which margin calculation?",
+      "interpretations": [
+        {
+          "id": "gross_margin",
+          "label": "Gross Margin",
+          "description": "Revenue minus COGS, as percentage",
+          "table": null,
+          "column": null,
+          "sql_expression": "(SUM(revenue) - SUM(cogs)) / SUM(revenue)",
+          "preferred_by_roles": []
+        },
+        {
+          "id": "net_margin",
+          "label": "Net Margin",
+          "description": "Net income as percentage of revenue",
+          "table": null,
+          "column": null,
+          "sql_expression": "SUM(net_income) / SUM(revenue)",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "contribution_margin",
+          "label": "Contribution Margin",
+          "description": "Revenue minus variable costs",
+          "table": null,
+          "column": null,
+          "sql_expression": "(SUM(revenue) - SUM(variable_costs)) / SUM(revenue)",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "ebitda_margin",
+          "label": "EBITDA Margin",
+          "description": "EBITDA as percentage of revenue",
+          "table": "fct_ebitda",
+          "column": "ebitda_amount",
+          "sql_expression": "SUM(ebitda_amount) / SUM(revenue)",
+          "preferred_by_roles": ["FINANCE"]
+        }
+      ]
+    },
+    "growth": {
+      "term": "growth",
+      "category": "financial",
+      "description": "Rate of increase in a metric over time",
+      "disambiguation_required": true,
+      "disambiguation_question": "What metric's growth?",
+      "interpretations": [
+        {
+          "id": "revenue_growth",
+          "label": "Revenue Growth",
+          "description": "Period-over-period revenue growth rate",
+          "table": null,
+          "column": null,
+          "sql_expression": "(current_revenue - prior_revenue) / prior_revenue",
+          "preferred_by_roles": ["FINANCE", "SALES"]
+        },
+        {
+          "id": "customer_growth",
+          "label": "Customer Growth",
+          "description": "Period-over-period customer growth rate",
+          "table": null,
+          "column": null,
+          "sql_expression": "(current_customers - prior_customers) / prior_customers",
+          "preferred_by_roles": ["SALES"]
+        },
+        {
+          "id": "user_growth",
+          "label": "User Growth",
+          "description": "Period-over-period user growth rate",
+          "table": null,
+          "column": null,
+          "sql_expression": "(current_users - prior_users) / prior_users",
+          "preferred_by_roles": ["PRODUCT"]
+        },
+        {
+          "id": "arr_growth",
+          "label": "ARR Growth",
+          "description": "Period-over-period ARR growth rate",
+          "table": null,
+          "column": null,
+          "sql_expression": "(current_arr - prior_arr) / prior_arr",
+          "preferred_by_roles": ["SALES", "FINANCE"]
+        }
+      ]
+    },
+    "profit": {
+      "term": "profit",
+      "category": "financial",
+      "description": "Financial gain from business operations",
+      "disambiguation_required": true,
+      "disambiguation_question": "Which profitability metric?",
+      "interpretations": [
+        {
+          "id": "gross_profit",
+          "label": "Gross Profit",
+          "description": "Revenue minus cost of goods sold",
+          "table": null,
+          "column": null,
+          "sql_expression": "SUM(revenue) - SUM(cogs)",
+          "preferred_by_roles": []
+        },
+        {
+          "id": "operating_profit",
+          "label": "Operating Profit",
+          "description": "Gross profit minus operating expenses",
+          "table": null,
+          "column": null,
+          "sql_expression": "SUM(revenue) - SUM(cogs) - SUM(opex)",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "net_income",
+          "label": "Net Income",
+          "description": "Total profit after all expenses and taxes",
+          "table": "fct_net_income",
+          "column": "net_income_amount",
+          "sql_expression": "SUM(net_income_amount)",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "ebitda",
+          "label": "EBITDA",
+          "description": "Earnings before interest, taxes, depreciation, amortization",
+          "table": "fct_ebitda",
+          "column": "ebitda_amount",
+          "sql_expression": "SUM(ebitda_amount)",
+          "preferred_by_roles": ["FINANCE"]
+        }
+      ]
+    },
+    "burn": {
+      "term": "burn",
+      "category": "financial",
+      "description": "Rate of cash consumption",
+      "disambiguation_required": true,
+      "disambiguation_question": "Which burn rate?",
+      "interpretations": [
+        {
+          "id": "cash_burn",
+          "label": "Cash Burn",
+          "description": "Total cash consumed per period",
+          "table": "fct_cash_flow",
+          "column": "cash_burn_amount",
+          "sql_expression": "SUM(cash_outflow) - SUM(cash_inflow)",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "net_burn",
+          "label": "Net Burn",
+          "description": "Cash burn after revenue",
+          "table": null,
+          "column": null,
+          "sql_expression": "SUM(expenses) - SUM(revenue)",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "gross_burn",
+          "label": "Gross Burn",
+          "description": "Total cash expenses before revenue",
+          "table": "fct_expenses",
+          "column": "total_expenses",
+          "sql_expression": "SUM(total_expenses)",
+          "preferred_by_roles": ["FINANCE"]
+        }
+      ]
+    },
+    "bookings": {
+      "term": "bookings",
+      "category": "financial",
+      "description": "Value of contracts signed",
+      "disambiguation_required": true,
+      "disambiguation_question": "How to measure bookings?",
+      "interpretations": [
+        {
+          "id": "new_bookings",
+          "label": "New Bookings",
+          "description": "Value of new contracts signed this period",
+          "table": "fct_bookings",
+          "column": "new_booking_value",
+          "sql_expression": "SUM(new_booking_value)",
+          "preferred_by_roles": ["SALES"]
+        },
+        {
+          "id": "tcv",
+          "label": "TCV (Total Contract Value)",
+          "description": "Total value of contract over its lifetime",
+          "table": "fct_bookings",
+          "column": "tcv",
+          "sql_expression": "SUM(tcv)",
+          "preferred_by_roles": ["SALES"]
+        },
+        {
+          "id": "acv",
+          "label": "ACV (Annual Contract Value)",
+          "description": "Annualized value of contract",
+          "table": "fct_bookings",
+          "column": "acv",
+          "sql_expression": "SUM(acv)",
+          "preferred_by_roles": ["SALES"]
+        }
+      ]
+    },
+    "payment": {
+      "term": "payment",
+      "category": "financial",
+      "description": "Customer payments received",
+      "disambiguation_required": true,
+      "disambiguation_question": "What about payments?",
+      "interpretations": [
+        {
+          "id": "payment_amount",
+          "label": "Payment Amount",
+          "description": "Total dollar value of payments",
+          "table": "fct_payments",
+          "column": "amount",
+          "sql_expression": "SUM(amount)",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "payment_count",
+          "label": "Payment Count",
+          "description": "Number of payment transactions",
+          "table": "fct_payments",
+          "column": "payment_id",
+          "sql_expression": "COUNT(payment_id)",
+          "preferred_by_roles": ["OPERATIONS"]
+        },
+        {
+          "id": "failed_payments",
+          "label": "Failed Payments",
+          "description": "Payments that failed to process",
+          "table": "fct_payments",
+          "column": "payment_id",
+          "sql_expression": "COUNT(CASE WHEN status = 'failed' THEN payment_id END)",
+          "preferred_by_roles": ["OPERATIONS", "FINANCE"]
+        }
+      ]
+    },
+    "customer": {
+      "term": "customer",
+      "category": "customer",
+      "description": "Entity that purchases products or services",
+      "disambiguation_required": true,
+      "disambiguation_question": "How do you define customer?",
+      "interpretations": [
+        {
+          "id": "billing_account",
+          "label": "Billing Account",
+          "description": "Entity that receives invoices and makes payments",
+          "table": "dim_billing_accounts",
+          "column": "billing_account_id",
+          "sql_expression": "COUNT(DISTINCT billing_account_id)",
+          "preferred_by_roles": ["FINANCE", "OPERATIONS"]
+        },
+        {
+          "id": "organization",
+          "label": "Organization",
+          "description": "Parent company or organization (may have multiple billing accounts)",
+          "table": "dim_organizations",
+          "column": "organization_id",
+          "sql_expression": "COUNT(DISTINCT organization_id)",
+          "preferred_by_roles": ["SALES"]
+        },
+        {
+          "id": "user",
+          "label": "User",
+          "description": "Individual user or seat",
+          "table": "dim_users",
+          "column": "user_id",
+          "sql_expression": "COUNT(DISTINCT user_id)",
+          "preferred_by_roles": ["PRODUCT"]
+        },
+        {
+          "id": "active_subscriber",
+          "label": "Active Subscriber",
+          "description": "Billing account with active paid subscription",
+          "table": "dim_billing_accounts",
+          "column": "billing_account_id",
+          "sql_expression": "COUNT(DISTINCT CASE WHEN subscription_status = 'active' THEN billing_account_id END)",
+          "preferred_by_roles": ["SALES", "FINANCE"]
+        }
+      ]
+    },
+    "active": {
+      "term": "active",
+      "category": "customer",
+      "description": "Engaged or current status",
+      "disambiguation_required": true,
+      "disambiguation_question": "What makes a customer active?",
+      "interpretations": [
+        {
+          "id": "has_active_subscription",
+          "label": "Has Active Subscription",
+          "description": "Currently has paid subscription",
+          "table": "dim_billing_accounts",
+          "column": "subscription_status",
+          "sql_expression": "subscription_status = 'active'",
+          "preferred_by_roles": ["SALES", "FINANCE"]
+        },
+        {
+          "id": "recent_login_30d",
+          "label": "Recent Login (30 days)",
+          "description": "Logged in within the last 30 days",
+          "table": "fct_user_activity",
+          "column": "last_login_date",
+          "sql_expression": "last_login_date >= CURRENT_DATE - INTERVAL '30 days'",
+          "preferred_by_roles": ["PRODUCT"]
+        },
+        {
+          "id": "recent_purchase_90d",
+          "label": "Recent Purchase (90 days)",
+          "description": "Made a purchase in the last 90 days",
+          "table": "fct_orders",
+          "column": "order_date",
+          "sql_expression": "order_date >= CURRENT_DATE - INTERVAL '90 days'",
+          "preferred_by_roles": ["SALES"]
+        },
+        {
+          "id": "not_churned",
+          "label": "Not Churned",
+          "description": "Has not cancelled or churned",
+          "table": "dim_billing_accounts",
+          "column": "churn_date",
+          "sql_expression": "churn_date IS NULL",
+          "preferred_by_roles": []
+        }
+      ]
+    },
+    "churn": {
+      "term": "churn",
+      "category": "customer",
+      "description": "Customer attrition or loss",
+      "disambiguation_required": true,
+      "disambiguation_question": "How to measure churn?",
+      "interpretations": [
+        {
+          "id": "logo_churn",
+          "label": "Logo Churn",
+          "description": "Percentage of customers who cancelled",
+          "table": null,
+          "column": null,
+          "sql_expression": "COUNT(churned_customers) / COUNT(total_customers)",
+          "preferred_by_roles": ["SALES"]
+        },
+        {
+          "id": "revenue_churn",
+          "label": "Revenue Churn",
+          "description": "Percentage of revenue lost from cancellations",
+          "table": null,
+          "column": null,
+          "sql_expression": "SUM(churned_mrr) / SUM(beginning_mrr)",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "net_revenue_churn",
+          "label": "Net Revenue Churn",
+          "description": "Revenue churn minus expansion revenue",
+          "table": null,
+          "column": null,
+          "sql_expression": "(SUM(churned_mrr) - SUM(expansion_mrr)) / SUM(beginning_mrr)",
+          "preferred_by_roles": ["FINANCE", "SALES"]
+        },
+        {
+          "id": "user_churn",
+          "label": "User Churn",
+          "description": "Percentage of users who stopped using the product",
+          "table": null,
+          "column": null,
+          "sql_expression": "COUNT(inactive_users) / COUNT(total_users)",
+          "preferred_by_roles": ["PRODUCT"]
+        }
+      ]
+    },
+    "retention": {
+      "term": "retention",
+      "category": "customer",
+      "description": "Ability to keep customers over time",
+      "disambiguation_required": true,
+      "disambiguation_question": "Which retention metric?",
+      "interpretations": [
+        {
+          "id": "logo_retention",
+          "label": "Logo Retention",
+          "description": "Percentage of customers retained",
+          "table": null,
+          "column": null,
+          "sql_expression": "1 - (COUNT(churned_customers) / COUNT(beginning_customers))",
+          "preferred_by_roles": ["SALES"]
+        },
+        {
+          "id": "revenue_retention",
+          "label": "Revenue Retention",
+          "description": "Percentage of revenue retained",
+          "table": null,
+          "column": null,
+          "sql_expression": "1 - (SUM(churned_mrr) / SUM(beginning_mrr))",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "net_dollar_retention",
+          "label": "Net Dollar Retention (NDR)",
+          "description": "Revenue retention including expansion",
+          "table": null,
+          "column": null,
+          "sql_expression": "(SUM(beginning_mrr) - SUM(churned_mrr) + SUM(expansion_mrr)) / SUM(beginning_mrr)",
+          "preferred_by_roles": ["FINANCE", "SALES"]
+        },
+        {
+          "id": "user_retention",
+          "label": "User Retention",
+          "description": "Percentage of users still active",
+          "table": null,
+          "column": null,
+          "sql_expression": "COUNT(active_users) / COUNT(beginning_users)",
+          "preferred_by_roles": ["PRODUCT"]
+        }
+      ]
+    },
+    "lifetime_value": {
+      "term": "lifetime_value",
+      "category": "customer",
+      "description": "Total value of a customer over their lifetime",
+      "disambiguation_required": true,
+      "disambiguation_question": "How to calculate LTV?",
+      "interpretations": [
+        {
+          "id": "ltv_simple",
+          "label": "LTV (Simple)",
+          "description": "Historical revenue from customer to date",
+          "table": null,
+          "column": null,
+          "sql_expression": "SUM(revenue)",
+          "preferred_by_roles": []
+        },
+        {
+          "id": "predicted_ltv",
+          "label": "Predicted LTV",
+          "description": "Estimated future value based on model",
+          "table": "fct_customer_ltv",
+          "column": "predicted_ltv",
+          "sql_expression": "AVG(predicted_ltv)",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "cohort_ltv",
+          "label": "Cohort LTV",
+          "description": "Average LTV for customer cohort",
+          "table": "fct_cohort_analysis",
+          "column": "cohort_ltv",
+          "sql_expression": "AVG(cohort_ltv)",
+          "preferred_by_roles": ["FINANCE"]
+        }
+      ]
+    },
+    "segment": {
+      "term": "segment",
+      "category": "customer",
+      "description": "Grouping of customers by characteristics",
+      "disambiguation_required": true,
+      "disambiguation_question": "Which segmentation?",
+      "interpretations": [
+        {
+          "id": "segment_by_size",
+          "label": "By Size (SMB/Enterprise)",
+          "description": "Segment by company size",
+          "table": "dim_organizations",
+          "column": "size_segment",
+          "sql_expression": "GROUP BY size_segment",
+          "preferred_by_roles": ["SALES"]
+        },
+        {
+          "id": "segment_by_industry",
+          "label": "By Industry",
+          "description": "Segment by industry vertical",
+          "table": "dim_organizations",
+          "column": "industry",
+          "sql_expression": "GROUP BY industry",
+          "preferred_by_roles": ["SALES"]
+        },
+        {
+          "id": "segment_by_geography",
+          "label": "By Geography",
+          "description": "Segment by region or country",
+          "table": "dim_organizations",
+          "column": "region",
+          "sql_expression": "GROUP BY region",
+          "preferred_by_roles": ["SALES"]
+        },
+        {
+          "id": "segment_by_value",
+          "label": "By Value (High/Med/Low)",
+          "description": "Segment by revenue value tier",
+          "table": "dim_billing_accounts",
+          "column": "value_tier",
+          "sql_expression": "GROUP BY value_tier",
+          "preferred_by_roles": ["SALES", "FINANCE"]
+        }
+      ]
+    },
+    "new_customer": {
+      "term": "new_customer",
+      "category": "customer",
+      "description": "Newly acquired customer",
+      "disambiguation_required": true,
+      "disambiguation_question": "What counts as new?",
+      "interpretations": [
+        {
+          "id": "new_this_period",
+          "label": "New This Period",
+          "description": "First subscription started this period",
+          "table": "dim_billing_accounts",
+          "column": "first_subscription_date",
+          "sql_expression": "first_subscription_date >= period_start",
+          "preferred_by_roles": ["SALES"]
+        },
+        {
+          "id": "first_time_purchaser",
+          "label": "First-Time Purchaser",
+          "description": "Never purchased before",
+          "table": "fct_orders",
+          "column": "order_sequence",
+          "sql_expression": "order_sequence = 1",
+          "preferred_by_roles": ["SALES"]
+        },
+        {
+          "id": "reactivated",
+          "label": "Reactivated",
+          "description": "Previously churned, now reactivated",
+          "table": "dim_billing_accounts",
+          "column": "reactivation_date",
+          "sql_expression": "reactivation_date IS NOT NULL",
+          "preferred_by_roles": ["SALES"]
+        },
+        {
+          "id": "expansion",
+          "label": "Expansion",
+          "description": "Existing customer with new product/plan",
+          "table": "fct_subscriptions",
+          "column": "subscription_type",
+          "sql_expression": "subscription_type = 'expansion'",
+          "preferred_by_roles": ["SALES"]
+        }
+      ]
+    },
+    "product": {
+      "term": "product",
+      "category": "product",
+      "description": "Offering sold to customers",
+      "disambiguation_required": true,
+      "disambiguation_question": "Which product level?",
+      "interpretations": [
+        {
+          "id": "sku",
+          "label": "SKU",
+          "description": "Individual stock keeping unit",
+          "table": "dim_products",
+          "column": "sku",
+          "sql_expression": "GROUP BY sku",
+          "preferred_by_roles": []
+        },
+        {
+          "id": "product_line",
+          "label": "Product Line",
+          "description": "Family of related products",
+          "table": "dim_products",
+          "column": "product_line",
+          "sql_expression": "GROUP BY product_line",
+          "preferred_by_roles": ["SALES"]
+        },
+        {
+          "id": "plan_tier",
+          "label": "Plan/Tier",
+          "description": "Subscription plan (Free/Pro/Enterprise)",
+          "table": "dim_plans",
+          "column": "plan_name",
+          "sql_expression": "GROUP BY plan_name",
+          "preferred_by_roles": ["SALES", "PRODUCT"]
+        },
+        {
+          "id": "feature",
+          "label": "Feature",
+          "description": "Individual product feature",
+          "table": "dim_features",
+          "column": "feature_name",
+          "sql_expression": "GROUP BY feature_name",
+          "preferred_by_roles": ["PRODUCT"]
+        },
+        {
+          "id": "module",
+          "label": "Module",
+          "description": "Add-on module or package",
+          "table": "dim_modules",
+          "column": "module_name",
+          "sql_expression": "GROUP BY module_name",
+          "preferred_by_roles": ["SALES"]
+        }
+      ]
+    },
+    "usage": {
+      "term": "usage",
+      "category": "product",
+      "description": "Customer utilization of product",
+      "disambiguation_required": true,
+      "disambiguation_question": "What type of usage?",
+      "interpretations": [
+        {
+          "id": "api_calls",
+          "label": "API Calls",
+          "description": "Number of API requests made",
+          "table": "fct_api_usage",
+          "column": "request_count",
+          "sql_expression": "SUM(request_count)",
+          "preferred_by_roles": ["PRODUCT", "OPERATIONS"]
+        },
+        {
+          "id": "feature_usage",
+          "label": "Feature Usage",
+          "description": "Usage of specific features",
+          "table": "fct_feature_usage",
+          "column": "usage_count",
+          "sql_expression": "SUM(usage_count)",
+          "preferred_by_roles": ["PRODUCT"]
+        },
+        {
+          "id": "session_count",
+          "label": "Session Count",
+          "description": "Number of user sessions",
+          "table": "fct_sessions",
+          "column": "session_id",
+          "sql_expression": "COUNT(session_id)",
+          "preferred_by_roles": ["PRODUCT"]
+        },
+        {
+          "id": "storage",
+          "label": "Storage",
+          "description": "Data storage consumed",
+          "table": "fct_storage_usage",
+          "column": "bytes_stored",
+          "sql_expression": "SUM(bytes_stored)",
+          "preferred_by_roles": ["OPERATIONS"]
+        },
+        {
+          "id": "seat_utilization",
+          "label": "Seat Utilization",
+          "description": "Percentage of paid seats actively used",
+          "table": null,
+          "column": null,
+          "sql_expression": "COUNT(active_users) / COUNT(paid_seats)",
+          "preferred_by_roles": ["SALES", "PRODUCT"]
+        }
+      ]
+    },
+    "adoption": {
+      "term": "adoption",
+      "category": "product",
+      "description": "Rate of product/feature uptake",
+      "disambiguation_required": true,
+      "disambiguation_question": "Adoption of what?",
+      "interpretations": [
+        {
+          "id": "feature_adoption",
+          "label": "Feature Adoption",
+          "description": "Percentage of users who used a feature",
+          "table": null,
+          "column": null,
+          "sql_expression": "COUNT(DISTINCT users_with_feature) / COUNT(DISTINCT total_users)",
+          "preferred_by_roles": ["PRODUCT"]
+        },
+        {
+          "id": "product_adoption",
+          "label": "Product Adoption",
+          "description": "Percentage of customers using the product",
+          "table": null,
+          "column": null,
+          "sql_expression": "COUNT(DISTINCT active_customers) / COUNT(DISTINCT total_customers)",
+          "preferred_by_roles": ["PRODUCT"]
+        },
+        {
+          "id": "plan_adoption",
+          "label": "Plan Adoption",
+          "description": "Distribution of customers across plans",
+          "table": "dim_subscriptions",
+          "column": "plan_name",
+          "sql_expression": "GROUP BY plan_name",
+          "preferred_by_roles": ["SALES", "PRODUCT"]
+        }
+      ]
+    },
+    "engagement": {
+      "term": "engagement",
+      "category": "product",
+      "description": "Level of user interaction with product",
+      "disambiguation_required": true,
+      "disambiguation_question": "How to measure engagement?",
+      "interpretations": [
+        {
+          "id": "login_frequency",
+          "label": "Login Frequency",
+          "description": "Number of logins per time period",
+          "table": "fct_user_activity",
+          "column": "login_count",
+          "sql_expression": "COUNT(login_event)",
+          "preferred_by_roles": ["PRODUCT"]
+        },
+        {
+          "id": "feature_touches",
+          "label": "Feature Touches",
+          "description": "Number of feature interactions",
+          "table": "fct_feature_usage",
+          "column": "interaction_count",
+          "sql_expression": "SUM(interaction_count)",
+          "preferred_by_roles": ["PRODUCT"]
+        },
+        {
+          "id": "time_spent",
+          "label": "Time Spent",
+          "description": "Total time spent in application",
+          "table": "fct_sessions",
+          "column": "session_duration",
+          "sql_expression": "SUM(session_duration)",
+          "preferred_by_roles": ["PRODUCT"]
+        },
+        {
+          "id": "actions_per_session",
+          "label": "Actions Per Session",
+          "description": "Average actions taken per session",
+          "table": null,
+          "column": null,
+          "sql_expression": "SUM(action_count) / COUNT(session_id)",
+          "preferred_by_roles": ["PRODUCT"]
+        }
+      ]
+    },
+    "conversion": {
+      "term": "conversion",
+      "category": "product",
+      "description": "Movement between product tiers or states",
+      "disambiguation_required": true,
+      "disambiguation_question": "What conversion?",
+      "interpretations": [
+        {
+          "id": "free_to_paid",
+          "label": "Free to Paid",
+          "description": "Conversion from free to paid plan",
+          "table": null,
+          "column": null,
+          "sql_expression": "COUNT(converted_users) / COUNT(free_users)",
+          "preferred_by_roles": ["SALES", "PRODUCT"]
+        },
+        {
+          "id": "trial_to_paid",
+          "label": "Trial to Paid",
+          "description": "Conversion from trial to paid subscription",
+          "table": null,
+          "column": null,
+          "sql_expression": "COUNT(paid_subscriptions) / COUNT(trial_starts)",
+          "preferred_by_roles": ["SALES"]
+        },
+        {
+          "id": "tier_upgrade",
+          "label": "Tier Upgrade",
+          "description": "Upgrade to higher pricing tier",
+          "table": "fct_plan_changes",
+          "column": "change_type",
+          "sql_expression": "COUNT(CASE WHEN change_type = 'upgrade' THEN 1 END)",
+          "preferred_by_roles": ["SALES"]
+        }
+      ]
+    },
+    "quarter": {
+      "term": "quarter",
+      "category": "temporal",
+      "description": "Three-month time period",
+      "disambiguation_required": true,
+      "disambiguation_question": "Which quarter definition?",
+      "interpretations": [
+        {
+          "id": "calendar_quarter",
+          "label": "Calendar Quarter",
+          "description": "Standard calendar quarters (Jan-Mar, Apr-Jun, etc.)",
+          "table": null,
+          "column": null,
+          "sql_expression": "DATE_TRUNC('quarter', date)",
+          "preferred_by_roles": ["SALES", "PRODUCT"]
+        },
+        {
+          "id": "fiscal_quarter",
+          "label": "Fiscal Quarter",
+          "description": "Company fiscal quarters",
+          "table": "dim_date",
+          "column": "fiscal_quarter",
+          "sql_expression": "fiscal_quarter",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "trailing_90_days",
+          "label": "Trailing 90 Days",
+          "description": "Rolling 90-day window",
+          "table": null,
+          "column": null,
+          "sql_expression": "date >= CURRENT_DATE - INTERVAL '90 days'",
+          "preferred_by_roles": []
+        },
+        {
+          "id": "same_quarter_last_year",
+          "label": "Same Quarter Last Year",
+          "description": "Year-over-year comparison",
+          "table": null,
+          "column": null,
+          "sql_expression": "DATE_TRUNC('quarter', date - INTERVAL '1 year')",
+          "preferred_by_roles": ["FINANCE"]
+        }
+      ]
+    },
+    "month": {
+      "term": "month",
+      "category": "temporal",
+      "description": "One-month time period",
+      "disambiguation_required": true,
+      "disambiguation_question": "Which month period?",
+      "interpretations": [
+        {
+          "id": "previous_calendar_month",
+          "label": "Previous Calendar Month",
+          "description": "The most recent complete calendar month",
+          "table": null,
+          "column": null,
+          "sql_expression": "DATE_TRUNC('month', CURRENT_DATE - INTERVAL '1 month')",
+          "preferred_by_roles": []
+        },
+        {
+          "id": "last_30_days",
+          "label": "Last 30 Days",
+          "description": "Rolling 30-day window",
+          "table": null,
+          "column": null,
+          "sql_expression": "date >= CURRENT_DATE - INTERVAL '30 days'",
+          "preferred_by_roles": []
+        },
+        {
+          "id": "month_to_date",
+          "label": "Month-to-Date",
+          "description": "Current month up to today",
+          "table": null,
+          "column": null,
+          "sql_expression": "date >= DATE_TRUNC('month', CURRENT_DATE)",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "same_month_last_year",
+          "label": "Same Month Last Year",
+          "description": "Year-over-year comparison",
+          "table": null,
+          "column": null,
+          "sql_expression": "DATE_TRUNC('month', date - INTERVAL '1 year')",
+          "preferred_by_roles": ["FINANCE"]
+        }
+      ]
+    },
+    "year": {
+      "term": "year",
+      "category": "temporal",
+      "description": "One-year time period",
+      "disambiguation_required": true,
+      "disambiguation_question": "Which year definition?",
+      "interpretations": [
+        {
+          "id": "calendar_year",
+          "label": "Calendar Year",
+          "description": "January 1 - December 31",
+          "table": null,
+          "column": null,
+          "sql_expression": "DATE_TRUNC('year', date)",
+          "preferred_by_roles": []
+        },
+        {
+          "id": "fiscal_year",
+          "label": "Fiscal Year",
+          "description": "Company fiscal year",
+          "table": "dim_date",
+          "column": "fiscal_year",
+          "sql_expression": "fiscal_year",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "trailing_12_months",
+          "label": "Trailing 12 Months (TTM)",
+          "description": "Rolling 12-month window",
+          "table": null,
+          "column": null,
+          "sql_expression": "date >= CURRENT_DATE - INTERVAL '12 months'",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "year_over_year",
+          "label": "Year-over-Year",
+          "description": "Comparison to same period last year",
+          "table": null,
+          "column": null,
+          "sql_expression": "DATE_TRUNC('year', date - INTERVAL '1 year')",
+          "preferred_by_roles": ["FINANCE"]
+        }
+      ]
+    },
+    "last": {
+      "term": "last",
+      "category": "temporal",
+      "description": "Most recent time period",
+      "disambiguation_required": true,
+      "disambiguation_question": "Last how?",
+      "interpretations": [
+        {
+          "id": "most_recent_complete",
+          "label": "Most Recent Complete Period",
+          "description": "The last full period (e.g., last complete month)",
+          "table": null,
+          "column": null,
+          "sql_expression": "period = current_period - 1",
+          "preferred_by_roles": []
+        },
+        {
+          "id": "previous_period",
+          "label": "Previous Period",
+          "description": "Period immediately before current",
+          "table": null,
+          "column": null,
+          "sql_expression": "period = DATEADD(period_type, -1, current_period)",
+          "preferred_by_roles": []
+        },
+        {
+          "id": "trailing_n_days",
+          "label": "Trailing N Days",
+          "description": "Rolling N-day window",
+          "table": null,
+          "column": null,
+          "sql_expression": "date >= CURRENT_DATE - INTERVAL 'N days'",
+          "preferred_by_roles": []
+        }
+      ]
+    },
+    "current": {
+      "term": "current",
+      "category": "temporal",
+      "description": "Present time period",
+      "disambiguation_required": true,
+      "disambiguation_question": "Current as of when?",
+      "interpretations": [
+        {
+          "id": "current_complete_period",
+          "label": "Current Complete Period",
+          "description": "The current full period",
+          "table": null,
+          "column": null,
+          "sql_expression": "period = CURRENT_PERIOD",
+          "preferred_by_roles": []
+        },
+        {
+          "id": "period_to_date",
+          "label": "Period-to-Date",
+          "description": "Current period up to today",
+          "table": null,
+          "column": null,
+          "sql_expression": "date >= period_start AND date <= CURRENT_DATE",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "rolling_window",
+          "label": "Rolling Window",
+          "description": "Most recent N days/weeks/months",
+          "table": null,
+          "column": null,
+          "sql_expression": "date >= CURRENT_DATE - INTERVAL 'N period_type'",
+          "preferred_by_roles": []
+        }
+      ]
+    },
+    "ticket": {
+      "term": "ticket",
+      "category": "operational",
+      "description": "Customer support request",
+      "disambiguation_required": true,
+      "disambiguation_question": "Which tickets?",
+      "interpretations": [
+        {
+          "id": "all_tickets",
+          "label": "All Tickets",
+          "description": "All support tickets regardless of status",
+          "table": "fct_tickets",
+          "column": "ticket_id",
+          "sql_expression": "COUNT(ticket_id)",
+          "preferred_by_roles": []
+        },
+        {
+          "id": "open_tickets",
+          "label": "Open Tickets",
+          "description": "Currently open/unresolved tickets",
+          "table": "fct_tickets",
+          "column": "ticket_id",
+          "sql_expression": "COUNT(CASE WHEN status = 'open' THEN ticket_id END)",
+          "preferred_by_roles": ["OPERATIONS"]
+        },
+        {
+          "id": "resolved_tickets",
+          "label": "Resolved Tickets",
+          "description": "Tickets that have been resolved",
+          "table": "fct_tickets",
+          "column": "ticket_id",
+          "sql_expression": "COUNT(CASE WHEN status = 'resolved' THEN ticket_id END)",
+          "preferred_by_roles": ["OPERATIONS"]
+        },
+        {
+          "id": "tickets_by_priority",
+          "label": "By Priority",
+          "description": "Tickets grouped by priority level",
+          "table": "fct_tickets",
+          "column": "priority",
+          "sql_expression": "GROUP BY priority",
+          "preferred_by_roles": ["OPERATIONS"]
+        }
+      ]
+    },
+    "response_time": {
+      "term": "response_time",
+      "category": "operational",
+      "description": "Time to respond to customer requests",
+      "disambiguation_required": true,
+      "disambiguation_question": "Which time metric?",
+      "interpretations": [
+        {
+          "id": "first_response_time",
+          "label": "First Response Time",
+          "description": "Time until first agent response",
+          "table": "fct_tickets",
+          "column": "first_response_time",
+          "sql_expression": "AVG(first_response_time)",
+          "preferred_by_roles": ["OPERATIONS"]
+        },
+        {
+          "id": "average_response_time",
+          "label": "Average Response Time",
+          "description": "Average time for all responses",
+          "table": "fct_ticket_responses",
+          "column": "response_time",
+          "sql_expression": "AVG(response_time)",
+          "preferred_by_roles": ["OPERATIONS"]
+        },
+        {
+          "id": "time_to_resolution",
+          "label": "Time to Resolution",
+          "description": "Total time from open to resolved",
+          "table": "fct_tickets",
+          "column": "resolution_time",
+          "sql_expression": "AVG(resolution_time)",
+          "preferred_by_roles": ["OPERATIONS"]
+        }
+      ]
+    },
+    "satisfaction": {
+      "term": "satisfaction",
+      "category": "operational",
+      "description": "Customer satisfaction measurement",
+      "disambiguation_required": true,
+      "disambiguation_question": "Which satisfaction metric?",
+      "interpretations": [
+        {
+          "id": "csat",
+          "label": "CSAT Score",
+          "description": "Customer Satisfaction Score (1-5)",
+          "table": "fct_surveys",
+          "column": "csat_score",
+          "sql_expression": "AVG(csat_score)",
+          "preferred_by_roles": ["OPERATIONS"]
+        },
+        {
+          "id": "nps",
+          "label": "NPS (Net Promoter Score)",
+          "description": "Net Promoter Score (-100 to 100)",
+          "table": "fct_surveys",
+          "column": "nps_score",
+          "sql_expression": "AVG(nps_score)",
+          "preferred_by_roles": ["OPERATIONS", "PRODUCT"]
+        },
+        {
+          "id": "ces",
+          "label": "CES (Customer Effort Score)",
+          "description": "How easy was it to resolve issue",
+          "table": "fct_surveys",
+          "column": "ces_score",
+          "sql_expression": "AVG(ces_score)",
+          "preferred_by_roles": ["OPERATIONS"]
+        }
+      ]
+    },
+    "volume": {
+      "term": "volume",
+      "category": "operational",
+      "description": "Quantity or count",
+      "disambiguation_required": true,
+      "disambiguation_question": "Volume of what?",
+      "interpretations": [
+        {
+          "id": "ticket_volume",
+          "label": "Ticket Volume",
+          "description": "Number of support tickets",
+          "table": "fct_tickets",
+          "column": "ticket_id",
+          "sql_expression": "COUNT(ticket_id)",
+          "preferred_by_roles": ["OPERATIONS"]
+        },
+        {
+          "id": "user_volume",
+          "label": "User Volume",
+          "description": "Number of users",
+          "table": "dim_users",
+          "column": "user_id",
+          "sql_expression": "COUNT(DISTINCT user_id)",
+          "preferred_by_roles": ["PRODUCT"]
+        },
+        {
+          "id": "order_volume",
+          "label": "Order Volume",
+          "description": "Number of orders",
+          "table": "fct_orders",
+          "column": "order_id",
+          "sql_expression": "COUNT(order_id)",
+          "preferred_by_roles": ["SALES"]
+        }
+      ]
+    },
+    "trend": {
+      "term": "trend",
+      "category": "operational",
+      "description": "Pattern or direction over time",
+      "disambiguation_required": true,
+      "disambiguation_question": "Which trend calculation?",
+      "interpretations": [
+        {
+          "id": "linear_trend",
+          "label": "Linear Trend",
+          "description": "Linear regression trend line",
+          "table": null,
+          "column": null,
+          "sql_expression": "REGR_SLOPE(metric, time_period)",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "moving_average",
+          "label": "Moving Average",
+          "description": "Rolling average over N periods",
+          "table": null,
+          "column": null,
+          "sql_expression": "AVG(metric) OVER (ORDER BY date ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)",
+          "preferred_by_roles": []
+        },
+        {
+          "id": "year_over_year",
+          "label": "Year-over-Year",
+          "description": "Comparison to same period last year",
+          "table": null,
+          "column": null,
+          "sql_expression": "(current_value - prior_year_value) / prior_year_value",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "period_over_period",
+          "label": "Period-over-Period",
+          "description": "Change from previous period",
+          "table": null,
+          "column": null,
+          "sql_expression": "(current_value - prior_period_value) / prior_period_value",
+          "preferred_by_roles": []
+        }
+      ]
+    }
+  }
+}

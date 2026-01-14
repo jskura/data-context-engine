@@ -1,0 +1,473 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "version": "1.0",
+  "description": "Role-based default interpretations for ambiguous business terms",
+  "total_departments": 4,
+
+  "departments": {
+    "FINANCE": {
+      "name": "Finance",
+      "description": "Finance, Accounting, FP&A, and Treasury teams",
+      "aliases": ["finance", "accounting", "fp&a", "treasury", "financial_planning", "controller"],
+      "default_interpretations": {
+        "revenue": {
+          "interpretation_id": "recognized_revenue",
+          "table": "fct_revenue_recognition",
+          "column": "recognized_amount",
+          "confidence": 0.95,
+          "reasoning": "Finance focuses on GAAP-compliant recognized revenue"
+        },
+        "cost": {
+          "interpretation_id": "fully_loaded_cost",
+          "table": "fct_cost_allocation",
+          "column": "total_cost",
+          "confidence": 0.90,
+          "reasoning": "Finance includes all overhead allocations"
+        },
+        "customer": {
+          "interpretation_id": "billing_account",
+          "table": "dim_billing_accounts",
+          "column": "billing_account_id",
+          "confidence": 0.85,
+          "reasoning": "Finance cares about who pays the bills"
+        },
+        "margin": {
+          "interpretation_id": "net_margin",
+          "table": "fct_profit_loss",
+          "column": "net_margin_pct",
+          "confidence": 0.95,
+          "reasoning": "Finance focuses on bottom-line net margin"
+        },
+        "growth": {
+          "interpretation_id": "revenue_growth",
+          "table": "fct_revenue",
+          "column": "growth_pct",
+          "confidence": 0.90,
+          "reasoning": "Finance typically measures revenue growth year-over-year"
+        },
+        "profit": {
+          "interpretation_id": "net_income",
+          "table": "fct_profit_loss",
+          "column": "net_income",
+          "confidence": 0.95,
+          "reasoning": "Finance uses GAAP net income (after all deductions)"
+        },
+        "quarter": {
+          "interpretation_id": "fiscal_quarter",
+          "table": "dim_time",
+          "column": "fiscal_quarter",
+          "confidence": 0.90,
+          "reasoning": "Finance aligns with fiscal calendar"
+        },
+        "payment": {
+          "interpretation_id": "payment_amount",
+          "table": "fct_payments",
+          "column": "payment_amount",
+          "confidence": 0.85,
+          "reasoning": "Finance tracks actual payment amounts received"
+        },
+        "bookings": {
+          "interpretation_id": "tcv",
+          "table": "fct_bookings",
+          "column": "tcv",
+          "confidence": 0.90,
+          "reasoning": "Finance tracks total contract value (TCV) for bookings"
+        },
+        "active": {
+          "interpretation_id": "has_active_subscription",
+          "table": "dim_customers",
+          "column": "has_active_subscription",
+          "confidence": 0.85,
+          "reasoning": "Finance considers active = has active paying subscription"
+        }
+      },
+      "preferred_metrics": [
+        "ARR",
+        "MRR",
+        "gross_margin",
+        "net_margin",
+        "burn_rate",
+        "runway",
+        "EBITDA",
+        "operating_margin",
+        "cash_flow",
+        "CAC_payback"
+      ],
+      "preferred_time_period": "fiscal_quarter",
+      "typical_questions": [
+        "What is our recognized revenue this quarter?",
+        "What is our gross margin by product?",
+        "What is our burn rate?",
+        "What is our ARR?",
+        "How much runway do we have?"
+      ]
+    },
+
+    "SALES": {
+      "name": "Sales",
+      "description": "Sales, Business Development, and Revenue teams",
+      "aliases": ["sales", "business_development", "revenue_team", "account_executive", "bd", "sales_ops"],
+      "default_interpretations": {
+        "revenue": {
+          "interpretation_id": "arr",
+          "table": "fct_bookings",
+          "column": "arr",
+          "confidence": 0.95,
+          "reasoning": "Sales focuses on bookings (ARR) not recognized revenue"
+        },
+        "customer": {
+          "interpretation_id": "organization",
+          "table": "dim_organizations",
+          "column": "organization_id",
+          "confidence": 0.90,
+          "reasoning": "Sales tracks parent organizations (not individual billing accounts)"
+        },
+        "active": {
+          "interpretation_id": "has_active_subscription",
+          "table": "dim_customers",
+          "column": "subscription_status",
+          "confidence": 0.85,
+          "reasoning": "Sales considers active = has active subscription"
+        },
+        "churn": {
+          "interpretation_id": "logo_churn",
+          "table": "fct_churn",
+          "column": "churned_accounts",
+          "confidence": 0.90,
+          "reasoning": "Sales cares about losing accounts (logos), not revenue"
+        },
+        "growth": {
+          "interpretation_id": "arr_growth",
+          "table": "fct_bookings",
+          "column": "arr_growth_rate",
+          "confidence": 0.90,
+          "reasoning": "Sales measures growth in ARR (annual recurring revenue)"
+        },
+        "new_customer": {
+          "interpretation_id": "first_time_purchaser",
+          "table": "dim_customers",
+          "column": "is_first_time_buyer",
+          "confidence": 0.95,
+          "reasoning": "Sales tracks first-time purchasers (new logos)"
+        },
+        "quarter": {
+          "interpretation_id": "calendar_quarter",
+          "table": "dim_time",
+          "column": "calendar_quarter",
+          "confidence": 0.85,
+          "reasoning": "Sales typically uses calendar quarters (not fiscal)"
+        },
+        "margin": {
+          "interpretation_id": "gross_margin",
+          "table": "fct_revenue",
+          "column": "gross_margin",
+          "confidence": 0.75,
+          "reasoning": "Sales focuses on gross margin if they care about margin at all"
+        },
+        "payment": {
+          "interpretation_id": "payment_amount",
+          "table": "fct_payments",
+          "column": "payment_amount",
+          "confidence": 0.75,
+          "reasoning": "Sales tracks payment amounts received from customers"
+        },
+        "product": {
+          "interpretation_id": "product_line",
+          "table": "dim_products",
+          "column": "product_line",
+          "confidence": 0.80,
+          "reasoning": "Sales thinks in terms of product lines they sell"
+        }
+      },
+      "preferred_metrics": [
+        "ARR",
+        "bookings",
+        "pipeline",
+        "win_rate",
+        "sales_cycle_length",
+        "ACV",
+        "new_logos",
+        "expansion_rate",
+        "quota_attainment",
+        "deal_velocity"
+      ],
+      "preferred_time_period": "calendar_quarter",
+      "typical_questions": [
+        "What is our pipeline for this quarter?",
+        "What is our win rate by segment?",
+        "How many new logos did we land?",
+        "What is our ARR by customer?",
+        "What is our expansion rate?"
+      ]
+    },
+
+    "PRODUCT": {
+      "name": "Product",
+      "description": "Product Management and Engineering teams",
+      "aliases": ["product", "engineering", "product_management", "pm", "eng", "developers"],
+      "default_interpretations": {
+        "customer": {
+          "interpretation_id": "user",
+          "table": "dim_users",
+          "column": "user_id",
+          "confidence": 0.95,
+          "reasoning": "Product thinks about individual users, not organizations"
+        },
+        "usage": {
+          "interpretation_id": "feature_usage",
+          "table": "fct_feature_usage",
+          "column": "usage_count",
+          "confidence": 0.90,
+          "reasoning": "Product tracks specific feature usage"
+        },
+        "active": {
+          "interpretation_id": "recent_login_30d",
+          "table": "fct_user_activity",
+          "column": "last_login_date",
+          "confidence": 0.90,
+          "reasoning": "Product defines active based on recent engagement (30 days)"
+        },
+        "adoption": {
+          "interpretation_id": "feature_adoption",
+          "table": "fct_feature_usage",
+          "column": "adoption_rate",
+          "confidence": 0.85,
+          "reasoning": "Product measures adoption via feature usage rates"
+        },
+        "engagement": {
+          "interpretation_id": "time_spent",
+          "table": "fct_user_sessions",
+          "column": "total_time_minutes",
+          "confidence": 0.85,
+          "reasoning": "Product measures engagement by time spent in product"
+        },
+        "retention": {
+          "interpretation_id": "user_retention",
+          "table": "fct_retention",
+          "column": "user_retention_rate",
+          "confidence": 0.90,
+          "reasoning": "Product focuses on user retention rates over time"
+        },
+        "conversion": {
+          "interpretation_id": "trial_to_paid",
+          "table": "fct_conversion_funnel",
+          "column": "trial_conversion_rate",
+          "confidence": 0.85,
+          "reasoning": "Product measures conversion from trial to paid"
+        },
+        "product": {
+          "interpretation_id": "feature",
+          "table": "dim_features",
+          "column": "feature_id",
+          "confidence": 0.85,
+          "reasoning": "Product thinks about features within products"
+        },
+        "growth": {
+          "interpretation_id": "user_growth",
+          "table": "fct_user_activity",
+          "column": "new_users",
+          "confidence": 0.90,
+          "reasoning": "Product measures growth in active users"
+        },
+        "churn": {
+          "interpretation_id": "user_churn",
+          "table": "fct_churn",
+          "column": "churned_users",
+          "confidence": 0.85,
+          "reasoning": "Product tracks individual user churn (not account churn)"
+        }
+      },
+      "preferred_metrics": [
+        "DAU",
+        "MAU",
+        "WAU",
+        "retention",
+        "feature_adoption",
+        "session_duration",
+        "activation_rate",
+        "time_to_value",
+        "stickiness",
+        "engagement_score"
+      ],
+      "preferred_time_period": "week",
+      "typical_questions": [
+        "What is our DAU/MAU ratio?",
+        "What is our 7-day retention?",
+        "Which features have highest adoption?",
+        "What is our activation rate?",
+        "What is average session duration?"
+      ]
+    },
+
+    "OPERATIONS": {
+      "name": "Operations",
+      "description": "Operations, Support, and Customer Success teams",
+      "aliases": ["operations", "support", "customer_success", "ops", "cs", "customer_support"],
+      "default_interpretations": {
+        "customer": {
+          "interpretation_id": "billing_account",
+          "table": "dim_billing_accounts",
+          "column": "billing_account_id",
+          "confidence": 0.85,
+          "reasoning": "Operations tracks support tickets by billing account"
+        },
+        "active": {
+          "interpretation_id": "has_active_subscription",
+          "table": "dim_customers",
+          "column": "has_active_subscription",
+          "confidence": 0.80,
+          "reasoning": "Operations provides support to customers with active subscriptions"
+        },
+        "churn": {
+          "interpretation_id": "revenue_churn",
+          "table": "fct_churn",
+          "column": "churned_revenue",
+          "confidence": 0.85,
+          "reasoning": "Operations cares about impact (revenue) of churn"
+        },
+        "ticket": {
+          "interpretation_id": "all_tickets",
+          "table": "fct_tickets",
+          "column": "ticket_id",
+          "confidence": 0.95,
+          "reasoning": "Operations tracks all support/service tickets"
+        },
+        "response_time": {
+          "interpretation_id": "first_response_time",
+          "table": "fct_tickets",
+          "column": "first_response_minutes",
+          "confidence": 0.90,
+          "reasoning": "Operations measures time to first response"
+        },
+        "satisfaction": {
+          "interpretation_id": "csat",
+          "table": "fct_customer_satisfaction",
+          "column": "csat_score",
+          "confidence": 0.90,
+          "reasoning": "Operations tracks CSAT survey results"
+        },
+        "volume": {
+          "interpretation_id": "ticket_volume",
+          "table": "fct_tickets",
+          "column": "ticket_count",
+          "confidence": 0.85,
+          "reasoning": "Operations tracks volume of support requests"
+        },
+        "retention": {
+          "interpretation_id": "logo_retention",
+          "table": "fct_retention",
+          "column": "logo_retention_rate",
+          "confidence": 0.80,
+          "reasoning": "Operations focuses on keeping existing customers (logos)"
+        },
+        "product": {
+          "interpretation_id": "product_line",
+          "table": "dim_products",
+          "column": "product_line",
+          "confidence": 0.75,
+          "reasoning": "Operations thinks in terms of support by product line"
+        },
+        "trend": {
+          "interpretation_id": "period_over_period",
+          "table": "fct_metrics_monthly",
+          "column": "trend_direction",
+          "confidence": 0.80,
+          "reasoning": "Operations tracks period-over-period trends in support metrics"
+        }
+      },
+      "preferred_metrics": [
+        "CSAT",
+        "NPS",
+        "resolution_time",
+        "first_response_time",
+        "ticket_volume",
+        "backlog",
+        "escalation_rate",
+        "SLA_compliance",
+        "gross_retention",
+        "health_score"
+      ],
+      "preferred_time_period": "month",
+      "typical_questions": [
+        "What is our average response time?",
+        "What is our CSAT by product?",
+        "How many open tickets do we have?",
+        "What is our SLA compliance rate?",
+        "What is our ticket volume trend?"
+      ]
+    }
+  },
+
+  "cross_functional_handling": {
+    "description": "Rules for handling queries that span multiple departments",
+    "rules": [
+      {
+        "scenario": "User from one department asks question typical of another department",
+        "behavior": "Show role mismatch warning with recommended interpretation",
+        "example": {
+          "user_department": "SALES",
+          "query": "What's our net margin by customer segment?",
+          "primary_term": "net margin",
+          "term_typical_department": "FINANCE",
+          "action": "Use FINANCE interpretation with warning",
+          "warning_message": "You asked about 'net margin' which is typically a Finance metric. We'll use Finance's definition."
+        }
+      },
+      {
+        "scenario": "Query contains terms from multiple departments",
+        "behavior": "Use primary term's department for all related terms",
+        "example": {
+          "query": "Show me ARR by active users",
+          "terms": {
+            "ARR": "SALES/FINANCE",
+            "active_users": "PRODUCT"
+          },
+          "resolution": "Use SALES interpretation for both (ARR is bookings, active = has subscription)"
+        }
+      },
+      {
+        "scenario": "User has secondary roles",
+        "behavior": "Offer to switch context or show both interpretations",
+        "example": {
+          "user_department": "SALES",
+          "secondary_roles": ["FINANCE"],
+          "query": "What is our revenue this quarter?",
+          "action": "Ask which interpretation: Sales (ARR/bookings) or Finance (recognized revenue)"
+        }
+      }
+    ]
+  },
+
+  "disambiguation_ui_patterns": {
+    "role_assumption_notification": {
+      "title": "Using {DEPARTMENT} defaults",
+      "message": "Since you're in the {DEPARTMENT} team, we assumed:",
+      "items_format": "- \"{term}\" = {interpretation} ({reasoning})",
+      "actions": ["Looks good", "Change defaults"]
+    },
+    "role_mismatch_warning": {
+      "title": "Using {OTHER_DEPARTMENT} Interpretation",
+      "message": "You asked about \"{term}\" which is typically a {OTHER_DEPARTMENT} metric.",
+      "explanation": "We'll use {OTHER_DEPARTMENT}'s definition: {details}",
+      "options": [
+        "Use {OTHER_DEPARTMENT} definition (recommended)",
+        "Use {USER_DEPARTMENT} definition instead",
+        "Show both side-by-side"
+      ]
+    }
+  },
+
+  "metadata": {
+    "created_at": "2026-01-14",
+    "phase": "16.1",
+    "purpose": "Role-based default interpretations for NL2SQL personalization",
+    "usage": "Used by confidence scoring system to apply role-based boosts",
+    "notes": [
+      "Each department has different default interpretations for the same terms",
+      "Confidence scores reflect how strongly the interpretation aligns with role",
+      "Cross-functional handling prevents confusion when roles overlap",
+      "Preferred metrics guide intelligent query suggestions",
+      "Time period preferences affect temporal filters"
+    ]
+  }
+}
