@@ -10,7 +10,7 @@ from datetime import datetime
 import logging
 
 from knowledge_extraction.core.models import UserPreference, LearnedSynonym
-from knowledge_extraction.adapters.neo4j_adapter import Neo4jAdapter
+from knowledge_extraction.storage.neo4j_adapter import Neo4jAdapter
 
 logger = logging.getLogger(__name__)
 
