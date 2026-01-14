@@ -3,11 +3,13 @@ Traverse Endpoint - Navigate knowledge graph to find relevant entities
 
 Step 2 of the NL2SQL pipeline.
 Traverses the 4-layer architecture: Business → Semantic → Logical → Physical
+
+Phase 16.6 Integration: Phase 2 confidence scoring with table context.
 """
 
 import time
 import uuid
-from typing import List
+from typing import List, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException
 
 from ..models.requests import TraverseRequest, TraversalStrategy
@@ -22,7 +24,13 @@ from ..models.responses import (
     GlossaryMatch,
     MatchType,
 )
-from ..dependencies import get_graph_api_client
+from ..dependencies import get_graph_api_client, get_session_manager
+
+# Phase 16.6: Import confidence scoring system
+from tests.fixtures.confidence_scoring import (
+    ConfidenceScorer,
+    QueryContext,
+)
 
 router = APIRouter(prefix="/traverse", tags=["traverse"])
 
@@ -57,6 +65,70 @@ async def traverse_graph(
     else:  # HYBRID
         traversal_path, tables, joins = await _traverse_hybrid(request)
 
+    # =========================================================================
+    # Phase 16.6: Phase 2 Confidence Scoring (with table context)
+    # =========================================================================
+    refined_confidence_scores = {}
+    decision_changes = []
+
+    if request.confidence_scores and request.user_id:
+        # Import helper from parse router
+        from .parse import _get_confidence_scorer
+
+        # Get confidence scorer (with user preferences)
+        confidence_scorer = await _get_confidence_scorer(user_id=request.user_id)
+
+        # Build enriched QueryContext (now with table context!)
+        referenced_tables = [t.name for t in tables]
+        active_filters = _extract_filters_from_request(request)
+
+        query_context = QueryContext(
+            query=request.question,
+            user_id=request.user_id,
+            user_role=request.user_role,
+            session_id=request.session_id,
+            referenced_tables=referenced_tables,
+            active_filters=active_filters,
+            previous_queries=0,  # TODO: Get from session
+        )
+
+        # Re-score ambiguous terms with full context (Phase 2)
+        for term, phase1_score_dict in request.confidence_scores.items():
+            # Score with full context (skip_context_scorer=False)
+            phase2_score = confidence_scorer.score_term(
+                term=term,
+                context=query_context,
+                threshold=0.60,
+                skip_context_scorer=False,  # Phase 2 - include context!
+            )
+
+            refined_confidence_scores[term] = phase2_score.to_dict()
+
+            # Check if decision changed
+            phase1_should_clarify = phase1_score_dict.get("should_clarify", False)
+            phase2_should_clarify = phase2_score.should_clarify
+
+            if phase1_should_clarify != phase2_should_clarify:
+                decision_changes.append({
+                    "term": term,
+                    "phase1_confidence": phase1_score_dict.get("overall_confidence", 0.0),
+                    "phase2_confidence": phase2_score.overall_confidence,
+                    "decision_changed": True,
+                    "phase1_should_clarify": phase1_should_clarify,
+                    "phase2_should_clarify": phase2_should_clarify,
+                })
+
+        # Update session with refined interpretations
+        if request.session_id:
+            session_manager = get_session_manager()
+            session = await session_manager.get_session(request.session_id)
+            if session:
+                for term, score_dict in refined_confidence_scores.items():
+                    if not score_dict.get("should_clarify") and score_dict.get("best_interpretation"):
+                        # Store resolved term in session
+                        # (This would need a new method on SessionManager)
+                        pass
+
     processing_time = int((time.time() - start_time) * 1000)
 
     return TraverseResponse(
@@ -65,6 +137,8 @@ async def traverse_graph(
         traversal_path=traversal_path,
         tables_found=tables,
         join_paths=joins,
+        refined_confidence_scores=refined_confidence_scores if refined_confidence_scores else None,
+        decision_changes=decision_changes if decision_changes else None,
         processing_time_ms=processing_time
     )
 
@@ -291,3 +365,30 @@ def _discover_join_paths(tables: List[FoundTable]) -> List[JoinPath]:
         ))
 
     return join_paths
+
+
+def _extract_filters_from_request(request: TraverseRequest) -> Dict[str, str]:
+    """
+    Extract active filters from traverse request.
+
+    Phase 16.6: Used for Phase 2 confidence scoring with context.
+
+    Args:
+        request: TraverseRequest with concepts
+
+    Returns:
+        Dictionary of filter column -> filter value
+    """
+    filters = {}
+
+    for concept in request.concepts:
+        if concept.type == "FILTER":
+            # Extract filter information from concept
+            # Format: column_name -> filter_value
+            if hasattr(concept, "column_name") and hasattr(concept, "value"):
+                filters[concept.column_name] = concept.value
+            else:
+                # Simple extraction from text (fallback)
+                filters[concept.text] = concept.normalized
+
+    return filters

@@ -3,6 +3,7 @@ Behavioral Store - Neo4j persistence for user preferences and learned synonyms.
 
 Phase 16.6: Democratic learning from user disambiguation choices.
 Stores UserPreference and LearnedSynonym entities in Neo4j knowledge graph.
+Phase 16.6.5: Added in-memory caching for performance optimization.
 """
 
 from typing import Dict, Optional
@@ -11,6 +12,7 @@ import logging
 
 from knowledge_extraction.core.models import UserPreference, LearnedSynonym
 from knowledge_extraction.storage.neo4j_adapter import Neo4jAdapter
+from nl2sql_service.memory.preference_cache import PreferenceCache
 
 logger = logging.getLogger(__name__)
 
@@ -21,16 +23,22 @@ class BehavioralStore:
 
     Provides democratic learning: any user can contribute synonyms,
     confidence increases with more user confirmations.
+
+    Phase 16.6.5: Includes in-memory caching to reduce Neo4j load.
     """
 
-    def __init__(self, neo4j_client: Neo4jAdapter):
+    def __init__(
+        self, neo4j_client: Neo4jAdapter, cache: Optional[PreferenceCache] = None
+    ):
         """
         Initialize behavioral store with Neo4j client.
 
         Args:
             neo4j_client: Neo4j adapter for graph operations
+            cache: Optional preference cache for performance (default: no cache)
         """
         self.neo4j = neo4j_client
+        self.cache = cache
 
     async def store_preference(
         self,
@@ -44,6 +52,8 @@ class BehavioralStore:
 
         If preference exists, increments usage_count and updates last_used.
         If new, creates preference with usage_count=1.
+
+        Phase 16.6.5: Invalidates cache after update.
 
         Args:
             user_id: User identifier
@@ -90,6 +100,11 @@ class BehavioralStore:
                 node_data = result[0]["p"]
                 preference = UserPreference.from_dict(node_data)
                 logger.info(f"Stored preference: {user_id} -> {term} = {resolved_to} (usage={preference.usage_count})")
+
+                # Invalidate cache after update
+                if self.cache:
+                    self.cache.invalidate_user_preferences(user_id)
+
                 return preference
             else:
                 raise ValueError("Failed to store preference - no result returned")
