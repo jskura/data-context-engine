@@ -4,6 +4,32 @@ This directory contains configuration files for ContextEngine components.
 
 ## Configuration Files
 
+### plugins_demo.yaml
+
+**Purpose**: Main configuration for demo data extraction
+
+**Description**:
+Production-ready configuration that extracts from BigQuery (ecommerce_analytics dataset), dbt (ecommerce_analytics project), and optionally Dataplex glossary.
+
+**Usage**:
+```bash
+# Run extraction with default config
+python scripts/run_demo_extraction.py
+
+# Run with this config explicitly
+python scripts/run_demo_extraction.py --config config/plugins_demo.yaml
+
+# Mock mode (no GCP credentials required)
+python scripts/run_demo_extraction.py --mock
+```
+
+**Key Settings**:
+- `storage.encrypted: false` - Neo4j Desktop doesn't use SSL by default
+- `parallel_execution: false` - Sequential for better debugging
+- `stop_on_error: false` - Continue even if one plugin fails
+
+---
+
 ### test_config.yaml
 
 **Purpose**: PluginManager configuration specifically for E2E testing
@@ -343,5 +369,5 @@ uri: "bolt://localhost:7687:invalid"
 
 ---
 
-**Last Updated**: 2024-01-23
-**Configuration Files**: 1 (test_config.yaml)
+**Last Updated**: 2026-01-13
+**Configuration Files**: 2 (plugins_demo.yaml, test_config.yaml)

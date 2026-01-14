@@ -56,9 +56,25 @@ class ParseRequest(BaseModel):
 
 class ClarificationResponse(BaseModel):
     """User's response to a clarification question."""
-    request_id: str = Field(..., description="Request ID from parse response")
-    selected_option: str = Field(..., description="The option value user selected")
+    original_question: str = Field(..., description="The original natural language question")
+    concept: str = Field(..., description="The concept being clarified")
+    selected_value: str = Field(..., description="The option value user selected")
     session_id: Optional[str] = Field(None, description="Session ID")
+    user_id: Optional[str] = Field(None, description="User ID")
+    previous_clarifications: Optional[List[Clarification]] = Field(
+        default=None,
+        description="Previous clarifications from this session"
+    )
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "original_question": "What are our top customers by revenue?",
+                "concept": "revenue",
+                "selected_value": "net_revenue",
+                "session_id": "sess_123"
+            }
+        }
 
 
 # =============================================================================

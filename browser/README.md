@@ -2,14 +2,52 @@
 
 A stunning, modern web interface for exploring your knowledge graph.
 
-## Features
+## Pages
 
+### Main Explorer (`index.html`)
 - **Hero Section** - Animated landing with live stats
 - **Graph Visualization** - Interactive vis.js network graph
 - **Entity Explorer** - Browse all entities with filtering
 - **Lineage Explorer** - Trace upstream/downstream dependencies
 - **Powerful Search** - Full-text search with instant results
 - **API Playground** - Test endpoints directly in-browser
+
+### NL2SQL Context Demo (`demo-nl2sql.html`)
+- **Question Input** - Type natural language questions
+- **Example Questions** - Pre-built query examples
+- **Graph Traversal Visualization** - Animated four-layer traversal
+- **Concept Extraction** - See identified business concepts
+- **SQL Generation** - Generated SQL with syntax highlighting
+- **Context Package** - Complete JSON context for LLM consumption
+
+### Similarity Explorer (`demo-similarity.html`)
+- **Entity Search** - Find entities to compare
+- **Similar Entities Grid** - Similarity scores with component breakdown
+- **Column Comparison Matrix** - Side-by-side schema comparison
+- **Similarity Network** - Visual network of related entities
+- **Duplicate Detection** - Find potential duplicate tables
+
+### Layer Overview (`demo-layers.html`)
+- **Four-Layer Visualization** - Physical, Logical, Semantic, Business
+- **Health Metrics** - Layer health scores and coverage
+- **Cross-Layer Connections** - Animated relationship flows
+- **Entity Explorer** - Drill down into each layer
+- **Orphan Detection** - Find unconnected entities
+
+### Lineage Explorer (`demo-lineage.html`)
+- **Entity Search** - Search for any entity to explore its lineage
+- **Upstream/Downstream** - Trace dependencies or dependents
+- **Interactive Graph** - vis.js hierarchical lineage visualization
+- **Impact Analysis** - See counts of dependents, connections, depth
+- **Entity Type Breakdown** - Distribution of entity types in lineage
+- **Truncation Warning** - Alerts when results exceed node limits
+
+## Prerequisites
+
+Before running the browser, ensure:
+1. Neo4j is running (Desktop or Docker)
+2. Data has been extracted: `python scripts/run_demo_extraction.py`
+3. Environment is configured: `.env` file with Neo4j credentials
 
 ## Quick Start
 
@@ -27,7 +65,24 @@ This will:
 2. Start the browser server on port 3000
 3. Open your browser automatically
 
-### Option 2: Manual Start
+To run without auto-opening browser:
+```bash
+python browser/serve.py --no-browser
+```
+
+### Option 2: Docker Compose
+
+```bash
+docker-compose --profile demo up -d
+```
+
+This starts:
+- Neo4j database (port 7474, 7687)
+- Redis cache (port 6379)
+- API server (port 8000)
+- Browser server (port 3000)
+
+### Option 3: Manual Start
 
 1. **Start the API:**
    ```bash
@@ -45,15 +100,16 @@ This will:
 
 ## Tech Stack
 
-- **Frontend**: Tailwind CSS, Alpine.js, Vis.js
-- **Backend**: FastAPI, Neo4j
+- **Frontend**: Tailwind CSS, Alpine.js, Vis.js, GSAP, Prism.js
+- **Backend**: FastAPI, Neo4j, Redis
 - **Design**: Glassmorphism, Dark mode, Smooth animations
 
-## Screenshots
+## Page Screenshots
 
+### Main Explorer
 ```
 +--------------------------------------------------+
-|  🚀 Knowledge Graph                    [Connected] |
+|  ⚡ Knowledge Graph                    [Connected] |
 +--------------------------------------------------+
 |                                                  |
 |        Explore Your Knowledge Graph              |
@@ -65,17 +121,111 @@ This will:
 +--------------------------------------------------+
 ```
 
+### NL2SQL Demo
+```
++--------------------------------------------------+
+|  Ask a Question                                   |
+|  [What are our top customers by revenue?    ]     |
+|                                                  |
+|  [Generate Context]                              |
+|                                                  |
+|  ┌─ Business ─┐                                  |
+|  │  revenue   │                                  |
+|  └─────┬──────┘                                  |
+|        ↓                                         |
+|  ┌─ Semantic ─┐                                  |
+|  │ total_rev  │                                  |
+|  └─────┬──────┘                                  |
+|        ↓                                         |
+|  Generated SQL: SELECT customer_id, SUM(...)     |
++--------------------------------------------------+
+```
+
+### Similarity Demo
+```
++--------------------------------------------------+
+|  Search for an Entity                            |
+|  [customers                                 ]     |
+|                                                  |
+|  Similar Entities:                               |
+|  ┌──────────────┐  ┌──────────────┐              |
+|  │ stg_customers│  │ dim_customers│              |
+|  │    [92%]     │  │    [85%]     │              |
+|  └──────────────┘  └──────────────┘              |
+|                                                  |
+|  Column Comparison:                              |
+|  ✓ id        ✓ name      - email (A only)        |
++--------------------------------------------------+
+```
+
+### Layers Demo
+```
++--------------------------------------------------+
+|         BUSINESS LAYER                           |
+|   [Glossary Terms] [Definitions] - Health: 85%   |
++--------------------------------------------------+
+                      ↓
++--------------------------------------------------+
+|         SEMANTIC LAYER                           |
+|   [dbt Metrics] [Explores]     - Health: 92%     |
++--------------------------------------------------+
+                      ↓
++--------------------------------------------------+
+|         LOGICAL LAYER                            |
+|   [dbt Models] [Views]         - Health: 88%     |
++--------------------------------------------------+
+                      ↓
++--------------------------------------------------+
+|         PHYSICAL LAYER                           |
+|   [Tables] [Columns]           - Health: 95%     |
++--------------------------------------------------+
+```
+
 ## API Endpoints Used
 
-| Endpoint | Description |
-|----------|-------------|
-| GET /health | Connection status |
-| GET /statistics | Graph counts |
-| GET /entities | List entities |
-| GET /search | Full-text search |
-| GET /lineage/upstream | Trace upstream |
-| GET /lineage/downstream | Trace downstream |
+| Page | Endpoint | Description |
+|------|----------|-------------|
+| All | GET /health | Connection status |
+| Index | GET /statistics | Graph counts |
+| Index | GET /entities | List entities |
+| Index | GET /search | Full-text search |
+| Index | GET /lineage/* | Trace lineage |
+| NL2SQL | POST /context/generate | Generate context |
+| NL2SQL | GET /context/examples | Example questions |
+| Similarity | GET /similarity/entities/{id}/similar | Find similar |
+| Similarity | POST /similarity/compare | Compare two |
+| Similarity | GET /similarity/duplicates | Find duplicates |
+| Layers | GET /layers/overview | Layer stats |
+| Layers | GET /layers/{layer}/entities | Layer entities |
+| Layers | GET /layers/health | Health metrics |
+| Lineage | GET /lineage/{id}/upstream | Upstream dependencies |
+| Lineage | GET /lineage/{id}/downstream | Downstream dependents |
 
 ## Demo Mode
 
 If the API is not available, the browser falls back to demo mode with sample data.
+This allows showcasing the UI without a running backend.
+
+## Customization
+
+### Colors
+
+Entity type colors are defined in CSS:
+```css
+.entity-bigquery { --entity-color: #4285f4; }  /* Blue */
+.entity-dbt { --entity-color: #ff694b; }       /* Orange */
+.entity-dataplex { --entity-color: #34a853; }  /* Green */
+.entity-glossary { --entity-color: #fbbc04; }  /* Yellow */
+.entity-dataform { --entity-color: #ea4335; }  /* Red */
+```
+
+### API Base URL
+
+Update in each HTML file:
+```javascript
+apiBase: 'http://localhost:8000/api/v1'
+```
+
+---
+
+*Last updated: 2026-01-13*

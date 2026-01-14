@@ -150,7 +150,7 @@ class TraversalStep(BaseModel):
     """A single step in the graph traversal."""
     step: int = Field(..., description="Step number")
     action: str = Field(..., description="What was done")
-    input: List[str] = Field(..., description="Input entities/concepts")
+    input: Optional[List[str]] = Field(None, description="Input entities/concepts")
     matches: Optional[List[GlossaryMatch]] = None
     from_entities: Optional[List[str]] = Field(None, alias="from")
     to_entities: Optional[List[str]] = Field(None, alias="to")

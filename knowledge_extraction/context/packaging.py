@@ -1,0 +1,611 @@
+"""
+Context packaging for NL2SQL generation.
+
+This module implements Step 7 of the context generation process:
+packaging all discovered context into a format optimized for LLM consumption.
+
+The ContextPackager assembles:
+- Business concepts and semantic mappings
+- Recommended tables with column details
+- Join paths between tables
+- Example queries
+- A formatted prompt context string
+"""
+
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
+from .models import (
+    BusinessConcept,
+    ColumnInfo,
+    ConfidenceLevel,
+    ContextPackage,
+    ExampleQuery,
+    IntentType,
+    JoinPath,
+    SemanticMapping,
+    TableRecommendation,
+    UserContext,
+)
+from .traversal import TraversalResult
+
+
+@dataclass
+class PackagingConfig:
+    """Configuration for context packaging."""
+
+    # Maximum tables to include
+    max_tables: int = 10
+
+    # Maximum columns per table
+    max_columns_per_table: int = 30
+
+    # Maximum example queries
+    max_examples: int = 5
+
+    # Include sample values in output
+    include_sample_values: bool = True
+
+    # Maximum sample values per column
+    max_sample_values: int = 5
+
+    # Include column statistics
+    include_statistics: bool = False
+
+    # Confidence threshold for warnings
+    low_confidence_threshold: float = 0.6
+
+    # Generate detailed prompt context
+    detailed_prompt: bool = True
+
+
+class ContextPackager:
+    """
+    Packages traversal results into a ContextPackage for LLM consumption.
+
+    This is the final step in the context generation pipeline, assembling
+    all discovered information into a cohesive, structured package.
+    """
+
+    def __init__(self, config: Optional[PackagingConfig] = None):
+        """
+        Initialize the context packager.
+
+        Args:
+            config: Packaging configuration
+        """
+        self._config = config or PackagingConfig()
+
+    def package(
+        self,
+        question: str,
+        concepts: List[BusinessConcept],
+        intents: List[IntentType],
+        traversal_result: TraversalResult,
+        example_queries: List[Dict[str, Any]],
+        user_context: Optional[UserContext] = None,
+    ) -> ContextPackage:
+        """
+        Package all context into a ContextPackage.
+
+        Args:
+            question: Original natural language question
+            concepts: Extracted business concepts
+            intents: Detected query intents
+            traversal_result: Result from graph traversal
+            example_queries: Similar example queries
+            user_context: Optional user context
+
+        Returns:
+            Complete ContextPackage ready for LLM consumption
+        """
+        # Filter and prioritize tables
+        tables = self._prioritize_tables(
+            traversal_result.recommended_tables
+        )
+
+        # Process example queries
+        examples = self._process_examples(example_queries)
+
+        # Calculate overall confidence
+        confidence = self._calculate_confidence(
+            concepts,
+            traversal_result.semantic_mappings,
+            tables,
+            traversal_result.join_paths,
+        )
+
+        # Generate warnings
+        warnings = self._generate_warnings(
+            concepts,
+            traversal_result.semantic_mappings,
+            tables,
+            traversal_result.join_paths,
+            confidence,
+        )
+
+        # Generate alternatives
+        alternatives = self._generate_alternatives(
+            tables,
+            traversal_result.join_paths,
+        )
+
+        # Generate prompt context string
+        prompt_context = self._generate_prompt_context(
+            question,
+            concepts,
+            intents,
+            traversal_result.semantic_mappings,
+            tables,
+            traversal_result.join_paths,
+            examples,
+            user_context,
+        )
+
+        # Build metadata
+        metadata = {
+            "traversal_time_ms": traversal_result.traversal_time_ms,
+            "layers_traversed": traversal_result.layers_traversed,
+            "nodes_visited": traversal_result.total_nodes_visited,
+            "packaging_timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+
+        return ContextPackage(
+            question=question,
+            confidence=confidence,
+            confidence_level=ConfidenceLevel.from_score(confidence),
+            business_concepts=concepts,
+            semantic_mappings=traversal_result.semantic_mappings,
+            recommended_tables=tables,
+            join_paths=traversal_result.join_paths,
+            example_queries=examples,
+            prompt_context=prompt_context,
+            user_context=user_context,
+            intents=intents,
+            warnings=warnings,
+            alternatives=alternatives,
+            metadata=metadata,
+        )
+
+    def _prioritize_tables(
+        self,
+        tables: List[TableRecommendation],
+    ) -> List[TableRecommendation]:
+        """Prioritize and limit tables based on relevance."""
+        if not tables:
+            return []
+
+        # Sort by relevance score descending
+        sorted_tables = sorted(
+            tables,
+            key=lambda t: (t.relevance_score, t.usage_frequency or 0),
+            reverse=True,
+        )
+
+        # Limit to max tables
+        limited = sorted_tables[:self._config.max_tables]
+
+        # Limit columns per table
+        for table in limited:
+            if len(table.columns) > self._config.max_columns_per_table:
+                # Keep most relevant columns (PKs, FKs, then by name)
+                table.columns = self._prioritize_columns(
+                    table.columns,
+                    self._config.max_columns_per_table,
+                )
+
+            # Limit sample values
+            if self._config.include_sample_values:
+                for col in table.columns:
+                    col.sample_values = col.sample_values[:self._config.max_sample_values]
+            else:
+                for col in table.columns:
+                    col.sample_values = []
+
+        return limited
+
+    def _prioritize_columns(
+        self,
+        columns: List[ColumnInfo],
+        max_columns: int,
+    ) -> List[ColumnInfo]:
+        """Prioritize columns, keeping PKs and FKs first."""
+        # Separate into categories
+        pks = [c for c in columns if c.is_primary_key]
+        fks = [c for c in columns if c.is_foreign_key and not c.is_primary_key]
+        others = [c for c in columns if not c.is_primary_key and not c.is_foreign_key]
+
+        # Always include PKs and FKs
+        result = pks + fks
+
+        # Fill remaining slots with other columns
+        remaining = max_columns - len(result)
+        if remaining > 0:
+            result.extend(others[:remaining])
+
+        return result
+
+    def _process_examples(
+        self,
+        examples: List[Dict[str, Any]],
+    ) -> List[ExampleQuery]:
+        """Convert example query dicts to ExampleQuery objects."""
+        result = []
+        for ex in examples[:self._config.max_examples]:
+            result.append(ExampleQuery(
+                natural_language=ex.get("natural_language", ""),
+                sql=ex.get("sql", ""),
+                similarity_score=ex.get("similarity_score", 0.0),
+                tables_used=ex.get("tables_used", []),
+                verified=ex.get("verified", False),
+                success_rate=ex.get("success_rate"),
+            ))
+        return result
+
+    def _calculate_confidence(
+        self,
+        concepts: List[BusinessConcept],
+        mappings: List[SemanticMapping],
+        tables: List[TableRecommendation],
+        join_paths: List[JoinPath],
+    ) -> float:
+        """Calculate overall confidence score for the context."""
+        if not concepts:
+            return 0.0
+
+        scores = []
+        weights = []
+
+        # Concept extraction confidence (weight: 20%)
+        if concepts:
+            avg_concept_conf = sum(c.confidence for c in concepts) / len(concepts)
+            scores.append(avg_concept_conf)
+            weights.append(0.20)
+
+        # Mapping confidence (weight: 30%)
+        if mappings:
+            mapped_concepts = sum(1 for m in mappings if m.column_references)
+            mapping_ratio = mapped_concepts / len(concepts) if concepts else 0
+            avg_mapping_conf = sum(m.confidence for m in mappings) / len(mappings)
+            scores.append(mapping_ratio * avg_mapping_conf)
+            weights.append(0.30)
+        else:
+            scores.append(0.0)
+            weights.append(0.30)
+
+        # Table relevance (weight: 30%)
+        if tables:
+            avg_table_relevance = sum(t.relevance_score for t in tables) / len(tables)
+            scores.append(avg_table_relevance)
+            weights.append(0.30)
+        else:
+            scores.append(0.0)
+            weights.append(0.30)
+
+        # Join path confidence (weight: 20%)
+        if join_paths and len(tables) > 1:
+            avg_join_conf = sum(j.path_confidence for j in join_paths) / len(join_paths)
+            scores.append(avg_join_conf)
+            weights.append(0.20)
+        elif len(tables) <= 1:
+            # No joins needed, full confidence
+            scores.append(1.0)
+            weights.append(0.20)
+        else:
+            # Multiple tables but no join paths found
+            scores.append(0.3)
+            weights.append(0.20)
+
+        # Weighted average
+        if sum(weights) == 0:
+            return 0.0
+
+        return sum(s * w for s, w in zip(scores, weights)) / sum(weights)
+
+    def _generate_warnings(
+        self,
+        concepts: List[BusinessConcept],
+        mappings: List[SemanticMapping],
+        tables: List[TableRecommendation],
+        join_paths: List[JoinPath],
+        confidence: float,
+    ) -> List[str]:
+        """Generate warnings about potential issues."""
+        warnings = []
+
+        # Low overall confidence
+        if confidence < self._config.low_confidence_threshold:
+            warnings.append(
+                f"Low confidence ({confidence:.0%}). Results may be unreliable."
+            )
+
+        # Unmapped concepts
+        unmapped = [
+            m.concept.concept for m in mappings
+            if not m.column_references
+        ]
+        if unmapped:
+            warnings.append(
+                f"Could not find columns for: {', '.join(unmapped[:3])}"
+            )
+
+        # Missing join paths
+        if len(tables) > 1 and not join_paths:
+            table_names = [t.name for t in tables[:3]]
+            warnings.append(
+                f"No join paths found between: {', '.join(table_names)}"
+            )
+
+        # Low quality tables
+        low_quality = [
+            t.name for t in tables
+            if t.quality_score is not None and t.quality_score < 0.7
+        ]
+        if low_quality:
+            warnings.append(
+                f"Low quality tables: {', '.join(low_quality[:3])}"
+            )
+
+        # Tables with warnings
+        for table in tables:
+            warnings.extend(table.warnings[:2])
+
+        return warnings[:10]  # Limit total warnings
+
+    def _generate_alternatives(
+        self,
+        tables: List[TableRecommendation],
+        join_paths: List[JoinPath],
+    ) -> List[Dict[str, Any]]:
+        """Generate alternative interpretations."""
+        alternatives = []
+
+        # Alternative join paths
+        for jp in join_paths:
+            if jp.alternative_paths:
+                for alt in jp.alternative_paths[:2]:
+                    alternatives.append({
+                        "type": "join_path",
+                        "description": f"Alternative path: {' -> '.join(alt.get('tables', []))}",
+                        "confidence": alt.get("confidence", 0.5),
+                    })
+
+        # Similar tables that weren't selected
+        # (This would need more context to implement properly)
+
+        return alternatives[:5]
+
+    def _generate_prompt_context(
+        self,
+        question: str,
+        concepts: List[BusinessConcept],
+        intents: List[IntentType],
+        mappings: List[SemanticMapping],
+        tables: List[TableRecommendation],
+        join_paths: List[JoinPath],
+        examples: List[ExampleQuery],
+        user_context: Optional[UserContext],
+    ) -> str:
+        """Generate a formatted prompt context string for LLMs."""
+        sections = []
+
+        # Question section
+        sections.append(f"# Question\n{question}")
+
+        # Intent section
+        if intents:
+            intent_str = ", ".join(i.value for i in intents)
+            sections.append(f"# Detected Intents\n{intent_str}")
+
+        # User context section
+        if user_context:
+            user_lines = []
+            if user_context.role:
+                user_lines.append(f"Role: {user_context.role}")
+            if user_context.department:
+                user_lines.append(f"Department: {user_context.department}")
+            if user_context.implicit_filters:
+                filters = ", ".join(
+                    f"{k}={v}" for k, v in user_context.implicit_filters.items()
+                )
+                user_lines.append(f"Implicit Filters: {filters}")
+            if user_lines:
+                sections.append("# User Context\n" + "\n".join(user_lines))
+
+        # Business concepts section
+        if concepts:
+            concept_lines = []
+            for c in concepts:
+                concept_lines.append(
+                    f"- {c.concept} ({c.type.value}): \"{c.original_text}\""
+                )
+            sections.append("# Business Concepts\n" + "\n".join(concept_lines))
+
+        # Semantic mappings section
+        if mappings:
+            mapping_lines = []
+            for m in mappings:
+                if m.glossary_term:
+                    mapping_lines.append(
+                        f"- {m.concept.concept} -> {m.glossary_term.term_name}: "
+                        f"{m.glossary_term.definition[:100]}..."
+                        if len(m.glossary_term.definition) > 100
+                        else f"- {m.concept.concept} -> {m.glossary_term.term_name}: "
+                             f"{m.glossary_term.definition}"
+                    )
+                    if m.sql_expression:
+                        mapping_lines.append(f"  SQL: {m.sql_expression}")
+            if mapping_lines:
+                sections.append("# Semantic Mappings\n" + "\n".join(mapping_lines))
+
+        # Tables section
+        if tables:
+            table_sections = []
+            for t in tables:
+                table_lines = [f"## {t.name}"]
+                if t.description:
+                    table_lines.append(f"Description: {t.description}")
+                table_lines.append(f"Relevance: {t.relevance_score:.0%} ({t.relevance_reason})")
+
+                if t.row_count:
+                    table_lines.append(f"Rows: {t.row_count:,}")
+
+                # Columns
+                table_lines.append("\nColumns:")
+                for col in t.columns:
+                    col_desc = f"- {col.name} ({col.data_type})"
+                    if col.is_primary_key:
+                        col_desc += " [PK]"
+                    if col.is_foreign_key:
+                        col_desc += f" [FK -> {col.foreign_key_target}]"
+                    if col.description:
+                        col_desc += f": {col.description}"
+                    table_lines.append(col_desc)
+
+                    if self._config.include_sample_values and col.sample_values:
+                        samples = ", ".join(str(v) for v in col.sample_values[:3])
+                        table_lines.append(f"  Examples: {samples}")
+
+                table_sections.append("\n".join(table_lines))
+
+            sections.append("# Available Tables\n" + "\n\n".join(table_sections))
+
+        # Join paths section
+        if join_paths:
+            join_lines = []
+            for jp in join_paths:
+                path_str = " <-> ".join(jp.table_names)
+                join_lines.append(f"## {path_str}")
+                join_lines.append(f"Confidence: {jp.path_confidence:.0%}")
+
+                for cond in jp.conditions:
+                    join_lines.append(
+                        f"- {cond.join_type} JOIN ON {cond.to_sql()}"
+                    )
+
+            sections.append("# Join Paths\n" + "\n".join(join_lines))
+
+        # Example queries section
+        if examples:
+            example_lines = []
+            for i, ex in enumerate(examples, 1):
+                example_lines.append(f"## Example {i}")
+                example_lines.append(f"Question: {ex.natural_language}")
+                example_lines.append(f"```sql\n{ex.sql}\n```")
+                if ex.verified:
+                    example_lines.append("(Verified)")
+
+            sections.append("# Similar Queries\n" + "\n\n".join(example_lines))
+
+        return "\n\n".join(sections)
+
+
+class PromptFormatter:
+    """
+    Formats context packages for specific LLM providers.
+
+    Base class for provider-specific formatters.
+    """
+
+    def format(self, context: ContextPackage) -> Dict[str, Any]:
+        """
+        Format context package for LLM consumption.
+
+        Args:
+            context: The context package to format
+
+        Returns:
+            Formatted output dict
+        """
+        return {
+            "prompt": context.prompt_context,
+            "metadata": {
+                "confidence": context.confidence,
+                "confidence_level": context.confidence_level.value,
+                "warnings": context.warnings,
+                "tables": [t.name for t in context.recommended_tables],
+            },
+        }
+
+    def format_schema_only(self, context: ContextPackage) -> Dict[str, Any]:
+        """
+        Format just the schema information.
+
+        Args:
+            context: The context package
+
+        Returns:
+            Schema-focused output dict
+        """
+        tables = []
+        for t in context.recommended_tables:
+            tables.append({
+                "name": t.name,
+                "description": t.description,
+                "columns": [
+                    {
+                        "name": c.name,
+                        "type": c.data_type,
+                        "description": c.description,
+                        "is_pk": c.is_primary_key,
+                        "is_fk": c.is_foreign_key,
+                    }
+                    for c in t.columns
+                ],
+            })
+
+        return {"tables": tables}
+
+    def format_for_sql_generation(self, context: ContextPackage) -> str:
+        """
+        Format context specifically for SQL generation prompts.
+
+        Args:
+            context: The context package
+
+        Returns:
+            Formatted prompt string
+        """
+        parts = [
+            "Given the following database schema and context, "
+            "generate a SQL query to answer the question.\n",
+        ]
+
+        # Add question
+        parts.append(f"Question: {context.question}\n")
+
+        # Add schema
+        parts.append("Schema:")
+        for table in context.recommended_tables:
+            cols = ", ".join(
+                f"{c.name} {c.data_type}" for c in table.columns
+            )
+            parts.append(f"  {table.name}({cols})")
+
+        # Add join hints
+        if context.join_paths:
+            parts.append("\nJoin Hints:")
+            for jp in context.join_paths:
+                for cond in jp.conditions:
+                    parts.append(f"  {cond.to_sql()}")
+
+        # Add business context
+        if context.semantic_mappings:
+            parts.append("\nBusiness Context:")
+            for m in context.semantic_mappings:
+                if m.sql_expression:
+                    parts.append(
+                        f"  {m.concept.concept}: {m.sql_expression}"
+                    )
+
+        # Add examples
+        if context.example_queries:
+            parts.append("\nSimilar Queries:")
+            for ex in context.example_queries[:2]:
+                parts.append(f"  Q: {ex.natural_language}")
+                parts.append(f"  A: {ex.sql}")
+
+        parts.append("\nGenerate SQL:")
+
+        return "\n".join(parts)

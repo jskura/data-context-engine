@@ -265,10 +265,12 @@ python scripts/run_demo_extraction.py --verbose
 
 **Configuration**:
 ```bash
-# Environment variables
+# Environment variables (in .env file)
+NEO4J_URI=bolt://localhost:7687
+NEO4J_USER=neo4j
 NEO4J_PASSWORD=your-password
 GCP_PROJECT=your-gcp-project
-DBT_PROJECT_DIR=demo_analytics
+DBT_PROJECT_DIR=dbt_projects/ecommerce_analytics
 
 # Or use config file
 python scripts/run_demo_extraction.py --config config/plugins_demo.yaml
@@ -449,5 +451,5 @@ python scripts/setup_test_data.py --row-count 10  # Smaller dataset
 
 ---
 
-**Last Updated**: 2026-01-10
+**Last Updated**: 2026-01-13
 **Script Count**: 3 (setup_test_data.py, run_demo_extraction.py, verify_demo_graph.py)

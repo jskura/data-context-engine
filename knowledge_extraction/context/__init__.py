@@ -1,0 +1,154 @@
+"""
+NL2SQL Context Generator Module.
+
+This module provides the complete context generation pipeline for
+converting natural language questions into SQL-ready context packages.
+
+The module implements a 7-step process:
+    1. Parse question -> extract business concepts
+    2. Match concepts to glossary terms (Business Layer)
+    3. Find semantic definitions (Semantic Layer)
+    4. Resolve to logical models (Logical Layer)
+    5. Map to physical columns (Physical Layer)
+    6. Discover join paths between tables
+    7. Package context for LLM consumption
+
+Key Components:
+    - ContextGenerator: Main orchestrator class
+    - ConceptExtractor: Extracts concepts from natural language
+    - GraphTraverser: Traverses the knowledge graph
+    - ContextPackager: Packages results for LLM consumption
+    - Formatters: Provider-specific output formatting
+
+Example:
+    >>> from knowledge_extraction.context import ContextGenerator
+    >>> generator = ContextGenerator(storage, pathfinder)
+    >>> context = await generator.generate(
+    ...     "What are our top customers by revenue?",
+    ...     user_context={"role": "Sales Analyst"}
+    ... )
+    >>> print(context.prompt_context)
+
+API Usage:
+    >>> from knowledge_extraction.context import (
+    ...     ContextGenerateRequest,
+    ...     ContextGenerateResponse,
+    ... )
+    >>> request = ContextGenerateRequest(
+    ...     question="What is our monthly revenue?",
+    ...     max_tables=10,
+    ...     output_format="google_ca",
+    ... )
+    >>> response = await generator.generate_from_request(request)
+"""
+
+# Core models
+from .models import (
+    # Enums
+    ConfidenceLevel,
+    IntentType,
+    ConceptType,
+    MatchType,
+    # Data classes
+    BusinessConcept,
+    GlossaryTermMatch,
+    SemanticMapping,
+    ColumnInfo,
+    TableRecommendation,
+    JoinCondition,
+    JoinPath,
+    ExampleQuery,
+    UserContext,
+    ContextPackage,
+    # API models
+    ContextGenerateRequest,
+    ContextGenerateResponse,
+    TermLookupRequest,
+    TermLookupResponse,
+    SQLValidateRequest,
+    SQLValidateResponse,
+    ExampleQueryResponse,
+)
+
+# Extraction
+from .extraction import (
+    ConceptExtractor,
+    KeywordExtractor,
+)
+
+# Traversal
+from .traversal import (
+    TraversalConfig,
+    TraversalResult,
+    GraphTraverser,
+    ExampleQueryFinder,
+)
+
+# Packaging
+from .packaging import (
+    PackagingConfig,
+    ContextPackager,
+    PromptFormatter,
+)
+
+# Generator
+from .generator import (
+    ContextGeneratorConfig,
+    ContextGenerator,
+    ContextGeneratorFactory,
+)
+
+# Formatters
+from .formatters import (
+    GoogleCAFormatter,
+    OpenAIFormatter,
+    AnthropicFormatter,
+)
+
+
+__all__ = [
+    # Enums
+    "ConfidenceLevel",
+    "IntentType",
+    "ConceptType",
+    "MatchType",
+    # Data classes
+    "BusinessConcept",
+    "GlossaryTermMatch",
+    "SemanticMapping",
+    "ColumnInfo",
+    "TableRecommendation",
+    "JoinCondition",
+    "JoinPath",
+    "ExampleQuery",
+    "UserContext",
+    "ContextPackage",
+    # API models
+    "ContextGenerateRequest",
+    "ContextGenerateResponse",
+    "TermLookupRequest",
+    "TermLookupResponse",
+    "SQLValidateRequest",
+    "SQLValidateResponse",
+    "ExampleQueryResponse",
+    # Extraction
+    "ConceptExtractor",
+    "KeywordExtractor",
+    # Traversal
+    "TraversalConfig",
+    "TraversalResult",
+    "GraphTraverser",
+    "ExampleQueryFinder",
+    # Packaging
+    "PackagingConfig",
+    "ContextPackager",
+    "PromptFormatter",
+    # Generator
+    "ContextGeneratorConfig",
+    "ContextGenerator",
+    "ContextGeneratorFactory",
+    # Formatters
+    "GoogleCAFormatter",
+    "OpenAIFormatter",
+    "AnthropicFormatter",
+]

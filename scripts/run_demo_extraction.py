@@ -36,10 +36,14 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import yaml
+from dotenv import load_dotenv
 
 # Add project root to path
 PROJECT_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
+
+# Load environment variables from .env file
+load_dotenv(PROJECT_ROOT / ".env")
 
 from knowledge_extraction.core.models import ExtractedEntity, ExtractedRelationship, EntityType
 from knowledge_extraction.core.storage_adapter import StorageConfig
@@ -183,6 +187,8 @@ class DemoExtractionOrchestrator:
                 "NEO4J_PASSWORD environment variable not set. "
                 "Please set it or configure storage.password in the config file."
             )
+        # Ensure password is a string (YAML might parse numeric passwords as ints)
+        password = str(password)
 
         config = StorageConfig(
             uri=storage_config.get("uri", "bolt://localhost:7687"),
@@ -190,6 +196,7 @@ class DemoExtractionOrchestrator:
             password=password,
             database=storage_config.get("database", "neo4j"),
             max_connection_pool_size=storage_config.get("pool_size", 10),
+            encrypted=storage_config.get("encrypted", False),
         )
 
         self.storage_adapter = Neo4jAdapter(config)
@@ -311,30 +318,42 @@ class DemoExtractionOrchestrator:
             stats.errors.append(f"Failed to create extractor: {name}")
             return stats
 
-        # Extract entities
+        # Validate/connect extractor (initializes clients)
+        try:
+            if not extractor.validate_config():
+                stats.errors.append(f"Extractor {name} configuration validation failed")
+                return stats
+        except Exception as e:
+            stats.errors.append(f"Extractor {name} validation failed: {str(e)}")
+            self.logger.error(f"Validation failed for {name}: {e}", exc_info=True)
+            return stats
+
+        # Extract entities and relationships
         entities = []
         relationships = []
 
         try:
-            self.logger.info(f"Extracting entities from {name}")
-            for entity in extractor.extract_entities():
-                entities.append(entity)
-                # Handle both old (entity_type) and new (type) model fields
-                entity_type = getattr(entity, 'type', None) or str(getattr(entity, 'entity_type', 'unknown'))
-                if hasattr(entity_type, 'value'):
-                    entity_type = entity_type.value
-                stats.entity_types[entity_type] = stats.entity_types.get(entity_type, 0) + 1
-                stats.entities_extracted += 1
+            self.logger.info(f"Extracting from {name}")
+            for result in extractor.extract():
+                # Collect entities
+                for entity in result.entities:
+                    entities.append(entity)
+                    # Handle both old (entity_type) and new (type) model fields
+                    entity_type = getattr(entity, 'type', None) or str(getattr(entity, 'entity_type', 'unknown'))
+                    if hasattr(entity_type, 'value'):
+                        entity_type = entity_type.value
+                    stats.entity_types[entity_type] = stats.entity_types.get(entity_type, 0) + 1
+                    stats.entities_extracted += 1
 
-            self.logger.info(f"Extracting relationships from {name}")
-            for rel in extractor.extract_relationships():
-                relationships.append(rel)
-                # Handle both old (relationship_type) and new (type) model fields
-                rel_type = getattr(rel, 'type', None) or str(getattr(rel, 'relationship_type', 'UNKNOWN'))
-                if hasattr(rel_type, 'value'):
-                    rel_type = rel_type.value
-                stats.relationship_types[rel_type] = stats.relationship_types.get(rel_type, 0) + 1
-                stats.relationships_extracted += 1
+                # Collect relationships
+                for rel in result.relationships:
+                    relationships.append(rel)
+                    # Handle both old (relationship_type) and new (type) model fields
+                    rel_type = getattr(rel, 'type', None) or str(getattr(rel, 'relationship_type', 'UNKNOWN'))
+                    if hasattr(rel_type, 'value'):
+                        rel_type = rel_type.value
+                    stats.relationship_types[rel_type] = stats.relationship_types.get(rel_type, 0) + 1
+                    stats.relationships_extracted += 1
 
         except Exception as e:
             stats.errors.append(f"Extraction error: {str(e)}")
@@ -352,9 +371,9 @@ class DemoExtractionOrchestrator:
 
         extractor_config = BigQueryExtractorConfig(
             project_id=config.get("project_id", ""),
-            auth_method=AuthenticationMethod.APPLICATION_DEFAULT_CREDENTIALS,
-            dataset_filter=config.get("datasets"),
-            extract_columns=config.get("extract_columns", True),
+            auth_method=AuthenticationMethod.ADC,
+            datasets=config.get("datasets"),
+            extract_column_metadata=config.get("extract_columns", True),
             detect_pii=config.get("detect_pii", True),
             batch_size=config.get("batch_size", 100),
         )
@@ -364,22 +383,22 @@ class DemoExtractionOrchestrator:
         """Create dbt extractor."""
         from knowledge_extraction.plugins import DbtExtractor, DbtExtractorConfig
 
-        project_dir = config.get("project_dir", "demo_analytics")
-        manifest_path = config.get("manifest_path", f"{project_dir}/target/manifest.json")
+        project_dir = config.get("project_dir", "dbt_projects/ecommerce_analytics")
 
         # Resolve relative paths
-        if not Path(manifest_path).is_absolute():
-            manifest_path = str(PROJECT_ROOT / manifest_path)
+        if not Path(project_dir).is_absolute():
+            project_dir = str(PROJECT_ROOT / project_dir)
 
-        if not Path(manifest_path).exists():
+        manifest_path = Path(project_dir) / "target" / "manifest.json"
+        if not manifest_path.exists():
             self.logger.warning(f"dbt manifest not found: {manifest_path}")
             self.logger.warning("Run 'dbt compile' or 'dbt run' first to generate manifest.json")
             return None
 
         extractor_config = DbtExtractorConfig(
-            manifest_path=manifest_path,
+            project_dir=project_dir,
             extract_column_lineage=config.get("extract_column_lineage", True),
-            extract_tests=config.get("extract_tests", True),
+            extract_test_results=config.get("extract_tests", True),
         )
         return DbtExtractor(extractor_config)
 
@@ -415,19 +434,13 @@ class DemoExtractionOrchestrator:
 
             for i in range(0, len(entities), batch_size):
                 batch = entities[i:i + batch_size]
-                self.storage_adapter.create_nodes_batch([
-                    (e.id, [e.type], e.properties)
-                    for e in batch
-                ])
+                self.storage_adapter.batch_create_nodes(batch)
                 stats.entities_persisted += len(batch)
 
             # Persist relationships in batches
             for i in range(0, len(relationships), batch_size):
                 batch = relationships[i:i + batch_size]
-                self.storage_adapter.create_relationships_batch([
-                    (r.source_id, r.target_id, r.type, r.properties)
-                    for r in batch
-                ])
+                self.storage_adapter.batch_create_relationships(batch)
                 stats.relationships_persisted += len(batch)
 
         except Exception as e:

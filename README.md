@@ -38,10 +38,11 @@ Data Context Engine connects to your data sources—BigQuery, dbt projects, Data
 ### Prerequisites
 
 - Python 3.9+
-- Neo4j 5.x (for graph storage)
-- Google Cloud credentials (for GCP extractors)
+- Neo4j 5.x (Desktop or Docker)
+- Google Cloud credentials (for BigQuery/Dataplex extractors)
+- dbt project with compiled manifest (for dbt extractor)
 
-### Installation
+### Step 1: Installation
 
 ```bash
 # Clone the repository
@@ -54,38 +55,183 @@ source venv/bin/activate  # On Windows: venv\Scripts\activate
 
 # Install dependencies
 pip install -e ".[dev]"
-
-# Copy and configure environment
-cp .env.example .env
-# Edit .env with your configuration
 ```
 
-### Basic Usage
+### Step 2: Configure Environment
 
 ```bash
-# Extract metadata from BigQuery
-knowledge-extract bigquery --project-id your-project
+# Copy the template
+cp .env.example .env
+```
 
-# Extract from a dbt project
-knowledge-extract dbt --project-path ./dbt_projects/your_project
+Edit `.env` with your configuration:
 
-# Start the API server
-knowledge-graph-api
+```bash
+# Neo4j Configuration (required)
+NEO4J_URI=bolt://localhost:7687
+NEO4J_USER=neo4j
+NEO4J_PASSWORD=your_password
+NEO4J_DATABASE=neo4j
+
+# API Configuration (uses API_ prefix)
+API_NEO4J_URI=bolt://localhost:7687
+API_NEO4J_USERNAME=neo4j
+API_NEO4J_PASSWORD=your_password
+
+# GCP Configuration (for BigQuery extractor)
+GCP_PROJECT=your-gcp-project-id
+
+# dbt Configuration
+DBT_PROJECT_DIR=dbt_projects/your_project
+```
+
+### Step 3: Start Neo4j
+
+**Option A: Neo4j Desktop**
+- Download from https://neo4j.com/download/
+- Create a new database and start it
+
+**Option B: Docker Compose**
+```bash
+docker-compose up -d neo4j
+```
+
+### Step 4: Extract Data
+
+**Run the extraction script to populate the knowledge graph:**
+
+```bash
+# Extract from BigQuery and dbt (uses config/plugins_demo.yaml)
+python scripts/run_demo_extraction.py
+
+# With verbose output
+python scripts/run_demo_extraction.py --verbose
+
+# Mock mode (no GCP required - generates synthetic data)
+python scripts/run_demo_extraction.py --mock
+
+# Extract specific sources only
+python scripts/run_demo_extraction.py --extractors bigquery,dbt
+```
+
+**Expected output:**
+```
+DEMO EXTRACTION REPORT
+======================================================================
+BigQueryExtractor:
+  Entities:      362 extracted, 362 persisted
+  Relationships: 368 extracted, 368 persisted
+
+DbtExtractor:
+  Entities:      946 extracted, 946 persisted
+  Relationships: 517 extracted, 517 persisted
+
+TOTALS
+Total Entities:      1308
+Total Relationships: 885
+```
+
+### Step 5: Start the API
+
+```bash
+# Start the FastAPI server
+python -m uvicorn knowledge_extraction.api.main:app --host 0.0.0.0 --port 8000
+
+# Or with auto-reload for development
+python -m uvicorn knowledge_extraction.api.main:app --reload
+```
+
+**API Endpoints:**
+- Health: http://localhost:8000/api/v1/health/
+- Statistics: http://localhost:8000/api/v1/statistics/
+- API Docs: http://localhost:8000/api/docs
+
+### Step 6: Explore with Demo UI
+
+```bash
+# Start the browser demo (API + frontend)
+python browser/serve.py
+
+# Opens http://localhost:3000 automatically
+```
+
+**Demo Pages:**
+- **Main Explorer** (`index.html`) - Interactive graph visualization
+- **NL2SQL Demo** (`demo-nl2sql.html`) - Natural language to SQL
+- **Similarity** (`demo-similarity.html`) - Find similar tables
+- **Lineage** (`demo-lineage.html`) - Trace data dependencies
+- **Layers** (`demo-layers.html`) - Four-layer architecture view
+
+### Generate Demo Data (Optional)
+
+To create demo data in BigQuery:
+
+```bash
+# Dry run - generates CSV files locally (no GCP required)
+python scripts/demo_data/create_bigquery_demo.py --dry-run
+
+# Load to BigQuery
+python scripts/demo_data/create_bigquery_demo.py --project-id your-project
+
+# Smaller dataset for quick testing
+python scripts/demo_data/create_bigquery_demo.py --dry-run --customers 100 --orders 500
+```
+
+### Compile dbt Project
+
+If you need to compile a dbt project first:
+
+```bash
+cd dbt_projects/your_project
+dbt compile  # Generates target/manifest.json
+```
+
+### Verify the Graph
+
+```bash
+# Check graph was populated correctly
+python scripts/verify_demo_graph.py --verbose
 ```
 
 ### Python SDK
 
 ```python
-from knowledge_extraction.plugins import BigQueryExtractor
-from knowledge_extraction.storage import Neo4jStorage
+from knowledge_extraction.plugins import BigQueryExtractor, BigQueryExtractorConfig
+from knowledge_extraction.plugins import DbtExtractor, DbtExtractorConfig
+from knowledge_extraction.storage import Neo4jAdapter
+from knowledge_extraction.core.storage_adapter import StorageConfig
 
-# Initialize extractor
-extractor = BigQueryExtractor(project_id="your-project")
+# Configure BigQuery extractor
+bq_config = BigQueryExtractorConfig(
+    project_id="your-project",
+    datasets=["analytics", "raw_data"]  # Specific datasets
+)
+bq_extractor = BigQueryExtractor(bq_config)
+bq_extractor.validate_config()  # Initialize client
+
+# Configure dbt extractor
+dbt_config = DbtExtractorConfig(
+    project_dir="dbt_projects/my_project",
+    extract_column_lineage=True
+)
+dbt_extractor = DbtExtractor(dbt_config)
+
+# Configure storage
+storage_config = StorageConfig(
+    uri="bolt://localhost:7687",
+    username="neo4j",
+    password="your_password",
+    encrypted=False
+)
+storage = Neo4jAdapter(storage_config)
+storage.connect()
 
 # Extract and store
-storage = Neo4jStorage(uri="bolt://localhost:7687")
-for entity in extractor.extract_entities():
-    storage.store_entity(entity)
+for result in bq_extractor.extract():
+    storage.batch_create_nodes(result.entities)
+    storage.batch_create_relationships(result.relationships)
+
+storage.close()
 ```
 
 ## Architecture

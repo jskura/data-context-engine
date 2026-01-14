@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Layer Overview - Knowledge Graph</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    animation: {
+                        'float': 'float 6s ease-in-out infinite',
+                        'float-delayed': 'float 6s ease-in-out 2s infinite',
+                        'float-slow': 'float 8s ease-in-out 1s infinite',
+                        'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'gradient': 'gradient 8s ease infinite',
+                        'slide-up': 'slideUp 0.5s ease-out',
+                        'fade-in': 'fadeIn 0.8s ease-out',
+                        'scale-in': 'scaleIn 0.5s ease-out',
+                        'glow': 'glow 2s ease-in-out infinite alternate',
+                        'flow-down': 'flowDown 2s ease-in-out infinite',
+                        'pulse-ring': 'pulseRing 2s ease-out infinite',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0px)' },
+                            '50%': { transform: 'translateY(-20px)' },
+                        },
+                        gradient: {
+                            '0%, 100%': { backgroundPosition: '0% 50%' },
+                            '50%': { backgroundPosition: '100% 50%' },
+                        },
+                        slideUp: {
+                            '0%': { transform: 'translateY(20px)', opacity: '0' },
+                            '100%': { transform: 'translateY(0)', opacity: '1' },
+                        },
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        scaleIn: {
+                            '0%': { transform: 'scale(0.9)', opacity: '0' },
+                            '100%': { transform: 'scale(1)', opacity: '1' },
+                        },
+                        glow: {
+                            '0%': { boxShadow: '0 0 20px rgba(99, 102, 241, 0.3)' },
+                            '100%': { boxShadow: '0 0 40px rgba(99, 102, 241, 0.6)' },
+                        },
+                        flowDown: {
+                            '0%': { transform: 'translateY(-100%)', opacity: '0' },
+                            '50%': { opacity: '1' },
+                            '100%': { transform: 'translateY(100%)', opacity: '0' },
+                        },
+                        pulseRing: {
+                            '0%': { transform: 'scale(0.8)', opacity: '1' },
+                            '100%': { transform: 'scale(1.4)', opacity: '0' },
+                        },
+                    },
+                },
+            },
+        }
+    </script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 50%, #0f0f1a 100%);
+            min-height: 100vh;
+        }
+        .glass {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .glass-strong {
+            background: rgba(255, 255, 255, 0.06);
+            backdrop-filter: blur(30px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .gradient-text {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+            background-size: 200% 200%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: gradient 8s ease infinite;
+        }
+        .gradient-border {
+            position: relative;
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.1), rgba(118, 75, 162, 0.1));
+        }
+        .gradient-border::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            padding: 1px;
+            background: linear-gradient(135deg, #667eea, #764ba2, #f093fb);
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask-composite: exclude;
+            opacity: 0.5;
+        }
+        .hero-gradient {
+            background: radial-gradient(ellipse at 50% 0%, rgba(102, 126, 234, 0.15) 0%, transparent 50%),
+                        radial-gradient(ellipse at 80% 50%, rgba(118, 75, 162, 0.1) 0%, transparent 40%),
+                        radial-gradient(ellipse at 20% 80%, rgba(240, 147, 251, 0.08) 0%, transparent 40%);
+        }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Animated background nodes */
+        .bg-node {
+            position: absolute;
+            border-radius: 50%;
+            opacity: 0.6;
+            filter: blur(1px);
+        }
+
+        /* Layer colors */
+        .layer-business { --layer-color: #fbbc04; }
+        .layer-semantic { --layer-color: #764ba2; }
+        .layer-logical { --layer-color: #ff694b; }
+        .layer-physical { --layer-color: #4285f4; }
+
+        /* Layer card styles */
+        .layer-card {
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+        }
+        .layer-card:hover {
+            transform: translateX(8px);
+        }
+        .layer-card.expanded {
+            transform: scale(1.02);
+        }
+
+        /* Connection lines */
+        .connection-container {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 4px;
+            pointer-events: none;
+        }
+
+        .connection-line {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .connection-line::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 30px;
+            background: linear-gradient(to bottom, var(--from-color), var(--to-color));
+            border-radius: 2px;
+            animation: flowDown 2s ease-in-out infinite;
+        }
+
+        .connection-line-static {
+            width: 2px;
+            background: linear-gradient(to bottom, var(--from-color), var(--to-color));
+            opacity: 0.3;
+        }
+
+        /* Flow particles */
+        .flow-particle {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--particle-color);
+            filter: blur(1px);
+            animation: flowDown 1.5s ease-in-out infinite;
+            box-shadow: 0 0 10px var(--particle-color);
+        }
+
+        /* Card hover effects */
+        .card-hover {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .card-hover:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 40px -15px rgba(102, 126, 234, 0.3);
+        }
+
+        /* Health bar */
+        .health-bar {
+            height: 6px;
+            border-radius: 3px;
+            background: rgba(255, 255, 255, 0.1);
+            overflow: hidden;
+        }
+        .health-bar-fill {
+            height: 100%;
+            border-radius: 3px;
+            transition: width 0.8s ease-out;
+        }
+
+        /* Entity type badge */
+        .entity-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+        .entity-badge:hover {
+            transform: scale(1.05);
+        }
+
+        /* Intersection observer animations */
+        .reveal {
+            opacity: 0;
+            transform: translateY(30px);
+            transition: all 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .reveal.active {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Tooltip */
+        .tooltip {
+            position: relative;
+        }
+        .tooltip .tooltip-text {
+            visibility: hidden;
+            opacity: 0;
+            position: absolute;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.9);
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-size: 0.875rem;
+            white-space: nowrap;
+            transition: all 0.2s;
+            bottom: calc(100% + 8px);
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        .tooltip:hover .tooltip-text {
+            visibility: visible;
+            opacity: 1;
+        }
+
+        /* Layer detail panel animation */
+        .layer-detail-panel {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.5s cubic-bezier(0.4, 0, 0.2, 1), padding 0.3s;
+        }
+        .layer-detail-panel.open {
+            max-height: 800px;
+        }
+
+        /* Animated ring for active layer */
+        .active-ring {
+            position: absolute;
+            inset: -4px;
+            border-radius: inherit;
+            border: 2px solid var(--layer-color);
+            opacity: 0.5;
+            animation: pulseRing 2s ease-out infinite;
+        }
+    </style>
+</head>
+<body class="font-sans text-white antialiased" x-data="layerApp()" x-init="init()">
+
+    <!-- Floating Background Nodes -->
+    <div class="fixed inset-0 overflow-hidden pointer-events-none">
+        <div class="bg-node w-3 h-3 bg-yellow-500 animate-float" style="top: 10%; left: 10%;"></div>
+        <div class="bg-node w-2 h-2 bg-purple-500 animate-float-delayed" style="top: 20%; left: 80%;"></div>
+        <div class="bg-node w-4 h-4 bg-orange-500 animate-float-slow" style="top: 60%; left: 15%;"></div>
+        <div class="bg-node w-2 h-2 bg-blue-500 animate-float" style="top: 70%; left: 85%;"></div>
+        <div class="bg-node w-3 h-3 bg-purple-400 animate-float-delayed" style="top: 40%; left: 50%;"></div>
+        <div class="bg-node w-2 h-2 bg-yellow-400 animate-float-slow" style="top: 85%; left: 40%;"></div>
+        <div class="bg-node w-3 h-3 bg-blue-400 animate-float" style="top: 30%; left: 70%;"></div>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="fixed top-0 left-0 right-0 z-50 glass">
+        <div class="max-w-7xl mx-auto px-6 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <a href="index.html" class="flex items-center space-x-3 hover:opacity-80 transition-opacity">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center animate-glow">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                            </svg>
+                        </div>
+                        <span class="text-xl font-bold gradient-text">Knowledge Graph</span>
+                    </a>
+                    <span class="text-gray-500 mx-2">/</span>
+                    <span class="text-gray-300 font-medium">Layer Overview</span>
+                </div>
+                <div class="hidden md:flex items-center space-x-8">
+                    <a href="index.html" class="text-gray-400 hover:text-white transition-colors">Home</a>
+                    <a href="#layers" class="text-gray-400 hover:text-white transition-colors">Layers</a>
+                    <a href="#health" class="text-gray-400 hover:text-white transition-colors">Health</a>
+                    <a href="#orphans" class="text-gray-400 hover:text-white transition-colors">Orphans</a>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div class="flex items-center space-x-2 px-3 py-1.5 rounded-full glass text-sm"
+                         :class="connected ? 'text-green-400' : 'text-yellow-400'">
+                        <span class="w-2 h-2 rounded-full" :class="connected ? 'bg-green-400 animate-pulse' : 'bg-yellow-400'"></span>
+                        <span x-text="connected ? 'Connected' : 'Demo Mode'"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <section class="relative min-h-[50vh] flex items-center justify-center hero-gradient pt-20">
+        <div class="max-w-7xl mx-auto px-6 py-16">
+            <div class="text-center space-y-6">
+                <!-- Badge -->
+                <div class="inline-flex items-center space-x-2 px-4 py-2 rounded-full glass text-sm animate-fade-in">
+                    <svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
+                    </svg>
+                    <span class="text-gray-300">Four-Layer Data Architecture</span>
+                </div>
+
+                <!-- Main Title -->
+                <h1 class="text-4xl md:text-6xl font-black leading-tight animate-slide-up">
+                    <span class="text-white">Layer</span>
+                    <span class="gradient-text"> Overview</span>
+                </h1>
+
+                <!-- Subtitle -->
+                <p class="text-lg md:text-xl text-gray-400 max-w-2xl mx-auto animate-fade-in" style="animation-delay: 0.2s">
+                    Explore the hierarchical organization of your knowledge graph across
+                    Business, Semantic, Logical, and Physical layers.
+                </p>
+
+                <!-- Quick Stats Row -->
+                <div class="flex flex-wrap justify-center gap-6 pt-4 animate-fade-in" style="animation-delay: 0.4s">
+                    <template x-for="layer in layers" :key="layer.id">
+                        <div class="text-center px-4 py-2 glass rounded-xl">
+                            <div class="text-2xl font-bold" :style="`color: ${layer.color}`" x-text="layer.entityCount">0</div>
+                            <div class="text-xs text-gray-500" x-text="layer.name"></div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Four Layer Visualization -->
+    <section id="layers" class="relative py-16">
+        <div class="max-w-6xl mx-auto px-6">
+            <div class="text-center mb-12 reveal">
+                <h2 class="text-3xl md:text-4xl font-bold mb-4">
+                    <span class="gradient-text">Data Architecture Layers</span>
+                </h2>
+                <p class="text-gray-400 max-w-2xl mx-auto">
+                    Click on any layer to explore its entities and view detailed health metrics.
+                </p>
+            </div>
+
+            <!-- Layer Stack -->
+            <div class="relative reveal">
+                <!-- Connection Lines Container -->
+                <div class="absolute left-1/2 top-0 bottom-0 -translate-x-1/2 w-1 pointer-events-none" id="connection-lines">
+                    <!-- Dynamic connection lines will be rendered here -->
+                </div>
+
+                <!-- Layers -->
+                <div class="space-y-6">
+                    <template x-for="(layer, index) in layers" :key="layer.id">
+                        <div class="relative">
+                            <!-- Connection Line to Next Layer -->
+                            <div x-show="index < layers.length - 1"
+                                 class="absolute left-1/2 -translate-x-1/2 w-1 h-6 -bottom-6 z-0"
+                                 :style="`background: linear-gradient(to bottom, ${layer.color}40, ${layers[index + 1]?.color || '#fff'}40)`">
+                                <!-- Flow Particles -->
+                                <div class="flow-particle"
+                                     :style="`--particle-color: ${layer.color}; animation-delay: 0s`"></div>
+                                <div class="flow-particle"
+                                     :style="`--particle-color: ${layer.color}; animation-delay: 0.5s`"></div>
+                            </div>
+
+                            <!-- Layer Card -->
+                            <div class="layer-card glass-strong rounded-2xl overflow-hidden relative"
+                                 :class="{ 'expanded': expandedLayer === layer.id, [`layer-${layer.id}`]: true }"
+                                 :style="`--layer-color: ${layer.color}`"
+                                 @click="toggleLayer(layer.id)">
+
+                                <!-- Active Ring -->
+                                <div x-show="expandedLayer === layer.id" class="active-ring rounded-2xl"></div>
+
+                                <!-- Layer Header -->
+                                <div class="p-6 flex items-center justify-between relative z-10">
+                                    <div class="flex items-center space-x-4">
+                                        <!-- Layer Icon -->
+                                        <div class="w-14 h-14 rounded-xl flex items-center justify-center text-2xl"
+                                             :style="`background-color: ${layer.color}20`">
+                                            <span x-text="layer.icon"></span>
+                                        </div>
+
+                                        <!-- Layer Info -->
+                                        <div>
+                                            <div class="flex items-center space-x-3">
+                                                <h3 class="text-xl font-bold" x-text="layer.name"></h3>
+                                                <span class="px-2 py-0.5 rounded-full text-xs font-medium"
+                                                      :style="`background-color: ${layer.color}20; color: ${layer.color}`"
+                                                      x-text="`Level ${index + 1}`"></span>
+                                            </div>
+                                            <p class="text-sm text-gray-400 mt-1" x-text="layer.description"></p>
+                                        </div>
+                                    </div>
+
+                                    <!-- Layer Stats -->
+                                    <div class="flex items-center space-x-6">
+                                        <!-- Entity Count -->
+                                        <div class="text-center">
+                                            <div class="text-3xl font-bold" :style="`color: ${layer.color}`"
+                                                 x-text="formatNumber(layer.entityCount)">0</div>
+                                            <div class="text-xs text-gray-500">Entities</div>
+                                        </div>
+
+                                        <!-- Intra-Layer Connections -->
+                                        <div class="text-center tooltip" x-show="layer.intraLayerConnections">
+                                            <div class="text-3xl font-bold text-indigo-400"
+                                                 x-text="formatNumber(layer.intraLayerConnections?.total || 0)">0</div>
+                                            <div class="text-xs text-gray-500">Internal</div>
+                                            <span class="tooltip-text">Connections within this layer</span>
+                                        </div>
+
+                                        <!-- Health Score -->
+                                        <div class="text-center tooltip">
+                                            <div class="text-3xl font-bold"
+                                                 :class="getHealthClass(layer.health.score)"
+                                                 x-text="`${layer.health.score}%`">0%</div>
+                                            <div class="text-xs text-gray-500">Health</div>
+                                            <span class="tooltip-text" x-text="layer.health.tooltip || 'Overall layer health score'"></span>
+                                        </div>
+
+                                        <!-- Expand Arrow -->
+                                        <div class="w-10 h-10 rounded-lg glass flex items-center justify-center transition-transform"
+                                             :class="{ 'rotate-180': expandedLayer === layer.id }">
+                                            <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                                            </svg>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Expanded Detail Panel -->
+                                <div class="layer-detail-panel bg-black/20"
+                                     :class="{ 'open': expandedLayer === layer.id }">
+                                    <div class="p-6 pt-0">
+                                        <!-- Entity Types in this Layer -->
+                                        <div class="mb-6">
+                                            <h4 class="text-sm font-medium text-gray-400 mb-3">Entity Types</h4>
+                                            <div class="flex flex-wrap gap-2">
+                                                <template x-for="entityType in layer.entityTypes" :key="entityType.name">
+                                                    <button class="entity-badge cursor-pointer"
+                                                            :style="`background-color: ${layer.color}15; border: 1px solid ${layer.color}30; color: ${layer.color}`"
+                                                            @click.stop="filterByEntityType(layer.id, entityType.name)">
+                                                        <span x-text="entityType.label"></span>
+                                                        <span class="ml-2 opacity-60" x-text="`(${entityType.count})`"></span>
+                                                    </button>
+                                                </template>
+                                            </div>
+                                        </div>
+
+                                        <!-- Health Metrics -->
+                                        <div class="mb-6">
+                                            <h4 class="text-sm font-medium text-gray-400 mb-3">Health Metrics</h4>
+                                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                                <template x-for="metric in layer.health.metrics" :key="metric.name">
+                                                    <div class="bg-black/20 rounded-xl p-4 tooltip">
+                                                        <div class="flex items-center justify-between mb-2">
+                                                            <span class="text-sm text-gray-400" x-text="metric.name"></span>
+                                                            <span class="font-semibold"
+                                                                  :class="getHealthClass(metric.value)"
+                                                                  x-text="`${metric.value}%`"></span>
+                                                        </div>
+                                                        <div class="health-bar">
+                                                            <div class="health-bar-fill"
+                                                                 :class="getHealthBarClass(metric.value)"
+                                                                 :style="`width: ${metric.value}%`"></div>
+                                                        </div>
+                                                        <span class="tooltip-text" x-text="metric.description"></span>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                        </div>
+
+                                        <!-- Sample Entities -->
+                                        <div>
+                                            <div class="flex items-center justify-between mb-3">
+                                                <h4 class="text-sm font-medium text-gray-400">Sample Entities</h4>
+                                                <button class="text-sm text-indigo-400 hover:text-indigo-300 transition-colors"
+                                                        @click.stop="viewAllEntities(layer.id)">
+                                                    View All
+                                                    <svg class="w-4 h-4 inline ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                                                    </svg>
+                                                </button>
+                                            </div>
+                                            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                                                <template x-for="entity in layer.sampleEntities.slice(0, 6)" :key="entity.id">
+                                                    <div class="bg-black/30 rounded-lg p-3 hover:bg-black/40 transition-colors cursor-pointer"
+                                                         @click.stop="showEntityDetail(entity)">
+                                                        <div class="flex items-center space-x-2 mb-1">
+                                                            <span class="w-2 h-2 rounded-full" :style="`background-color: ${layer.color}`"></span>
+                                                            <span class="font-medium text-sm truncate" x-text="entity.name"></span>
+                                                        </div>
+                                                        <div class="text-xs text-gray-500 truncate" x-text="entity.type"></div>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                        </div>
+
+                                        <!-- Intra-Layer Connections -->
+                                        <div class="mt-6" x-show="layer.intraLayerConnections && layer.intraLayerConnections.total > 0">
+                                            <div class="flex items-center justify-between mb-3">
+                                                <h4 class="text-sm font-medium text-gray-400">Within-Layer Connections</h4>
+                                                <span class="text-xs px-2 py-1 rounded-full"
+                                                      :style="`background-color: ${layer.color}20; color: ${layer.color}`"
+                                                      x-text="`${layer.intraLayerConnections.total} total`"></span>
+                                            </div>
+                                            <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                                <template x-for="conn in layer.intraLayerConnections.types" :key="conn.type">
+                                                    <div class="flex items-center justify-between p-3 bg-black/30 rounded-lg hover:bg-black/40 transition-colors tooltip">
+                                                        <div class="flex items-center space-x-2">
+                                                            <svg class="w-4 h-4" :style="`color: ${layer.color}`" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                                      d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>
+                                                            </svg>
+                                                            <span class="text-sm font-medium" x-text="conn.type.replace(/_/g, ' ')"></span>
+                                                        </div>
+                                                        <span class="text-sm font-semibold" :style="`color: ${layer.color}`" x-text="conn.count"></span>
+                                                        <span class="tooltip-text" x-text="conn.description"></span>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                        </div>
+
+                                        <!-- Cross-Layer Connections -->
+                                        <div class="mt-6" x-show="layer.connections && layer.connections.length > 0">
+                                            <h4 class="text-sm font-medium text-gray-400 mb-3">Cross-Layer Connections</h4>
+                                            <div class="flex flex-wrap gap-2">
+                                                <template x-for="conn in layer.connections" :key="conn.targetLayer">
+                                                    <div class="flex items-center space-x-2 px-3 py-1.5 bg-black/30 rounded-lg text-sm">
+                                                        <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                                  :d="conn.direction === 'down' ? 'M19 14l-7 7m0 0l-7-7m7 7V3' : 'M5 10l7-7m0 0l7 7m-7-7v18'"/>
+                                                        </svg>
+                                                        <span x-text="`${conn.count} to ${conn.targetLayer}`"></span>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Health Dashboard -->
+    <section id="health" class="relative py-16 bg-gradient-to-b from-transparent via-indigo-950/20 to-transparent">
+        <div class="max-w-6xl mx-auto px-6">
+            <div class="text-center mb-12 reveal">
+                <h2 class="text-3xl md:text-4xl font-bold mb-4">
+                    <span class="gradient-text">Layer Health Dashboard</span>
+                </h2>
+                <p class="text-gray-400 max-w-2xl mx-auto">
+                    Monitor the health and quality of each layer in your data architecture.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 reveal">
+                <template x-for="layer in layers" :key="layer.id">
+                    <div class="glass-strong rounded-2xl p-6 card-hover">
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="flex items-center space-x-3">
+                                <div class="w-10 h-10 rounded-lg flex items-center justify-center text-xl"
+                                     :style="`background-color: ${layer.color}20`">
+                                    <span x-text="layer.icon"></span>
+                                </div>
+                                <div>
+                                    <h3 class="font-semibold" x-text="layer.name"></h3>
+                                    <div class="text-xs text-gray-500" x-text="`${layer.entityCount} entities`"></div>
+                                </div>
+                            </div>
+                            <div class="text-2xl font-bold"
+                                 :class="getHealthClass(layer.health.score)"
+                                 x-text="`${layer.health.score}%`"></div>
+                        </div>
+
+                        <!-- Health Breakdown -->
+                        <div class="space-y-3">
+                            <template x-for="metric in layer.health.metrics" :key="metric.name">
+                                <div>
+                                    <div class="flex justify-between text-sm mb-1">
+                                        <span class="text-gray-400" x-text="metric.name"></span>
+                                        <span x-text="`${metric.value}%`"></span>
+                                    </div>
+                                    <div class="health-bar">
+                                        <div class="health-bar-fill"
+                                             :class="getHealthBarClass(metric.value)"
+                                             :style="`width: ${metric.value}%`"></div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <!-- Overall Health Summary -->
+            <div class="mt-8 glass-strong rounded-2xl p-6 reveal">
+                <div class="flex flex-col md:flex-row items-center justify-between">
+                    <div class="text-center md:text-left mb-4 md:mb-0">
+                        <h3 class="text-xl font-semibold mb-1">Overall Graph Health</h3>
+                        <p class="text-gray-400 text-sm">Aggregated health score across all layers</p>
+                    </div>
+                    <div class="flex items-center space-x-8">
+                        <div class="text-center">
+                            <div class="text-4xl font-bold"
+                                 :class="getHealthClass(overallHealth.score)"
+                                 x-text="`${overallHealth.score}%`">0%</div>
+                            <div class="text-xs text-gray-500">Overall Score</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-4xl font-bold text-indigo-400"
+                                 x-text="formatNumber(overallHealth.totalEntities)">0</div>
+                            <div class="text-xs text-gray-500">Total Entities</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-4xl font-bold text-purple-400"
+                                 x-text="formatNumber(overallHealth.totalCrossLayerConnections)">0</div>
+                            <div class="text-xs text-gray-500">Cross-Layer</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-4xl font-bold text-cyan-400"
+                                 x-text="formatNumber(overallHealth.totalIntraLayerConnections)">0</div>
+                            <div class="text-xs text-gray-500">Intra-Layer</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Orphan Entities Section -->
+    <section id="orphans" class="relative py-16">
+        <div class="max-w-6xl mx-auto px-6">
+            <div class="text-center mb-12 reveal">
+                <h2 class="text-3xl md:text-4xl font-bold mb-4">
+                    <span class="gradient-text">Orphan Entities</span>
+                </h2>
+                <p class="text-gray-400 max-w-2xl mx-auto">
+                    Entities that are not connected to other layers. Consider linking these for better graph coverage.
+                </p>
+            </div>
+
+            <div class="glass-strong rounded-2xl p-6 reveal">
+                <div class="flex items-center justify-between mb-6">
+                    <div class="flex items-center space-x-4">
+                        <div class="w-12 h-12 rounded-xl bg-yellow-500/20 flex items-center justify-center">
+                            <svg class="w-6 h-6 text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="text-lg font-semibold">Unlinked Entities</h3>
+                            <p class="text-sm text-gray-400">
+                                <span x-text="orphanEntities.length"></span> entities need attention
+                            </p>
+                        </div>
+                    </div>
+                    <button @click="refreshOrphans()"
+                            class="px-4 py-2 glass rounded-lg text-sm hover:bg-white/10 transition-all flex items-center space-x-2">
+                        <svg class="w-4 h-4" :class="{ 'animate-spin': loadingOrphans }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                        </svg>
+                        <span>Refresh</span>
+                    </button>
+                </div>
+
+                <!-- Orphan by Layer -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                    <template x-for="layer in layers" :key="layer.id">
+                        <div class="bg-black/20 rounded-xl p-4">
+                            <div class="flex items-center space-x-2 mb-2">
+                                <span class="w-3 h-3 rounded-full" :style="`background-color: ${layer.color}`"></span>
+                                <span class="font-medium text-sm" x-text="layer.name"></span>
+                            </div>
+                            <div class="text-2xl font-bold" x-text="getOrphanCount(layer.id)">0</div>
+                            <div class="text-xs text-gray-500">orphan entities</div>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Orphan List -->
+                <div x-show="orphanEntities.length > 0" class="space-y-2 max-h-64 overflow-auto scrollbar-hide">
+                    <template x-for="entity in orphanEntities.slice(0, 10)" :key="entity.id">
+                        <div class="flex items-center justify-between p-3 bg-black/20 rounded-lg hover:bg-black/30 transition-colors cursor-pointer"
+                             @click="showEntityDetail(entity)">
+                            <div class="flex items-center space-x-3">
+                                <span class="w-2 h-2 rounded-full" :style="`background-color: ${getLayerColor(entity.layer)}`"></span>
+                                <div>
+                                    <div class="font-medium text-sm" x-text="entity.name"></div>
+                                    <div class="text-xs text-gray-500" x-text="`${entity.type} in ${entity.layer}`"></div>
+                                </div>
+                            </div>
+                            <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                            </svg>
+                        </div>
+                    </template>
+                </div>
+
+                <div x-show="orphanEntities.length === 0" class="text-center py-8 text-gray-500">
+                    <svg class="w-12 h-12 mx-auto mb-3 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                    <p>All entities are properly connected!</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="relative py-12 border-t border-white/5">
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="flex flex-col md:flex-row items-center justify-between">
+                <div class="flex items-center space-x-3 mb-4 md:mb-0">
+                    <a href="index.html" class="flex items-center space-x-3 hover:opacity-80 transition-opacity">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                            </svg>
+                        </div>
+                        <span class="text-xl font-bold">Knowledge Graph</span>
+                    </a>
+                </div>
+                <div class="flex items-center space-x-6 text-sm text-gray-500">
+                    <a href="index.html" class="hover:text-white transition-colors">Home</a>
+                    <a href="demo-layers.html" class="hover:text-white transition-colors">Layers</a>
+                    <span>Built with FastAPI, Neo4j, and Alpine.js</span>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Entity Detail Modal -->
+    <div x-show="showModal"
+         x-transition:enter="transition ease-out duration-300"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-200"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+         @click.self="showModal = false">
+        <div class="glass-strong rounded-2xl p-8 max-w-2xl w-full max-h-[80vh] overflow-auto animate-scale-in">
+            <div class="flex items-start justify-between mb-6">
+                <div>
+                    <h3 class="text-2xl font-bold" x-text="selectedEntity?.name || selectedEntity?.id"></h3>
+                    <div class="flex items-center space-x-2 mt-2">
+                        <span class="inline-block px-3 py-1 rounded-full text-sm"
+                              :style="`background-color: ${getLayerColor(selectedEntity?.layer)}20; color: ${getLayerColor(selectedEntity?.layer)}`"
+                              x-text="selectedEntity?.type"></span>
+                        <span class="text-sm text-gray-400" x-text="`in ${selectedEntity?.layer} layer`"></span>
+                    </div>
+                </div>
+                <button @click="showModal = false" class="p-2 hover:bg-white/10 rounded-lg transition-all">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="space-y-6">
+                <div x-show="selectedEntity?.description">
+                    <h4 class="text-sm font-medium text-gray-400 mb-2">Description</h4>
+                    <p class="text-gray-300" x-text="selectedEntity?.description"></p>
+                </div>
+
+                <div>
+                    <h4 class="text-sm font-medium text-gray-400 mb-2">Properties</h4>
+                    <div class="bg-black/30 rounded-xl p-4 font-mono text-sm">
+                        <pre x-text="JSON.stringify(selectedEntity?.properties || {}, null, 2)"></pre>
+                    </div>
+                </div>
+
+                <div class="flex space-x-4">
+                    <a :href="`index.html#lineage?entity=${encodeURIComponent(selectedEntity?.id || '')}`"
+                       class="flex-1 px-4 py-3 bg-indigo-600/20 border border-indigo-500/30 rounded-xl font-medium hover:bg-indigo-600/30 transition-all text-center">
+                        View in Graph
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Entity Type Filter Modal -->
+    <div x-show="showFilterModal"
+         x-transition:enter="transition ease-out duration-300"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-200"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+         @click.self="showFilterModal = false">
+        <div class="glass-strong rounded-2xl p-8 max-w-4xl w-full max-h-[80vh] overflow-auto animate-scale-in">
+            <div class="flex items-start justify-between mb-6">
+                <div>
+                    <h3 class="text-2xl font-bold" x-text="`${filteredEntityType} Entities`"></h3>
+                    <p class="text-sm text-gray-400 mt-1" x-text="`in ${filteredLayer} layer`"></p>
+                </div>
+                <button @click="showFilterModal = false" class="p-2 hover:bg-white/10 rounded-lg transition-all">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-96 overflow-auto">
+                <template x-for="entity in filteredEntities" :key="entity.id">
+                    <div class="bg-black/30 rounded-lg p-4 hover:bg-black/40 transition-colors cursor-pointer"
+                         @click="showEntityDetail(entity); showFilterModal = false">
+                        <div class="font-medium truncate" x-text="entity.name"></div>
+                        <div class="text-sm text-gray-500 truncate mt-1" x-text="entity.id"></div>
+                    </div>
+                </template>
+            </div>
+
+            <div x-show="filteredEntities.length === 0" class="text-center py-8 text-gray-500">
+                No entities found
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function layerApp() {
+            return {
+                // Connection state
+                connected: false,
+                apiBase: 'http://localhost:8000/api/v1',
+
+                // Layers data
+                layers: [],
+                expandedLayer: null,
+
+                // Health
+                overallHealth: {
+                    score: 0,
+                    totalEntities: 0,
+                    totalCrossLayerConnections: 0,
+                    totalIntraLayerConnections: 0
+                },
+
+                // Orphans
+                orphanEntities: [],
+                loadingOrphans: false,
+
+                // Modal state
+                showModal: false,
+                selectedEntity: null,
+
+                // Filter modal
+                showFilterModal: false,
+                filteredLayer: '',
+                filteredEntityType: '',
+                filteredEntities: [],
+
+                async init() {
+                    // Check API connection
+                    await this.checkConnection();
+
+                    // Initialize scroll animations
+                    this.initScrollAnimations();
+                },
+
+                async checkConnection() {
+                    try {
+                        const response = await fetch(`${this.apiBase}/health/`);
+                        this.connected = response.ok;
+                        if (this.connected) {
+                            await this.loadLayerData();
+                            await this.loadOrphans();
+                        } else {
+                            this.loadDemoData();
+                        }
+                    } catch (e) {
+                        this.connected = false;
+                        console.log('API not available, using demo mode');
+                        this.loadDemoData();
+                    }
+                },
+
+                loadDemoData() {
+                    // Demo data when API is not available
+                    this.layers = [
+                        {
+                            id: 'business',
+                            name: 'Business Layer',
+                            description: 'Business terms, glossary entries, and domain concepts',
+                            icon: '🏢',
+                            color: '#fbbc04',
+                            entityCount: 45,
+                            entityTypes: [
+                                { name: 'glossary_term', label: 'Glossary Terms', count: 32 },
+                                { name: 'business_concept', label: 'Business Concepts', count: 13 }
+                            ],
+                            health: {
+                                score: 78,
+                                tooltip: 'Business layer health based on documentation coverage',
+                                metrics: [
+                                    { name: 'Documentation', value: 85, description: 'Percentage of terms with descriptions' },
+                                    { name: 'Linkage', value: 72, description: 'Terms linked to semantic layer' },
+                                    { name: 'Completeness', value: 76, description: 'Overall metadata completeness' }
+                                ]
+                            },
+                            sampleEntities: [
+                                { id: 'glossary:customer_lifetime_value', name: 'Customer Lifetime Value', type: 'glossary_term', layer: 'business' },
+                                { id: 'glossary:churn_rate', name: 'Churn Rate', type: 'glossary_term', layer: 'business' },
+                                { id: 'glossary:revenue', name: 'Revenue', type: 'glossary_term', layer: 'business' },
+                                { id: 'glossary:active_user', name: 'Active User', type: 'glossary_term', layer: 'business' },
+                                { id: 'glossary:conversion_rate', name: 'Conversion Rate', type: 'glossary_term', layer: 'business' },
+                                { id: 'glossary:mrr', name: 'Monthly Recurring Revenue', type: 'glossary_term', layer: 'business' }
+                            ],
+                            connections: [
+                                { targetLayer: 'Semantic', direction: 'down', count: 38 }
+                            ],
+                            intraLayerConnections: {
+                                total: 24,
+                                types: [
+                                    { type: 'RELATED_TO', count: 12, description: 'Semantically related terms' },
+                                    { type: 'PARENT_OF', count: 6, description: 'Hierarchical parent term' },
+                                    { type: 'SYNONYM_OF', count: 4, description: 'Terms with same meaning' },
+                                    { type: 'BROADER_THAN', count: 2, description: 'Broader concept relationship' }
+                                ]
+                            }
+                        },
+                        {
+                            id: 'semantic',
+                            name: 'Semantic Layer',
+                            description: 'dbt metrics, exposures, and semantic definitions',
+                            icon: '🎯',
+                            color: '#764ba2',
+                            entityCount: 89,
+                            entityTypes: [
+                                { name: 'dbt_metric', label: 'dbt Metrics', count: 42 },
+                                { name: 'dbt_exposure', label: 'dbt Exposures', count: 28 },
+                                { name: 'semantic_model', label: 'Semantic Models', count: 19 }
+                            ],
+                            health: {
+                                score: 85,
+                                tooltip: 'Semantic layer health based on metric definitions',
+                                metrics: [
+                                    { name: 'Documentation', value: 92, description: 'Metrics with descriptions' },
+                                    { name: 'Test Coverage', value: 78, description: 'Metrics with tests defined' },
+                                    { name: 'Linkage', value: 84, description: 'Connected to logical layer' }
+                                ]
+                            },
+                            sampleEntities: [
+                                { id: 'dbt:metrics.total_revenue', name: 'Total Revenue', type: 'dbt_metric', layer: 'semantic' },
+                                { id: 'dbt:metrics.customer_count', name: 'Customer Count', type: 'dbt_metric', layer: 'semantic' },
+                                { id: 'dbt:exposures.sales_dashboard', name: 'Sales Dashboard', type: 'dbt_exposure', layer: 'semantic' },
+                                { id: 'dbt:metrics.avg_order_value', name: 'Average Order Value', type: 'dbt_metric', layer: 'semantic' },
+                                { id: 'dbt:exposures.executive_report', name: 'Executive Report', type: 'dbt_exposure', layer: 'semantic' },
+                                { id: 'dbt:metrics.retention_rate', name: 'Retention Rate', type: 'dbt_metric', layer: 'semantic' }
+                            ],
+                            connections: [
+                                { targetLayer: 'Business', direction: 'up', count: 38 },
+                                { targetLayer: 'Logical', direction: 'down', count: 156 }
+                            ],
+                            intraLayerConnections: {
+                                total: 47,
+                                types: [
+                                    { type: 'REFERENCES', count: 28, description: 'Exposure references metric' },
+                                    { type: 'COMPOSED_OF', count: 11, description: 'Metric composed of other metrics' },
+                                    { type: 'ALTERNATIVE_TO', count: 5, description: 'Alternative metric calculation' },
+                                    { type: 'SUPERSEDES', count: 3, description: 'Metric supersedes older version' }
+                                ]
+                            }
+                        },
+                        {
+                            id: 'logical',
+                            name: 'Logical Layer',
+                            description: 'dbt models, views, and transformation logic',
+                            icon: '🔧',
+                            color: '#ff694b',
+                            entityCount: 234,
+                            entityTypes: [
+                                { name: 'dbt_model', label: 'dbt Models', count: 178 },
+                                { name: 'dbt_source', label: 'dbt Sources', count: 34 },
+                                { name: 'view', label: 'Views', count: 22 }
+                            ],
+                            health: {
+                                score: 91,
+                                tooltip: 'Logical layer health based on model quality',
+                                metrics: [
+                                    { name: 'Documentation', value: 88, description: 'Models with descriptions' },
+                                    { name: 'Test Coverage', value: 95, description: 'Models with tests' },
+                                    { name: 'Freshness', value: 89, description: 'Source freshness checks passing' }
+                                ]
+                            },
+                            sampleEntities: [
+                                { id: 'dbt:stg_customers', name: 'stg_customers', type: 'dbt_model', layer: 'logical' },
+                                { id: 'dbt:stg_orders', name: 'stg_orders', type: 'dbt_model', layer: 'logical' },
+                                { id: 'dbt:fct_orders', name: 'fct_orders', type: 'dbt_model', layer: 'logical' },
+                                { id: 'dbt:dim_customers', name: 'dim_customers', type: 'dbt_model', layer: 'logical' },
+                                { id: 'dbt:int_order_items', name: 'int_order_items', type: 'dbt_model', layer: 'logical' },
+                                { id: 'dbt:dim_products', name: 'dim_products', type: 'dbt_model', layer: 'logical' }
+                            ],
+                            connections: [
+                                { targetLayer: 'Semantic', direction: 'up', count: 156 },
+                                { targetLayer: 'Physical', direction: 'down', count: 312 }
+                            ],
+                            intraLayerConnections: {
+                                total: 186,
+                                types: [
+                                    { type: 'MODEL_DEPENDS_ON', count: 124, description: 'Model depends on another model' },
+                                    { type: 'TESTED_BY', count: 42, description: 'Model tested by test' },
+                                    { type: 'USES_MACRO', count: 15, description: 'Model uses macro' },
+                                    { type: 'INCREMENTAL_OF', count: 5, description: 'Incremental model of base model' }
+                                ]
+                            }
+                        },
+                        {
+                            id: 'physical',
+                            name: 'Physical Layer',
+                            description: 'BigQuery tables, columns, and datasets',
+                            icon: '💾',
+                            color: '#4285f4',
+                            entityCount: 396,
+                            entityTypes: [
+                                { name: 'table', label: 'Tables', count: 156 },
+                                { name: 'column', label: 'Columns', count: 198 },
+                                { name: 'dataset', label: 'Datasets', count: 42 }
+                            ],
+                            health: {
+                                score: 82,
+                                tooltip: 'Physical layer health based on schema documentation',
+                                metrics: [
+                                    { name: 'Documentation', value: 76, description: 'Tables/columns with descriptions' },
+                                    { name: 'Schema Stability', value: 94, description: 'Tables without recent breaking changes' },
+                                    { name: 'Data Quality', value: 78, description: 'Tables passing quality checks' }
+                                ]
+                            },
+                            sampleEntities: [
+                                { id: 'bigquery:project.analytics.customers', name: 'customers', type: 'table', layer: 'physical' },
+                                { id: 'bigquery:project.analytics.orders', name: 'orders', type: 'table', layer: 'physical' },
+                                { id: 'bigquery:project.analytics.products', name: 'products', type: 'table', layer: 'physical' },
+                                { id: 'bigquery:project.raw.events', name: 'events', type: 'table', layer: 'physical' },
+                                { id: 'bigquery:project.analytics', name: 'analytics', type: 'dataset', layer: 'physical' },
+                                { id: 'bigquery:project.raw', name: 'raw', type: 'dataset', layer: 'physical' }
+                            ],
+                            connections: [
+                                { targetLayer: 'Logical', direction: 'up', count: 312 }
+                            ],
+                            intraLayerConnections: {
+                                total: 278,
+                                types: [
+                                    { type: 'COLUMN_OF', count: 198, description: 'Column belongs to table' },
+                                    { type: 'TABLE_IN', count: 42, description: 'Table in dataset' },
+                                    { type: 'FOREIGN_KEY_TO', count: 24, description: 'Foreign key reference' },
+                                    { type: 'VIEW_OF', count: 14, description: 'View built on table' }
+                                ]
+                            }
+                        }
+                    ];
+
+                    // Calculate overall health
+                    this.calculateOverallHealth();
+
+                    // Demo orphan entities
+                    this.orphanEntities = [
+                        { id: 'glossary:legacy_metric', name: 'Legacy Metric', type: 'glossary_term', layer: 'business' },
+                        { id: 'dbt:deprecated_model', name: 'deprecated_model', type: 'dbt_model', layer: 'logical' },
+                        { id: 'bigquery:project.temp.staging', name: 'staging', type: 'table', layer: 'physical' }
+                    ];
+                },
+
+                async loadLayerData() {
+                    try {
+                        // Try to load from API
+                        const overviewResponse = await fetch(`${this.apiBase}/layers/overview`);
+                        if (overviewResponse.ok) {
+                            const data = await overviewResponse.json();
+                            this.layers = this.transformApiLayers(data);
+                        } else {
+                            this.loadDemoData();
+                        }
+
+                        // Load health data
+                        const healthResponse = await fetch(`${this.apiBase}/layers/health`);
+                        if (healthResponse.ok) {
+                            const healthData = await healthResponse.json();
+                            this.overallHealth = {
+                                score: healthData.overall_score || 0,
+                                totalEntities: healthData.total_entities || 0,
+                                totalConnections: healthData.total_connections || 0
+                            };
+                        } else {
+                            this.calculateOverallHealth();
+                        }
+                    } catch (e) {
+                        console.error('Failed to load layer data:', e);
+                        this.loadDemoData();
+                    }
+                },
+
+                transformApiLayers(data) {
+                    // Transform API response to our layer format
+                    const layerConfigs = {
+                        business: { name: 'Business Layer', icon: '🏢', color: '#fbbc04', description: 'Business terms, glossary entries, and domain concepts' },
+                        semantic: { name: 'Semantic Layer', icon: '🎯', color: '#764ba2', description: 'dbt metrics, exposures, and semantic definitions' },
+                        logical: { name: 'Logical Layer', icon: '🔧', color: '#ff694b', description: 'dbt models, views, and transformation logic' },
+                        physical: { name: 'Physical Layer', icon: '💾', color: '#4285f4', description: 'BigQuery tables, columns, and datasets' }
+                    };
+
+                    return (data.layers || []).map(apiLayer => {
+                        const config = layerConfigs[apiLayer.id] || layerConfigs.physical;
+                        return {
+                            id: apiLayer.id,
+                            name: config.name,
+                            description: config.description,
+                            icon: config.icon,
+                            color: config.color,
+                            entityCount: apiLayer.entity_count || 0,
+                            entityTypes: (apiLayer.entity_types || []).map(et => ({
+                                name: et.name,
+                                label: et.label || et.name,
+                                count: et.count || 0
+                            })),
+                            health: {
+                                score: apiLayer.health?.score || 0,
+                                tooltip: apiLayer.health?.tooltip || '',
+                                metrics: (apiLayer.health?.metrics || []).map(m => ({
+                                    name: m.name,
+                                    value: m.value || 0,
+                                    description: m.description || ''
+                                }))
+                            },
+                            sampleEntities: (apiLayer.sample_entities || []).map(e => ({
+                                id: e.id || e.canonical_id,
+                                name: e.name,
+                                type: e.type || e.entity_type,
+                                layer: apiLayer.id
+                            })),
+                            connections: (apiLayer.connections || []).map(c => ({
+                                targetLayer: c.target_layer,
+                                direction: c.direction,
+                                count: c.count
+                            })),
+                            intraLayerConnections: apiLayer.intra_layer_connections ? {
+                                total: apiLayer.intra_layer_connections.total || 0,
+                                types: (apiLayer.intra_layer_connections.types || []).map(t => ({
+                                    type: t.type,
+                                    count: t.count || 0,
+                                    description: t.description || ''
+                                }))
+                            } : null
+                        };
+                    });
+                },
+
+                async loadOrphans() {
+                    this.loadingOrphans = true;
+                    try {
+                        const response = await fetch(`${this.apiBase}/layers/orphans`);
+                        if (response.ok) {
+                            const data = await response.json();
+                            this.orphanEntities = (data.orphans || []).map(e => ({
+                                id: e.id || e.canonical_id,
+                                name: e.name,
+                                type: e.type || e.entity_type,
+                                layer: e.layer
+                            }));
+                        }
+                    } catch (e) {
+                        console.error('Failed to load orphans:', e);
+                    }
+                    this.loadingOrphans = false;
+                },
+
+                async refreshOrphans() {
+                    if (this.connected) {
+                        await this.loadOrphans();
+                    }
+                },
+
+                calculateOverallHealth() {
+                    if (this.layers.length === 0) {
+                        this.overallHealth = { score: 0, totalEntities: 0, totalCrossLayerConnections: 0, totalIntraLayerConnections: 0 };
+                        return;
+                    }
+
+                    const totalScore = this.layers.reduce((sum, l) => sum + l.health.score, 0);
+                    const totalEntities = this.layers.reduce((sum, l) => sum + l.entityCount, 0);
+                    const totalCrossLayerConnections = this.layers.reduce((sum, l) => {
+                        return sum + (l.connections || []).reduce((s, c) => s + c.count, 0);
+                    }, 0);
+                    const totalIntraLayerConnections = this.layers.reduce((sum, l) => {
+                        return sum + (l.intraLayerConnections?.total || 0);
+                    }, 0);
+
+                    this.overallHealth = {
+                        score: Math.round(totalScore / this.layers.length),
+                        totalEntities: totalEntities,
+                        totalCrossLayerConnections: Math.round(totalCrossLayerConnections / 2), // Divide by 2 since connections are bidirectional
+                        totalIntraLayerConnections: totalIntraLayerConnections
+                    };
+                },
+
+                toggleLayer(layerId) {
+                    this.expandedLayer = this.expandedLayer === layerId ? null : layerId;
+                },
+
+                filterByEntityType(layerId, entityType) {
+                    this.filteredLayer = this.layers.find(l => l.id === layerId)?.name || layerId;
+                    this.filteredEntityType = entityType;
+
+                    // Get entities of this type from the layer
+                    const layer = this.layers.find(l => l.id === layerId);
+                    if (layer) {
+                        this.filteredEntities = layer.sampleEntities.filter(e => e.type === entityType);
+                        // In a real implementation, this would call the API to get all entities of this type
+                    } else {
+                        this.filteredEntities = [];
+                    }
+
+                    this.showFilterModal = true;
+                },
+
+                async viewAllEntities(layerId) {
+                    if (this.connected) {
+                        try {
+                            const response = await fetch(`${this.apiBase}/layers/${layerId}/entities?limit=100`);
+                            if (response.ok) {
+                                const data = await response.json();
+                                const layer = this.layers.find(l => l.id === layerId);
+                                this.filteredLayer = layer?.name || layerId;
+                                this.filteredEntityType = 'All';
+                                this.filteredEntities = (data.entities || []).map(e => ({
+                                    id: e.id || e.canonical_id,
+                                    name: e.name,
+                                    type: e.type || e.entity_type,
+                                    layer: layerId
+                                }));
+                                this.showFilterModal = true;
+                            }
+                        } catch (e) {
+                            console.error('Failed to load entities:', e);
+                        }
+                    } else {
+                        // Demo mode - show sample entities
+                        const layer = this.layers.find(l => l.id === layerId);
+                        if (layer) {
+                            this.filteredLayer = layer.name;
+                            this.filteredEntityType = 'All';
+                            this.filteredEntities = layer.sampleEntities;
+                            this.showFilterModal = true;
+                        }
+                    }
+                },
+
+                showEntityDetail(entity) {
+                    this.selectedEntity = entity;
+                    this.showModal = true;
+                },
+
+                getOrphanCount(layerId) {
+                    return this.orphanEntities.filter(e => e.layer === layerId).length;
+                },
+
+                getLayerColor(layerId) {
+                    const layer = this.layers.find(l => l.id === layerId);
+                    return layer?.color || '#6366f1';
+                },
+
+                getHealthClass(score) {
+                    if (score >= 80) return 'text-green-400';
+                    if (score >= 60) return 'text-yellow-400';
+                    return 'text-red-400';
+                },
+
+                getHealthBarClass(score) {
+                    if (score >= 80) return 'bg-green-500';
+                    if (score >= 60) return 'bg-yellow-500';
+                    return 'bg-red-500';
+                },
+
+                formatNumber(num) {
+                    if (num >= 1000) {
+                        return (num / 1000).toFixed(1) + 'K';
+                    }
+                    return num.toString();
+                },
+
+                initScrollAnimations() {
+                    const observer = new IntersectionObserver((entries) => {
+                        entries.forEach(entry => {
+                            if (entry.isIntersecting) {
+                                entry.target.classList.add('active');
+                            }
+                        });
+                    }, { threshold: 0.1 });
+
+                    document.querySelectorAll('.reveal').forEach(el => {
+                        observer.observe(el);
+                    });
+                }
+            };
+        }
+    </script>
+</body>
+</html>

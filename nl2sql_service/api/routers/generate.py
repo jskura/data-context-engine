@@ -6,7 +6,7 @@ Uses Google Gemini to generate SQL with draft → critique → refine approach.
 """
 
 import time
-from typing import Optional
+from typing import Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException
 
 from ..models.requests import GenerateRequest
@@ -17,7 +17,7 @@ from ..models.responses import (
     LLMTurn,
     SQLAlternative,
 )
-from ..dependencies import get_gemini_client
+from ..dependencies import get_gemini_client, GeminiRole
 
 router = APIRouter(prefix="/generate", tags=["generate"])
 
@@ -25,7 +25,6 @@ router = APIRouter(prefix="/generate", tags=["generate"])
 @router.post("", response_model=GenerateResponse)
 async def generate_sql(
     request: GenerateRequest,
-    # gemini_client = Depends(get_gemini_client),
 ) -> GenerateResponse:
     """
     Generate SQL from natural language using Gemini.
@@ -44,33 +43,124 @@ async def generate_sql(
     """
     start_time = time.time()
 
-    # TODO: Replace with actual Gemini integration
-    # For now, generate mock SQL based on context
+    # Get the Gemini client
+    gemini_client = get_gemini_client()
 
-    # Build the SQL
-    sql, explanation, confidence = _generate_mock_sql(
-        request.question,
-        request.context_package
-    )
+    # Convert context_package dict to the format expected by Gemini client
+    context_dict = _convert_context_package(request.context_package)
 
-    # Build mock LLM trace for transparency
-    llm_trace = _build_mock_trace(request.question, request.context_package, sql)
+    # Check if Gemini is available
+    if gemini_client.is_available:
+        # Use real Gemini multi-turn generation
+        result = await gemini_client.generate_sql_multi_turn(
+            question=request.question,
+            context_package=context_dict,
+            enable_critique=True,
+            max_refinements=2
+        )
 
-    # Generate alternatives
-    alternatives = _generate_alternatives(request.question, request.context_package)
+        # Build LLM trace from the actual conversation
+        llm_trace = _build_trace_from_result(result, gemini_client.config.model)
 
-    processing_time = int((time.time() - start_time) * 1000)
-    llm_trace.time_ms = processing_time
+        # Generate alternatives (simplified for now)
+        alternatives = _generate_alternatives(request.question, context_dict)
 
-    return GenerateResponse(
-        request_id=request.request_id,
-        status=ResponseStatus.SUCCESS,
-        sql=sql,
-        explanation=explanation,
-        confidence=confidence,
-        alternatives=alternatives,
-        llm_trace=llm_trace,
-        processing_time_ms=processing_time
+        processing_time = int((time.time() - start_time) * 1000)
+
+        return GenerateResponse(
+            request_id=request.request_id,
+            status=ResponseStatus.SUCCESS,
+            sql=result.final_sql,
+            explanation=result.explanation,
+            confidence=result.confidence,
+            alternatives=alternatives,
+            llm_trace=llm_trace,
+            processing_time_ms=processing_time
+        )
+
+    else:
+        # Fall back to mock generation when Gemini is not available
+        sql, explanation, confidence = _generate_mock_sql(
+            request.question,
+            context_dict
+        )
+
+        # Build mock LLM trace for transparency
+        llm_trace = _build_mock_trace(request.question, context_dict, sql)
+
+        # Generate alternatives
+        alternatives = _generate_alternatives(request.question, context_dict)
+
+        processing_time = int((time.time() - start_time) * 1000)
+        llm_trace.time_ms = processing_time
+
+        return GenerateResponse(
+            request_id=request.request_id,
+            status=ResponseStatus.SUCCESS,
+            sql=sql,
+            explanation=explanation + "\n\n(Note: Generated with mock - Gemini not available)",
+            confidence=confidence * 0.7,  # Lower confidence for mock
+            alternatives=alternatives,
+            llm_trace=llm_trace,
+            processing_time_ms=processing_time
+        )
+
+
+def _convert_context_package(context: dict) -> Dict[str, Any]:
+    """
+    Convert the request context package to the format expected by Gemini client.
+
+    Handles both dict and Pydantic model formats.
+    """
+    if hasattr(context, 'model_dump'):
+        # It's a Pydantic model
+        context = context.model_dump(by_alias=True)
+
+    # Ensure we have the expected structure
+    result = {
+        "schema": context.get("schema", context.get("schema_context", {})),
+        "semantic": context.get("semantic", {}),
+        "temporal": context.get("temporal", {}),
+        "samples": context.get("samples", {}),
+    }
+
+    # Handle nested Pydantic models
+    if hasattr(result["schema"], 'model_dump'):
+        result["schema"] = result["schema"].model_dump(by_alias=True)
+    if hasattr(result["semantic"], 'model_dump'):
+        result["semantic"] = result["semantic"].model_dump()
+    if hasattr(result["temporal"], 'model_dump'):
+        result["temporal"] = result["temporal"].model_dump()
+    if hasattr(result["samples"], 'model_dump'):
+        result["samples"] = result["samples"].model_dump()
+
+    return result
+
+
+def _build_trace_from_result(result, model_name: str) -> LLMTrace:
+    """
+    Build LLM trace from MultiTurnResult.
+    """
+    turns = []
+    for i, turn in enumerate(result.turns):
+        turns.append(LLMTurn(
+            turn=i + 1,
+            role="user" if turn.role == GeminiRole.USER else "assistant",
+            content=turn.content[:2000] + "..." if len(turn.content) > 2000 else turn.content,
+            tokens=turn.tokens
+        ))
+
+    total_tokens = result.total_tokens
+    input_tokens = sum(t.tokens for t in result.turns if t.role == GeminiRole.USER)
+    output_tokens = total_tokens - input_tokens
+
+    return LLMTrace(
+        model=model_name,
+        turns=turns,
+        total_tokens=total_tokens,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        time_ms=result.total_time_ms
     )
 
 
@@ -78,12 +168,13 @@ def _generate_mock_sql(question: str, context: dict) -> tuple[str, str, float]:
     """
     Generate mock SQL based on question and context.
 
-    TODO: Replace with actual Gemini API call.
+    Used when Gemini is not available.
     """
     question_lower = question.lower()
 
     # Extract tables from context
-    tables = context.get("schema", {}).get("tables", [])
+    schema = context.get("schema", {})
+    tables = schema.get("tables", [])
     table_names = [t.get("name", t.get("full_name", "")) for t in tables]
 
     # Default SQL template
@@ -191,7 +282,7 @@ def _build_mock_trace(question: str, context: dict, sql: str) -> LLMTrace:
     """
     Build a mock LLM trace showing the multi-turn conversation.
 
-    TODO: Replace with actual Gemini conversation.
+    Used when Gemini is not available.
     """
     # Estimate token counts
     context_str = str(context)
@@ -242,7 +333,7 @@ def _build_mock_trace(question: str, context: dict, sql: str) -> LLMTrace:
     output_tokens = total_tokens - input_tokens
 
     return LLMTrace(
-        model="gemini-1.5-pro",
+        model="gemini-1.5-pro (mock)",
         turns=turns,
         total_tokens=total_tokens,
         input_tokens=input_tokens,
@@ -254,8 +345,6 @@ def _build_mock_trace(question: str, context: dict, sql: str) -> LLMTrace:
 def _generate_alternatives(question: str, context: dict) -> list[SQLAlternative]:
     """
     Generate alternative SQL queries.
-
-    TODO: Use Gemini to generate real alternatives.
     """
     alternatives = []
 

@@ -56,3 +56,11 @@ neo4j_data/
 # Temporary files
 *.tmp
 *.temp
+tmpclaude-*
+nul
+
+# Output directories
+output/
+
+# Claude settings
+.claude/settings.local.json

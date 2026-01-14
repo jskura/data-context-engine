@@ -1,0 +1,1159 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Entity Similarity Explorer - Knowledge Graph</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://unpkg.com/vis-network@9.1.6/standalone/umd/vis-network.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    animation: {
+                        'float': 'float 6s ease-in-out infinite',
+                        'float-delayed': 'float 6s ease-in-out 2s infinite',
+                        'float-slow': 'float 8s ease-in-out 1s infinite',
+                        'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'gradient': 'gradient 8s ease infinite',
+                        'slide-up': 'slideUp 0.5s ease-out',
+                        'fade-in': 'fadeIn 0.8s ease-out',
+                        'scale-in': 'scaleIn 0.5s ease-out',
+                        'glow': 'glow 2s ease-in-out infinite alternate',
+                        'score-fill': 'scoreFill 1s ease-out forwards',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0px)' },
+                            '50%': { transform: 'translateY(-20px)' },
+                        },
+                        gradient: {
+                            '0%, 100%': { backgroundPosition: '0% 50%' },
+                            '50%': { backgroundPosition: '100% 50%' },
+                        },
+                        slideUp: {
+                            '0%': { transform: 'translateY(20px)', opacity: '0' },
+                            '100%': { transform: 'translateY(0)', opacity: '1' },
+                        },
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        scaleIn: {
+                            '0%': { transform: 'scale(0.9)', opacity: '0' },
+                            '100%': { transform: 'scale(1)', opacity: '1' },
+                        },
+                        glow: {
+                            '0%': { boxShadow: '0 0 20px rgba(99, 102, 241, 0.3)' },
+                            '100%': { boxShadow: '0 0 40px rgba(99, 102, 241, 0.6)' },
+                        },
+                        scoreFill: {
+                            '0%': { strokeDashoffset: '283' },
+                            '100%': { strokeDashoffset: 'var(--score-offset)' },
+                        },
+                    },
+                },
+            },
+        }
+    </script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 50%, #0f0f1a 100%);
+            min-height: 100vh;
+        }
+        .glass {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .glass-strong {
+            background: rgba(255, 255, 255, 0.06);
+            backdrop-filter: blur(30px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .gradient-text {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+            background-size: 200% 200%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: gradient 8s ease infinite;
+        }
+        .gradient-border {
+            position: relative;
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.1), rgba(118, 75, 162, 0.1));
+        }
+        .gradient-border::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            padding: 1px;
+            background: linear-gradient(135deg, #667eea, #764ba2, #f093fb);
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask-composite: exclude;
+            opacity: 0.5;
+        }
+        .hero-gradient {
+            background: radial-gradient(ellipse at 50% 0%, rgba(102, 126, 234, 0.15) 0%, transparent 50%),
+                        radial-gradient(ellipse at 80% 50%, rgba(118, 75, 162, 0.1) 0%, transparent 40%),
+                        radial-gradient(ellipse at 20% 80%, rgba(240, 147, 251, 0.08) 0%, transparent 40%);
+        }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Floating Background Nodes */
+        .bg-node {
+            position: absolute;
+            border-radius: 50%;
+            opacity: 0.6;
+            filter: blur(1px);
+        }
+
+        /* Entity type colors */
+        .entity-bigquery { --entity-color: #4285f4; }
+        .entity-dbt { --entity-color: #ff694b; }
+        .entity-dataplex { --entity-color: #34a853; }
+        .entity-glossary { --entity-color: #fbbc04; }
+        .entity-dataform { --entity-color: #ea4335; }
+
+        /* Card hover effects */
+        .card-hover {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .card-hover:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 40px -15px rgba(102, 126, 234, 0.3);
+        }
+
+        /* Search input glow */
+        .search-input:focus {
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.3), 0 0 30px rgba(102, 126, 234, 0.2);
+        }
+
+        /* Intersection observer animations */
+        .reveal {
+            opacity: 0;
+            transform: translateY(30px);
+            transition: all 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .reveal.active {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Similarity score ring */
+        .score-ring {
+            transform: rotate(-90deg);
+        }
+        .score-ring-bg {
+            stroke: rgba(255, 255, 255, 0.1);
+        }
+        .score-ring-progress {
+            stroke-dasharray: 283;
+            stroke-dashoffset: 283;
+            transition: stroke-dashoffset 1s ease-out;
+        }
+
+        /* Similarity visualization */
+        #similarity-network {
+            width: 100%;
+            height: 400px;
+            border-radius: 1rem;
+            overflow: hidden;
+        }
+
+        /* Column comparison styles */
+        .column-common { background-color: rgba(52, 168, 83, 0.2); border-color: rgba(52, 168, 83, 0.4); }
+        .column-only-a { background-color: rgba(66, 133, 244, 0.2); border-color: rgba(66, 133, 244, 0.4); }
+        .column-only-b { background-color: rgba(234, 67, 53, 0.2); border-color: rgba(234, 67, 53, 0.4); }
+        .column-mismatch { background-color: rgba(251, 188, 4, 0.2); border-color: rgba(251, 188, 4, 0.4); }
+
+        /* Duplicate severity */
+        .duplicate-high { border-left: 4px solid #ef4444; }
+        .duplicate-medium { border-left: 4px solid #f59e0b; }
+        .duplicate-low { border-left: 4px solid #3b82f6; }
+    </style>
+</head>
+<body class="font-sans text-white antialiased" x-data="similarityApp()" x-init="init()">
+
+    <!-- Floating Background Nodes -->
+    <div class="fixed inset-0 overflow-hidden pointer-events-none">
+        <div class="bg-node w-3 h-3 bg-indigo-500 animate-float" style="top: 10%; left: 10%;"></div>
+        <div class="bg-node w-2 h-2 bg-purple-500 animate-float-delayed" style="top: 20%; left: 80%;"></div>
+        <div class="bg-node w-4 h-4 bg-pink-500 animate-float-slow" style="top: 60%; left: 15%;"></div>
+        <div class="bg-node w-2 h-2 bg-blue-500 animate-float" style="top: 70%; left: 85%;"></div>
+        <div class="bg-node w-3 h-3 bg-indigo-400 animate-float-delayed" style="top: 40%; left: 50%;"></div>
+        <div class="bg-node w-2 h-2 bg-purple-400 animate-float-slow" style="top: 85%; left: 40%;"></div>
+        <div class="bg-node w-3 h-3 bg-pink-400 animate-float" style="top: 30%; left: 70%;"></div>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="fixed top-0 left-0 right-0 z-50 glass">
+        <div class="max-w-7xl mx-auto px-6 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <a href="index.html" class="flex items-center space-x-3">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center animate-glow">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                            </svg>
+                        </div>
+                        <span class="text-xl font-bold gradient-text">Knowledge Graph</span>
+                    </a>
+                </div>
+                <div class="hidden md:flex items-center space-x-8">
+                    <a href="index.html" class="text-gray-400 hover:text-white transition-colors">Explorer</a>
+                    <a href="#similarity" class="text-white transition-colors">Similarity</a>
+                    <a href="#duplicates" class="text-gray-400 hover:text-white transition-colors">Duplicates</a>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div class="flex items-center space-x-2 px-3 py-1.5 rounded-full glass text-sm"
+                         :class="connected ? 'text-green-400' : 'text-red-400'">
+                        <span class="w-2 h-2 rounded-full" :class="connected ? 'bg-green-400 animate-pulse' : 'bg-red-400'"></span>
+                        <span x-text="connected ? 'Connected' : 'Disconnected'"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <section class="relative min-h-[50vh] flex items-center justify-center hero-gradient pt-20">
+        <div class="max-w-7xl mx-auto px-6 py-16">
+            <div class="text-center space-y-6">
+                <!-- Badge -->
+                <div class="inline-flex items-center space-x-2 px-4 py-2 rounded-full glass text-sm animate-fade-in">
+                    <svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                    </svg>
+                    <span class="text-gray-300">Entity Similarity Analysis</span>
+                </div>
+
+                <!-- Main Title -->
+                <h1 class="text-4xl md:text-6xl lg:text-7xl font-black leading-tight animate-slide-up">
+                    <span class="text-white">Discover</span>
+                    <span class="gradient-text"> Similar Entities</span>
+                </h1>
+
+                <!-- Subtitle -->
+                <p class="text-lg md:text-xl text-gray-400 max-w-2xl mx-auto animate-fade-in" style="animation-delay: 0.2s">
+                    Compare entities, detect duplicates, and visualize structural similarities across your data ecosystem.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Entity Selector Section -->
+    <section id="similarity" class="relative py-16">
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="glass-strong rounded-2xl p-8 reveal">
+                <h2 class="text-2xl font-bold mb-6 flex items-center space-x-3">
+                    <svg class="w-7 h-7 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                    </svg>
+                    <span>Search for an Entity</span>
+                </h2>
+
+                <!-- Entity Search -->
+                <div class="relative mb-6">
+                    <input type="text"
+                           x-model="searchQuery"
+                           @input.debounce.300ms="searchEntities()"
+                           @keyup.enter="selectFirstResult()"
+                           placeholder="Search by entity name, table, or ID..."
+                           class="w-full px-6 py-4 bg-black/30 border border-white/10 rounded-xl text-white placeholder-gray-500
+                                  focus:outline-none focus:border-indigo-500 search-input transition-all text-lg">
+                    <div class="absolute right-4 top-1/2 -translate-y-1/2 flex items-center space-x-4">
+                        <span x-show="searching" class="animate-spin">
+                            <svg class="w-5 h-5 text-indigo-500" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                        </span>
+                        <svg x-show="!searching" class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                        </svg>
+                    </div>
+                </div>
+
+                <!-- Search Results Dropdown -->
+                <div x-show="searchResults.length > 0 && !selectedEntity"
+                     class="absolute z-10 w-full max-w-4xl mt-2 bg-gray-900 border border-white/10 rounded-xl shadow-2xl overflow-hidden">
+                    <template x-for="result in searchResults.slice(0, 8)" :key="result.id">
+                        <div @click="selectEntity(result)"
+                             class="flex items-center space-x-4 p-4 hover:bg-white/5 cursor-pointer transition-all border-b border-white/5 last:border-b-0">
+                            <div class="flex-shrink-0 w-10 h-10 rounded-lg flex items-center justify-center"
+                                 :style="`background-color: ${getEntityColor(result.source_system || result.type)}20`">
+                                <svg class="w-5 h-5" :style="`color: ${getEntityColor(result.source_system || result.type)}`" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/>
+                                </svg>
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <div class="font-medium truncate" x-text="result.name || result.id"></div>
+                                <div class="text-sm text-gray-500" x-text="result.type || result.entity_type"></div>
+                            </div>
+                            <span class="px-2 py-1 rounded text-xs"
+                                  :style="`background-color: ${getEntityColor(result.source_system)}20; color: ${getEntityColor(result.source_system)}`"
+                                  x-text="result.source_system || 'unknown'"></span>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Selected Entity Card -->
+                <div x-show="selectedEntity" class="mt-6 p-6 bg-gradient-to-r from-indigo-600/20 to-purple-600/20 rounded-xl border border-indigo-500/30">
+                    <div class="flex items-start justify-between">
+                        <div class="flex items-center space-x-4">
+                            <div class="w-14 h-14 rounded-xl flex items-center justify-center"
+                                 :style="`background-color: ${getEntityColor(selectedEntity?.source_system)}30`">
+                                <svg class="w-7 h-7" :style="`color: ${getEntityColor(selectedEntity?.source_system)}`" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <h3 class="text-xl font-bold" x-text="selectedEntity?.name || selectedEntity?.id"></h3>
+                                <div class="flex items-center space-x-2 mt-1">
+                                    <span class="px-2 py-0.5 rounded text-xs"
+                                          :style="`background-color: ${getEntityColor(selectedEntity?.source_system)}20; color: ${getEntityColor(selectedEntity?.source_system)}`"
+                                          x-text="selectedEntity?.source_system"></span>
+                                    <span class="text-gray-400 text-sm" x-text="selectedEntity?.type || selectedEntity?.entity_type"></span>
+                                </div>
+                            </div>
+                        </div>
+                        <button @click="clearSelection()" class="p-2 hover:bg-white/10 rounded-lg transition-all">
+                            <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                            </svg>
+                        </button>
+                    </div>
+
+                    <!-- Find Similar Button -->
+                    <button @click="findSimilarEntities()"
+                            :disabled="loadingSimilar"
+                            class="mt-6 w-full px-6 py-4 bg-gradient-to-r from-indigo-600 to-purple-600 rounded-xl font-semibold
+                                   hover:from-indigo-500 hover:to-purple-500 transition-all transform hover:scale-[1.02]
+                                   disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2">
+                        <span x-show="!loadingSimilar">Find Similar Entities</span>
+                        <span x-show="loadingSimilar" class="flex items-center space-x-2">
+                            <svg class="animate-spin w-5 h-5" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span>Searching...</span>
+                        </span>
+                        <svg x-show="!loadingSimilar" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Similar Entities Grid -->
+    <section x-show="similarEntities.length > 0" class="relative py-16 bg-gradient-to-b from-transparent via-indigo-950/20 to-transparent">
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="text-center mb-12 reveal">
+                <h2 class="text-3xl md:text-4xl font-bold mb-4">
+                    <span class="gradient-text">Similar Entities</span>
+                </h2>
+                <p class="text-gray-400">
+                    Found <span class="text-indigo-400 font-semibold" x-text="similarEntities.length"></span> similar entities
+                    <span x-show="lastSearchMs" class="text-gray-500">in <span x-text="lastSearchMs"></span>ms</span>
+                </p>
+            </div>
+
+            <!-- Sort Controls -->
+            <div class="flex items-center justify-between mb-6 reveal">
+                <div class="flex items-center space-x-4">
+                    <span class="text-sm text-gray-400">Sort by:</span>
+                    <button @click="sortBy = 'score'; sortSimilarEntities()"
+                            class="px-4 py-2 rounded-lg text-sm transition-all"
+                            :class="sortBy === 'score' ? 'bg-indigo-600 text-white' : 'bg-white/5 text-gray-400 hover:bg-white/10'">
+                        Similarity Score
+                    </button>
+                    <button @click="sortBy = 'name'; sortSimilarEntities()"
+                            class="px-4 py-2 rounded-lg text-sm transition-all"
+                            :class="sortBy === 'name' ? 'bg-indigo-600 text-white' : 'bg-white/5 text-gray-400 hover:bg-white/10'">
+                        Name
+                    </button>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <span class="text-sm text-gray-400">Min Score:</span>
+                    <select x-model="minScore" @change="findSimilarEntities()"
+                            class="bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm">
+                        <option value="0.3">30%</option>
+                        <option value="0.5">50%</option>
+                        <option value="0.7">70%</option>
+                        <option value="0.9">90%</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Similar Entities Cards Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 reveal">
+                <template x-for="(item, idx) in similarEntities" :key="item.entity?.canonical_id || idx">
+                    <div class="glass-strong rounded-2xl p-6 card-hover cursor-pointer relative overflow-hidden"
+                         @click="compareWithEntity(item)"
+                         :class="comparedEntity?.entity?.canonical_id === item.entity?.canonical_id ? 'ring-2 ring-purple-500' : ''">
+
+                        <!-- Similarity Score Ring -->
+                        <div class="absolute top-4 right-4">
+                            <div class="relative w-16 h-16">
+                                <svg class="w-16 h-16 score-ring" viewBox="0 0 100 100">
+                                    <circle class="score-ring-bg" cx="50" cy="50" r="45" fill="none" stroke-width="8"/>
+                                    <circle class="score-ring-progress" cx="50" cy="50" r="45" fill="none" stroke-width="8"
+                                            :stroke="getScoreColor(item.similarity_score)"
+                                            :style="`stroke-dashoffset: ${283 - (283 * item.similarity_score)}`"/>
+                                </svg>
+                                <div class="absolute inset-0 flex items-center justify-center">
+                                    <span class="text-sm font-bold" x-text="Math.round(item.similarity_score * 100) + '%'"></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Entity Info -->
+                        <div class="pr-20">
+                            <div class="flex items-center space-x-3 mb-3">
+                                <div class="w-10 h-10 rounded-lg flex items-center justify-center"
+                                     :style="`background-color: ${getEntityColor(item.entity?.source_system)}20`">
+                                    <svg class="w-5 h-5" :style="`color: ${getEntityColor(item.entity?.source_system)}`" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/>
+                                    </svg>
+                                </div>
+                                <span class="px-2 py-0.5 rounded text-xs"
+                                      :style="`background-color: ${getEntityColor(item.entity?.source_system)}20; color: ${getEntityColor(item.entity?.source_system)}`"
+                                      x-text="item.entity?.source_system || 'unknown'"></span>
+                            </div>
+
+                            <h3 class="text-lg font-semibold mb-1 truncate" x-text="item.entity?.name || item.entity?.canonical_id"></h3>
+                            <p class="text-sm text-gray-400 truncate" x-text="item.entity?.entity_type || 'Unknown type'"></p>
+
+                            <!-- Component Scores (if available) -->
+                            <div x-show="item.components" class="mt-4 space-y-2">
+                                <template x-for="(score, component) in item.components || {}" :key="component">
+                                    <div class="flex items-center space-x-2">
+                                        <span class="text-xs text-gray-500 w-24 truncate" x-text="component.replace('_', ' ')"></span>
+                                        <div class="flex-1 h-1.5 bg-white/10 rounded-full overflow-hidden">
+                                            <div class="h-full rounded-full transition-all"
+                                                 :style="`width: ${score * 100}%; background-color: ${getScoreColor(score)}`"></div>
+                                        </div>
+                                        <span class="text-xs text-gray-400 w-8" x-text="Math.round(score * 100) + '%'"></span>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+
+                        <!-- Compare Badge -->
+                        <div class="absolute bottom-4 right-4 flex items-center space-x-1 text-xs text-gray-500">
+                            <span>Click to compare</span>
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                            </svg>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </section>
+
+    <!-- Column Comparison Section -->
+    <section x-show="comparedEntity" class="relative py-16">
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="glass-strong rounded-2xl p-8 reveal">
+                <div class="flex items-center justify-between mb-8">
+                    <h2 class="text-2xl font-bold flex items-center space-x-3">
+                        <svg class="w-7 h-7 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                        </svg>
+                        <span>Column Comparison</span>
+                    </h2>
+                    <button @click="comparedEntity = null; columnComparison = null"
+                            class="p-2 hover:bg-white/10 rounded-lg transition-all">
+                        <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Loading State -->
+                <div x-show="loadingComparison" class="flex items-center justify-center py-12">
+                    <svg class="animate-spin w-8 h-8 text-indigo-500" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                </div>
+
+                <!-- Comparison View -->
+                <div x-show="!loadingComparison && columnComparison" class="space-y-8">
+                    <!-- Entity Headers -->
+                    <div class="grid grid-cols-2 gap-8">
+                        <!-- Entity A -->
+                        <div class="p-4 bg-blue-500/10 rounded-xl border border-blue-500/30">
+                            <div class="flex items-center space-x-3">
+                                <div class="w-10 h-10 rounded-lg bg-blue-500/20 flex items-center justify-center">
+                                    <span class="text-blue-400 font-bold">A</span>
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <h4 class="font-semibold truncate" x-text="selectedEntity?.name || selectedEntity?.id"></h4>
+                                    <span class="text-sm text-gray-400" x-text="selectedEntity?.source_system"></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Entity B -->
+                        <div class="p-4 bg-purple-500/10 rounded-xl border border-purple-500/30">
+                            <div class="flex items-center space-x-3">
+                                <div class="w-10 h-10 rounded-lg bg-purple-500/20 flex items-center justify-center">
+                                    <span class="text-purple-400 font-bold">B</span>
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <h4 class="font-semibold truncate" x-text="comparedEntity?.entity?.name || comparedEntity?.entity?.canonical_id"></h4>
+                                    <span class="text-sm text-gray-400" x-text="comparedEntity?.entity?.source_system"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Similarity Score -->
+                    <div class="flex items-center justify-center py-6">
+                        <div class="text-center">
+                            <div class="text-5xl font-bold gradient-text" x-text="Math.round(columnComparison?.similarity_score * 100) + '%'"></div>
+                            <div class="text-gray-400 mt-2">Overall Similarity</div>
+                        </div>
+                    </div>
+
+                    <!-- Recommendation -->
+                    <div x-show="columnComparison?.recommendation" class="p-4 bg-gradient-to-r from-yellow-500/10 to-orange-500/10 rounded-xl border border-yellow-500/30">
+                        <div class="flex items-start space-x-3">
+                            <svg class="w-6 h-6 text-yellow-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                            <div>
+                                <div class="font-semibold text-yellow-400">Recommendation</div>
+                                <p class="text-gray-300 text-sm mt-1" x-text="columnComparison?.recommendation"></p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Column Matrix -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <!-- Common Columns -->
+                        <div class="space-y-3">
+                            <h4 class="font-semibold text-green-400 flex items-center space-x-2">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                                </svg>
+                                <span>Common Columns (<span x-text="columnComparison?.column_comparison?.common_columns?.length || 0"></span>)</span>
+                            </h4>
+                            <div class="space-y-2 max-h-60 overflow-y-auto scrollbar-hide">
+                                <template x-for="col in columnComparison?.column_comparison?.common_columns || []" :key="col">
+                                    <div class="px-3 py-2 column-common rounded-lg text-sm font-mono border" x-text="col"></div>
+                                </template>
+                                <div x-show="!columnComparison?.column_comparison?.common_columns?.length" class="text-gray-500 text-sm">No common columns</div>
+                            </div>
+                        </div>
+
+                        <!-- Only in A -->
+                        <div class="space-y-3">
+                            <h4 class="font-semibold text-blue-400 flex items-center space-x-2">
+                                <span class="w-5 h-5 bg-blue-500/20 rounded flex items-center justify-center text-xs font-bold">A</span>
+                                <span>Only in Entity A (<span x-text="columnComparison?.column_comparison?.only_in_a?.length || 0"></span>)</span>
+                            </h4>
+                            <div class="space-y-2 max-h-60 overflow-y-auto scrollbar-hide">
+                                <template x-for="col in columnComparison?.column_comparison?.only_in_a || []" :key="col">
+                                    <div class="px-3 py-2 column-only-a rounded-lg text-sm font-mono border" x-text="col"></div>
+                                </template>
+                                <div x-show="!columnComparison?.column_comparison?.only_in_a?.length" class="text-gray-500 text-sm">No exclusive columns</div>
+                            </div>
+                        </div>
+
+                        <!-- Only in B -->
+                        <div class="space-y-3">
+                            <h4 class="font-semibold text-purple-400 flex items-center space-x-2">
+                                <span class="w-5 h-5 bg-purple-500/20 rounded flex items-center justify-center text-xs font-bold">B</span>
+                                <span>Only in Entity B (<span x-text="columnComparison?.column_comparison?.only_in_b?.length || 0"></span>)</span>
+                            </h4>
+                            <div class="space-y-2 max-h-60 overflow-y-auto scrollbar-hide">
+                                <template x-for="col in columnComparison?.column_comparison?.only_in_b || []" :key="col">
+                                    <div class="px-3 py-2 column-only-b rounded-lg text-sm font-mono border" x-text="col"></div>
+                                </template>
+                                <div x-show="!columnComparison?.column_comparison?.only_in_b?.length" class="text-gray-500 text-sm">No exclusive columns</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Type Mismatches -->
+                    <div x-show="columnComparison?.column_comparison?.type_mismatches?.length > 0" class="space-y-3">
+                        <h4 class="font-semibold text-yellow-400 flex items-center space-x-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                            </svg>
+                            <span>Type Mismatches</span>
+                        </h4>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <template x-for="mismatch in columnComparison?.column_comparison?.type_mismatches || []" :key="mismatch.column">
+                                <div class="p-3 column-mismatch rounded-lg border">
+                                    <div class="font-mono text-sm font-semibold" x-text="mismatch.column"></div>
+                                    <div class="flex items-center space-x-2 mt-1 text-xs">
+                                        <span class="text-blue-400" x-text="'A: ' + mismatch.type_a"></span>
+                                        <span class="text-gray-500">vs</span>
+                                        <span class="text-purple-400" x-text="'B: ' + mismatch.type_b"></span>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- Component Scores -->
+                    <div x-show="columnComparison?.components" class="space-y-3">
+                        <h4 class="font-semibold text-gray-300">Component Scores</h4>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                            <template x-for="(score, component) in columnComparison?.components || {}" :key="component">
+                                <div class="p-4 bg-black/30 rounded-xl text-center">
+                                    <div class="text-2xl font-bold" :style="`color: ${getScoreColor(score)}`" x-text="Math.round(score * 100) + '%'"></div>
+                                    <div class="text-xs text-gray-500 mt-1 capitalize" x-text="component.replace('_', ' ')"></div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Similarity Network Visualization -->
+    <section x-show="similarEntities.length > 0" class="relative py-16 bg-gradient-to-b from-transparent via-purple-950/20 to-transparent">
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="glass-strong rounded-2xl p-8 reveal">
+                <h2 class="text-2xl font-bold mb-6 flex items-center space-x-3">
+                    <svg class="w-7 h-7 text-pink-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/>
+                    </svg>
+                    <span>Similarity Network</span>
+                </h2>
+                <div id="similarity-network" class="bg-black/30 rounded-xl"></div>
+                <div class="flex justify-between items-center mt-4">
+                    <div class="text-sm text-gray-500">
+                        Click nodes to view details. Edge thickness indicates similarity strength.
+                    </div>
+                    <button @click="resetSimilarityNetwork()" class="px-4 py-2 glass rounded-lg text-sm hover:bg-white/10 transition-all">
+                        Reset View
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Duplicate Detection Section -->
+    <section id="duplicates" class="relative py-16">
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="text-center mb-12 reveal">
+                <h2 class="text-3xl md:text-4xl font-bold mb-4">
+                    <span class="gradient-text">Duplicate Detection</span>
+                </h2>
+                <p class="text-gray-400 max-w-2xl mx-auto">
+                    Identify potential duplicate entities across your knowledge graph.
+                </p>
+            </div>
+
+            <!-- Duplicate Detection Controls -->
+            <div class="glass-strong rounded-2xl p-8 mb-8 reveal">
+                <div class="flex flex-col md:flex-row gap-6 items-end">
+                    <div class="flex-1">
+                        <label class="block text-sm font-medium text-gray-400 mb-2">Similarity Threshold</label>
+                        <input type="range" x-model="duplicateThreshold" min="0.5" max="1" step="0.05"
+                               class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer">
+                        <div class="flex justify-between text-xs text-gray-500 mt-1">
+                            <span>50%</span>
+                            <span class="text-indigo-400 font-semibold" x-text="Math.round(duplicateThreshold * 100) + '%'"></span>
+                            <span>100%</span>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-400 mb-2">Max Results</label>
+                        <select x-model="duplicateLimit" class="bg-black/30 border border-white/10 rounded-lg px-4 py-2.5">
+                            <option value="10">10</option>
+                            <option value="25">25</option>
+                            <option value="50">50</option>
+                            <option value="100">100</option>
+                        </select>
+                    </div>
+                    <button @click="findDuplicates()"
+                            :disabled="loadingDuplicates"
+                            class="px-8 py-3 bg-gradient-to-r from-red-600 to-orange-600 rounded-xl font-semibold
+                                   hover:from-red-500 hover:to-orange-500 transition-all
+                                   disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2">
+                        <span x-show="!loadingDuplicates">Scan for Duplicates</span>
+                        <span x-show="loadingDuplicates" class="flex items-center space-x-2">
+                            <svg class="animate-spin w-5 h-5" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span>Scanning...</span>
+                        </span>
+                        <svg x-show="!loadingDuplicates" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Duplicate Pairs List -->
+            <div x-show="duplicatePairs.length > 0" class="space-y-4 reveal">
+                <div class="text-sm text-gray-400 mb-4">
+                    Found <span class="text-red-400 font-semibold" x-text="duplicatePairs.length"></span> potential duplicate pairs
+                    <span x-show="duplicatesSearchMs" class="text-gray-500">in <span x-text="duplicatesSearchMs"></span>ms</span>
+                </div>
+
+                <template x-for="(pair, idx) in duplicatePairs" :key="idx">
+                    <div class="glass-strong rounded-xl p-6 card-hover"
+                         :class="pair.similarity_score >= 0.95 ? 'duplicate-high' : pair.similarity_score >= 0.85 ? 'duplicate-medium' : 'duplicate-low'">
+                        <div class="flex flex-col lg:flex-row lg:items-center gap-6">
+                            <!-- Entity A -->
+                            <div class="flex-1 flex items-center space-x-4">
+                                <div class="w-12 h-12 rounded-xl flex items-center justify-center"
+                                     :style="`background-color: ${getEntityColor(pair.entity_a?.source_system)}20`">
+                                    <svg class="w-6 h-6" :style="`color: ${getEntityColor(pair.entity_a?.source_system)}`" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/>
+                                    </svg>
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="font-semibold truncate" x-text="pair.entity_a?.name || pair.entity_a?.canonical_id"></div>
+                                    <div class="text-sm text-gray-500" x-text="pair.entity_a?.source_system"></div>
+                                </div>
+                            </div>
+
+                            <!-- Similarity Score -->
+                            <div class="flex items-center justify-center space-x-4 px-6">
+                                <div class="text-center">
+                                    <div class="text-2xl font-bold" :style="`color: ${getScoreColor(pair.similarity_score)}`"
+                                         x-text="Math.round(pair.similarity_score * 100) + '%'"></div>
+                                    <div class="text-xs text-gray-500">similarity</div>
+                                </div>
+                                <svg class="w-8 h-8 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>
+                                </svg>
+                            </div>
+
+                            <!-- Entity B -->
+                            <div class="flex-1 flex items-center space-x-4">
+                                <div class="w-12 h-12 rounded-xl flex items-center justify-center"
+                                     :style="`background-color: ${getEntityColor(pair.entity_b?.source_system)}20`">
+                                    <svg class="w-6 h-6" :style="`color: ${getEntityColor(pair.entity_b?.source_system)}`" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/>
+                                    </svg>
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="font-semibold truncate" x-text="pair.entity_b?.name || pair.entity_b?.canonical_id"></div>
+                                    <div class="text-sm text-gray-500" x-text="pair.entity_b?.source_system"></div>
+                                </div>
+                            </div>
+
+                            <!-- Actions -->
+                            <div class="flex items-center space-x-2">
+                                <button @click="compareDuplicatePair(pair)"
+                                        class="px-4 py-2 bg-indigo-600/20 border border-indigo-500/30 rounded-lg text-sm font-medium hover:bg-indigo-600/30 transition-all">
+                                    Compare
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Reason -->
+                        <div x-show="pair.reason" class="mt-4 pt-4 border-t border-white/5">
+                            <p class="text-sm text-gray-400" x-text="pair.reason"></p>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <!-- No Duplicates Found -->
+            <div x-show="duplicatesSearched && duplicatePairs.length === 0" class="text-center py-16 reveal">
+                <svg class="w-16 h-16 mx-auto mb-4 text-green-400 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                <h3 class="text-xl font-semibold text-gray-300 mb-2">No Duplicates Found</h3>
+                <p class="text-gray-500">No entity pairs exceed the <span x-text="Math.round(duplicateThreshold * 100)"></span>% similarity threshold.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="relative py-16 border-t border-white/5">
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="flex flex-col md:flex-row items-center justify-between">
+                <div class="flex items-center space-x-3 mb-4 md:mb-0">
+                    <a href="index.html" class="flex items-center space-x-3">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                            </svg>
+                        </div>
+                        <span class="text-xl font-bold">Knowledge Graph Explorer</span>
+                    </a>
+                </div>
+                <div class="text-gray-500 text-sm">
+                    Entity Similarity Demo - Built with FastAPI, Neo4j, and Alpine.js
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        function similarityApp() {
+            return {
+                // Connection state
+                connected: false,
+                apiBase: 'http://localhost:8000/api/v1',
+
+                // Search state
+                searchQuery: '',
+                searchResults: [],
+                searching: false,
+
+                // Selected entity
+                selectedEntity: null,
+
+                // Similar entities
+                similarEntities: [],
+                loadingSimilar: false,
+                lastSearchMs: null,
+                sortBy: 'score',
+                minScore: '0.5',
+
+                // Comparison
+                comparedEntity: null,
+                columnComparison: null,
+                loadingComparison: false,
+
+                // Duplicate detection
+                duplicateThreshold: 0.9,
+                duplicateLimit: '25',
+                duplicatePairs: [],
+                loadingDuplicates: false,
+                duplicatesSearched: false,
+                duplicatesSearchMs: null,
+
+                // Network visualization
+                similarityNetwork: null,
+
+                async init() {
+                    await this.checkConnection();
+                    this.initScrollAnimations();
+                },
+
+                async checkConnection() {
+                    try {
+                        const response = await fetch(`${this.apiBase}/health/`);
+                        this.connected = response.ok;
+                    } catch (e) {
+                        this.connected = false;
+                        console.log('API not available');
+                    }
+                },
+
+                async searchEntities() {
+                    if (!this.searchQuery || this.searchQuery.length < 2) {
+                        this.searchResults = [];
+                        return;
+                    }
+
+                    this.searching = true;
+                    try {
+                        const response = await fetch(`${this.apiBase}/search/?q=${encodeURIComponent(this.searchQuery)}&limit=10`);
+                        const data = await response.json();
+                        this.searchResults = (data.results || data.items || []).map(r => {
+                            const e = r.entity || r;
+                            return {
+                                id: e.canonical_id || e.id,
+                                type: e.entity_type || e.type || 'unknown',
+                                name: e.name || (e.canonical_id || '').split(':').pop() || 'Unknown',
+                                source_system: e.source_system || 'unknown',
+                                entity_type: e.entity_type || e.type
+                            };
+                        });
+                    } catch (e) {
+                        console.error('Search failed:', e);
+                        this.searchResults = [];
+                    }
+                    this.searching = false;
+                },
+
+                selectFirstResult() {
+                    if (this.searchResults.length > 0) {
+                        this.selectEntity(this.searchResults[0]);
+                    }
+                },
+
+                selectEntity(entity) {
+                    this.selectedEntity = entity;
+                    this.searchQuery = entity.name || entity.id;
+                    this.searchResults = [];
+                    this.similarEntities = [];
+                    this.comparedEntity = null;
+                    this.columnComparison = null;
+                },
+
+                clearSelection() {
+                    this.selectedEntity = null;
+                    this.searchQuery = '';
+                    this.searchResults = [];
+                    this.similarEntities = [];
+                    this.comparedEntity = null;
+                    this.columnComparison = null;
+                },
+
+                async findSimilarEntities() {
+                    if (!this.selectedEntity) return;
+
+                    this.loadingSimilar = true;
+                    this.similarEntities = [];
+                    this.comparedEntity = null;
+                    this.columnComparison = null;
+
+                    try {
+                        const entityId = encodeURIComponent(this.selectedEntity.id);
+                        const response = await fetch(
+                            `${this.apiBase}/similarity/entities/${entityId}/similar?limit=20&min_score=${this.minScore}&include_components=true`
+                        );
+
+                        if (response.ok) {
+                            const data = await response.json();
+                            this.similarEntities = data.similar_entities || [];
+                            this.lastSearchMs = data.took_ms;
+                            this.sortSimilarEntities();
+
+                            // Initialize network visualization
+                            this.$nextTick(() => {
+                                this.initSimilarityNetwork();
+                            });
+                        } else {
+                            console.error('Failed to find similar entities:', response.status);
+                        }
+                    } catch (e) {
+                        console.error('Error finding similar entities:', e);
+                    }
+
+                    this.loadingSimilar = false;
+                },
+
+                sortSimilarEntities() {
+                    if (this.sortBy === 'score') {
+                        this.similarEntities.sort((a, b) => b.similarity_score - a.similarity_score);
+                    } else if (this.sortBy === 'name') {
+                        this.similarEntities.sort((a, b) => {
+                            const nameA = a.entity?.name || a.entity?.canonical_id || '';
+                            const nameB = b.entity?.name || b.entity?.canonical_id || '';
+                            return nameA.localeCompare(nameB);
+                        });
+                    }
+                },
+
+                async compareWithEntity(similarItem) {
+                    if (!this.selectedEntity || !similarItem) return;
+
+                    this.comparedEntity = similarItem;
+                    this.loadingComparison = true;
+                    this.columnComparison = null;
+
+                    try {
+                        const response = await fetch(`${this.apiBase}/similarity/compare`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                entity_a: this.selectedEntity.id,
+                                entity_b: similarItem.entity.canonical_id,
+                                include_details: true
+                            })
+                        });
+
+                        if (response.ok) {
+                            this.columnComparison = await response.json();
+                        } else {
+                            console.error('Comparison failed:', response.status);
+                        }
+                    } catch (e) {
+                        console.error('Error comparing entities:', e);
+                    }
+
+                    this.loadingComparison = false;
+
+                    // Scroll to comparison section
+                    this.$nextTick(() => {
+                        document.querySelector('[x-show="comparedEntity"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    });
+                },
+
+                async findDuplicates() {
+                    this.loadingDuplicates = true;
+                    this.duplicatePairs = [];
+                    this.duplicatesSearched = false;
+
+                    try {
+                        const response = await fetch(
+                            `${this.apiBase}/similarity/duplicates?threshold=${this.duplicateThreshold}&limit=${this.duplicateLimit}`
+                        );
+
+                        if (response.ok) {
+                            const data = await response.json();
+                            this.duplicatePairs = data.duplicate_pairs || [];
+                            this.duplicatesSearchMs = data.took_ms;
+                        } else {
+                            console.error('Duplicate detection failed:', response.status);
+                        }
+                    } catch (e) {
+                        console.error('Error finding duplicates:', e);
+                    }
+
+                    this.loadingDuplicates = false;
+                    this.duplicatesSearched = true;
+                },
+
+                compareDuplicatePair(pair) {
+                    // Select entity A and compare with entity B
+                    this.selectedEntity = {
+                        id: pair.entity_a.canonical_id,
+                        name: pair.entity_a.name,
+                        source_system: pair.entity_a.source_system,
+                        type: pair.entity_a.entity_type
+                    };
+                    this.searchQuery = pair.entity_a.name || pair.entity_a.canonical_id;
+
+                    this.comparedEntity = {
+                        entity: pair.entity_b,
+                        similarity_score: pair.similarity_score,
+                        components: pair.components
+                    };
+
+                    // Fetch detailed comparison
+                    this.compareWithEntity(this.comparedEntity);
+
+                    // Scroll to comparison
+                    document.getElementById('similarity').scrollIntoView({ behavior: 'smooth' });
+                },
+
+                initSimilarityNetwork() {
+                    const container = document.getElementById('similarity-network');
+                    if (!container || !this.selectedEntity || this.similarEntities.length === 0) return;
+
+                    // Build nodes
+                    const nodes = [
+                        {
+                            id: 0,
+                            label: this.selectedEntity.name || this.selectedEntity.id,
+                            color: this.getEntityColor(this.selectedEntity.source_system),
+                            size: 25,
+                            font: { color: '#ffffff', size: 14 }
+                        }
+                    ];
+
+                    const edges = [];
+
+                    this.similarEntities.forEach((item, idx) => {
+                        nodes.push({
+                            id: idx + 1,
+                            label: item.entity?.name || item.entity?.canonical_id?.split(':').pop() || 'Unknown',
+                            color: this.getEntityColor(item.entity?.source_system),
+                            size: 15 + (item.similarity_score * 10),
+                            font: { color: '#ffffff', size: 12 }
+                        });
+
+                        edges.push({
+                            from: 0,
+                            to: idx + 1,
+                            width: 1 + (item.similarity_score * 4),
+                            color: { color: this.getScoreColor(item.similarity_score), opacity: 0.7 },
+                            title: `${Math.round(item.similarity_score * 100)}% similar`
+                        });
+                    });
+
+                    const options = {
+                        nodes: {
+                            shape: 'dot',
+                            borderWidth: 2,
+                            shadow: true
+                        },
+                        edges: {
+                            smooth: { type: 'continuous' }
+                        },
+                        physics: {
+                            stabilization: { iterations: 100 },
+                            barnesHut: {
+                                gravitationalConstant: -2000,
+                                springLength: 150
+                            }
+                        },
+                        interaction: {
+                            hover: true,
+                            tooltipDelay: 200
+                        }
+                    };
+
+                    this.similarityNetwork = new vis.Network(
+                        container,
+                        { nodes: new vis.DataSet(nodes), edges: new vis.DataSet(edges) },
+                        options
+                    );
+
+                    // Click handler
+                    this.similarityNetwork.on('click', (params) => {
+                        if (params.nodes.length > 0 && params.nodes[0] > 0) {
+                            const idx = params.nodes[0] - 1;
+                            if (this.similarEntities[idx]) {
+                                this.compareWithEntity(this.similarEntities[idx]);
+                            }
+                        }
+                    });
+                },
+
+                resetSimilarityNetwork() {
+                    if (this.similarityNetwork) {
+                        this.similarityNetwork.fit();
+                    }
+                },
+
+                getEntityColor(source) {
+                    const colors = {
+                        'bigquery': '#4285f4',
+                        'dbt': '#ff694b',
+                        'dataplex': '#34a853',
+                        'glossary': '#fbbc04',
+                        'dataform': '#ea4335',
+                    };
+                    return colors[source?.toLowerCase()] || '#6366f1';
+                },
+
+                getScoreColor(score) {
+                    if (score >= 0.9) return '#ef4444'; // red - high similarity (potential duplicate)
+                    if (score >= 0.7) return '#f59e0b'; // yellow - moderate
+                    if (score >= 0.5) return '#3b82f6'; // blue - low
+                    return '#6b7280'; // gray
+                },
+
+                initScrollAnimations() {
+                    const observer = new IntersectionObserver((entries) => {
+                        entries.forEach(entry => {
+                            if (entry.isIntersecting) {
+                                entry.target.classList.add('active');
+                            }
+                        });
+                    }, { threshold: 0.1 });
+
+                    document.querySelectorAll('.reveal').forEach(el => {
+                        observer.observe(el);
+                    });
+                }
+            };
+        }
+    </script>
+</body>
+</html>

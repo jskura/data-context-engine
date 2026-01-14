@@ -13,6 +13,8 @@ Routers:
     - health: Health check endpoints
     - glossary: Business glossary operations (Phase 8)
     - usage: Usage statistics from query logs (Phase 2.3)
+    - layers: Four-layer architecture overview and metrics
+    - similarity: Entity similarity detection and comparison (Phase 14)
     - context: NL2SQL context generation and LLM integration (Phase 2.2)
 """
 
@@ -24,6 +26,8 @@ from .statistics import router as statistics_router
 from .health import router as health_router
 from .glossary import router as glossary_router
 from .usage import router as usage_router
+from .layers import router as layers_router
+from .similarity import router as similarity_router
 from .context import router as context_router
 
 __all__ = [
@@ -35,5 +39,7 @@ __all__ = [
     "health_router",
     "glossary_router",
     "usage_router",
+    "layers_router",
+    "similarity_router",
     "context_router",
 ]

@@ -119,6 +119,7 @@ class APIConfig(BaseSettings):
         env_file = ".env"
         env_file_encoding = "utf-8"
         case_sensitive = False
+        extra = "ignore"  # Ignore extra env vars not defined in the model
 
         @classmethod
         def parse_env_var(cls, field_name: str, raw_val: str) -> any:

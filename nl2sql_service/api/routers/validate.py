@@ -17,7 +17,7 @@ from ..models.responses import (
     ExecutionPlan,
     ExecutionStage,
 )
-from ..dependencies import get_bigquery_client
+from ..dependencies import get_bigquery_client, StageOperation
 from ...config import get_config
 
 router = APIRouter(prefix="/validate", tags=["validate"])
@@ -26,7 +26,6 @@ router = APIRouter(prefix="/validate", tags=["validate"])
 @router.post("", response_model=ValidateResponse)
 async def validate_sql(
     request: ValidateRequest,
-    # bq_client = Depends(get_bigquery_client),
 ) -> ValidateResponse:
     """
     Validate SQL using BigQuery dry-run.
@@ -65,214 +64,158 @@ async def validate_sql(
             processing_time_ms=int((time.time() - start_time) * 1000)
         )
 
-    # TODO: Replace with actual BigQuery dry-run
-    # For now, do basic validation and return mock execution plan
+    # Get the BigQuery client
+    bq_client = get_bigquery_client()
 
-    validation_result, errors = _validate_sql_basic(request.sql)
+    # Perform dry-run validation
+    dry_run_result = await bq_client.dry_run(request.sql, project_id)
 
-    if not validation_result.syntax_valid:
+    # Convert dry-run result to validation result
+    if dry_run_result.valid:
+        validation_result = ValidationResult(
+            syntax_valid=True,
+            tables_exist=True,  # If dry-run passes, tables exist
+            columns_exist=True,  # If dry-run passes, columns exist
+            permissions_ok=True,  # If dry-run passes, permissions are ok
+            errors=[]
+        )
+
+        # Convert execution stages to response format
+        stages = []
+        for stage in dry_run_result.execution_stages:
+            response_stage = ExecutionStage(
+                stage=stage.stage_id,
+                operation=stage.operation.value,
+                table=None,
+                predicate=None,
+                tables=None,
+                type=None,
+                function=None,
+                rows_estimated=stage.records_read or stage.records_written,
+                bytes_estimated=stage.shuffle_output_bytes,
+                rows_output=stage.records_written
+            )
+            stages.append(response_stage)
+
+        execution_plan = ExecutionPlan(
+            estimated_bytes_processed=dry_run_result.estimated_bytes_processed,
+            estimated_bytes_billed=dry_run_result.estimated_bytes_billed,
+            estimated_cost_usd=dry_run_result.estimated_cost_usd,
+            stages=stages
+        )
+
+        # Generate suggestions based on analysis
+        suggestions = _generate_suggestions(
+            request.sql,
+            dry_run_result.estimated_bytes_processed,
+            dry_run_result.warnings
+        )
+
+        # Add mock indicator if applicable
+        warnings = list(dry_run_result.warnings)
+        if dry_run_result.is_mock:
+            warnings.insert(0, "Note: BigQuery not available - using mock validation")
+
+        return ValidateResponse(
+            request_id=request.request_id,
+            status=ResponseStatus.SUCCESS,
+            validation=validation_result,
+            execution_plan=execution_plan,
+            warnings=warnings,
+            suggestions=suggestions,
+            processing_time_ms=int((time.time() - start_time) * 1000)
+        )
+
+    else:
+        # Validation failed
+        validation_result = ValidationResult(
+            syntax_valid=False,
+            tables_exist=_check_table_error(dry_run_result.errors),
+            columns_exist=_check_column_error(dry_run_result.errors),
+            permissions_ok=_check_permission_error(dry_run_result.errors),
+            errors=dry_run_result.errors
+        )
+
+        suggestions = ["Fix the errors above before running the query"]
+
+        # Add specific suggestions based on error type
+        for error in dry_run_result.errors:
+            if "not found" in error.lower():
+                suggestions.append("Check that all referenced tables and columns exist")
+            if "syntax" in error.lower():
+                suggestions.append("Review SQL syntax, especially near the error location")
+            if "permission" in error.lower():
+                suggestions.append("Verify you have access to the referenced tables")
+
         return ValidateResponse(
             request_id=request.request_id,
             status=ResponseStatus.ERROR,
             validation=validation_result,
             execution_plan=None,
             warnings=[],
-            suggestions=["Fix syntax errors before validation"],
+            suggestions=suggestions,
             processing_time_ms=int((time.time() - start_time) * 1000)
         )
 
-    # Generate mock execution plan
-    execution_plan = _generate_mock_execution_plan(request.sql)
 
-    # Generate warnings and suggestions
-    warnings, suggestions = _analyze_query(request.sql)
-
-    processing_time = int((time.time() - start_time) * 1000)
-
-    return ValidateResponse(
-        request_id=request.request_id,
-        status=ResponseStatus.SUCCESS,
-        validation=validation_result,
-        execution_plan=execution_plan,
-        warnings=warnings,
-        suggestions=suggestions,
-        processing_time_ms=processing_time
-    )
+def _check_table_error(errors: list[str]) -> bool:
+    """Check if errors indicate table exists."""
+    for error in errors:
+        if "table" in error.lower() and "not found" in error.lower():
+            return False
+    return True
 
 
-def _validate_sql_basic(sql: str) -> tuple[ValidationResult, list[str]]:
+def _check_column_error(errors: list[str]) -> bool:
+    """Check if errors indicate columns exist."""
+    for error in errors:
+        if "column" in error.lower() and "not found" in error.lower():
+            return False
+        if "unrecognized name" in error.lower():
+            return False
+    return True
+
+
+def _check_permission_error(errors: list[str]) -> bool:
+    """Check if errors indicate permission issue."""
+    for error in errors:
+        if "permission" in error.lower() or "access denied" in error.lower():
+            return False
+    return True
+
+
+def _generate_suggestions(sql: str, bytes_processed: int, warnings: list[str]) -> list[str]:
     """
-    Basic SQL validation without BigQuery.
-
-    TODO: Replace with actual BigQuery dry-run.
+    Generate optimization suggestions based on query analysis.
     """
-    errors = []
-    sql_upper = sql.upper()
-
-    # Check for required keywords
-    has_select = "SELECT" in sql_upper
-    has_from = "FROM" in sql_upper
-
-    if not has_select:
-        errors.append("Missing SELECT keyword")
-    if not has_from:
-        errors.append("Missing FROM keyword")
-
-    # Check for dangerous operations
-    dangerous = ["DROP", "DELETE", "TRUNCATE", "INSERT", "UPDATE", "ALTER", "CREATE"]
-    for keyword in dangerous:
-        if keyword in sql_upper and "CREATE TABLE" not in sql_upper:
-            errors.append(f"Query contains potentially dangerous operation: {keyword}")
-
-    # Check for unclosed quotes/parentheses
-    if sql.count("'") % 2 != 0:
-        errors.append("Unclosed single quote")
-    if sql.count('"') % 2 != 0:
-        errors.append("Unclosed double quote")
-    if sql.count("(") != sql.count(")"):
-        errors.append("Mismatched parentheses")
-
-    syntax_valid = len(errors) == 0 and has_select and has_from
-
-    return ValidationResult(
-        syntax_valid=syntax_valid,
-        tables_exist=syntax_valid,  # Assume true for mock
-        columns_exist=syntax_valid,  # Assume true for mock
-        permissions_ok=syntax_valid,  # Assume true for mock
-        errors=errors
-    ), errors
-
-
-def _generate_mock_execution_plan(sql: str) -> ExecutionPlan:
-    """
-    Generate a mock execution plan.
-
-    TODO: Replace with actual BigQuery dry-run results.
-    """
-    stages = []
-    sql_upper = sql.upper()
-
-    # Estimate based on SQL structure
-    stage_num = 1
-
-    # Stage 1: Table scan
-    if "FROM" in sql_upper:
-        # Find table name
-        from_idx = sql_upper.find("FROM")
-        table_part = sql[from_idx + 5:].strip().split()[0]
-        table_name = table_part.strip("`").split(".")[-1]
-
-        stages.append(ExecutionStage(
-            stage=stage_num,
-            operation="READ",
-            table=table_name,
-            rows_estimated=10000000,
-            bytes_estimated=100000000
-        ))
-        stage_num += 1
-
-    # Stage 2: Filter (if WHERE)
-    if "WHERE" in sql_upper:
-        # Extract predicate
-        where_idx = sql_upper.find("WHERE")
-        predicate_end = min(
-            sql_upper.find("GROUP", where_idx) if "GROUP" in sql_upper[where_idx:] else len(sql),
-            sql_upper.find("ORDER", where_idx) if "ORDER" in sql_upper[where_idx:] else len(sql),
-            sql_upper.find("LIMIT", where_idx) if "LIMIT" in sql_upper[where_idx:] else len(sql)
-        )
-        predicate = sql[where_idx + 6:predicate_end].strip()
-
-        stages.append(ExecutionStage(
-            stage=stage_num,
-            operation="FILTER",
-            predicate=predicate[:100],
-            rows_estimated=3000000
-        ))
-        stage_num += 1
-
-    # Stage 3: Join (if JOIN)
-    if "JOIN" in sql_upper:
-        stages.append(ExecutionStage(
-            stage=stage_num,
-            operation="JOIN",
-            type="HASH",
-            tables=["fact_table", "dimension_table"],
-            rows_estimated=3000000
-        ))
-        stage_num += 1
-
-    # Stage 4: Aggregate (if GROUP BY)
-    if "GROUP BY" in sql_upper:
-        stages.append(ExecutionStage(
-            stage=stage_num,
-            operation="AGGREGATE",
-            function="SUM/COUNT",
-            rows_estimated=100000
-        ))
-        stage_num += 1
-
-    # Stage 5: Sort (if ORDER BY)
-    if "ORDER BY" in sql_upper:
-        limit = 1000
-        if "LIMIT" in sql_upper:
-            limit_idx = sql_upper.find("LIMIT")
-            try:
-                limit = int(sql[limit_idx + 6:].strip().split()[0])
-            except (ValueError, IndexError):
-                pass
-
-        stages.append(ExecutionStage(
-            stage=stage_num,
-            operation="SORT + LIMIT",
-            rows_output=limit
-        ))
-
-    # Calculate estimates
-    estimated_bytes = 100000000  # 100 MB base
-    if "JOIN" in sql_upper:
-        estimated_bytes *= 2
-    if "WHERE" in sql_upper:
-        estimated_bytes //= 3
-
-    # BigQuery pricing: $5 per TB
-    estimated_cost = (estimated_bytes / 1e12) * 5
-
-    return ExecutionPlan(
-        estimated_bytes_processed=estimated_bytes,
-        estimated_bytes_billed=estimated_bytes,
-        estimated_cost_usd=round(estimated_cost, 4),
-        stages=stages
-    )
-
-
-def _analyze_query(sql: str) -> tuple[list[str], list[str]]:
-    """
-    Analyze query for warnings and suggestions.
-    """
-    warnings = []
     suggestions = []
     sql_upper = sql.upper()
 
-    # Check for SELECT *
-    if "SELECT *" in sql_upper or "SELECT\n*" in sql_upper:
-        warnings.append("SELECT * may return more columns than needed")
-        suggestions.append("Specify only the columns you need to reduce data transfer")
+    # Cost-based suggestions
+    if bytes_processed > 1e9:  # > 1 GB
+        gb = bytes_processed / 1e9
+        suggestions.append(f"Query will scan {gb:.2f} GB - consider adding partition filters to reduce cost")
 
-    # Check for missing LIMIT
+    # SELECT * suggestion
+    if "SELECT *" in sql_upper:
+        suggestions.append("Replace SELECT * with specific columns to reduce data transfer")
+
+    # LIMIT suggestion
     if "LIMIT" not in sql_upper:
-        warnings.append("No LIMIT clause - query may return many rows")
-        suggestions.append("Add LIMIT clause for interactive queries")
+        suggestions.append("Add LIMIT clause for interactive queries to prevent large result sets")
 
-    # Check for partition filter
-    if "DATE" in sql_upper and "WHERE" in sql_upper:
-        if "order_date" not in sql.lower():
-            suggestions.append("Consider filtering on partition column (order_date) for better performance")
+    # Partition filter suggestion
+    if "WHERE" not in sql_upper:
+        suggestions.append("Add WHERE clause with partition filter (e.g., date range) for better performance")
+    elif "order_date" not in sql.lower() and "date" not in sql.lower():
+        suggestions.append("Consider filtering on partition column (e.g., order_date) for optimal performance")
 
-    # Check for expensive operations
+    # Complex query suggestions
+    if sql_upper.count("JOIN") > 2:
+        suggestions.append("Consider breaking down complex joins into CTEs for better readability")
+
+    # Avoid CROSS JOIN
     if "CROSS JOIN" in sql_upper:
-        warnings.append("CROSS JOIN can be very expensive")
+        suggestions.append("CROSS JOIN creates a Cartesian product - ensure this is intentional")
 
-    if sql_upper.count("JOIN") > 3:
-        warnings.append(f"Query has {sql_upper.count('JOIN')} joins - consider simplifying")
-
-    return warnings, suggestions
+    return suggestions

@@ -563,6 +563,7 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
         entity_id = f"bigquery:{self.config.project_id}.{dataset.dataset_id}"
 
         properties = {
+            "name": dataset.dataset_id,  # Display name for entity explorer
             "project_id": self.config.project_id,
             "dataset_id": dataset.dataset_id,
             "location": dataset.location,
@@ -856,6 +857,7 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
 
             # Extract basic properties
             properties = {
+                "name": table.table_id,  # Display name for entity explorer
                 "project_id": table.project,
                 "dataset_id": table.dataset_id,
                 "table_id": table.table_id,

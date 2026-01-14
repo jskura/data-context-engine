@@ -1,0 +1,947 @@
+"""
+Graph traversal strategies for NL2SQL context generation.
+
+This module implements the core graph traversal logic for the 7-step
+context generation process:
+    Step 2: Match concepts to glossary terms (Business Layer)
+    Step 3: Find semantic definitions (Semantic Layer)
+    Step 4: Resolve to logical models (Logical Layer)
+    Step 5: Map to physical columns (Physical Layer)
+    Step 6: Discover join paths between tables
+
+The traversal follows the four-layer architecture:
+    Business → Semantic → Logical → Physical
+"""
+
+import re
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+from ..layers import Layer, LayerClassifier
+from ..pathfinder import PathDiscoveryEngine, Path
+from ..core.storage_adapter import GraphStorageAdapter
+
+from .models import (
+    BusinessConcept,
+    ColumnInfo,
+    ConceptType,
+    GlossaryTermMatch,
+    JoinCondition,
+    JoinPath,
+    MatchType,
+    SemanticMapping,
+    TableRecommendation,
+)
+
+
+@dataclass
+class TraversalConfig:
+    """Configuration for graph traversal."""
+
+    # Fuzzy matching threshold (0.0 - 1.0)
+    fuzzy_match_threshold: float = 0.6
+
+    # Maximum results per layer traversal
+    max_results_per_layer: int = 20
+
+    # Maximum join path depth
+    max_join_depth: int = 5
+
+    # Include sample values in column info
+    include_sample_values: bool = True
+
+    # Maximum sample values to include
+    max_sample_values: int = 5
+
+    # Minimum confidence for relationships
+    min_relationship_confidence: float = 0.5
+
+
+@dataclass
+class TraversalResult:
+    """Result of a complete graph traversal."""
+
+    # Glossary term matches (Business Layer)
+    glossary_matches: List[GlossaryTermMatch] = field(default_factory=list)
+
+    # Semantic mappings (concepts → semantic definitions)
+    semantic_mappings: List[SemanticMapping] = field(default_factory=list)
+
+    # Recommended tables (Physical Layer)
+    recommended_tables: List[TableRecommendation] = field(default_factory=list)
+
+    # Join paths between tables
+    join_paths: List[JoinPath] = field(default_factory=list)
+
+    # Traversal metadata
+    layers_traversed: List[str] = field(default_factory=list)
+    total_nodes_visited: int = 0
+    traversal_time_ms: float = 0.0
+
+
+class GraphTraverser:
+    """
+    Traverses the knowledge graph to build context for NL2SQL.
+
+    Implements the core traversal logic following the four-layer
+    architecture: Business → Semantic → Logical → Physical.
+    """
+
+    def __init__(
+        self,
+        storage: GraphStorageAdapter,
+        pathfinder: Optional[PathDiscoveryEngine] = None,
+        layer_classifier: Optional[LayerClassifier] = None,
+        config: Optional[TraversalConfig] = None,
+    ):
+        """
+        Initialize the graph traverser.
+
+        Args:
+            storage: Graph storage adapter for queries
+            pathfinder: Path discovery engine for join paths
+            layer_classifier: Classifier for entity layers
+            config: Traversal configuration
+        """
+        self._storage = storage
+        self._pathfinder = pathfinder
+        self._layer_classifier = layer_classifier or LayerClassifier()
+        self._config = config or TraversalConfig()
+
+    async def traverse(
+        self,
+        concepts: List[BusinessConcept],
+        user_context: Optional[Dict[str, Any]] = None,
+    ) -> TraversalResult:
+        """
+        Perform complete graph traversal for extracted concepts.
+
+        Implements steps 2-6 of the 7-step process:
+            2. Match concepts to glossary terms
+            3. Find semantic definitions
+            4. Resolve to logical models
+            5. Map to physical columns
+            6. Discover join paths
+
+        Args:
+            concepts: Extracted business concepts from the question
+            user_context: Optional user context for personalization
+
+        Returns:
+            TraversalResult with all discovered context
+        """
+        import time
+        start_time = time.time()
+
+        result = TraversalResult()
+        nodes_visited = 0
+
+        # Step 2: Match concepts to glossary terms (Business Layer)
+        glossary_matches = await self._match_glossary_terms(concepts)
+        result.glossary_matches = glossary_matches
+        result.layers_traversed.append("business")
+        nodes_visited += len(glossary_matches)
+
+        # Step 3: Find semantic definitions (Semantic Layer)
+        semantic_entities = await self._find_semantic_definitions(
+            concepts, glossary_matches
+        )
+        result.layers_traversed.append("semantic")
+        nodes_visited += len(semantic_entities)
+
+        # Step 4: Resolve to logical models (Logical Layer)
+        logical_entities = await self._resolve_logical_models(semantic_entities)
+        result.layers_traversed.append("logical")
+        nodes_visited += len(logical_entities)
+
+        # Step 5: Map to physical columns (Physical Layer)
+        tables, mappings = await self._map_physical_columns(
+            concepts, glossary_matches, logical_entities
+        )
+        result.recommended_tables = tables
+        result.semantic_mappings = mappings
+        result.layers_traversed.append("physical")
+        nodes_visited += len(tables)
+
+        # Step 6: Discover join paths between tables
+        if len(tables) > 1:
+            join_paths = await self._discover_join_paths(tables)
+            result.join_paths = join_paths
+
+        result.total_nodes_visited = nodes_visited
+        result.traversal_time_ms = (time.time() - start_time) * 1000
+
+        return result
+
+    async def _match_glossary_terms(
+        self,
+        concepts: List[BusinessConcept],
+    ) -> List[GlossaryTermMatch]:
+        """
+        Match extracted concepts to glossary terms in the Business Layer.
+
+        Uses exact, synonym, and fuzzy matching strategies.
+
+        Args:
+            concepts: Extracted business concepts
+
+        Returns:
+            List of glossary term matches
+        """
+        matches: List[GlossaryTermMatch] = []
+
+        for concept in concepts:
+            # Try exact match first
+            exact_matches = await self._query_glossary_exact(concept.concept)
+
+            for match in exact_matches:
+                matches.append(GlossaryTermMatch(
+                    term_id=match.get("id", ""),
+                    term_name=match.get("name", ""),
+                    definition=match.get("definition", ""),
+                    match_type=MatchType.EXACT,
+                    match_confidence=1.0,
+                    sql_expression=match.get("sql_expression"),
+                    related_terms=match.get("related_terms", []),
+                ))
+
+            # Try synonym match if no exact match
+            if not exact_matches:
+                synonym_matches = await self._query_glossary_synonyms(concept.concept)
+
+                for match in synonym_matches:
+                    matches.append(GlossaryTermMatch(
+                        term_id=match.get("id", ""),
+                        term_name=match.get("name", ""),
+                        definition=match.get("definition", ""),
+                        match_type=MatchType.SYNONYM,
+                        match_confidence=0.9,
+                        sql_expression=match.get("sql_expression"),
+                        related_terms=match.get("related_terms", []),
+                    ))
+
+            # Try fuzzy match if still no matches
+            if not exact_matches and not synonym_matches:
+                fuzzy_matches = await self._query_glossary_fuzzy(
+                    concept.concept,
+                    threshold=self._config.fuzzy_match_threshold,
+                )
+
+                for match in fuzzy_matches:
+                    matches.append(GlossaryTermMatch(
+                        term_id=match.get("id", ""),
+                        term_name=match.get("name", ""),
+                        definition=match.get("definition", ""),
+                        match_type=MatchType.FUZZY,
+                        match_confidence=match.get("similarity", 0.6),
+                        sql_expression=match.get("sql_expression"),
+                        related_terms=match.get("related_terms", []),
+                    ))
+
+        return matches
+
+    async def _query_glossary_exact(self, term: str) -> List[Dict[str, Any]]:
+        """Query for exact glossary term match."""
+        query = """
+        MATCH (g:GlossaryTerm)
+        WHERE toLower(g.name) = toLower($term)
+           OR toLower(g.display_name) = toLower($term)
+        OPTIONAL MATCH (g)-[:HAS_SYNONYM]->(s:Synonym)
+        OPTIONAL MATCH (g)-[:RELATED_TO]->(r:GlossaryTerm)
+        RETURN g.canonical_id as id,
+               g.name as name,
+               g.definition as definition,
+               g.sql_expression as sql_expression,
+               collect(DISTINCT s.name) as synonyms,
+               collect(DISTINCT r.name) as related_terms
+        LIMIT $limit
+        """
+        return self._storage.query(query, {
+            "term": term,
+            "limit": self._config.max_results_per_layer,
+        })
+
+    async def _query_glossary_synonyms(self, term: str) -> List[Dict[str, Any]]:
+        """Query for glossary terms with matching synonyms."""
+        query = """
+        MATCH (g:GlossaryTerm)-[:HAS_SYNONYM]->(s:Synonym)
+        WHERE toLower(s.name) = toLower($term)
+        OPTIONAL MATCH (g)-[:RELATED_TO]->(r:GlossaryTerm)
+        RETURN g.canonical_id as id,
+               g.name as name,
+               g.definition as definition,
+               g.sql_expression as sql_expression,
+               collect(DISTINCT r.name) as related_terms
+        LIMIT $limit
+        """
+        return self._storage.query(query, {
+            "term": term,
+            "limit": self._config.max_results_per_layer,
+        })
+
+    async def _query_glossary_fuzzy(
+        self,
+        term: str,
+        threshold: float,
+    ) -> List[Dict[str, Any]]:
+        """Query for glossary terms with fuzzy matching."""
+        # Use Levenshtein distance for fuzzy matching
+        query = """
+        MATCH (g:GlossaryTerm)
+        WITH g,
+             toFloat(size(g.name)) as len1,
+             toFloat(size($term)) as len2,
+             apoc.text.levenshteinSimilarity(toLower(g.name), toLower($term)) as similarity
+        WHERE similarity >= $threshold
+        RETURN g.canonical_id as id,
+               g.name as name,
+               g.definition as definition,
+               g.sql_expression as sql_expression,
+               similarity
+        ORDER BY similarity DESC
+        LIMIT $limit
+        """
+        try:
+            return self._storage.query(query, {
+                "term": term,
+                "threshold": threshold,
+                "limit": self._config.max_results_per_layer,
+            })
+        except Exception:
+            # Fallback if APOC not available - use simple CONTAINS
+            fallback_query = """
+            MATCH (g:GlossaryTerm)
+            WHERE toLower(g.name) CONTAINS toLower($term)
+               OR toLower($term) CONTAINS toLower(g.name)
+            RETURN g.canonical_id as id,
+                   g.name as name,
+                   g.definition as definition,
+                   g.sql_expression as sql_expression,
+                   0.7 as similarity
+            LIMIT $limit
+            """
+            return self._storage.query(fallback_query, {
+                "term": term,
+                "limit": self._config.max_results_per_layer,
+            })
+
+    async def _find_semantic_definitions(
+        self,
+        concepts: List[BusinessConcept],
+        glossary_matches: List[GlossaryTermMatch],
+    ) -> List[Dict[str, Any]]:
+        """
+        Find semantic definitions in the Semantic Layer.
+
+        Traverses from glossary terms to metrics, exposures, and
+        semantic models.
+
+        Args:
+            concepts: Original extracted concepts
+            glossary_matches: Matched glossary terms
+
+        Returns:
+            List of semantic entity records
+        """
+        semantic_entities: List[Dict[str, Any]] = []
+
+        # Get semantic entities linked to glossary terms
+        if glossary_matches:
+            term_ids = [m.term_id for m in glossary_matches if m.term_id]
+
+            if term_ids:
+                query = """
+                MATCH (g:GlossaryTerm)-[:IMPLEMENTS|DEFINES|MAPS_TO]->(s)
+                WHERE g.canonical_id IN $term_ids
+                  AND (s:Metric OR s:Exposure OR s:SemanticModel OR s:Dimension)
+                RETURN s.canonical_id as id,
+                       s.name as name,
+                       labels(s)[0] as type,
+                       s.definition as definition,
+                       s.sql_expression as sql_expression,
+                       s.calculation as calculation
+                LIMIT $limit
+                """
+                results = self._storage.query(query, {
+                    "term_ids": term_ids,
+                    "limit": self._config.max_results_per_layer,
+                })
+                semantic_entities.extend(results)
+
+        # Also search by concept names directly
+        concept_names = [c.concept for c in concepts]
+        if concept_names:
+            query = """
+            MATCH (s)
+            WHERE (s:Metric OR s:Exposure OR s:SemanticModel OR s:Dimension)
+              AND (toLower(s.name) IN $names
+                   OR any(name IN $names WHERE toLower(s.name) CONTAINS name))
+            RETURN s.canonical_id as id,
+                   s.name as name,
+                   labels(s)[0] as type,
+                   s.definition as definition,
+                   s.sql_expression as sql_expression,
+                   s.calculation as calculation
+            LIMIT $limit
+            """
+            results = self._storage.query(query, {
+                "names": [n.lower() for n in concept_names],
+                "limit": self._config.max_results_per_layer,
+            })
+
+            # Deduplicate
+            seen_ids = {e.get("id") for e in semantic_entities}
+            for r in results:
+                if r.get("id") not in seen_ids:
+                    semantic_entities.append(r)
+                    seen_ids.add(r.get("id"))
+
+        return semantic_entities
+
+    async def _resolve_logical_models(
+        self,
+        semantic_entities: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
+        """
+        Resolve semantic entities to logical models in the Logical Layer.
+
+        Traverses from metrics/semantic models to dbt models, sources,
+        and Dataform tables.
+
+        Args:
+            semantic_entities: Semantic layer entities
+
+        Returns:
+            List of logical model records
+        """
+        if not semantic_entities:
+            return []
+
+        entity_ids = [e.get("id") for e in semantic_entities if e.get("id")]
+
+        if not entity_ids:
+            return []
+
+        query = """
+        MATCH (s)-[:MATERIALIZES|REFERENCES|DEPENDS_ON]->(l)
+        WHERE s.canonical_id IN $entity_ids
+          AND (l:DbtModel OR l:DbtSource OR l:DataformTable OR l:Model)
+        OPTIONAL MATCH (l)-[:DEPENDS_ON]->(dep:DbtModel)
+        RETURN l.canonical_id as id,
+               l.name as name,
+               labels(l)[0] as type,
+               l.schema as schema,
+               l.database as database,
+               l.materialization as materialization,
+               l.description as description,
+               collect(DISTINCT dep.name) as dependencies
+        LIMIT $limit
+        """
+        return self._storage.query(query, {
+            "entity_ids": entity_ids,
+            "limit": self._config.max_results_per_layer,
+        })
+
+    async def _map_physical_columns(
+        self,
+        concepts: List[BusinessConcept],
+        glossary_matches: List[GlossaryTermMatch],
+        logical_entities: List[Dict[str, Any]],
+    ) -> Tuple[List[TableRecommendation], List[SemanticMapping]]:
+        """
+        Map to physical columns in the Physical Layer.
+
+        Traverses from logical models to BigQuery tables and columns.
+
+        Args:
+            concepts: Original extracted concepts
+            glossary_matches: Matched glossary terms
+            logical_entities: Logical layer entities
+
+        Returns:
+            Tuple of (recommended tables, semantic mappings)
+        """
+        tables: List[TableRecommendation] = []
+        mappings: List[SemanticMapping] = []
+
+        # Get physical tables from logical models
+        if logical_entities:
+            entity_ids = [e.get("id") for e in logical_entities if e.get("id")]
+
+            if entity_ids:
+                tables_from_logical = await self._query_physical_tables(entity_ids)
+                tables.extend(tables_from_logical)
+
+        # Also search for tables directly matching concepts
+        concept_names = [c.concept for c in concepts]
+        if concept_names:
+            direct_tables = await self._query_tables_by_concepts(concept_names)
+
+            # Deduplicate
+            seen_ids = {t.canonical_id for t in tables}
+            for t in direct_tables:
+                if t.canonical_id not in seen_ids:
+                    tables.append(t)
+                    seen_ids.add(t.canonical_id)
+
+        # Build semantic mappings
+        for concept in concepts:
+            # Find matching glossary term
+            matching_term = next(
+                (m for m in glossary_matches
+                 if m.term_name.lower() == concept.concept.lower()),
+                None
+            )
+
+            # Find relevant columns
+            column_refs = []
+            model_refs = []
+            sql_expr = None
+
+            for table in tables:
+                for col in table.columns:
+                    if self._column_matches_concept(col, concept):
+                        column_refs.append(col.canonical_id)
+                        if table.canonical_id not in model_refs:
+                            model_refs.append(table.canonical_id)
+
+            if matching_term and matching_term.sql_expression:
+                sql_expr = matching_term.sql_expression
+
+            mappings.append(SemanticMapping(
+                concept=concept,
+                glossary_term=matching_term,
+                sql_expression=sql_expr,
+                column_references=column_refs,
+                model_references=model_refs,
+                confidence=self._calculate_mapping_confidence(
+                    concept, matching_term, column_refs
+                ),
+            ))
+
+        return tables, mappings
+
+    async def _query_physical_tables(
+        self,
+        logical_entity_ids: List[str],
+    ) -> List[TableRecommendation]:
+        """Query physical tables from logical entities."""
+        query = """
+        MATCH (l)-[:MATERIALIZES_TO|WRITES_TO|REFERENCES]->(t:Table)
+        WHERE l.canonical_id IN $entity_ids
+        OPTIONAL MATCH (t)-[:HAS_COLUMN]->(c:Column)
+        WITH t, collect({
+            id: c.canonical_id,
+            name: c.name,
+            type: c.data_type,
+            description: c.description,
+            is_pk: c.is_primary_key,
+            is_fk: c.is_foreign_key,
+            fk_target: c.foreign_key_target,
+            sample_values: c.sample_values
+        }) as columns
+        RETURN t.canonical_id as id,
+               t.name as name,
+               t.description as description,
+               t.row_count as row_count,
+               t.last_updated as last_updated,
+               t.quality_score as quality_score,
+               t.usage_frequency as usage_frequency,
+               columns
+        LIMIT $limit
+        """
+        results = self._storage.query(query, {
+            "entity_ids": logical_entity_ids,
+            "limit": self._config.max_results_per_layer,
+        })
+
+        return [self._record_to_table(r, 0.9, "Via logical model") for r in results]
+
+    async def _query_tables_by_concepts(
+        self,
+        concept_names: List[str],
+    ) -> List[TableRecommendation]:
+        """Query tables directly matching concept names."""
+        query = """
+        MATCH (t:Table)
+        WHERE any(name IN $names WHERE
+            toLower(t.name) CONTAINS name
+            OR any(tag IN t.tags WHERE toLower(tag) CONTAINS name)
+        )
+        OPTIONAL MATCH (t)-[:HAS_COLUMN]->(c:Column)
+        WITH t, collect({
+            id: c.canonical_id,
+            name: c.name,
+            type: c.data_type,
+            description: c.description,
+            is_pk: c.is_primary_key,
+            is_fk: c.is_foreign_key,
+            fk_target: c.foreign_key_target,
+            sample_values: c.sample_values
+        }) as columns
+        RETURN t.canonical_id as id,
+               t.name as name,
+               t.description as description,
+               t.row_count as row_count,
+               t.last_updated as last_updated,
+               t.quality_score as quality_score,
+               t.usage_frequency as usage_frequency,
+               columns
+        LIMIT $limit
+        """
+        results = self._storage.query(query, {
+            "names": [n.lower() for n in concept_names],
+            "limit": self._config.max_results_per_layer,
+        })
+
+        return [
+            self._record_to_table(r, 0.7, "Name/tag match")
+            for r in results
+        ]
+
+    def _record_to_table(
+        self,
+        record: Dict[str, Any],
+        relevance: float,
+        reason: str,
+    ) -> TableRecommendation:
+        """Convert a query record to TableRecommendation."""
+        columns = []
+        for col_data in record.get("columns", []):
+            if col_data.get("id"):
+                columns.append(ColumnInfo(
+                    canonical_id=col_data.get("id", ""),
+                    name=col_data.get("name", ""),
+                    data_type=col_data.get("type", "STRING"),
+                    description=col_data.get("description"),
+                    sample_values=col_data.get("sample_values", [])[:self._config.max_sample_values],
+                    is_primary_key=col_data.get("is_pk", False),
+                    is_foreign_key=col_data.get("is_fk", False),
+                    foreign_key_target=col_data.get("fk_target"),
+                ))
+
+        return TableRecommendation(
+            canonical_id=record.get("id", ""),
+            name=record.get("name", ""),
+            description=record.get("description"),
+            relevance_score=relevance,
+            relevance_reason=reason,
+            columns=columns,
+            row_count=record.get("row_count"),
+            quality_score=record.get("quality_score"),
+            usage_frequency=record.get("usage_frequency", 0),
+        )
+
+    def _column_matches_concept(
+        self,
+        column: ColumnInfo,
+        concept: BusinessConcept,
+    ) -> bool:
+        """Check if a column matches a concept."""
+        concept_lower = concept.concept.lower()
+        col_name_lower = column.name.lower()
+
+        # Direct name match
+        if concept_lower in col_name_lower or col_name_lower in concept_lower:
+            return True
+
+        # Check description
+        if column.description:
+            if concept_lower in column.description.lower():
+                return True
+
+        # Check business terms
+        for term in column.business_terms:
+            if concept_lower in term.lower():
+                return True
+
+        return False
+
+    def _calculate_mapping_confidence(
+        self,
+        concept: BusinessConcept,
+        glossary_term: Optional[GlossaryTermMatch],
+        column_refs: List[str],
+    ) -> float:
+        """Calculate confidence score for a semantic mapping."""
+        confidence = 0.5  # Base confidence
+
+        # Boost for glossary match
+        if glossary_term:
+            if glossary_term.match_type == MatchType.EXACT:
+                confidence += 0.3
+            elif glossary_term.match_type == MatchType.SYNONYM:
+                confidence += 0.25
+            elif glossary_term.match_type == MatchType.FUZZY:
+                confidence += 0.15
+
+        # Boost for column matches
+        if column_refs:
+            confidence += min(0.2, len(column_refs) * 0.05)
+
+        return min(1.0, confidence)
+
+    async def _discover_join_paths(
+        self,
+        tables: List[TableRecommendation],
+    ) -> List[JoinPath]:
+        """
+        Discover join paths between recommended tables.
+
+        Uses the PathDiscoveryEngine to find optimal paths.
+
+        Args:
+            tables: List of recommended tables
+
+        Returns:
+            List of join paths
+        """
+        join_paths: List[JoinPath] = []
+
+        if not self._pathfinder or len(tables) < 2:
+            # Fallback to foreign key based joins
+            return await self._discover_fk_joins(tables)
+
+        # Find paths between all pairs of tables
+        table_ids = [t.canonical_id for t in tables]
+
+        for i, source_id in enumerate(table_ids):
+            for target_id in table_ids[i + 1:]:
+                try:
+                    path = await self._pathfinder.find_shortest_path(
+                        source_id,
+                        target_id,
+                        max_depth=self._config.max_join_depth,
+                    )
+
+                    if path:
+                        join_path = self._path_to_join_path(path, tables)
+                        if join_path:
+                            join_paths.append(join_path)
+
+                except Exception:
+                    # If pathfinding fails, continue with other pairs
+                    pass
+
+        return join_paths
+
+    async def _discover_fk_joins(
+        self,
+        tables: List[TableRecommendation],
+    ) -> List[JoinPath]:
+        """Discover joins based on foreign key relationships."""
+        join_paths: List[JoinPath] = []
+        table_ids = [t.canonical_id for t in tables]
+
+        if len(table_ids) < 2:
+            return join_paths
+
+        # Query for foreign key relationships
+        query = """
+        MATCH (t1:Table)-[:HAS_COLUMN]->(c1:Column)-[:REFERENCES]->(c2:Column)<-[:HAS_COLUMN]-(t2:Table)
+        WHERE t1.canonical_id IN $table_ids
+          AND t2.canonical_id IN $table_ids
+          AND t1.canonical_id <> t2.canonical_id
+        RETURN t1.canonical_id as source_id,
+               t1.name as source_name,
+               c1.canonical_id as source_col_id,
+               c1.name as source_col_name,
+               t2.canonical_id as target_id,
+               t2.name as target_name,
+               c2.canonical_id as target_col_id,
+               c2.name as target_col_name
+        """
+        results = self._storage.query(query, {"table_ids": table_ids})
+
+        # Group by table pairs
+        path_map: Dict[Tuple[str, str], List[Dict]] = {}
+        for r in results:
+            key = (r["source_id"], r["target_id"])
+            if key not in path_map:
+                path_map[key] = []
+            path_map[key].append(r)
+
+        # Create JoinPaths
+        for (source_id, target_id), conditions_data in path_map.items():
+            conditions = []
+            for cd in conditions_data:
+                conditions.append(JoinCondition(
+                    left_column=cd["source_col_id"],
+                    right_column=cd["target_col_id"],
+                    left_column_name=cd["source_col_name"],
+                    right_column_name=cd["target_col_name"],
+                    join_type="INNER",
+                    confidence=1.0,
+                    source="foreign_key",
+                ))
+
+            source_name = conditions_data[0]["source_name"]
+            target_name = conditions_data[0]["target_name"]
+
+            join_paths.append(JoinPath(
+                tables=[source_id, target_id],
+                table_names=[source_name, target_name],
+                conditions=conditions,
+                path_confidence=1.0,
+                path_length=1,
+                recommended=True,
+            ))
+
+        return join_paths
+
+    def _path_to_join_path(
+        self,
+        path: Path,
+        tables: List[TableRecommendation],
+    ) -> Optional[JoinPath]:
+        """Convert a Path object to JoinPath."""
+        if not path or not path.nodes:
+            return None
+
+        table_ids = []
+        table_names = []
+        conditions = []
+
+        table_lookup = {t.canonical_id: t for t in tables}
+
+        for node in path.nodes:
+            if node.id in table_lookup:
+                table_ids.append(node.id)
+                table_names.append(table_lookup[node.id].name)
+
+        # Extract join conditions from relationships
+        for rel in path.relationships:
+            conditions.append(JoinCondition(
+                left_column=rel.source_id,
+                right_column=rel.target_id,
+                join_type="INNER",
+                confidence=rel.properties.get("confidence", 0.8),
+                source="pathfinder",
+            ))
+
+        if len(table_ids) < 2:
+            return None
+
+        return JoinPath(
+            tables=table_ids,
+            table_names=table_names,
+            conditions=conditions,
+            path_confidence=path.scores.overall if path.scores else 0.8,
+            path_length=len(path.nodes) - 1,
+            recommended=True,
+        )
+
+
+class ExampleQueryFinder:
+    """
+    Finds similar example queries from the knowledge graph.
+
+    Uses query patterns and embeddings to find relevant examples
+    for the current question.
+    """
+
+    def __init__(
+        self,
+        storage: GraphStorageAdapter,
+        max_examples: int = 5,
+    ):
+        """
+        Initialize the example query finder.
+
+        Args:
+            storage: Graph storage adapter
+            max_examples: Maximum examples to return
+        """
+        self._storage = storage
+        self._max_examples = max_examples
+
+    async def find_similar_queries(
+        self,
+        concepts: List[BusinessConcept],
+        table_ids: List[str],
+    ) -> List[Dict[str, Any]]:
+        """
+        Find example queries similar to the current question.
+
+        Args:
+            concepts: Extracted concepts from the question
+            table_ids: IDs of recommended tables
+
+        Returns:
+            List of example query records
+        """
+        if not concepts and not table_ids:
+            return []
+
+        # Build search criteria
+        concept_names = [c.concept.lower() for c in concepts]
+
+        # Query for similar examples
+        query = """
+        MATCH (e:ExampleQuery)
+        WHERE any(table IN e.tables_used WHERE table IN $table_ids)
+           OR any(keyword IN e.keywords WHERE toLower(keyword) IN $concepts)
+        RETURN e.natural_language as natural_language,
+               e.sql as sql,
+               e.tables_used as tables_used,
+               e.verified as verified,
+               e.success_rate as success_rate,
+               e.keywords as keywords
+        ORDER BY
+            CASE WHEN e.verified THEN 1 ELSE 2 END,
+            e.success_rate DESC
+        LIMIT $limit
+        """
+        results = self._storage.query(query, {
+            "table_ids": table_ids,
+            "concepts": concept_names,
+            "limit": self._max_examples,
+        })
+
+        # Score results by relevance
+        scored_results = []
+        for r in results:
+            score = self._calculate_example_relevance(r, concepts, table_ids)
+            scored_results.append({
+                **r,
+                "similarity_score": score,
+            })
+
+        # Sort by score
+        scored_results.sort(key=lambda x: x["similarity_score"], reverse=True)
+
+        return scored_results[:self._max_examples]
+
+    def _calculate_example_relevance(
+        self,
+        example: Dict[str, Any],
+        concepts: List[BusinessConcept],
+        table_ids: List[str],
+    ) -> float:
+        """Calculate relevance score for an example query."""
+        score = 0.0
+
+        # Table overlap
+        example_tables = set(example.get("tables_used", []))
+        query_tables = set(table_ids)
+        if example_tables and query_tables:
+            overlap = len(example_tables & query_tables)
+            score += 0.4 * (overlap / max(len(example_tables), len(query_tables)))
+
+        # Keyword/concept overlap
+        example_keywords = set(k.lower() for k in example.get("keywords", []))
+        query_concepts = set(c.concept.lower() for c in concepts)
+        if example_keywords and query_concepts:
+            overlap = len(example_keywords & query_concepts)
+            score += 0.3 * (overlap / max(len(example_keywords), len(query_concepts)))
+
+        # Verified bonus
+        if example.get("verified"):
+            score += 0.15
+
+        # Success rate bonus
+        success_rate = example.get("success_rate", 0)
+        if success_rate:
+            score += 0.15 * success_rate
+
+        return score

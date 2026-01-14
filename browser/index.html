@@ -3,10 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Knowledge Graph Explorer</title>
+    <title>Knowledge Graph Explorer - Context Engine</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <script src="https://unpkg.com/vis-network@9.1.6/standalone/umd/vis-network.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -28,6 +30,7 @@
                         'fade-in': 'fadeIn 0.8s ease-out',
                         'scale-in': 'scaleIn 0.5s ease-out',
                         'glow': 'glow 2s ease-in-out infinite alternate',
+                        'spin-slow': 'spin 20s linear infinite',
                     },
                     keyframes: {
                         float: {
@@ -60,8 +63,18 @@
         }
     </script>
     <style>
+        :root {
+            --bg-primary: #0f0f1a;
+            --gradient-start: #667eea;
+            --gradient-mid: #764ba2;
+            --gradient-end: #f093fb;
+            --entity-bigquery: #4285f4;
+            --entity-dbt: #ff694b;
+            --entity-dataplex: #34a853;
+            --entity-glossary: #fbbc04;
+        }
         body {
-            background: linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 50%, #0f0f1a 100%);
+            background: linear-gradient(135deg, var(--bg-primary) 0%, #1a1a2e 50%, var(--bg-primary) 100%);
             min-height: 100vh;
         }
         .glass {
@@ -75,7 +88,7 @@
             border: 1px solid rgba(255, 255, 255, 0.1);
         }
         .gradient-text {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+            background: linear-gradient(135deg, var(--gradient-start) 0%, var(--gradient-mid) 50%, var(--gradient-end) 100%);
             background-size: 200% 200%;
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
@@ -92,7 +105,7 @@
             inset: 0;
             border-radius: inherit;
             padding: 1px;
-            background: linear-gradient(135deg, #667eea, #764ba2, #f093fb);
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-mid), var(--gradient-end));
             -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
             -webkit-mask-composite: xor;
             mask-composite: exclude;
@@ -118,17 +131,11 @@
         }
 
         /* Entity type colors */
-        .entity-bigquery { --entity-color: #4285f4; }
-        .entity-dbt { --entity-color: #ff694b; }
-        .entity-dataplex { --entity-color: #34a853; }
-        .entity-glossary { --entity-color: #fbbc04; }
+        .entity-bigquery { --entity-color: var(--entity-bigquery); }
+        .entity-dbt { --entity-color: var(--entity-dbt); }
+        .entity-dataplex { --entity-color: var(--entity-dataplex); }
+        .entity-glossary { --entity-color: var(--entity-glossary); }
         .entity-dataform { --entity-color: #ea4335; }
-
-        /* Stats counter animation */
-        @keyframes countUp {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
 
         /* Card hover effects */
         .card-hover {
@@ -139,12 +146,34 @@
             box-shadow: 0 20px 40px -15px rgba(102, 126, 234, 0.3);
         }
 
+        /* Demo card hover effects */
+        .demo-card {
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .demo-card:hover {
+            transform: translateY(-8px) scale(1.02);
+            box-shadow: 0 25px 50px -12px rgba(102, 126, 234, 0.4);
+        }
+        .demo-card:hover .demo-card-icon {
+            transform: scale(1.1) rotate(5deg);
+        }
+        .demo-card-icon {
+            transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
         /* Network container */
-        #network-container {
+        #network-container, #hero-graph {
             width: 100%;
             height: 500px;
             border-radius: 1rem;
             overflow: hidden;
+        }
+        #hero-graph {
+            height: 400px;
+            opacity: 0.3;
+            position: absolute;
+            inset: 0;
+            z-index: 0;
         }
 
         /* Search input glow */
@@ -152,35 +181,68 @@
             box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.3), 0 0 30px rgba(102, 126, 234, 0.2);
         }
 
-        /* Intersection observer animations */
-        .reveal {
+        /* GSAP scroll reveal */
+        .gsap-reveal {
             opacity: 0;
-            transform: translateY(30px);
-            transition: all 0.8s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-        .reveal.active {
-            opacity: 1;
-            transform: translateY(0);
+            transform: translateY(40px);
         }
 
-        /* Typing effect */
-        .typing-effect {
-            overflow: hidden;
-            border-right: 2px solid #667eea;
-            white-space: nowrap;
-            animation: typing 3s steps(40, end), blink-caret 0.75s step-end infinite;
+        /* Typing cursor */
+        .typing-cursor {
+            display: inline-block;
+            width: 3px;
+            height: 1em;
+            background: var(--gradient-start);
+            margin-left: 2px;
+            animation: blink 1s infinite;
+            vertical-align: text-bottom;
         }
-        @keyframes typing {
-            from { width: 0 }
-            to { width: 100% }
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0; }
         }
-        @keyframes blink-caret {
-            from, to { border-color: transparent }
-            50% { border-color: #667eea }
+
+        /* Four-layer architecture */
+        .layer-node {
+            transition: all 0.3s ease;
+        }
+        .layer-node:hover {
+            transform: scale(1.05);
+            filter: brightness(1.2);
+        }
+        .layer-connection {
+            stroke-dasharray: 5, 5;
+            animation: dash 20s linear infinite;
+        }
+        @keyframes dash {
+            to { stroke-dashoffset: -100; }
+        }
+
+        /* Feature icons */
+        .feature-icon {
+            transition: all 0.3s ease;
+        }
+        .feature-card:hover .feature-icon {
+            transform: translateY(-5px) rotate(-5deg);
+            filter: drop-shadow(0 10px 20px currentColor);
+        }
+
+        /* Counter animation */
+        .counter-value {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Mobile nav */
+        .mobile-menu {
+            transform: translateX(100%);
+            transition: transform 0.3s ease;
+        }
+        .mobile-menu.active {
+            transform: translateX(0);
         }
     </style>
 </head>
-<body class="font-sans text-white antialiased" x-data="app()" x-init="init()">
+<body class="font-sans text-white antialiased" x-data="landingApp()" x-init="init()">
 
     <!-- Floating Background Nodes -->
     <div class="fixed inset-0 overflow-hidden pointer-events-none">
@@ -191,91 +253,132 @@
         <div class="bg-node w-3 h-3 bg-indigo-400 animate-float-delayed" style="top: 40%; left: 50%;"></div>
         <div class="bg-node w-2 h-2 bg-purple-400 animate-float-slow" style="top: 85%; left: 40%;"></div>
         <div class="bg-node w-3 h-3 bg-pink-400 animate-float" style="top: 30%; left: 70%;"></div>
+        <div class="bg-node w-2 h-2 bg-indigo-300 animate-float-delayed" style="top: 50%; left: 25%;"></div>
+        <div class="bg-node w-4 h-4 bg-purple-300 animate-float-slow" style="top: 15%; left: 60%;"></div>
     </div>
 
     <!-- Navigation -->
     <nav class="fixed top-0 left-0 right-0 z-50 glass">
         <div class="max-w-7xl mx-auto px-6 py-4">
             <div class="flex items-center justify-between">
-                <div class="flex items-center space-x-3">
+                <a href="#" class="flex items-center space-x-3">
                     <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center animate-glow">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
                         </svg>
                     </div>
-                    <span class="text-xl font-bold gradient-text">Knowledge Graph</span>
-                </div>
+                    <span class="text-xl font-bold gradient-text">Context Engine</span>
+                </a>
+
+                <!-- Desktop Navigation -->
                 <div class="hidden md:flex items-center space-x-8">
+                    <a href="#architecture" class="text-gray-400 hover:text-white transition-colors">Architecture</a>
+                    <a href="#demos" class="text-gray-400 hover:text-white transition-colors">Demos</a>
                     <a href="#explore" class="text-gray-400 hover:text-white transition-colors">Explore</a>
-                    <a href="#lineage" class="text-gray-400 hover:text-white transition-colors">Lineage</a>
-                    <a href="#search" class="text-gray-400 hover:text-white transition-colors">Search</a>
                     <a href="#api" class="text-gray-400 hover:text-white transition-colors">API</a>
+                    <div class="h-4 w-px bg-white/20"></div>
+                    <a href="demo-nl2sql.html" class="text-indigo-400 hover:text-indigo-300 transition-colors font-medium">NL2SQL Demo</a>
                 </div>
+
                 <div class="flex items-center space-x-4">
-                    <div class="flex items-center space-x-2 px-3 py-1.5 rounded-full glass text-sm"
-                         :class="connected ? 'text-green-400' : 'text-red-400'">
-                        <span class="w-2 h-2 rounded-full" :class="connected ? 'bg-green-400 animate-pulse' : 'bg-red-400'"></span>
-                        <span x-text="connected ? 'Connected' : 'Disconnected'"></span>
+                    <!-- Connection Status -->
+                    <div class="hidden sm:flex items-center space-x-2 px-3 py-1.5 rounded-full glass text-sm"
+                         :class="connected ? 'text-green-400' : 'text-yellow-400'">
+                        <span class="w-2 h-2 rounded-full" :class="connected ? 'bg-green-400 animate-pulse' : 'bg-yellow-400'"></span>
+                        <span x-text="connected ? 'Live' : 'Demo Mode'"></span>
                     </div>
+
+                    <!-- Mobile Menu Button -->
+                    <button @click="mobileMenuOpen = !mobileMenuOpen" class="md:hidden p-2 glass rounded-lg">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path x-show="!mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+                            <path x-show="mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mobile Menu -->
+        <div class="mobile-menu md:hidden fixed top-16 right-0 w-64 h-screen glass-strong"
+             :class="{ 'active': mobileMenuOpen }">
+            <div class="p-6 space-y-4">
+                <a href="#architecture" @click="mobileMenuOpen = false" class="block py-2 text-gray-300 hover:text-white">Architecture</a>
+                <a href="#demos" @click="mobileMenuOpen = false" class="block py-2 text-gray-300 hover:text-white">Demos</a>
+                <a href="#explore" @click="mobileMenuOpen = false" class="block py-2 text-gray-300 hover:text-white">Explore</a>
+                <a href="#api" @click="mobileMenuOpen = false" class="block py-2 text-gray-300 hover:text-white">API</a>
+                <div class="border-t border-white/10 pt-4 mt-4">
+                    <p class="text-xs text-gray-500 mb-3">INTERACTIVE DEMOS</p>
+                    <a href="demo-nl2sql.html" class="block py-2 text-indigo-400 hover:text-indigo-300">NL2SQL Context</a>
+                    <a href="demo-similarity.html" class="block py-2 text-purple-400 hover:text-purple-300">Entity Similarity</a>
+                    <a href="demo-lineage.html" class="block py-2 text-pink-400 hover:text-pink-300">Lineage Explorer</a>
+                    <a href="demo-layers.html" class="block py-2 text-green-400 hover:text-green-300">Layer Dashboard</a>
                 </div>
             </div>
         </div>
     </nav>
 
-    <!-- Hero Section -->
-    <section class="relative min-h-screen flex items-center justify-center hero-gradient pt-20">
-        <div class="max-w-7xl mx-auto px-6 py-20">
+    <!-- Hero Section with Animated Graph Background -->
+    <section class="relative min-h-screen flex items-center justify-center hero-gradient pt-20 overflow-hidden">
+        <!-- Animated Graph Background -->
+        <div id="hero-graph" class="absolute inset-0"></div>
+
+        <div class="relative z-10 max-w-7xl mx-auto px-6 py-20">
             <div class="text-center space-y-8">
                 <!-- Badge -->
-                <div class="inline-flex items-center space-x-2 px-4 py-2 rounded-full glass text-sm animate-fade-in">
+                <div class="inline-flex items-center space-x-2 px-4 py-2 rounded-full glass text-sm gsap-reveal">
                     <span class="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
-                    <span class="text-gray-300">Powered by Neo4j + FastAPI</span>
+                    <span class="text-gray-300">Powered by Neo4j + FastAPI + Knowledge Graph</span>
                 </div>
 
-                <!-- Main Title -->
-                <h1 class="text-5xl md:text-7xl lg:text-8xl font-black leading-tight animate-slide-up">
-                    <span class="text-white">Explore Your</span><br>
-                    <span class="gradient-text">Knowledge Graph</span>
+                <!-- Main Title with Typing Effect -->
+                <h1 class="text-5xl md:text-7xl lg:text-8xl font-black leading-tight gsap-reveal">
+                    <span class="text-white">Transform Data into</span><br>
+                    <span class="gradient-text" x-text="typedText"></span><span class="typing-cursor" x-show="showCursor"></span>
                 </h1>
 
                 <!-- Subtitle -->
-                <p class="text-xl md:text-2xl text-gray-400 max-w-3xl mx-auto animate-fade-in" style="animation-delay: 0.2s">
-                    Navigate through entities, discover relationships, and visualize lineage
-                    across your entire data ecosystem.
+                <p class="text-xl md:text-2xl text-gray-400 max-w-3xl mx-auto gsap-reveal">
+                    Navigate through entities, discover relationships, and generate intelligent context
+                    for NL2SQL queries across your entire data ecosystem.
                 </p>
 
-                <!-- Stats Row -->
-                <div class="flex flex-wrap justify-center gap-8 pt-8 animate-fade-in" style="animation-delay: 0.4s">
+                <!-- Animated Stats Row -->
+                <div class="flex flex-wrap justify-center gap-8 md:gap-16 pt-8 gsap-reveal">
                     <div class="text-center">
-                        <div class="text-4xl md:text-5xl font-bold gradient-text" x-text="formatNumber(stats.entities)">0</div>
+                        <div class="text-4xl md:text-5xl font-bold gradient-text counter-value" x-text="formatNumber(animatedStats.entities)">0</div>
                         <div class="text-gray-500 mt-1">Entities</div>
                     </div>
                     <div class="text-center">
-                        <div class="text-4xl md:text-5xl font-bold gradient-text" x-text="formatNumber(stats.relationships)">0</div>
+                        <div class="text-4xl md:text-5xl font-bold gradient-text counter-value" x-text="formatNumber(animatedStats.relationships)">0</div>
                         <div class="text-gray-500 mt-1">Relationships</div>
                     </div>
                     <div class="text-center">
-                        <div class="text-4xl md:text-5xl font-bold gradient-text" x-text="stats.sources">0</div>
+                        <div class="text-4xl md:text-5xl font-bold gradient-text counter-value" x-text="animatedStats.layers">0</div>
+                        <div class="text-gray-500 mt-1">Semantic Layers</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-4xl md:text-5xl font-bold gradient-text counter-value" x-text="animatedStats.sources">0</div>
                         <div class="text-gray-500 mt-1">Data Sources</div>
                     </div>
                 </div>
 
                 <!-- CTA Buttons -->
-                <div class="flex flex-wrap justify-center gap-4 pt-8 animate-fade-in" style="animation-delay: 0.6s">
-                    <a href="#explore" class="group px-8 py-4 bg-gradient-to-r from-indigo-600 to-purple-600 rounded-xl font-semibold
+                <div class="flex flex-wrap justify-center gap-4 pt-8 gsap-reveal">
+                    <a href="#demos" class="group px-8 py-4 bg-gradient-to-r from-indigo-600 to-purple-600 rounded-xl font-semibold
                                              hover:from-indigo-500 hover:to-purple-500 transition-all transform hover:scale-105
                                              flex items-center space-x-2 shadow-lg shadow-indigo-500/30">
-                        <span>Start Exploring</span>
+                        <span>Explore Demos</span>
                         <svg class="w-5 h-5 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
                         </svg>
                     </a>
-                    <a href="#api" class="px-8 py-4 glass rounded-xl font-semibold hover:bg-white/10 transition-all
+                    <a href="demo-nl2sql.html" class="px-8 py-4 glass rounded-xl font-semibold hover:bg-white/10 transition-all
                                          flex items-center space-x-2 gradient-border">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
                         </svg>
-                        <span>API Docs</span>
+                        <span>Try NL2SQL</span>
                     </a>
                 </div>
             </div>
@@ -289,10 +392,340 @@
         </div>
     </section>
 
+    <!-- Four-Layer Architecture Section -->
+    <section id="architecture" class="relative py-32 overflow-hidden">
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="text-center mb-16 gsap-reveal">
+                <h2 class="text-4xl md:text-5xl font-bold mb-4">
+                    <span class="gradient-text">Four-Layer Architecture</span>
+                </h2>
+                <p class="text-xl text-gray-400 max-w-2xl mx-auto">
+                    Our knowledge graph spans four semantic layers, enabling intelligent traversal from business concepts to physical data.
+                </p>
+            </div>
+
+            <!-- Interactive Layer Visualization -->
+            <div class="relative gsap-reveal">
+                <div class="glass-strong rounded-3xl p-8 md:p-12">
+                    <!-- SVG Architecture Diagram -->
+                    <svg viewBox="0 0 800 500" class="w-full h-auto" xmlns="http://www.w3.org/2000/svg">
+                        <!-- Background Grid -->
+                        <defs>
+                            <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="1"/>
+                            </pattern>
+                            <linearGradient id="business-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" style="stop-color:#fbbc04"/>
+                                <stop offset="100%" style="stop-color:#f59e0b"/>
+                            </linearGradient>
+                            <linearGradient id="semantic-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" style="stop-color:#34a853"/>
+                                <stop offset="100%" style="stop-color:#22c55e"/>
+                            </linearGradient>
+                            <linearGradient id="logical-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" style="stop-color:#ff694b"/>
+                                <stop offset="100%" style="stop-color:#f97316"/>
+                            </linearGradient>
+                            <linearGradient id="physical-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" style="stop-color:#4285f4"/>
+                                <stop offset="100%" style="stop-color:#3b82f6"/>
+                            </linearGradient>
+                            <filter id="glow">
+                                <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+                                <feMerge>
+                                    <feMergeNode in="coloredBlur"/>
+                                    <feMergeNode in="SourceGraphic"/>
+                                </feMerge>
+                            </filter>
+                        </defs>
+                        <rect width="800" height="500" fill="url(#grid)"/>
+
+                        <!-- Layer Labels -->
+                        <text x="60" y="80" fill="#fbbc04" font-size="14" font-weight="600">BUSINESS LAYER</text>
+                        <text x="60" y="180" fill="#34a853" font-size="14" font-weight="600">SEMANTIC LAYER</text>
+                        <text x="60" y="300" fill="#ff694b" font-size="14" font-weight="600">LOGICAL LAYER</text>
+                        <text x="60" y="420" fill="#4285f4" font-size="14" font-weight="600">PHYSICAL LAYER</text>
+
+                        <!-- Connection Lines (animated) -->
+                        <g class="layer-connection" stroke-width="2" fill="none" opacity="0.4">
+                            <!-- Business to Semantic (Cross-layer) -->
+                            <path d="M300,90 Q350,135 300,170" stroke="#fbbc04"/>
+                            <path d="M400,90 L400,170" stroke="#34a853"/>
+                            <path d="M500,90 Q450,135 500,170" stroke="#34a853"/>
+
+                            <!-- Semantic to Logical (Cross-layer) -->
+                            <path d="M300,200 Q350,250 350,290" stroke="#34a853"/>
+                            <path d="M400,200 L400,290" stroke="#ff694b"/>
+                            <path d="M500,200 Q450,250 450,290" stroke="#ff694b"/>
+
+                            <!-- Logical to Physical (Cross-layer) -->
+                            <path d="M350,330 Q350,375 300,410" stroke="#ff694b"/>
+                            <path d="M400,330 L400,410" stroke="#4285f4"/>
+                            <path d="M450,330 Q450,375 500,410" stroke="#4285f4"/>
+                            <path d="M450,330 Q500,375 600,410" stroke="#4285f4"/>
+                        </g>
+
+                        <!-- Intra-Layer Connection Lines (within same layer) -->
+                        <g stroke-width="2" fill="none" opacity="0.7">
+                            <!-- Business Layer - horizontal connections between nodes -->
+                            <path d="M350,55 C365,30 375,30 390,55" stroke="#fbbc04" stroke-dasharray="4,3">
+                                <animate attributeName="stroke-dashoffset" values="0;-14" dur="2s" repeatCount="indefinite"/>
+                            </path>
+                            <path d="M440,55 C455,30 465,30 480,55" stroke="#fbbc04" stroke-dasharray="4,3">
+                                <animate attributeName="stroke-dashoffset" values="0;-14" dur="2s" repeatCount="indefinite"/>
+                            </path>
+
+                            <!-- Semantic Layer - horizontal connections between nodes -->
+                            <path d="M350,155 C365,125 375,125 390,155" stroke="#34a853" stroke-dasharray="4,3">
+                                <animate attributeName="stroke-dashoffset" values="0;-14" dur="2s" repeatCount="indefinite"/>
+                            </path>
+                            <path d="M440,155 C455,125 465,125 480,155" stroke="#34a853" stroke-dasharray="4,3">
+                                <animate attributeName="stroke-dashoffset" values="0;-14" dur="2s" repeatCount="indefinite"/>
+                            </path>
+
+                            <!-- Logical Layer - horizontal connection between nodes -->
+                            <path d="M400,275 C420,245 440,245 460,275" stroke="#ff694b" stroke-dasharray="4,3">
+                                <animate attributeName="stroke-dashoffset" values="0;-14" dur="2s" repeatCount="indefinite"/>
+                            </path>
+
+                            <!-- Physical Layer - horizontal connections (FK references) -->
+                            <path d="M380,395 C400,360 420,360 440,395" stroke="#4285f4" stroke-dasharray="4,3">
+                                <animate attributeName="stroke-dashoffset" values="0;-14" dur="2s" repeatCount="indefinite"/>
+                            </path>
+                            <path d="M550,395 C570,360 590,360 610,395" stroke="#4285f4" stroke-dasharray="4,3">
+                                <animate attributeName="stroke-dashoffset" values="0;-14" dur="2s" repeatCount="indefinite"/>
+                            </path>
+                        </g>
+
+                        <!-- Intra-layer connection labels (positioned above arcs) -->
+                        <g font-size="9" font-weight="500">
+                            <text x="355" y="25" fill="#fbbc04" opacity="0.9">RELATED_TO</text>
+                            <text x="355" y="120" fill="#34a853" opacity="0.9">REFERENCES</text>
+                            <text x="395" y="240" fill="#ff694b" opacity="0.9">DEPENDS_ON</text>
+                            <text x="390" y="355" fill="#4285f4" opacity="0.9">FOREIGN_KEY</text>
+                        </g>
+
+                        <!-- Business Layer Nodes -->
+                        <g class="layer-node" filter="url(#glow)" @click="selectLayer('business')" style="cursor: pointer;">
+                            <rect x="250" y="55" width="100" height="40" rx="8" fill="url(#business-grad)" opacity="0.9"/>
+                            <text x="300" y="80" text-anchor="middle" fill="white" font-size="12" font-weight="500">Revenue</text>
+                        </g>
+                        <g class="layer-node" filter="url(#glow)" @click="selectLayer('business')" style="cursor: pointer;">
+                            <rect x="360" y="55" width="80" height="40" rx="8" fill="url(#business-grad)" opacity="0.9"/>
+                            <text x="400" y="80" text-anchor="middle" fill="white" font-size="12" font-weight="500">CLV</text>
+                        </g>
+                        <g class="layer-node" filter="url(#glow)" @click="selectLayer('business')" style="cursor: pointer;">
+                            <rect x="450" y="55" width="100" height="40" rx="8" fill="url(#business-grad)" opacity="0.9"/>
+                            <text x="500" y="80" text-anchor="middle" fill="white" font-size="12" font-weight="500">Churn Rate</text>
+                        </g>
+
+                        <!-- Semantic Layer Nodes -->
+                        <g class="layer-node" filter="url(#glow)" @click="selectLayer('semantic')" style="cursor: pointer;">
+                            <rect x="250" y="155" width="100" height="50" rx="8" fill="url(#semantic-grad)" opacity="0.9"/>
+                            <text x="300" y="175" text-anchor="middle" fill="white" font-size="11" font-weight="500">total_revenue</text>
+                            <text x="300" y="192" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-size="9">Metric</text>
+                        </g>
+                        <g class="layer-node" filter="url(#glow)" @click="selectLayer('semantic')" style="cursor: pointer;">
+                            <rect x="360" y="155" width="80" height="50" rx="8" fill="url(#semantic-grad)" opacity="0.9"/>
+                            <text x="400" y="175" text-anchor="middle" fill="white" font-size="11" font-weight="500">clv_score</text>
+                            <text x="400" y="192" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-size="9">Metric</text>
+                        </g>
+                        <g class="layer-node" filter="url(#glow)" @click="selectLayer('semantic')" style="cursor: pointer;">
+                            <rect x="450" y="155" width="100" height="50" rx="8" fill="url(#semantic-grad)" opacity="0.9"/>
+                            <text x="500" y="175" text-anchor="middle" fill="white" font-size="11" font-weight="500">customer_dim</text>
+                            <text x="500" y="192" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-size="9">Dimension</text>
+                        </g>
+
+                        <!-- Logical Layer Nodes -->
+                        <g class="layer-node" filter="url(#glow)" @click="selectLayer('logical')" style="cursor: pointer;">
+                            <rect x="300" y="275" width="100" height="60" rx="8" fill="url(#logical-grad)" opacity="0.9"/>
+                            <text x="350" y="300" text-anchor="middle" fill="white" font-size="11" font-weight="500">fct_orders</text>
+                            <text x="350" y="317" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-size="9">dbt model</text>
+                        </g>
+                        <g class="layer-node" filter="url(#glow)" @click="selectLayer('logical')" style="cursor: pointer;">
+                            <rect x="410" y="275" width="100" height="60" rx="8" fill="url(#logical-grad)" opacity="0.9"/>
+                            <text x="460" y="300" text-anchor="middle" fill="white" font-size="11" font-weight="500">dim_customers</text>
+                            <text x="460" y="317" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-size="9">dbt model</text>
+                        </g>
+
+                        <!-- Physical Layer Nodes -->
+                        <g class="layer-node" filter="url(#glow)" @click="selectLayer('physical')" style="cursor: pointer;">
+                            <rect x="220" y="395" width="160" height="60" rx="8" fill="url(#physical-grad)" opacity="0.9"/>
+                            <text x="300" y="420" text-anchor="middle" fill="white" font-size="11" font-weight="500">analytics.orders</text>
+                            <text x="300" y="437" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-size="9">BigQuery Table</text>
+                        </g>
+                        <g class="layer-node" filter="url(#glow)" @click="selectLayer('physical')" style="cursor: pointer;">
+                            <rect x="390" y="395" width="160" height="60" rx="8" fill="url(#physical-grad)" opacity="0.9"/>
+                            <text x="470" y="420" text-anchor="middle" fill="white" font-size="11" font-weight="500">analytics.customers</text>
+                            <text x="470" y="437" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-size="9">BigQuery Table</text>
+                        </g>
+                        <g class="layer-node" filter="url(#glow)" @click="selectLayer('physical')" style="cursor: pointer;">
+                            <rect x="560" y="395" width="140" height="60" rx="8" fill="url(#physical-grad)" opacity="0.9"/>
+                            <text x="630" y="420" text-anchor="middle" fill="white" font-size="11" font-weight="500">raw.transactions</text>
+                            <text x="630" y="437" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-size="9">BigQuery Table</text>
+                        </g>
+
+                        <!-- Arrow indicator -->
+                        <text x="720" y="250" fill="rgba(255,255,255,0.5)" font-size="24" text-anchor="middle" transform="rotate(90, 720, 250)">Traversal Direction</text>
+                    </svg>
+
+                    <!-- Layer Info Cards -->
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-8">
+                        <div class="p-4 rounded-xl bg-yellow-500/10 border border-yellow-500/30 text-center"
+                             :class="{ 'ring-2 ring-yellow-500': selectedLayer === 'business' }"
+                             @click="selectLayer('business')">
+                            <div class="text-yellow-400 font-bold text-lg mb-1">Business</div>
+                            <div class="text-gray-400 text-sm">Glossary terms, KPIs</div>
+                        </div>
+                        <div class="p-4 rounded-xl bg-green-500/10 border border-green-500/30 text-center"
+                             :class="{ 'ring-2 ring-green-500': selectedLayer === 'semantic' }"
+                             @click="selectLayer('semantic')">
+                            <div class="text-green-400 font-bold text-lg mb-1">Semantic</div>
+                            <div class="text-gray-400 text-sm">Metrics, Dimensions</div>
+                        </div>
+                        <div class="p-4 rounded-xl bg-orange-500/10 border border-orange-500/30 text-center"
+                             :class="{ 'ring-2 ring-orange-500': selectedLayer === 'logical' }"
+                             @click="selectLayer('logical')">
+                            <div class="text-orange-400 font-bold text-lg mb-1">Logical</div>
+                            <div class="text-gray-400 text-sm">dbt models, Views</div>
+                        </div>
+                        <div class="p-4 rounded-xl bg-blue-500/10 border border-blue-500/30 text-center"
+                             :class="{ 'ring-2 ring-blue-500': selectedLayer === 'physical' }"
+                             @click="selectLayer('physical')">
+                            <div class="text-blue-400 font-bold text-lg mb-1">Physical</div>
+                            <div class="text-gray-400 text-sm">Tables, Columns</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Demo Feature Cards -->
+    <section id="demos" class="relative py-32 bg-gradient-to-b from-transparent via-indigo-950/20 to-transparent">
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="text-center mb-16 gsap-reveal">
+                <h2 class="text-4xl md:text-5xl font-bold mb-4">
+                    <span class="gradient-text">Interactive Demos</span>
+                </h2>
+                <p class="text-xl text-gray-400 max-w-2xl mx-auto">
+                    Experience the power of knowledge graphs through our interactive demonstrations.
+                </p>
+            </div>
+
+            <!-- Demo Cards Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8 gsap-reveal">
+                <!-- NL2SQL Demo Card -->
+                <a href="demo-nl2sql.html" class="demo-card glass-strong rounded-2xl p-8 block group">
+                    <div class="flex items-start space-x-6">
+                        <div class="demo-card-icon w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center flex-shrink-0">
+                            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                            </svg>
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="text-2xl font-bold mb-2 group-hover:text-indigo-400 transition-colors">NL2SQL Context Generation</h3>
+                            <p class="text-gray-400 mb-4">Transform natural language questions into SQL-ready context packages through intelligent graph traversal.</p>
+                            <div class="flex flex-wrap gap-2">
+                                <span class="px-3 py-1 rounded-full text-xs bg-indigo-500/20 text-indigo-300">7-Step Traversal</span>
+                                <span class="px-3 py-1 rounded-full text-xs bg-purple-500/20 text-purple-300">Context Packages</span>
+                                <span class="px-3 py-1 rounded-full text-xs bg-pink-500/20 text-pink-300">Multi-format Output</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-6 pt-6 border-t border-white/10 flex items-center justify-between">
+                        <span class="text-sm text-gray-500">Click to explore</span>
+                        <svg class="w-5 h-5 text-gray-500 group-hover:text-white group-hover:translate-x-2 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                        </svg>
+                    </div>
+                </a>
+
+                <!-- Entity Similarity Demo Card -->
+                <a href="demo-similarity.html" class="demo-card glass-strong rounded-2xl p-8 block group">
+                    <div class="flex items-start space-x-6">
+                        <div class="demo-card-icon w-16 h-16 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-600 flex items-center justify-center flex-shrink-0">
+                            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
+                            </svg>
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="text-2xl font-bold mb-2 group-hover:text-purple-400 transition-colors">Entity Similarity Discovery</h3>
+                            <p class="text-gray-400 mb-4">Find similar entities using name, schema, and lineage-based similarity detection algorithms.</p>
+                            <div class="flex flex-wrap gap-2">
+                                <span class="px-3 py-1 rounded-full text-xs bg-purple-500/20 text-purple-300">Multi-signal Scoring</span>
+                                <span class="px-3 py-1 rounded-full text-xs bg-pink-500/20 text-pink-300">Duplicate Detection</span>
+                                <span class="px-3 py-1 rounded-full text-xs bg-indigo-500/20 text-indigo-300">Cross-source</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-6 pt-6 border-t border-white/10 flex items-center justify-between">
+                        <span class="text-sm text-gray-500">Click to explore</span>
+                        <svg class="w-5 h-5 text-gray-500 group-hover:text-white group-hover:translate-x-2 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                        </svg>
+                    </div>
+                </a>
+
+                <!-- Lineage Explorer Demo Card -->
+                <a href="demo-lineage.html" class="demo-card glass-strong rounded-2xl p-8 block group">
+                    <div class="flex items-start space-x-6">
+                        <div class="demo-card-icon w-16 h-16 rounded-2xl bg-gradient-to-br from-pink-500 to-red-600 flex items-center justify-center flex-shrink-0">
+                            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2"/>
+                            </svg>
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="text-2xl font-bold mb-2 group-hover:text-pink-400 transition-colors">Interactive Lineage Explorer</h3>
+                            <p class="text-gray-400 mb-4">Trace data lineage upstream and downstream with impact analysis and path visualization.</p>
+                            <div class="flex flex-wrap gap-2">
+                                <span class="px-3 py-1 rounded-full text-xs bg-pink-500/20 text-pink-300">Bidirectional</span>
+                                <span class="px-3 py-1 rounded-full text-xs bg-red-500/20 text-red-300">Impact Analysis</span>
+                                <span class="px-3 py-1 rounded-full text-xs bg-orange-500/20 text-orange-300">Path Discovery</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-6 pt-6 border-t border-white/10 flex items-center justify-between">
+                        <span class="text-sm text-gray-500">Click to explore</span>
+                        <svg class="w-5 h-5 text-gray-500 group-hover:text-white group-hover:translate-x-2 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                        </svg>
+                    </div>
+                </a>
+
+                <!-- Layer Dashboard Demo Card -->
+                <a href="demo-layers.html" class="demo-card glass-strong rounded-2xl p-8 block group">
+                    <div class="flex items-start space-x-6">
+                        <div class="demo-card-icon w-16 h-16 rounded-2xl bg-gradient-to-br from-green-500 to-teal-600 flex items-center justify-center flex-shrink-0">
+                            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
+                            </svg>
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="text-2xl font-bold mb-2 group-hover:text-green-400 transition-colors">Layer Overview Dashboard</h3>
+                            <p class="text-gray-400 mb-4">Explore all four semantic layers with entity counts, cross-layer statistics, and relationship insights.</p>
+                            <div class="flex flex-wrap gap-2">
+                                <span class="px-3 py-1 rounded-full text-xs bg-green-500/20 text-green-300">Layer Stats</span>
+                                <span class="px-3 py-1 rounded-full text-xs bg-teal-500/20 text-teal-300">Entity Browser</span>
+                                <span class="px-3 py-1 rounded-full text-xs bg-cyan-500/20 text-cyan-300">Cross-layer Links</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-6 pt-6 border-t border-white/10 flex items-center justify-between">
+                        <span class="text-sm text-gray-500">Click to explore</span>
+                        <svg class="w-5 h-5 text-gray-500 group-hover:text-white group-hover:translate-x-2 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                        </svg>
+                    </div>
+                </a>
+            </div>
+        </div>
+    </section>
+
     <!-- Live Graph Visualization -->
     <section id="explore" class="relative py-32">
         <div class="max-w-7xl mx-auto px-6">
-            <div class="text-center mb-16 reveal">
+            <div class="text-center mb-16 gsap-reveal">
                 <h2 class="text-4xl md:text-5xl font-bold mb-4">
                     <span class="gradient-text">Live Graph Visualization</span>
                 </h2>
@@ -302,7 +735,7 @@
             </div>
 
             <!-- Graph Container -->
-            <div class="glass-strong rounded-2xl p-6 reveal">
+            <div class="glass-strong rounded-2xl p-6 gsap-reveal">
                 <div class="flex flex-wrap gap-4 mb-6">
                     <!-- Entity Type Filters -->
                     <template x-for="type in entityTypes" :key="type.name">
@@ -340,9 +773,9 @@
     </section>
 
     <!-- Entity Explorer -->
-    <section class="relative py-32 bg-gradient-to-b from-transparent via-indigo-950/20 to-transparent">
+    <section class="relative py-32 bg-gradient-to-b from-transparent via-purple-950/20 to-transparent">
         <div class="max-w-7xl mx-auto px-6">
-            <div class="text-center mb-16 reveal">
+            <div class="text-center mb-16 gsap-reveal">
                 <h2 class="text-4xl md:text-5xl font-bold mb-4">
                     <span class="gradient-text">Entity Explorer</span>
                 </h2>
@@ -352,7 +785,7 @@
             </div>
 
             <!-- Entity Cards Grid -->
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 reveal">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 gsap-reveal">
                 <template x-for="entity in entities.slice(0, displayLimit)" :key="entity.id">
                     <div class="glass-strong rounded-2xl p-6 card-hover cursor-pointer"
                          @click="showEntityDetail(entity)">
@@ -398,162 +831,10 @@
         </div>
     </section>
 
-    <!-- Lineage Explorer -->
-    <section id="lineage" class="relative py-32">
-        <div class="max-w-7xl mx-auto px-6">
-            <div class="text-center mb-16 reveal">
-                <h2 class="text-4xl md:text-5xl font-bold mb-4">
-                    <span class="gradient-text">Lineage Explorer</span>
-                </h2>
-                <p class="text-xl text-gray-400 max-w-2xl mx-auto">
-                    Trace data lineage upstream and downstream to understand data flow.
-                </p>
-            </div>
-
-            <div class="glass-strong rounded-2xl p-8 reveal">
-                <!-- Lineage Search -->
-                <div class="flex flex-col md:flex-row gap-4 mb-8">
-                    <div class="flex-1 relative">
-                        <input type="text"
-                               x-model="lineageQuery"
-                               @keyup.enter="searchLineage()"
-                               placeholder="Enter entity ID or name..."
-                               class="w-full px-6 py-4 bg-black/30 border border-white/10 rounded-xl text-white placeholder-gray-500
-                                      focus:outline-none focus:border-indigo-500 search-input transition-all">
-                        <svg class="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                        </svg>
-                    </div>
-                    <div class="flex gap-2">
-                        <button @click="searchLineage('upstream')"
-                                class="px-6 py-4 bg-blue-600/20 border border-blue-500/30 rounded-xl font-medium hover:bg-blue-600/30 transition-all">
-                            <span class="flex items-center space-x-2">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 10l7-7m0 0l7 7m-7-7v18"/>
-                                </svg>
-                                <span>Upstream</span>
-                            </span>
-                        </button>
-                        <button @click="searchLineage('downstream')"
-                                class="px-6 py-4 bg-purple-600/20 border border-purple-500/30 rounded-xl font-medium hover:bg-purple-600/30 transition-all">
-                            <span class="flex items-center space-x-2">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"/>
-                                </svg>
-                                <span>Downstream</span>
-                            </span>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Lineage Results -->
-                <div x-show="lineageResults.length > 0" class="space-y-4">
-                    <div class="flex items-center justify-between mb-4">
-                        <span class="text-sm text-gray-400">Found <span x-text="lineageResults.length"></span> related entities</span>
-                    </div>
-                    <template x-for="(item, idx) in lineageResults" :key="idx">
-                        <div class="flex items-center space-x-4 p-4 bg-black/20 rounded-xl hover:bg-black/30 transition-all cursor-pointer"
-                             @click="showEntityDetail(item.entity)">
-                            <div class="flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center"
-                                 :class="item.direction === 'upstream' ? 'bg-blue-500/30' : 'bg-purple-500/30'">
-                                <span class="text-sm font-bold" x-text="item.depth"></span>
-                            </div>
-                            <div class="flex-shrink-0">
-                                <svg x-show="item.direction === 'upstream'" class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 10l7-7m0 0l7 7m-7-7v18"/>
-                                </svg>
-                                <svg x-show="item.direction === 'downstream'" class="w-5 h-5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"/>
-                                </svg>
-                            </div>
-                            <div class="flex-1 min-w-0">
-                                <div class="font-medium truncate" x-text="item.entity?.name || item.entity?.canonical_id || item.entity?.id || 'Unknown'"></div>
-                                <div class="text-sm text-gray-500" x-text="item.entity?.entity_type || item.entity?.type || 'unknown'"></div>
-                            </div>
-                            <div class="text-sm text-gray-400 px-2 py-1 rounded bg-black/20" x-text="item.relationship"></div>
-                        </div>
-                    </template>
-                </div>
-
-                <div x-show="lineageResults.length === 0 && lineageSearched" class="text-center py-12 text-gray-500">
-                    <svg class="w-12 h-12 mx-auto mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                    </svg>
-                    No lineage found for "<span x-text="lineageQuery"></span>". Try searching for a different entity ID.
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Search Section -->
-    <section id="search" class="relative py-32 bg-gradient-to-b from-transparent via-purple-950/20 to-transparent">
-        <div class="max-w-7xl mx-auto px-6">
-            <div class="text-center mb-16 reveal">
-                <h2 class="text-4xl md:text-5xl font-bold mb-4">
-                    <span class="gradient-text">Powerful Search</span>
-                </h2>
-                <p class="text-xl text-gray-400 max-w-2xl mx-auto">
-                    Full-text search across all entities, descriptions, and metadata.
-                </p>
-            </div>
-
-            <div class="max-w-3xl mx-auto reveal">
-                <!-- Search Input -->
-                <div class="relative mb-8">
-                    <input type="text"
-                           x-model="searchQuery"
-                           @input.debounce.300ms="performSearch()"
-                           placeholder="Search entities, tables, columns, glossary terms..."
-                           class="w-full px-8 py-6 text-xl bg-black/40 border border-white/10 rounded-2xl text-white placeholder-gray-500
-                                  focus:outline-none focus:border-indigo-500 search-input transition-all">
-                    <div class="absolute right-6 top-1/2 -translate-y-1/2 flex items-center space-x-4">
-                        <span x-show="searching" class="animate-spin">
-                            <svg class="w-6 h-6 text-indigo-500" fill="none" viewBox="0 0 24 24">
-                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                            </svg>
-                        </span>
-                        <svg x-show="!searching" class="w-6 h-6 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                        </svg>
-                    </div>
-                </div>
-
-                <!-- Search Results -->
-                <div class="space-y-4" x-show="searchResults.length > 0">
-                    <template x-for="result in searchResults" :key="result.id">
-                        <div class="glass-strong rounded-xl p-6 card-hover cursor-pointer"
-                             @click="showEntityDetail(result)">
-                            <div class="flex items-start space-x-4">
-                                <div class="flex-shrink-0 w-12 h-12 rounded-xl flex items-center justify-center"
-                                     :style="`background-color: ${getEntityColor(result.type)}20`">
-                                    <span class="text-2xl" x-text="getEntityIcon(result.type)"></span>
-                                </div>
-                                <div class="flex-1 min-w-0">
-                                    <div class="flex items-center space-x-2 mb-1">
-                                        <span class="font-semibold text-lg" x-text="result.name || result.id"></span>
-                                        <span class="px-2 py-0.5 rounded text-xs"
-                                              :style="`background-color: ${getEntityColor(result.type)}20; color: ${getEntityColor(result.type)}`"
-                                              x-text="result.type"></span>
-                                    </div>
-                                    <p class="text-sm text-gray-400 line-clamp-2" x-text="result.description || result.id"></p>
-                                </div>
-                            </div>
-                        </div>
-                    </template>
-                </div>
-
-                <div x-show="searchQuery && searchResults.length === 0 && !searching" class="text-center py-12 text-gray-500">
-                    No results found for "<span x-text="searchQuery"></span>"
-                </div>
-            </div>
-        </div>
-    </section>
-
     <!-- API Playground -->
     <section id="api" class="relative py-32">
         <div class="max-w-7xl mx-auto px-6">
-            <div class="text-center mb-16 reveal">
+            <div class="text-center mb-16 gsap-reveal">
                 <h2 class="text-4xl md:text-5xl font-bold mb-4">
                     <span class="gradient-text">API Playground</span>
                 </h2>
@@ -562,7 +843,7 @@
                 </p>
             </div>
 
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 reveal">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 gsap-reveal">
                 <!-- Endpoint Selector -->
                 <div class="glass-strong rounded-2xl p-6">
                     <h3 class="text-xl font-semibold mb-6">Available Endpoints</h3>
@@ -612,17 +893,51 @@
     <!-- Footer -->
     <footer class="relative py-16 border-t border-white/5">
         <div class="max-w-7xl mx-auto px-6">
-            <div class="flex flex-col md:flex-row items-center justify-between">
-                <div class="flex items-center space-x-3 mb-4 md:mb-0">
-                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
-                        </svg>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-12 mb-12">
+                <!-- Brand -->
+                <div class="md:col-span-2">
+                    <div class="flex items-center space-x-3 mb-4">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                            </svg>
+                        </div>
+                        <span class="text-xl font-bold">Context Engine</span>
                     </div>
-                    <span class="text-xl font-bold">Knowledge Graph Explorer</span>
+                    <p class="text-gray-400 max-w-md">
+                        Transform your data infrastructure into an intelligent knowledge graph with four-layer semantic architecture.
+                    </p>
                 </div>
+
+                <!-- Quick Links -->
+                <div>
+                    <h4 class="font-semibold mb-4 text-gray-300">Quick Links</h4>
+                    <ul class="space-y-2">
+                        <li><a href="#architecture" class="text-gray-500 hover:text-white transition-colors">Architecture</a></li>
+                        <li><a href="#demos" class="text-gray-500 hover:text-white transition-colors">Demos</a></li>
+                        <li><a href="#explore" class="text-gray-500 hover:text-white transition-colors">Explore</a></li>
+                        <li><a href="#api" class="text-gray-500 hover:text-white transition-colors">API</a></li>
+                    </ul>
+                </div>
+
+                <!-- Demo Pages -->
+                <div>
+                    <h4 class="font-semibold mb-4 text-gray-300">Interactive Demos</h4>
+                    <ul class="space-y-2">
+                        <li><a href="demo-nl2sql.html" class="text-indigo-400 hover:text-indigo-300 transition-colors">NL2SQL Context</a></li>
+                        <li><a href="demo-similarity.html" class="text-purple-400 hover:text-purple-300 transition-colors">Entity Similarity</a></li>
+                        <li><a href="demo-lineage.html" class="text-pink-400 hover:text-pink-300 transition-colors">Lineage Explorer</a></li>
+                        <li><a href="demo-layers.html" class="text-green-400 hover:text-green-300 transition-colors">Layer Dashboard</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="border-t border-white/5 pt-8 flex flex-col md:flex-row items-center justify-between">
                 <div class="text-gray-500 text-sm">
-                    Built with FastAPI, Neo4j, and Alpine.js
+                    Built with FastAPI, Neo4j, Alpine.js, and GSAP
+                </div>
+                <div class="flex items-center space-x-4 mt-4 md:mt-0">
+                    <span class="text-gray-500 text-sm">Powered by Knowledge Graphs</span>
                 </div>
             </div>
         </div>
@@ -681,20 +996,40 @@
     </div>
 
     <script>
-        function app() {
+        // Register GSAP ScrollTrigger
+        gsap.registerPlugin(ScrollTrigger);
+
+        function landingApp() {
             return {
                 // Connection state
                 connected: false,
                 apiBase: 'http://localhost:8000/api/v1',
+                mobileMenuOpen: false,
 
                 // Statistics
                 stats: {
                     entities: 0,
                     relationships: 0,
-                    sources: 0
+                    sources: 0,
+                    layers: 4
+                },
+                animatedStats: {
+                    entities: 0,
+                    relationships: 0,
+                    sources: 0,
+                    layers: 0
                 },
 
-                // Entity types (using source names as keys)
+                // Typing effect
+                typedText: '',
+                showCursor: true,
+                typingPhrases: ['Knowledge', 'Intelligence', 'Context', 'Insights'],
+                currentPhraseIndex: 0,
+
+                // Layer selection
+                selectedLayer: null,
+
+                // Entity types
                 entityTypes: [
                     { name: 'bigquery', label: 'BigQuery', color: '#4285f4' },
                     { name: 'dbt', label: 'dbt', color: '#ff694b' },
@@ -709,6 +1044,7 @@
                 graphNodes: [],
                 graphEdges: [],
                 network: null,
+                heroNetwork: null,
                 edgesDataSet: null,
                 sourceCounts: { bigquery: 0, dbt: 0, dataplex: 0, glossary: 0, dataform: 0 },
 
@@ -717,16 +1053,6 @@
                 entitiesPage: 1,
                 displayLimit: 9,
                 loadingMore: false,
-
-                // Lineage
-                lineageQuery: '',
-                lineageResults: [],
-                lineageSearched: false,
-
-                // Search
-                searchQuery: '',
-                searchResults: [],
-                searching: false,
 
                 // Modal
                 showModal: false,
@@ -739,7 +1065,7 @@
                     { method: 'GET', path: '/entities', description: 'List all entities' },
                     { method: 'GET', path: '/entities?type=BIGQUERY_TABLE', description: 'Filter by type' },
                     { method: 'GET', path: '/search?q=customer', description: 'Search entities' },
-                    { method: 'GET', path: '/glossary/terms', description: 'Glossary terms' },
+                    { method: 'POST', path: '/context/generate', description: 'Generate NL2SQL context' },
                 ],
                 selectedEndpoint: null,
                 apiResponse: '',
@@ -748,8 +1074,11 @@
                     // Check API connection and load data
                     await this.checkConnection();
 
-                    // Initialize scroll animations
+                    // Initialize animations
+                    this.initTypingEffect();
                     this.initScrollAnimations();
+                    this.initHeroGraph();
+                    this.animateStats();
                 },
 
                 async checkConnection() {
@@ -757,7 +1086,6 @@
                         const response = await fetch(`${this.apiBase}/health/`);
                         this.connected = response.ok;
                         if (this.connected) {
-                            // Load real data
                             await this.loadStats();
                             await this.loadEntities();
                             await this.loadGraphData();
@@ -770,15 +1098,17 @@
                 },
 
                 loadDemoData() {
-                    // Demo data when API is not available
-                    this.stats = { entities: 764, relationships: 470, sources: 4 };
+                    this.stats = { entities: 764, relationships: 1247, sources: 4, layers: 4 };
                     this.entities = [
-                        { id: 'bigquery:project.dataset.customers', type: 'BIGQUERY_TABLE', name: 'customers', description: 'Customer master data', source_plugin: 'BigQuery' },
-                        { id: 'dbt:analytics.stg_customers', type: 'DBT_MODEL', name: 'stg_customers', description: 'Staged customer data', source_plugin: 'dbt' },
-                        { id: 'bigquery:project.dataset.orders', type: 'BIGQUERY_TABLE', name: 'orders', description: 'Order transactions', source_plugin: 'BigQuery' },
-                        { id: 'dbt:analytics.fct_orders', type: 'DBT_MODEL', name: 'fct_orders', description: 'Order fact table', source_plugin: 'dbt' },
-                        { id: 'glossary:customer_lifetime_value', type: 'GLOSSARY', name: 'Customer Lifetime Value', description: 'Total revenue from a customer', source_plugin: 'Glossary' },
-                        { id: 'dbt:analytics.dim_customers', type: 'DBT_MODEL', name: 'dim_customers', description: 'Customer dimension', source_plugin: 'dbt' },
+                        { id: 'bigquery:project.dataset.customers', type: 'BIGQUERY_TABLE', name: 'customers', description: 'Customer master data with demographics and contact information', source_plugin: 'BigQuery' },
+                        { id: 'dbt:analytics.stg_customers', type: 'DBT_MODEL', name: 'stg_customers', description: 'Staged customer data with standardized fields', source_plugin: 'dbt' },
+                        { id: 'bigquery:project.dataset.orders', type: 'BIGQUERY_TABLE', name: 'orders', description: 'Order transactions with line items and totals', source_plugin: 'BigQuery' },
+                        { id: 'dbt:analytics.fct_orders', type: 'DBT_MODEL', name: 'fct_orders', description: 'Order fact table with calculated metrics', source_plugin: 'dbt' },
+                        { id: 'glossary:customer_lifetime_value', type: 'GLOSSARY', name: 'Customer Lifetime Value', description: 'Total revenue expected from a customer over their lifetime', source_plugin: 'Glossary' },
+                        { id: 'dbt:analytics.dim_customers', type: 'DBT_MODEL', name: 'dim_customers', description: 'Customer dimension with enriched attributes', source_plugin: 'dbt' },
+                        { id: 'glossary:revenue', type: 'GLOSSARY', name: 'Revenue', description: 'Total monetary value of sales transactions', source_plugin: 'Glossary' },
+                        { id: 'dataplex:catalog.products', type: 'DATAPLEX_ENTRY', name: 'products', description: 'Product catalog with pricing and categories', source_plugin: 'Dataplex' },
+                        { id: 'dbt:analytics.dim_products', type: 'DBT_MODEL', name: 'dim_products', description: 'Product dimension with hierarchies', source_plugin: 'dbt' },
                     ];
                     this.entityCounts = { 'BIGQUERY_TABLE': 44, 'DBT_MODEL': 720, 'DATAPLEX_ENTRY': 0, 'GLOSSARY': 0, 'DATAFORM_TABLE': 0 };
                     this.loadDemoGraph();
@@ -786,14 +1116,16 @@
 
                 loadDemoGraph() {
                     this.graphNodes = [
-                        { id: 1, label: 'customers', color: '#4285f4', group: 'BIGQUERY_TABLE' },
-                        { id: 2, label: 'stg_customers', color: '#ff694b', group: 'DBT_MODEL' },
-                        { id: 3, label: 'dim_customers', color: '#ff694b', group: 'DBT_MODEL' },
-                        { id: 4, label: 'orders', color: '#4285f4', group: 'BIGQUERY_TABLE' },
-                        { id: 5, label: 'stg_orders', color: '#ff694b', group: 'DBT_MODEL' },
-                        { id: 6, label: 'fct_orders', color: '#ff694b', group: 'DBT_MODEL' },
-                        { id: 7, label: 'products', color: '#4285f4', group: 'BIGQUERY_TABLE' },
-                        { id: 8, label: 'stg_products', color: '#ff694b', group: 'DBT_MODEL' },
+                        { id: 1, label: 'customers', color: '#4285f4', group: 'bigquery' },
+                        { id: 2, label: 'stg_customers', color: '#ff694b', group: 'dbt' },
+                        { id: 3, label: 'dim_customers', color: '#ff694b', group: 'dbt' },
+                        { id: 4, label: 'orders', color: '#4285f4', group: 'bigquery' },
+                        { id: 5, label: 'stg_orders', color: '#ff694b', group: 'dbt' },
+                        { id: 6, label: 'fct_orders', color: '#ff694b', group: 'dbt' },
+                        { id: 7, label: 'products', color: '#4285f4', group: 'bigquery' },
+                        { id: 8, label: 'stg_products', color: '#ff694b', group: 'dbt' },
+                        { id: 9, label: 'CLV', color: '#fbbc04', group: 'glossary' },
+                        { id: 10, label: 'Revenue', color: '#fbbc04', group: 'glossary' },
                     ];
                     this.graphEdges = [
                         { from: 1, to: 2, label: 'SOURCES' },
@@ -803,7 +1135,10 @@
                         { from: 3, to: 6, label: 'DEPENDS_ON' },
                         { from: 7, to: 8, label: 'SOURCES' },
                         { from: 8, to: 6, label: 'DEPENDS_ON' },
+                        { from: 9, to: 3, label: 'IMPLEMENTS' },
+                        { from: 10, to: 6, label: 'IMPLEMENTS' },
                     ];
+                    this.sourceCounts = { bigquery: 3, dbt: 5, glossary: 2, dataplex: 0, dataform: 0 };
                     this.initNetwork();
                 },
 
@@ -811,13 +1146,13 @@
                     try {
                         const response = await fetch(`${this.apiBase}/statistics/`);
                         const data = await response.json();
-                        // API returns source_system_counts with entity counts
                         const totalEntities = Object.values(data.source_system_counts || {}).reduce((a, b) => a + b, 0);
                         const totalSources = Object.keys(data.source_system_counts || {}).length;
                         this.stats = {
                             entities: totalEntities || data.total_entities || 0,
                             relationships: data.total_relationships || 0,
-                            sources: totalSources || 0
+                            sources: totalSources || 0,
+                            layers: 4
                         };
                         this.entityCounts = data.entity_counts || {};
                     } catch (e) {
@@ -829,7 +1164,6 @@
                     try {
                         const response = await fetch(`${this.apiBase}/entities/?limit=50`);
                         const data = await response.json();
-                        // API returns {entities: [...], total: N}
                         this.entities = (data.entities || data.items || []).map(e => ({
                             id: e.canonical_id || e.id,
                             type: e.entity_type || e.type || 'unknown',
@@ -847,13 +1181,9 @@
                         const response = await fetch(`${this.apiBase}/statistics/graph?limit=150`);
                         const data = await response.json();
 
-                        // Create node ID mapping (string ID -> numeric ID for vis.js)
                         const nodeIdMap = new Map();
-
-                        // Count nodes by source for filters
                         const sourceCounts = { bigquery: 0, dbt: 0, dataplex: 0, glossary: 0, dataform: 0 };
 
-                        // Build nodes from API response
                         this.graphNodes = (data.nodes || []).map((node, i) => {
                             const numericId = i + 1;
                             nodeIdMap.set(node.id, numericId);
@@ -872,10 +1202,8 @@
                             };
                         });
 
-                        // Update filter counts
                         this.sourceCounts = sourceCounts;
 
-                        // Build edges from API response
                         this.graphEdges = (data.edges || []).map(edge => {
                             const fromId = nodeIdMap.get(edge.source);
                             const toId = nodeIdMap.get(edge.target);
@@ -890,12 +1218,73 @@
                             return null;
                         }).filter(e => e !== null);
 
-                        console.log(`Loaded ${this.graphNodes.length} nodes and ${this.graphEdges.length} edges`);
-                        console.log('Source counts:', sourceCounts);
                         this.initNetwork();
                     } catch (e) {
                         console.error('Failed to load graph:', e);
                     }
+                },
+
+                initHeroGraph() {
+                    const container = document.getElementById('hero-graph');
+                    if (!container) return;
+
+                    // Create a simple animated background graph
+                    const heroNodes = [];
+                    const heroEdges = [];
+                    const colors = ['#667eea', '#764ba2', '#f093fb', '#4285f4', '#ff694b', '#34a853'];
+
+                    for (let i = 0; i < 20; i++) {
+                        heroNodes.push({
+                            id: i,
+                            label: '',
+                            color: colors[Math.floor(Math.random() * colors.length)],
+                            size: Math.random() * 10 + 5
+                        });
+                    }
+
+                    for (let i = 0; i < 25; i++) {
+                        heroEdges.push({
+                            from: Math.floor(Math.random() * 20),
+                            to: Math.floor(Math.random() * 20)
+                        });
+                    }
+
+                    const nodes = new vis.DataSet(heroNodes);
+                    const edges = new vis.DataSet(heroEdges.map((e, idx) => ({
+                        ...e,
+                        id: idx,
+                        color: { color: 'rgba(255,255,255,0.1)' }
+                    })));
+
+                    const options = {
+                        nodes: {
+                            shape: 'dot',
+                            font: { size: 0 },
+                            borderWidth: 0,
+                            shadow: true
+                        },
+                        edges: {
+                            width: 1,
+                            smooth: { type: 'continuous' }
+                        },
+                        physics: {
+                            enabled: true,
+                            stabilization: false,
+                            barnesHut: {
+                                gravitationalConstant: -500,
+                                springLength: 200,
+                                springConstant: 0.01
+                            }
+                        },
+                        interaction: {
+                            dragNodes: false,
+                            dragView: false,
+                            zoomView: false,
+                            selectable: false
+                        }
+                    };
+
+                    this.heroNetwork = new vis.Network(container, { nodes, edges }, options);
                 },
 
                 initNetwork() {
@@ -905,14 +1294,13 @@
                     const nodes = new vis.DataSet(this.graphNodes);
                     const edgesData = this.graphEdges.map((e, idx) => ({
                         ...e,
-                        id: idx, // Ensure consistent IDs
+                        id: idx,
                         arrows: 'to',
                         color: { color: '#ffffff20', hover: '#ffffff50' },
                         font: { color: '#ffffff50', size: 10 }
                     }));
                     const edges = new vis.DataSet(edgesData);
 
-                    // Store reference for click handler
                     this.edgesDataSet = edges;
 
                     const options = {
@@ -942,16 +1330,12 @@
 
                     this.network = new vis.Network(container, { nodes, edges }, options);
 
-                    // Click handler for nodes
                     this.network.on('click', async (params) => {
                         if (params.nodes.length > 0) {
                             const nodeId = params.nodes[0];
                             const node = this.graphNodes.find(n => n.id === nodeId);
                             if (node) {
-                                // First try to find in local entities
                                 let entity = this.entities.find(e => e.id === node.entityId);
-
-                                // If not found locally, fetch from API or create from node data
                                 if (!entity) {
                                     try {
                                         const response = await fetch(`${this.apiBase}/entities/${encodeURIComponent(node.entityId)}`);
@@ -967,10 +1351,8 @@
                                             };
                                         }
                                     } catch (e) {
-                                        console.log('Could not fetch entity details, using node data');
+                                        console.log('Could not fetch entity details');
                                     }
-
-                                    // Fallback: create entity from node data
                                     if (!entity) {
                                         entity = {
                                             id: node.entityId,
@@ -982,41 +1364,11 @@
                                         };
                                     }
                                 }
-
                                 this.showEntityDetail(entity);
-                            }
-                        }
-                        // Handle edge clicks
-                        else if (params.edges.length > 0) {
-                            const edgeId = params.edges[0];
-                            // Get edge data from the stored DataSet
-                            const edgeData = this.edgesDataSet ? this.edgesDataSet.get(edgeId) : null;
-                            const edge = edgeData || this.graphEdges.find(e => e.id === edgeId);
-
-                            if (edge) {
-                                const sourceNode = this.graphNodes.find(n => n.id === edge.from);
-                                const targetNode = this.graphNodes.find(n => n.id === edge.to);
-
-                                // Show edge details in a modal
-                                this.selectedEntity = {
-                                    id: `${sourceNode?.label || 'Unknown'} -> ${targetNode?.label || 'Unknown'}`,
-                                    type: 'RELATIONSHIP',
-                                    name: edge.label || edge.title || 'Relationship',
-                                    description: `Relationship from "${sourceNode?.label || 'Unknown'}" to "${targetNode?.label || 'Unknown'}"`,
-                                    properties: {
-                                        relationship_type: edge.label || edge.title,
-                                        source_entity: sourceNode?.entityId || sourceNode?.label,
-                                        target_entity: targetNode?.entityId || targetNode?.label,
-                                        source_type: sourceNode?.nodeType || sourceNode?.source,
-                                        target_type: targetNode?.nodeType || targetNode?.source
-                                    }
-                                };
-                                this.showModal = true;
                             }
                         }
                     });
 
-                    // Double-click to focus on a node
                     this.network.on('doubleClick', (params) => {
                         if (params.nodes.length > 0) {
                             this.network.focus(params.nodes[0], {
@@ -1025,6 +1377,79 @@
                             });
                         }
                     });
+                },
+
+                initTypingEffect() {
+                    const typeText = (text, index = 0) => {
+                        if (index < text.length) {
+                            this.typedText = text.substring(0, index + 1);
+                            setTimeout(() => typeText(text, index + 1), 100);
+                        } else {
+                            // Pause then delete
+                            setTimeout(() => deleteText(text), 2000);
+                        }
+                    };
+
+                    const deleteText = (text) => {
+                        if (this.typedText.length > 0) {
+                            this.typedText = this.typedText.slice(0, -1);
+                            setTimeout(() => deleteText(text), 50);
+                        } else {
+                            // Move to next phrase
+                            this.currentPhraseIndex = (this.currentPhraseIndex + 1) % this.typingPhrases.length;
+                            setTimeout(() => typeText(this.typingPhrases[this.currentPhraseIndex]), 500);
+                        }
+                    };
+
+                    typeText(this.typingPhrases[0]);
+                },
+
+                initScrollAnimations() {
+                    // Animate elements with gsap-reveal class
+                    gsap.utils.toArray('.gsap-reveal').forEach((elem) => {
+                        gsap.fromTo(elem,
+                            { opacity: 0, y: 40 },
+                            {
+                                opacity: 1,
+                                y: 0,
+                                duration: 0.8,
+                                ease: 'power2.out',
+                                scrollTrigger: {
+                                    trigger: elem,
+                                    start: 'top 85%',
+                                    toggleActions: 'play none none reverse'
+                                }
+                            }
+                        );
+                    });
+                },
+
+                animateStats() {
+                    // Animate counters with GSAP
+                    const targets = { ...this.animatedStats };
+
+                    gsap.to(targets, {
+                        entities: this.stats.entities,
+                        relationships: this.stats.relationships,
+                        sources: this.stats.sources,
+                        layers: this.stats.layers,
+                        duration: 2,
+                        ease: 'power2.out',
+                        onUpdate: () => {
+                            this.animatedStats.entities = Math.round(targets.entities);
+                            this.animatedStats.relationships = Math.round(targets.relationships);
+                            this.animatedStats.sources = Math.round(targets.sources);
+                            this.animatedStats.layers = Math.round(targets.layers);
+                        },
+                        scrollTrigger: {
+                            trigger: '.counter-value',
+                            start: 'top 80%'
+                        }
+                    });
+                },
+
+                selectLayer(layer) {
+                    this.selectedLayer = this.selectedLayer === layer ? null : layer;
                 },
 
                 resetGraph() {
@@ -1042,81 +1467,6 @@
                     }
                 },
 
-                async searchLineage(direction = 'both') {
-                    if (!this.lineageQuery) return;
-
-                    this.lineageSearched = true;
-                    this.lineageResults = [];
-
-                    try {
-                        const entityId = encodeURIComponent(this.lineageQuery);
-
-                        if (direction === 'both' || direction === 'upstream') {
-                            const upstreamResponse = await fetch(`${this.apiBase}/lineage/${entityId}/upstream?depth=3`);
-                            if (upstreamResponse.ok) {
-                                const upstreamData = await upstreamResponse.json();
-                                const upstreamResults = (upstreamData.lineage || upstreamData.entities || upstreamData || []).map(item => ({
-                                    entity: item.entity || item,
-                                    depth: item.depth || item.distance || 1,
-                                    relationship: item.relationship || item.relation_type || 'UPSTREAM',
-                                    direction: 'upstream'
-                                }));
-                                this.lineageResults = [...this.lineageResults, ...upstreamResults];
-                            }
-                        }
-
-                        if (direction === 'both' || direction === 'downstream') {
-                            const downstreamResponse = await fetch(`${this.apiBase}/lineage/${entityId}/downstream?depth=3`);
-                            if (downstreamResponse.ok) {
-                                const downstreamData = await downstreamResponse.json();
-                                const downstreamResults = (downstreamData.lineage || downstreamData.entities || downstreamData || []).map(item => ({
-                                    entity: item.entity || item,
-                                    depth: item.depth || item.distance || 1,
-                                    relationship: item.relationship || item.relation_type || 'DOWNSTREAM',
-                                    direction: 'downstream'
-                                }));
-                                this.lineageResults = [...this.lineageResults, ...downstreamResults];
-                            }
-                        }
-
-                        console.log(`Found ${this.lineageResults.length} lineage results for ${this.lineageQuery}`);
-                    } catch (e) {
-                        console.error('Lineage search failed:', e);
-                        this.lineageResults = [];
-                    }
-                },
-
-                async performSearch() {
-                    if (!this.searchQuery) {
-                        this.searchResults = [];
-                        return;
-                    }
-
-                    this.searching = true;
-                    try {
-                        const response = await fetch(`${this.apiBase}/search/?q=${encodeURIComponent(this.searchQuery)}&limit=10`);
-                        const data = await response.json();
-                        // API returns {results: [{entity: {...}, score: N}, ...]}
-                        this.searchResults = (data.results || data.items || []).map(r => {
-                            const e = r.entity || r;
-                            return {
-                                id: e.canonical_id || e.id,
-                                type: e.entity_type || e.type || 'unknown',
-                                name: e.name || (e.canonical_id || '').split(':').pop() || 'Unknown',
-                                score: r.score,
-                                source_system: e.source_system || 'unknown'
-                            };
-                        });
-                    } catch (e) {
-                        console.error('Search failed:', e);
-                        // Fallback to client-side search
-                        this.searchResults = this.entities.filter(e =>
-                            (e.name || e.id).toLowerCase().includes(this.searchQuery.toLowerCase())
-                        ).slice(0, 10);
-                    }
-                    this.searching = false;
-                },
-
                 showEntityDetail(entity) {
                     this.selectedEntity = entity;
                     this.showModal = true;
@@ -1124,9 +1474,8 @@
 
                 exploreLineage(entity, direction) {
                     this.showModal = false;
-                    this.lineageQuery = entity.id;
-                    this.searchLineage(direction);
-                    document.getElementById('lineage').scrollIntoView({ behavior: 'smooth' });
+                    // Redirect to lineage demo with entity
+                    window.location.href = `demo-lineage.html?entity=${encodeURIComponent(entity.id)}&direction=${direction}`;
                 },
 
                 selectEndpoint(endpoint) {
@@ -1147,11 +1496,8 @@
 
                 async loadMoreEntities() {
                     this.loadingMore = true;
-
-                    // First, increase display limit to show more of already loaded entities
                     const newDisplayLimit = this.displayLimit + 9;
 
-                    // If we need more entities than we have, fetch from API
                     if (newDisplayLimit > this.entities.length && this.connected) {
                         try {
                             this.entitiesPage++;
@@ -1165,30 +1511,24 @@
                                 source_system: e.source_system || 'unknown',
                                 properties: e.properties || {}
                             }));
-                            // Append new entities to the existing list
                             this.entities = [...this.entities, ...newEntities];
-                            console.log(`Loaded ${newEntities.length} more entities, total: ${this.entities.length}`);
                         } catch (e) {
                             console.error('Failed to load more entities:', e);
-                            // Revert page counter if load failed
                             this.entitiesPage--;
                         }
                     }
 
-                    // Update display limit
                     this.displayLimit = newDisplayLimit;
                     this.loadingMore = false;
                 },
 
                 getEntityColor(type) {
                     const colors = {
-                        // Source-based (lowercase)
                         'bigquery': '#4285f4',
                         'dbt': '#ff694b',
                         'dataplex': '#34a853',
                         'glossary': '#fbbc04',
                         'dataform': '#ea4335',
-                        // Type-based (uppercase, legacy)
                         'BIGQUERY_TABLE': '#4285f4',
                         'BIGQUERY_VIEW': '#4285f4',
                         'DBT_MODEL': '#ff694b',
@@ -1197,27 +1537,8 @@
                         'GLOSSARY': '#fbbc04',
                         'GLOSSARY_TERM': '#fbbc04',
                         'DATAFORM_TABLE': '#ea4335',
-                        // Node types from Neo4j
-                        'table': '#4285f4',
-                        'view': '#4285f4',
-                        'dataset': '#34a853',
-                        'column': '#9ca3af',
-                        'dbt_macro': '#ff694b',
-                        'dbt_model': '#ff694b',
-                        'dbt_test': '#ff694b',
                     };
                     return colors[type?.toLowerCase()] || colors[type] || '#6366f1';
-                },
-
-                getEntityIcon(type) {
-                    const icons = {
-                        'BIGQUERY_TABLE': '📊',
-                        'DBT_MODEL': '🔧',
-                        'DATAPLEX_ENTRY': '📁',
-                        'GLOSSARY': '📖',
-                        'DATAFORM_TABLE': '⚙️',
-                    };
-                    return icons[type] || '📦';
                 },
 
                 formatNumber(num) {
@@ -1225,20 +1546,6 @@
                         return (num / 1000).toFixed(1) + 'K';
                     }
                     return num.toString();
-                },
-
-                initScrollAnimations() {
-                    const observer = new IntersectionObserver((entries) => {
-                        entries.forEach(entry => {
-                            if (entry.isIntersecting) {
-                                entry.target.classList.add('active');
-                            }
-                        });
-                    }, { threshold: 0.1 });
-
-                    document.querySelectorAll('.reveal').forEach(el => {
-                        observer.observe(el);
-                    });
                 }
             };
         }

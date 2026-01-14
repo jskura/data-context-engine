@@ -22,8 +22,11 @@ from .services.search_service import SearchService
 from .services.statistics_service import StatisticsService
 from .services.glossary_service import GlossaryService
 from ..storage.neo4j_adapter import Neo4jAdapter
+from ..pathfinder import PathDiscoveryEngine, PathfinderConfig
 from ..core.storage_adapter import StorageConfig
 from ..utils.logging import get_logger
+from ..similarity import SimilarityEngine, SimilarityCache, CacheConfig
+from ..context import ContextGenerator, ContextGeneratorConfig
 
 
 logger = get_logger(__name__)
@@ -32,6 +35,8 @@ logger = get_logger(__name__)
 # Global storage adapter instance (singleton)
 _storage_adapter: AsyncNeo4jAdapter = None
 _neo4j_adapter: Neo4jAdapter = None
+_similarity_engine: SimilarityEngine = None
+_context_generator: ContextGenerator = None
 
 
 def get_neo4j_adapter() -> Neo4jAdapter:
@@ -165,6 +170,80 @@ def get_glossary_service(
     return GlossaryService(repository)
 
 
+def get_path_engine(
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter)
+) -> PathDiscoveryEngine:
+    """Get path discovery engine instance."""
+    return PathDiscoveryEngine(storage, PathfinderConfig())
+
+
+def get_similarity_engine(
+    storage: AsyncNeo4jAdapter = Depends(get_storage)
+) -> SimilarityEngine:
+    """
+    Get similarity engine instance (singleton).
+
+    Returns:
+        SimilarityEngine instance with caching enabled
+    """
+    global _similarity_engine
+
+    if _similarity_engine is None:
+        logger.info("Creating similarity engine")
+
+        # Create cache with default configuration
+        cache_config = CacheConfig(
+            entity_cache_ttl_seconds=3600,  # 1 hour
+            score_cache_ttl_seconds=86400,  # 24 hours
+            similar_cache_ttl_seconds=3600,  # 1 hour
+        )
+        cache = SimilarityCache(config=cache_config)
+
+        # Create engine with sync adapter (engine handles async internally)
+        neo4j_adapter = get_neo4j_adapter()
+        _similarity_engine = SimilarityEngine(
+            storage=neo4j_adapter,
+            cache=cache
+        )
+
+        logger.info("Similarity engine created")
+
+    return _similarity_engine
+
+
+def get_context_generator(
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+    pathfinder: PathDiscoveryEngine = Depends(get_path_engine),
+) -> ContextGenerator:
+    """
+    Get context generator instance (singleton).
+
+    Returns:
+        ContextGenerator instance for NL2SQL context generation
+    """
+    global _context_generator
+
+    if _context_generator is None:
+        logger.info("Creating context generator")
+
+        # Create configuration
+        config = ContextGeneratorConfig(
+            enable_caching=True,
+            cache_ttl_seconds=3600,  # 1 hour
+        )
+
+        # Create generator with storage and pathfinder
+        _context_generator = ContextGenerator(
+            storage=storage,
+            pathfinder=pathfinder,
+            config=config,
+        )
+
+        logger.info("Context generator created")
+
+    return _context_generator
+
+
 # Cleanup function (called on app shutdown)
 async def close_storage():
     """
@@ -172,9 +251,18 @@ async def close_storage():
 
     Called by FastAPI lifespan event.
     """
-    global _storage_adapter, _neo4j_adapter
+    global _storage_adapter, _neo4j_adapter, _similarity_engine, _context_generator
 
     logger.info("Closing storage connections")
+
+    # Clear context generator (cache will be garbage collected)
+    if _context_generator:
+        _context_generator.clear_cache()
+        _context_generator = None
+
+    # Clear similarity engine (cache will be garbage collected)
+    if _similarity_engine:
+        _similarity_engine = None
 
     if _storage_adapter:
         await _storage_adapter.close()
