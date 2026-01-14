@@ -1565,12 +1565,32 @@ Advanced graph features:
 - Path analysis optimization
 - Caching and performance tuning
 
-### Phase 16: NL2SQL Integration (Planned)
-Natural language to SQL generation:
+### Phase 16: NL2SQL Pipeline (In Progress)
+
+**Goal**: Build a transparent, intelligent NL2SQL system with confidence scoring and learning capabilities
+
+**Status**: Phase 16.6 Complete ✅ | Phases 16.1-16.5 Planned
+**Priority**: High (flagship feature)
+**Reference**: See expanded Phase 16 section below and `docs/PHASE_16.6_*.md`
+
+Natural language to SQL pipeline with:
+- Two-phase confidence scoring (16.6 - ✅ COMPLETE)
 - Context-aware query generation
-- Personalized recommendations based on user role
+- Personalized recommendations based on user role and history
 - Join path discovery and optimization
 - Query explanation and validation
+- Democratic synonym learning
+- Rich test dataset with 60+ disambiguation scenarios (16.1-16.5 - Planned)
+
+**Current Progress**:
+- ✅ Phase 16.6: Two-Phase Confidence Scoring Integration (Complete)
+  - 4-component scoring algorithm (Ontology 40%, History 30%, Context 20%, Role 10%)
+  - Phase 1 (parse) and Phase 2 (traverse) scoring
+  - Neo4j persistence for user preferences and learned synonyms
+  - 14 tests passing (8 integration + 6 E2E)
+  - Comprehensive documentation (3 docs, ~2,800 lines)
+
+See detailed Phase 16 section below for full NL2SQL pipeline plan.
 
 ### Additional Extractors (Future)
 - Looker (LookML)
@@ -2692,17 +2712,303 @@ Organizational     → Team patterns, shared insights
 
 ---
 
+## Phase 16 (Expanded): NL2SQL Pipeline - Complete Technical Design
+
+**Goal**: Build a transparent, intelligent NL2SQL system that truly understands the data model and learns over time
+
+**Overall Status**: Phase 16.6 Complete ✅ | Phases 16.1-16.5 & 16.7+ Planned
+**Architecture**: Separate microservice (nl2sql_service) calling Graph API
+**LLM**: Google Gemini via GCP ADC
+
+### Core Principles
+- **Full Transparency**: Every step visible (parsing → traversal → LLM prompts → SQL)
+- **Intelligence First**: Understand business context, not just match keywords
+- **Learning System**: Improves with every query via behavioral graph
+- **Governance**: Only query documented entities (graph-only)
+
+### Implementation Sub-Phases
+
+#### 16.1 Glossary & Ontology (Planned - 15 hours)
+- [ ] Define 30 ambiguous terms across 5 domains (Financial, Customer, Product, Temporal, Operational)
+- [ ] Create 100+ synonym mappings (explicit, abbreviations, jargon, LLM)
+- [ ] Build 3+ level hierarchy structure
+- [ ] Define role-based defaults for 4 departments (Finance, Sales, Product, Operations)
+
+#### 16.2 dbt Test Project: "ModernSaaS Analytics" (Planned - 18 hours)
+- [ ] 15 staging models (source-aligned: Stripe, Salesforce, Segment, Zendesk)
+- [ ] 12 intermediate models (business logic layer)
+- [ ] 23 mart models (business-ready facts and dimensions)
+- [ ] Type 2 SCDs for customer attributes (historical queries)
+- [ ] 6+ hop lineage chains (raw → recognition)
+- [ ] Non-obvious naming patterns to test semantic resolution
+
+#### 16.3 Test Scenarios (Planned - 12 hours)
+- [ ] 20 disambiguation scenarios (multi-term ambiguity, confidence scoring)
+- [ ] 15 synonym resolution tests (stemming, jargon, LLM semantic)
+- [ ] 10 role-based tests (dept defaults, cross-functional warnings)
+- [ ] 10 preference memory tests (storage, expiration, confidence decay)
+- [ ] 5 Type 2 SCD temporal tests (point-in-time queries)
+
+#### 16.4 Confidence Scoring Foundation (Planned - 8 hours)
+- [ ] Implement 4-component scoring algorithm
+- [ ] Integrate LLM semantic similarity
+- [ ] Validate 60% confidence threshold behavior
+- [ ] Create test fixtures
+
+#### 16.5 Integration & Testing (Planned - 7 hours)
+- [ ] Wire up to NL2SQL parse endpoint
+- [ ] Implement preference storage and expiration logic
+- [ ] End-to-end testing with all scenarios
+- [ ] Documentation and examples
+
+#### 16.6 Two-Phase Confidence Scoring Integration ✅ COMPLETE
+**Status**: ✅ COMPLETE (2026-01-14)
+**Deliverables**:
+- ✅ Two-phase scoring architecture (Phase 1: parse, Phase 2: traverse)
+- ✅ 4-component algorithm: Ontology (40%), History (30%), Context (20%), Role (10%)
+- ✅ Neo4j persistence for UserPreference and LearnedSynonym entities
+- ✅ Democratic synonym learning (confidence increases with user confirmations)
+- ✅ Decision change tracking between phases
+- ✅ 8 integration tests + 6 E2E tests (all passing)
+- ✅ 3 comprehensive documentation files:
+  - `docs/PHASE_16.6_CONFIDENCE_SCORING.md` (~1,500 lines)
+  - `docs/PHASE_16.6_TESTING_GUIDE.md` (~800 lines)
+  - `docs/PHASE_16.6_README.md` (~540 lines)
+
+**Implementation Details**:
+- Phase 1 scoring in `nl2sql_service/api/routers/parse.py` (fast check without table context)
+- Phase 2 scoring in `nl2sql_service/api/routers/traverse.py` (refined with full context)
+- Behavioral store in `nl2sql_service/memory/behavioral_store.py`
+- Integration tests: `tests/integration/test_two_phase_confidence.py`
+- E2E tests: `tests/e2e/test_nl2sql_pipeline_confidence.py`
+
+**Test Results**:
+- 14/14 tests passing (100%)
+- ~3.5 seconds total execution time
+- Coverage: Comprehensive
+
+**Key Features Delivered**:
+1. Context-aware scoring that improves after graph traversal
+2. User preference learning with Neo4j persistence
+3. Synonym learning from user clarifications (democratic approach)
+4. Confidence threshold (0.60) for clarification requests
+5. Full audit trail and transparency
+
+#### 16.7 LLM Semantic Matching (Planned - Optional)
+- [ ] Hybrid strategy: When to invoke LLM
+- [ ] Gemini-based semantic matching
+- [ ] Caching of LLM results
+- [ ] Configurable enable/disable flag
+
+#### 16.8 Context Generation (Planned)
+- [ ] Orchestrate 7-step context generation
+- [ ] Semantic-first hybrid traversal
+- [ ] Context packaging for LLM
+
+#### 16.9 SQL Generation (Planned)
+- [ ] Multi-turn generation (draft → critique → refine)
+- [ ] BigQuery dry-run validation
+- [ ] Execution plan analysis
+
+#### 16.10 Full Pipeline Integration (Planned)
+- [ ] 5 pipeline endpoints (parse, traverse, context, generate, validate)
+- [ ] Session & memory manager
+- [ ] Clarification handling
+- [ ] Feedback collection
+
+### Phase 16 Success Criteria
+
+**Phase 16.6 (Complete)**:
+- ✅ Two-phase confidence scoring working
+- ✅ 4-component algorithm implemented
+- ✅ Neo4j persistence functional
+- ✅ All tests passing (14/14)
+- ✅ Comprehensive documentation
+
+**Phase 16.1-16.5 (Planned)**:
+- [ ] 30 ambiguous terms with 2+ interpretations each
+- [ ] 100+ synonym mappings across all layers
+- [ ] 60+ test scenarios passing
+- [ ] 50+ dbt models with 6+ hop lineage
+- [ ] Confidence scoring achieving 60% threshold accuracy
+- [ ] Role-based defaults for 4 departments
+- [ ] Preference memory with expiration working
+
+**Full Phase 16 (Future)**:
+- [ ] Complete NL2SQL pipeline operational
+- [ ] >80% query understanding accuracy
+- [ ] Sub-30 second response time
+- [ ] Democratic learning showing measurable improvement
+
+**Estimated Total Effort**: 60 hours (Phases 16.1-16.5) + Phase 16.6 complete + TBD for 16.7-16.10
+
+---
+
+## Phase 18: Security & Quality Improvements (Extractor Remediation)
+
+**Goal**: Address security vulnerabilities and improve test coverage for all extractors
+
+**Status**: Specification Complete → Ready for Implementation
+**Priority**: High (blocks production deployment)
+**Reference**: `docs/REMEDIATION_PLAN.md` (comprehensive 2,000+ line plan)
+
+**Context**: Security audit identified 6 CRITICAL vulnerabilities and test coverage gaps in BigQuery, dbt, and Dataform extractors.
+
+### Implementation Sub-Phases
+
+#### 18.1 Phase 1: CRITICAL Security Fixes (Days 1-3, 24 hours)
+**Goal**: Fix all security vulnerabilities blocking production deployment
+
+**BigQuery Extractor**:
+- [ ] BQ-CRIT-001: Path traversal in credentials (2h)
+- [ ] BQ-CRIT-002: SQL injection via regex (view parsing) → Migrate to sqlglot (6h)
+- [ ] BQ-CRIT-003: Regex injection in dataset filtering (3h)
+- [ ] BQ-HIGH-001: Missing retry logic (3h)
+
+**dbt Extractor**:
+- [ ] DBT-CRIT-001: Path traversal vulnerability (3h)
+- [ ] DBT-HIGH-001: File size limits (2h)
+
+**Dataform Extractor**:
+- [ ] DF-CRIT-001: Disable Git parsing permanently (1h)
+- [ ] DF-CRIT-002: Service account security (2h)
+- [ ] DF-HIGH-001: API retry logic (3h)
+
+**Security Test Suite**:
+- [ ] Create `tests/security/` with 20+ security tests (4h)
+
+#### 18.2 Phase 2: Test Coverage & Features (Days 4-7, 41 hours)
+**Goal**: Increase test coverage to >80% and implement missing TDD features
+
+**BigQuery**:
+- [ ] Integration tests with real BigQuery (4h)
+- [ ] Performance tests (1000 tables benchmark) (2h)
+- [ ] Edge case tests (2h)
+- [ ] Foreign key detection feature (8h)
+
+**dbt**:
+- [ ] Manifest v4 and v11 fixtures (4h)
+- [ ] Circular dependency detection (2h)
+
+**Dataform**:
+- [ ] All API methods tests (4h)
+- [ ] Full extraction workflow integration test (4h)
+- [ ] Error scenarios (2h)
+- [ ] Containment relationships feature (4h)
+
+**Documentation**:
+- [ ] Security documentation (2h)
+- [ ] Test coverage reports (1h)
+- [ ] Configuration guides (2h)
+
+#### 18.3 Phase 3: Quality Improvements (Days 8-10, 30 hours)
+**Goal**: Code quality, maintainability, observability
+
+**Code Quality**:
+- [ ] Extract magic numbers to constants (2h)
+- [ ] Reduce code duplication (4h)
+- [ ] Fix type hints (3h)
+- [ ] Add architectural diagrams (1h)
+
+**Performance**:
+- [ ] BigQuery batching optimization (3h)
+- [ ] dbt streaming improvements (2h)
+- [ ] Dataform entity cache optimization (2h)
+- [ ] Performance profiling (1h)
+
+**Observability**:
+- [ ] Structured logging improvements (4h)
+- [ ] Metrics collection (3h)
+- [ ] Health checks (1h)
+
+**Error Handling**:
+- [ ] Standardize exception handling (2h)
+- [ ] Add circuit breakers (2h)
+
+### Phase 18 Success Criteria
+
+**Phase 1 (CRITICAL)**:
+- [ ] All 6 CRITICAL security issues fixed
+- [ ] 20+ security tests passing
+- [ ] No high-severity vulnerabilities (verified with bandit)
+- [ ] Security documentation updated
+
+**Phase 2 (HIGH)**:
+- [ ] Test coverage >80% for all extractors
+- [ ] Integration tests passing
+- [ ] Performance tests passing (meet TDD targets)
+- [ ] Missing TDD features implemented
+
+**Phase 3 (MEDIUM)**:
+- [ ] Code quality score >85%
+- [ ] mypy strict mode passing
+- [ ] Observability features working
+- [ ] Performance optimized
+
+**Estimated Effort**: 95-120 hours (12-15 days focused development)
+
+**Timeline**:
+- Week 1: Critical security fixes
+- Week 2: Test coverage & features
+- Week 3: Quality & polish (optional)
+
+---
+
 ## Updated Timeline Overview
 
 ```
-Phase 1-14:  Foundation & Core Platform     [✅ COMPLETE]
-Phase 15:    Demo App Improvements          [Planned - 68 hours]
-Phase 16:    Rich Test Dataset & Ontology   [Planned - 30-40 hours]
-Phase 17:    Talk to My Data (Extended)     [TBD after interview]
+Phase 1-14:  Foundation & Core Platform            [✅ COMPLETE]
+Phase 15:    Demo App Improvements                 [In Progress - 68 hours total]
+Phase 16:    NL2SQL Pipeline                       [In Progress]
+  - 16.1-16.5: Rich Test Dataset & Ontology        [Planned - 60 hours]
+  - 16.6: Two-Phase Confidence Scoring             [✅ COMPLETE - 2026-01-14]
+  - 16.7-16.10: Full Pipeline                      [Planned - TBD]
+Phase 17:    Talk to My Data (Extended)            [Planned - TBD after interview]
+Phase 18:    Security & Quality Improvements       [Planned - 95-120 hours]
 ```
+
+### Current Status Summary
+
+**Completed Phases**: 1-14, 16.6 ✅
+**Active Development**: Phase 15 (Demo improvements), Phase 16 (NL2SQL pipeline)
+**Next Priority**:
+- Option A: Continue Phase 16 (16.1-16.5: Rich Test Dataset)
+- Option B: Phase 18 (Security fixes - blocks production)
+- Option C: Complete Phase 15 tasks
+
+**Platform Maturity**:
+- Core Platform: ✅ Production-ready
+- Extractors: ⚠️ Security fixes needed (Phase 18)
+- NL2SQL: 🚧 In progress (Phase 16.6 complete, 16.1-16.5 & 16.7+ planned)
+- Browser UI: ✅ Complete
+- Documentation: ✅ Comprehensive
+
+---
+
+## Consolidated Plan Index
+
+**Main Plans**:
+- Phases 1-14: Core platform implementation (COMPLETE)
+- Phase 15: Demo improvements (In Progress)
+- Phase 16: NL2SQL Pipeline (In Progress - 16.6 Complete)
+- Phase 17: Talk to My Data (Planned)
+- Phase 18: Security & Quality (Planned - from REMEDIATION_PLAN.md)
+
+**Key Documentation**:
+- Phase 16.6: `docs/PHASE_16.6_*.md` (3 documents, ~2,800 lines)
+- Security Plan: `docs/REMEDIATION_PLAN.md` (2,000+ lines)
+- TDDs: `docs/tdd/*.md` (various phases)
+
+**References**:
+- Architecture: `knowledge_extraction_architecture.md`
+- Plugin Guide: `plugin_development_guide.md`
+- API Spec: `graph_exploration_api.md`
+- Challenges: `challenges.md`
+- Technical Design: `technical_design.md`
 
 ---
 
 *Document created: 2026-01-07*
-*Last updated: 2026-01-13*
-*Phase 16 & 17 added: 2026-01-13*
+*Last updated: 2026-01-14*
+*Phase 16.6 completed: 2026-01-14*
+*Consolidated all plans: 2026-01-14*
