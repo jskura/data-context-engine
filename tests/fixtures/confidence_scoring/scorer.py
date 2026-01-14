@@ -40,6 +40,7 @@ class ConfidenceScorer:
         ontology: Dict,  # From tests.fixtures.ontology
         preferences: Optional[Dict] = None,
         llm_client: Optional[any] = None,
+        enable_llm: bool = True,
     ):
         """
         Initialize confidence scorer with dependencies.
@@ -48,13 +49,15 @@ class ConfidenceScorer:
             ontology: Ontology with terms, synonyms, hierarchy
             preferences: User preference store (optional)
             llm_client: LLM client for semantic matching (optional)
+            enable_llm: Whether to use LLM semantic matching (default True)
         """
         self.ontology = ontology
         self.preferences = preferences or {}
         self.llm_client = llm_client
+        self.enable_llm = enable_llm
 
         # Initialize component scorers
-        self.ontology_scorer = OntologyMatchScorer(ontology, llm_client)
+        self.ontology_scorer = OntologyMatchScorer(ontology, llm_client, enable_llm)
         self.history_scorer = UserHistoryScorer(preferences)
         self.context_scorer = ContextualFitScorer(ontology)
         self.role_scorer = RoleDefaultScorer(ontology)
