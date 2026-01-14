@@ -1,0 +1,129 @@
+name: 'modern_saas_analytics'
+version: '1.0.0'
+config-version: 2
+
+profile: 'modern_saas'
+
+# Define model paths
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+target-path: "target"
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+# Company: ModernSaaS Inc.
+# A fictional B2B SaaS company selling project management software
+# 10,000+ customers, $50M ARR, Freemium + Paid tiers
+# Data sources: Stripe (billing), Salesforce (CRM), Segment (product analytics), Zendesk (support)
+
+models:
+  modern_saas_analytics:
+    +materialized: view
+    +schema: analytics
+
+    # STAGING: 15 models - Source-aligned, minimal transformation
+    staging:
+      +materialized: view
+      +tags: ["staging"]
+      +schema: staging
+
+      crm:
+        +tags: ["staging", "crm", "salesforce"]
+      billing:
+        +tags: ["staging", "billing", "stripe"]
+      product:
+        +tags: ["staging", "product", "segment"]
+      support:
+        +tags: ["staging", "support", "zendesk"]
+
+    # INTERMEDIATE: 12 models - Business logic layer
+    intermediate:
+      +materialized: view
+      +tags: ["intermediate"]
+      +schema: intermediate
+
+      customers:
+        +tags: ["intermediate", "customers"]
+      finance:
+        +tags: ["intermediate", "finance"]
+      product:
+        +tags: ["intermediate", "product"]
+      support:
+        +tags: ["intermediate", "support"]
+
+    # MARTS: 23 models - Business-ready analytics
+    marts:
+      +materialized: table
+      +tags: ["mart"]
+      +schema: analytics
+
+      core:
+        +materialized: table
+        +tags: ["mart", "core", "dimension"]
+        # Type 2 SCDs for historical tracking
+        dim_customers:
+          +materialized: incremental
+          +unique_key: customer_key
+          +on_schema_change: fail
+
+      finance:
+        +materialized: table
+        +tags: ["mart", "finance"]
+
+      customer_success:
+        +materialized: table
+        +tags: ["mart", "customer_success"]
+
+      product:
+        +materialized: table
+        +tags: ["mart", "product"]
+
+      support:
+        +materialized: table
+        +tags: ["mart", "support"]
+
+# Seeds configuration
+seeds:
+  modern_saas_analytics:
+    +schema: seed_data
+    +tags: ["seed"]
+
+# Snapshot configuration
+snapshots:
+  modern_saas_analytics:
+    +target_schema: snapshots
+    +strategy: timestamp
+    +updated_at: updated_at
+
+# Test configuration
+tests:
+  modern_saas_analytics:
+    +store_failures: true
+    +schema: test_results
+
+# Variables
+vars:
+  # Fiscal year settings (for Finance department)
+  fiscal_year_start_month: 2  # February 1st
+
+  # Active user definition (for Product team)
+  active_user_days_threshold: 30
+
+  # Churn definitions
+  logo_churn_days: 90  # No subscription for 90 days = churned
+
+  # Date boundaries
+  start_date: '2023-01-01'
+  end_date: '2026-12-31'
+
+on-run-start:
+  - "{{ log('Starting ModernSaaS Analytics dbt run', info=True) }}"
+
+on-run-end:
+  - "{{ log('Completed ModernSaaS Analytics dbt run', info=True) }}"

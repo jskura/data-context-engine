@@ -1,0 +1,281 @@
+version: 2
+
+sources:
+  # Salesforce CRM Data
+  - name: sfdc
+    description: Salesforce CRM source data
+    database: raw_data
+    schema: salesforce
+    tables:
+      - name: accounts
+        description: Salesforce accounts (organizations/companies)
+        columns:
+          - name: id
+            description: Salesforce account ID (primary key)
+            tests:
+              - unique
+              - not_null
+          - name: name
+            description: Account/company name
+          - name: industry
+            description: Industry classification
+          - name: annual_revenue
+            description: Estimated annual revenue
+          - name: employee_count
+            description: Number of employees
+          - name: created_date
+            description: Account creation date
+          - name: updated_at
+            description: Last modified timestamp
+
+      - name: contacts
+        description: Individual contacts within accounts
+        columns:
+          - name: id
+            description: Contact ID (primary key)
+          - name: account_id
+            description: Parent account ID
+          - name: email
+            description: Contact email address
+          - name: first_name
+          - name: last_name
+          - name: title
+            description: Job title
+          - name: created_date
+          - name: updated_at
+
+      - name: opportunities
+        description: Sales opportunities/deals
+        columns:
+          - name: id
+            description: Opportunity ID (primary key)
+          - name: account_id
+            description: Related account
+          - name: name
+            description: Opportunity name
+          - name: stage
+            description: Sales stage
+          - name: amount
+            description: Deal amount
+          - name: close_date
+            description: Expected/actual close date
+          - name: is_won
+            description: Whether opportunity was won
+          - name: created_date
+          - name: updated_at
+
+      - name: activities
+        description: Sales activities (calls, emails, meetings)
+        columns:
+          - name: id
+          - name: account_id
+          - name: contact_id
+          - name: activity_type
+            description: call, email, meeting, etc.
+          - name: subject
+          - name: activity_date
+          - name: created_at
+
+  # Stripe Billing Data
+  - name: stripe
+    description: Stripe billing and payment data
+    database: raw_data
+    schema: stripe
+    tables:
+      - name: customers
+        description: Stripe customer records (billing entities)
+        columns:
+          - name: id
+            description: Stripe customer ID (primary key)
+            tests:
+              - unique
+              - not_null
+          - name: email
+          - name: name
+          - name: description
+          - name: created
+            description: Customer creation timestamp
+          - name: updated
+            description: Last update timestamp
+          - name: delinquent
+            description: Whether customer has unpaid invoices
+
+      - name: subscriptions
+        description: Subscription records
+        columns:
+          - name: id
+            description: Subscription ID (primary key)
+          - name: customer_id
+            description: Stripe customer ID
+          - name: status
+            description: active, canceled, past_due, etc.
+          - name: plan_id
+            description: Subscription plan
+          - name: quantity
+            description: Number of seats/licenses
+          - name: current_period_start
+          - name: current_period_end
+          - name: cancel_at_period_end
+            description: Whether subscription will cancel
+          - name: canceled_at
+          - name: created
+          - name: updated
+
+      - name: invoices
+        description: Invoices sent to customers
+        columns:
+          - name: id
+            description: Invoice ID (primary key)
+          - name: customer_id
+          - name: subscription_id
+          - name: amount_due
+            description: Total amount due
+          - name: amount_paid
+            description: Amount actually paid
+          - name: amount_remaining
+          - name: status
+            description: draft, open, paid, void, uncollectible
+          - name: invoice_date
+          - name: due_date
+          - name: paid_at
+          - name: created
+          - name: updated
+
+      - name: charges
+        description: Individual payment transactions
+        columns:
+          - name: id
+            description: Charge ID (primary key)
+          - name: customer_id
+          - name: invoice_id
+          - name: amount
+            description: Charge amount in cents
+          - name: currency
+          - name: status
+            description: succeeded, failed, pending, refunded
+          - name: paid
+            description: Whether charge was successful
+          - name: refunded
+            description: Whether charge was refunded
+          - name: created
+            description: Charge creation timestamp
+
+  # Segment Product Analytics
+  - name: segment
+    description: Segment product analytics events
+    database: raw_data
+    schema: segment
+    tables:
+      - name: identifies
+        description: User identification events
+        columns:
+          - name: id
+            description: Event ID
+          - name: user_id
+            description: User identifier
+          - name: anonymous_id
+            description: Anonymous user ID (before identification)
+          - name: email
+          - name: traits
+            description: JSON user properties
+          - name: timestamp
+            description: Event timestamp
+          - name: received_at
+
+      - name: tracks
+        description: Event tracking (feature usage, actions)
+        columns:
+          - name: id
+            description: Event ID
+          - name: user_id
+          - name: anonymous_id
+          - name: event
+            description: Event name (e.g. "feature_used", "task_created")
+          - name: properties
+            description: JSON event properties
+          - name: timestamp
+          - name: received_at
+
+      - name: pages
+        description: Page view events
+        columns:
+          - name: id
+          - name: user_id
+          - name: anonymous_id
+          - name: path
+            description: URL path viewed
+          - name: title
+            description: Page title
+          - name: referrer
+          - name: timestamp
+          - name: received_at
+
+      - name: users
+        description: User profiles (denormalized from identifies)
+        columns:
+          - name: id
+            description: User ID (primary key)
+          - name: email
+          - name: created_at
+            description: First seen timestamp
+          - name: traits
+            description: JSON user properties
+          - name: updated_at
+
+  # Zendesk Support Data
+  - name: zendesk
+    description: Zendesk customer support data
+    database: raw_data
+    schema: zendesk
+    tables:
+      - name: tickets
+        description: Support tickets
+        columns:
+          - name: id
+            description: Ticket ID (primary key)
+            tests:
+              - unique
+              - not_null
+          - name: requester_id
+            description: User who created ticket
+          - name: assignee_id
+            description: Support agent assigned
+          - name: subject
+          - name: description
+          - name: status
+            description: new, open, pending, solved, closed
+          - name: priority
+            description: low, normal, high, urgent
+          - name: type
+            description: question, incident, problem, task
+          - name: created_at
+          - name: updated_at
+          - name: solved_at
+          - name: closed_at
+
+      - name: users
+        description: Zendesk users (requesters and agents)
+        columns:
+          - name: id
+            description: Zendesk user ID (primary key)
+          - name: email
+          - name: name
+          - name: role
+            description: end-user, agent, admin
+          - name: created_at
+          - name: updated_at
+
+      - name: satisfaction_ratings
+        description: CSAT survey responses
+        columns:
+          - name: id
+            description: Rating ID (primary key)
+          - name: ticket_id
+          - name: assignee_id
+            description: Agent who handled ticket
+          - name: requester_id
+          - name: score
+            description: good, bad (CSAT binary rating)
+          - name: comment
+            description: Optional feedback text
+          - name: created_at
