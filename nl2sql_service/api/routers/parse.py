@@ -4,6 +4,8 @@ Parse Endpoint - Extract concepts from natural language
 Step 1 of the NL2SQL pipeline.
 Extracts business concepts, detects intent, identifies ambiguities.
 Supports multi-round clarification for ambiguous queries.
+
+Phase 16.6 Integration: Uses confidence scoring system for intelligent disambiguation.
 """
 
 import time
@@ -26,6 +28,12 @@ from ..models.responses import (
     IntentType,
 )
 from ..dependencies import get_session_manager
+
+# Phase 16.6: Import confidence scoring system
+from tests.fixtures.confidence_scoring import (
+    ConfidenceScorer,
+    QueryContext,
+)
 
 router = APIRouter(prefix="/parse", tags=["parse"])
 
@@ -80,6 +88,94 @@ AMBIGUOUS_TEMPORAL: Dict[str, List[AmbiguityOption]] = {
 
 
 # =============================================================================
+# Phase 16.6: Confidence Scoring Setup
+# =============================================================================
+
+def _create_minimal_ontology() -> Dict:
+    """
+    Create a minimal ontology for confidence scoring.
+
+    This is a temporary solution until we have proper Neo4j ontology loading.
+    Based on the simplified ontology from integration tests.
+    """
+    return {
+        "terms": {
+            "revenue": {
+                "term": "revenue",
+                "definition": "Money received from business activities",
+                "synonyms": ["sales", "income", "top line"],
+                "interpretations": [
+                    "fct_revenue.gross_amount",
+                    "fct_net_revenue.net_amount",
+                    "fct_mrr.mrr_amount",
+                    "fct_arr.arr_value",
+                    "fct_revenue_recognition.recognized_amount",
+                ],
+                "role_defaults": {
+                    "FINANCE": "fct_revenue_recognition.recognized_amount",
+                    "SALES": "fct_arr.arr_value",
+                    "PRODUCT": "fct_revenue.gross_amount",
+                },
+            },
+            "customer": {
+                "term": "customer",
+                "definition": "Business or individual who purchases products",
+                "synonyms": ["client", "account", "org", "organization"],
+                "interpretations": [
+                    "dim_customers.customer_id",
+                    "dim_accounts.account_id",
+                ],
+                "role_defaults": {
+                    "SALES": "dim_accounts.account_id",
+                    "OPERATIONS": "dim_customers.customer_id",
+                },
+            },
+            "profit": {
+                "term": "profit",
+                "definition": "Revenue minus costs",
+                "synonyms": ["earnings", "income"],
+                "interpretations": [
+                    "fct_profit.gross_profit",
+                    "fct_profit.net_profit",
+                    "fct_profit.operating_profit",
+                ],
+                "role_defaults": {
+                    "FINANCE": "fct_profit.net_profit",
+                },
+            },
+            "cost": {
+                "term": "cost",
+                "definition": "Amount spent",
+                "synonyms": ["expense", "spending"],
+                "interpretations": [
+                    "fct_costs.total_cost",
+                    "fct_costs.unit_cost",
+                    "fct_costs.variable_cost",
+                ],
+                "role_defaults": {},
+            },
+        }
+    }
+
+
+# Initialize confidence scorer (singleton for parse router)
+_CONFIDENCE_SCORER = None
+
+
+def _get_confidence_scorer() -> ConfidenceScorer:
+    """Get or create the confidence scorer instance."""
+    global _CONFIDENCE_SCORER
+    if _CONFIDENCE_SCORER is None:
+        ontology = _create_minimal_ontology()
+        _CONFIDENCE_SCORER = ConfidenceScorer(
+            ontology=ontology,
+            preferences={},  # Will be loaded from Neo4j in Phase 16.6.2
+            llm_client=None,  # Will be added in Phase 16.6.3
+        )
+    return _CONFIDENCE_SCORER
+
+
+# =============================================================================
 # Main Endpoints
 # =============================================================================
 
@@ -127,8 +223,66 @@ async def parse_question(
     # Detect intent
     intent = _detect_intent_basic(request.question, concepts)
 
-    # Check for remaining ambiguities
-    ambiguities = _detect_ambiguities(concepts, request.clarifications)
+    # =========================================================================
+    # Phase 16.6: Confidence Scoring Integration (Phase 1 - Parse Stage)
+    # =========================================================================
+
+    # Get confidence scorer
+    confidence_scorer = _get_confidence_scorer()
+
+    # Build QueryContext for scoring (partial - no table context yet)
+    query_context = QueryContext(
+        query=request.question,
+        user_id=request.user_id,
+        user_role=request.user_role,
+        session_id=request.session_id,
+        previous_queries=session_context.previous_queries if session_context else 0,
+        # NO referenced_tables or active_filters yet (Phase 1)
+    )
+
+    # Identify ambiguous terms that need confidence scoring
+    ambiguous_terms = []
+    for concept in concepts:
+        # Score metrics and entities that could be ambiguous
+        if concept.type in [ConceptType.METRIC, ConceptType.ENTITY]:
+            # Skip if already clarified
+            if request.clarifications:
+                clarified_terms = {c.concept for c in request.clarifications}
+                if concept.normalized in clarified_terms:
+                    continue
+            ambiguous_terms.append(concept.normalized)
+
+    # Score ambiguous terms (Phase 1: skip_context_scorer=True)
+    confidence_scores = {}
+    resolved_terms = {}
+    needs_clarification = []
+
+    for term in ambiguous_terms:
+        score = confidence_scorer.score_term(
+            term=term,
+            context=query_context,
+            threshold=0.60,
+            skip_context_scorer=True,  # Phase 1 - no table context
+        )
+        confidence_scores[term] = score.to_dict()
+
+        if score.should_clarify:
+            needs_clarification.append((term, score))
+        else:
+            # High confidence - use best interpretation
+            if score.best_interpretation:
+                resolved_terms[term] = score.best_interpretation
+
+    # Build ambiguities from confidence scores
+    ambiguities = []
+    for term, score in needs_clarification:
+        # Get options from ontology or fallback to hardcoded
+        options = _get_disambiguation_options(term, score)
+        ambiguities.append(DetectedAmbiguity(
+            concept=term,
+            options=options,
+            clarification_question=f"Which type of {term} did you mean?"
+        ))
 
     # Calculate clarification round
     current_round = 1
@@ -152,6 +306,8 @@ async def parse_question(
                 round=current_round,
                 max_rounds=3
             ),
+            confidence_scores=confidence_scores,  # NEW: Include confidence scores
+            resolved_terms=resolved_terms,  # NEW: Include resolved terms
             session_context=session_context,
             processing_time_ms=processing_time
         )
@@ -163,6 +319,8 @@ async def parse_question(
         intent=intent,
         ambiguities=[],
         clarification=None,
+        confidence_scores=confidence_scores,  # NEW: Include even for success
+        resolved_terms=resolved_terms,  # NEW: Include resolved terms
         session_context=session_context,
         processing_time_ms=processing_time
     )
@@ -199,6 +357,59 @@ async def submit_clarification(
 # =============================================================================
 # Helper Functions
 # =============================================================================
+
+def _get_disambiguation_options(term: str, score) -> List[AmbiguityOption]:
+    """
+    Build disambiguation options from ontology interpretations.
+
+    Args:
+        term: The ambiguous term
+        score: ConfidenceScore with ontology details
+
+    Returns:
+        List of AmbiguityOption objects for user selection
+    """
+    options = []
+
+    # Try to get interpretations from ontology via confidence score
+    ontology = _create_minimal_ontology()
+    term_data = ontology["terms"].get(term)
+
+    if term_data and "interpretations" in term_data:
+        # Build options from ontology interpretations
+        for interpretation in term_data["interpretations"]:
+            # Extract table and column name for label
+            if "." in interpretation:
+                table, column = interpretation.rsplit(".", 1)
+                label = column.replace("_", " ").title()
+                description = f"From {table}"
+            else:
+                label = interpretation.replace("_", " ").title()
+                description = ""
+
+            options.append(AmbiguityOption(
+                value=interpretation,
+                label=label,
+                description=description
+            ))
+    else:
+        # Fallback to hardcoded options if term not in ontology
+        if term in AMBIGUOUS_METRICS:
+            options = AMBIGUOUS_METRICS[term]
+        elif term in AMBIGUOUS_ENTITIES:
+            options = AMBIGUOUS_ENTITIES[term]
+        else:
+            # Last resort: generic option
+            options = [
+                AmbiguityOption(
+                    value=f"{term}_default",
+                    label=term.replace("_", " ").title(),
+                    description="Default interpretation"
+                )
+            ]
+
+    return options
+
 
 def _extract_concepts_basic(question: str) -> List[ExtractedConcept]:
     """

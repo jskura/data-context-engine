@@ -72,6 +72,7 @@ class ConfidenceScorer:
         term: str,
         context: QueryContext,
         threshold: float = 0.60,
+        skip_context_scorer: bool = False,
     ) -> ConfidenceScore:
         """
         Calculate confidence score for a term in context.
@@ -80,6 +81,7 @@ class ConfidenceScorer:
             term: The term to score (e.g., "revenue")
             context: Query context (user, role, query text, etc.)
             threshold: Confidence threshold (default 0.60)
+            skip_context_scorer: If True, skip context scoring (for Phase 1 at parse stage)
 
         Returns:
             ConfidenceScore with overall confidence and component breakdown
@@ -87,7 +89,21 @@ class ConfidenceScorer:
         # Score each component
         ontology_score = self.ontology_scorer.score(term, context)
         history_score = self.history_scorer.score(term, context)
-        context_score = self.context_scorer.score(term, context)
+
+        # Skip context scoring in Phase 1 (parse stage - no table context yet)
+        if skip_context_scorer:
+            # Create zero score for context
+            context_score = ComponentScore(
+                component="context",
+                score=0.0,
+                weight=self.weights["context"],
+                weighted_score=0.0,
+                explanation="Context scoring skipped (Phase 1 - parse stage)",
+                details={"skipped": True},
+            )
+        else:
+            context_score = self.context_scorer.score(term, context)
+
         role_score = self.role_scorer.score(term, context)
 
         # Apply weights

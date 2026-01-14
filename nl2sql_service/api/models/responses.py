@@ -113,6 +113,16 @@ class ParseResponse(BaseModel):
     ambiguities: List[DetectedAmbiguity] = Field(default_factory=list)
     clarification: Optional[ClarificationNeeded] = None
 
+    # Confidence scoring (Phase 16.6 integration)
+    confidence_scores: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="Confidence scores for ambiguous terms (from Phase 1 scoring)"
+    )
+    resolved_terms: Dict[str, str] = Field(
+        default_factory=dict,
+        description="Terms resolved with high confidence (term -> interpretation)"
+    )
+
     # Session context
     session_context: Optional[SessionContext] = None
 

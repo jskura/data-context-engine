@@ -28,7 +28,8 @@
       "Bash(\"C:/Projects/ContextEngine/venv/Scripts/python.exe\" -m pytest tests/unit/ -v --tb=short --no-cov)",
       "Bash(\"C:/Projects/ContextEngine/venv/Scripts/python.exe\":*)",
       "Bash(\"C:/Projects/ContextEngine/venv/Scripts/python.exe\" -m pytest tests/unit/test_plugin_manager.py -v --tb=short --no-cov)",
-      "Bash(\"C:/Projects/ContextEngine/venv/Scripts/python.exe\" -m pytest tests/e2e/ -v --tb=short)"
+      "Bash(\"C:/Projects/ContextEngine/venv/Scripts/python.exe\" -m pytest tests/e2e/ -v --tb=short)",
+      "Bash(git push)"
     ],
     "deny": [],
     "ask": []
