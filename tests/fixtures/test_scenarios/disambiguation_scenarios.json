@@ -1,0 +1,901 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "version": "1.0",
+  "created": "2026-01-14",
+  "description": "Phase 16.3: Disambiguation test scenarios for NL2SQL validation - 20 comprehensive scenarios testing multi-term ambiguity, confidence scoring, and clarification flows",
+  "total_scenarios": 20,
+  "categories": {
+    "single_term": 6,
+    "multi_term": 8,
+    "complex_multi_term": 6
+  },
+  "scenarios": [
+    {
+      "id": "revenue_simple",
+      "category": "single_term",
+      "query": "What is our revenue?",
+      "ambiguous_terms": [
+        {
+          "term": "revenue",
+          "interpretations_count": 5,
+          "clarification_required": true
+        }
+      ],
+      "expected_behavior": "CLARIFY",
+      "clarification_options": [
+        {
+          "id": "gross_revenue",
+          "label": "Gross Revenue",
+          "description": "Total revenue before adjustments",
+          "table": "fct_revenue",
+          "column": "gross_amount"
+        },
+        {
+          "id": "net_revenue",
+          "label": "Net Revenue",
+          "description": "Revenue after refunds and credits",
+          "table": "fct_net_revenue",
+          "column": "net_amount"
+        },
+        {
+          "id": "recognized_revenue",
+          "label": "Recognized Revenue (GAAP)",
+          "description": "Revenue recognized for financial reporting",
+          "table": "fct_revenue_recognition",
+          "column": "recognized_amount",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "mrr",
+          "label": "Monthly Recurring Revenue (MRR)",
+          "description": "Recurring subscription revenue per month",
+          "table": "fct_mrr",
+          "column": "mrr_amount"
+        },
+        {
+          "id": "arr",
+          "label": "Annual Recurring Revenue (ARR)",
+          "description": "Annualized recurring revenue",
+          "table": "fct_arr",
+          "column": "arr_value",
+          "preferred_by_roles": ["SALES"]
+        }
+      ],
+      "ui_message": "Which type of revenue?",
+      "disambiguation_strategy": "INTERACTIVE_CLARIFICATION"
+    },
+    {
+      "id": "customer_simple",
+      "category": "single_term",
+      "query": "How many customers do we have?",
+      "ambiguous_terms": [
+        {
+          "term": "customer",
+          "interpretations_count": 4,
+          "clarification_required": true
+        }
+      ],
+      "expected_behavior": "CLARIFY",
+      "clarification_options": [
+        {
+          "id": "billing_account",
+          "label": "Billing Accounts",
+          "description": "Entities that get invoiced",
+          "table": "dim_customers",
+          "filter": null,
+          "count_column": "customer_id",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "organization",
+          "label": "Organizations/Companies",
+          "description": "Company-level entities",
+          "table": "dim_accounts",
+          "count_column": "account_id",
+          "preferred_by_roles": ["SALES"]
+        },
+        {
+          "id": "user",
+          "label": "Individual Users",
+          "description": "People using the product",
+          "table": "dim_users",
+          "count_column": "user_id",
+          "preferred_by_roles": ["PRODUCT"]
+        },
+        {
+          "id": "active_subscriber",
+          "label": "Active Subscribers",
+          "description": "Billing accounts with active subscriptions",
+          "table": "dim_customers",
+          "filter": "has_active_subscription = TRUE",
+          "count_column": "customer_id"
+        }
+      ],
+      "ui_message": "Which type of customer?",
+      "disambiguation_strategy": "INTERACTIVE_CLARIFICATION"
+    },
+    {
+      "id": "churn_simple",
+      "category": "single_term",
+      "query": "Show me churn rate",
+      "ambiguous_terms": [
+        {
+          "term": "churn",
+          "interpretations_count": 3,
+          "clarification_required": true
+        }
+      ],
+      "expected_behavior": "CLARIFY",
+      "clarification_options": [
+        {
+          "id": "logo_churn",
+          "label": "Logo Churn (Customer Count)",
+          "description": "Percentage of customers lost",
+          "table": "fct_churn",
+          "metric": "logo_churn_rate",
+          "preferred_by_roles": ["SALES", "OPERATIONS"]
+        },
+        {
+          "id": "revenue_churn",
+          "label": "Revenue Churn (Gross)",
+          "description": "Percentage of MRR lost from churned customers",
+          "table": "fct_revenue_churn",
+          "metric": "gross_revenue_churn_rate",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "net_revenue_retention",
+          "label": "Net Revenue Retention",
+          "description": "Revenue retention including expansion/contraction",
+          "table": "fct_revenue_churn",
+          "metric": "net_revenue_retention_rate"
+        }
+      ],
+      "ui_message": "Which type of churn?",
+      "disambiguation_strategy": "INTERACTIVE_CLARIFICATION"
+    },
+    {
+      "id": "active_simple",
+      "category": "single_term",
+      "query": "How many active users?",
+      "ambiguous_terms": [
+        {
+          "term": "active",
+          "interpretations_count": 4,
+          "clarification_required": true
+        }
+      ],
+      "expected_behavior": "CLARIFY",
+      "clarification_options": [
+        {
+          "id": "has_active_subscription",
+          "label": "Has Active Subscription",
+          "description": "Users with paying subscriptions",
+          "table": "dim_customers",
+          "filter": "has_active_subscription = TRUE",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "recent_login_30d",
+          "label": "Logged In (Last 30 Days)",
+          "description": "Users who logged in within 30 days",
+          "table": "fct_usage",
+          "filter": "last_login_date >= CURRENT_DATE - 30",
+          "preferred_by_roles": ["PRODUCT"]
+        },
+        {
+          "id": "recent_purchase_90d",
+          "label": "Recent Purchase (Last 90 Days)",
+          "description": "Made a purchase in last 90 days",
+          "table": "fct_revenue",
+          "filter": "last_purchase_date >= CURRENT_DATE - 90",
+          "preferred_by_roles": ["SALES"]
+        },
+        {
+          "id": "not_churned",
+          "label": "Not Churned",
+          "description": "Customers who haven't cancelled",
+          "table": "dim_customers",
+          "filter": "has_churned = FALSE"
+        }
+      ],
+      "ui_message": "How do you define 'active'?",
+      "disambiguation_strategy": "INTERACTIVE_CLARIFICATION"
+    },
+    {
+      "id": "product_simple",
+      "category": "single_term",
+      "query": "Show me top products",
+      "ambiguous_terms": [
+        {
+          "term": "product",
+          "interpretations_count": 5,
+          "clarification_required": true
+        }
+      ],
+      "expected_behavior": "CLARIFY",
+      "clarification_options": [
+        {
+          "id": "sku",
+          "label": "SKU (Stock Keeping Unit)",
+          "description": "Individual product SKUs",
+          "table": "dim_products",
+          "granularity": "sku_id"
+        },
+        {
+          "id": "product_line",
+          "label": "Product Line",
+          "description": "Product families/lines",
+          "table": "dim_products",
+          "granularity": "product_line",
+          "preferred_by_roles": ["SALES", "OPERATIONS"]
+        },
+        {
+          "id": "plan_tier",
+          "label": "Subscription Plan/Tier",
+          "description": "Basic, Pro, Enterprise plans",
+          "table": "dim_plans",
+          "granularity": "plan_id",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "feature",
+          "label": "Feature/Module",
+          "description": "Individual product features",
+          "table": "fct_feature_usage",
+          "granularity": "feature_id",
+          "preferred_by_roles": ["PRODUCT"]
+        },
+        {
+          "id": "product_category",
+          "label": "Product Category",
+          "description": "High-level product groupings",
+          "table": "dim_products",
+          "granularity": "product_category"
+        }
+      ],
+      "ui_message": "What level of product detail?",
+      "disambiguation_strategy": "INTERACTIVE_CLARIFICATION"
+    },
+    {
+      "id": "growth_simple",
+      "category": "single_term",
+      "query": "What's our growth rate?",
+      "ambiguous_terms": [
+        {
+          "term": "growth",
+          "interpretations_count": 4,
+          "clarification_required": true
+        }
+      ],
+      "expected_behavior": "CLARIFY",
+      "clarification_options": [
+        {
+          "id": "revenue_growth",
+          "label": "Revenue Growth (YoY)",
+          "description": "Year-over-year revenue growth",
+          "metric": "(current_year_revenue - prior_year_revenue) / prior_year_revenue",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "arr_growth",
+          "label": "ARR Growth",
+          "description": "Annual Recurring Revenue growth",
+          "metric": "(current_arr - prior_arr) / prior_arr",
+          "preferred_by_roles": ["SALES"]
+        },
+        {
+          "id": "customer_growth",
+          "label": "Customer Count Growth",
+          "description": "Growth in number of customers",
+          "metric": "(current_customers - prior_customers) / prior_customers"
+        },
+        {
+          "id": "user_growth",
+          "label": "User Growth (DAU/MAU)",
+          "description": "Growth in active users",
+          "metric": "(current_users - prior_users) / prior_users",
+          "preferred_by_roles": ["PRODUCT"]
+        }
+      ],
+      "ui_message": "Which type of growth?",
+      "disambiguation_strategy": "INTERACTIVE_CLARIFICATION"
+    },
+    {
+      "id": "revenue_and_customer",
+      "category": "multi_term",
+      "query": "Show me revenue by customer",
+      "ambiguous_terms": [
+        {
+          "term": "revenue",
+          "interpretations_count": 5,
+          "confidence": 0.45,
+          "clarification_required": true
+        },
+        {
+          "term": "customer",
+          "interpretations_count": 4,
+          "confidence": 0.50,
+          "clarification_required": true
+        }
+      ],
+      "expected_behavior": "CLARIFY_BOTH",
+      "clarification_sequence": "SEQUENTIAL",
+      "clarification_order": ["revenue", "customer"],
+      "ui_message": "This query has multiple ambiguous terms. Let's clarify them one at a time.",
+      "disambiguation_strategy": "MULTI_STEP_CLARIFICATION"
+    },
+    {
+      "id": "revenue_by_quarter",
+      "category": "multi_term",
+      "query": "Show revenue by quarter",
+      "ambiguous_terms": [
+        {
+          "term": "revenue",
+          "interpretations_count": 5,
+          "confidence": 0.42,
+          "clarification_required": true
+        },
+        {
+          "term": "quarter",
+          "interpretations_count": 2,
+          "confidence": 0.55,
+          "clarification_required": false
+        }
+      ],
+      "expected_behavior": "CLARIFY_LOW_CONFIDENCE",
+      "confidence_threshold": 0.60,
+      "clarifications_needed": ["revenue"],
+      "auto_selected": {
+        "quarter": {
+          "interpretation_id": "calendar_quarter",
+          "confidence": 0.55,
+          "reason": "Above confidence threshold but will ask user to confirm"
+        }
+      },
+      "ui_message": "Which type of revenue? (Using calendar quarters by default)",
+      "disambiguation_strategy": "CONFIDENCE_BASED"
+    },
+    {
+      "id": "active_customers",
+      "category": "multi_term",
+      "query": "How many active customers?",
+      "ambiguous_terms": [
+        {
+          "term": "active",
+          "interpretations_count": 4,
+          "confidence": 0.48,
+          "clarification_required": true
+        },
+        {
+          "term": "customer",
+          "interpretations_count": 4,
+          "confidence": 0.52,
+          "clarification_required": true
+        }
+      ],
+      "expected_behavior": "CLARIFY_BOTH",
+      "clarification_sequence": "SIMULTANEOUS",
+      "clarification_options": [
+        {
+          "term": "active",
+          "options": [
+            {"id": "has_active_subscription", "label": "Has Active Subscription"},
+            {"id": "recent_login_30d", "label": "Logged in Last 30 Days"},
+            {"id": "recent_purchase_90d", "label": "Purchased Last 90 Days"},
+            {"id": "has_open_ticket", "label": "Has Open Support Ticket"}
+          ]
+        },
+        {
+          "term": "customer",
+          "options": [
+            {"id": "billing_account", "label": "Billing Account"},
+            {"id": "organization", "label": "Organization/Company"},
+            {"id": "individual_user", "label": "Individual User"},
+            {"id": "subscriber", "label": "Subscriber"}
+          ]
+        }
+      ],
+      "ui_shows": "Two-column clarification UI with 'active' on left, 'customer' on right",
+      "disambiguation_strategy": "PARALLEL_CLARIFICATION"
+    },
+    {
+      "id": "churn_by_segment",
+      "category": "multi_term",
+      "query": "Show churn by segment",
+      "ambiguous_terms": [
+        {
+          "term": "churn",
+          "interpretations_count": 3,
+          "confidence": 0.58,
+          "clarification_required": true
+        },
+        {
+          "term": "segment",
+          "interpretations_count": 3,
+          "confidence": 0.62,
+          "clarification_required": false
+        }
+      ],
+      "expected_behavior": "CLARIFY_LOW_CONFIDENCE",
+      "confidence_threshold": 0.60,
+      "clarifications_needed": ["churn"],
+      "auto_selected": {
+        "segment": {
+          "interpretation_id": "customer_segment",
+          "confidence": 0.62,
+          "reason": "Slight above threshold, user can change if needed"
+        }
+      },
+      "ui_message": "Which type of churn? (Showing by customer segment: SMB, Mid-Market, Enterprise)",
+      "disambiguation_strategy": "CONFIDENCE_BASED"
+    },
+    {
+      "id": "product_usage",
+      "category": "multi_term",
+      "query": "Show me product usage",
+      "ambiguous_terms": [
+        {
+          "term": "product",
+          "interpretations_count": 5,
+          "confidence": 0.40,
+          "clarification_required": true
+        },
+        {
+          "term": "usage",
+          "interpretations_count": 3,
+          "confidence": 0.45,
+          "clarification_required": true
+        }
+      ],
+      "expected_behavior": "CLARIFY_BOTH",
+      "clarification_sequence": "SEQUENTIAL",
+      "clarification_order": ["product", "usage"],
+      "ui_message": "Let's clarify what you mean by 'product' and 'usage'",
+      "disambiguation_strategy": "MULTI_STEP_CLARIFICATION"
+    },
+    {
+      "id": "adoption_metrics",
+      "category": "multi_term",
+      "query": "What's our adoption rate?",
+      "ambiguous_terms": [
+        {
+          "term": "adoption",
+          "interpretations_count": 3,
+          "confidence": 0.55,
+          "clarification_required": true
+        }
+      ],
+      "expected_behavior": "CLARIFY",
+      "clarification_options": [
+        {
+          "id": "feature_adoption",
+          "label": "Feature Adoption",
+          "description": "% of users adopting specific features",
+          "table": "fct_adoption",
+          "metric": "feature_adoption_rate",
+          "preferred_by_roles": ["PRODUCT"]
+        },
+        {
+          "id": "product_adoption",
+          "label": "Product Adoption",
+          "description": "% of customers using the product",
+          "table": "fct_usage",
+          "metric": "product_adoption_rate"
+        },
+        {
+          "id": "plan_adoption",
+          "label": "Plan Tier Adoption",
+          "description": "% of customers on paid plans",
+          "table": "dim_customers",
+          "metric": "paid_plan_adoption_rate"
+        }
+      ],
+      "ui_message": "Which type of adoption?",
+      "disambiguation_strategy": "INTERACTIVE_CLARIFICATION"
+    },
+    {
+      "id": "last_month_ambiguous",
+      "category": "multi_term",
+      "query": "Show revenue for last month",
+      "ambiguous_terms": [
+        {
+          "term": "revenue",
+          "interpretations_count": 5,
+          "confidence": 0.40,
+          "clarification_required": true
+        },
+        {
+          "term": "last month",
+          "interpretations_count": 2,
+          "confidence": 0.75,
+          "clarification_required": false
+        }
+      ],
+      "expected_behavior": "CLARIFY_LOW_CONFIDENCE",
+      "confidence_threshold": 0.60,
+      "clarifications_needed": ["revenue"],
+      "auto_selected": {
+        "last month": {
+          "interpretation_id": "previous_calendar_month",
+          "confidence": 0.75,
+          "reason": "High confidence - previous full calendar month"
+        }
+      },
+      "ui_message": "Which type of revenue? (For December 2025)",
+      "disambiguation_strategy": "CONFIDENCE_BASED"
+    },
+    {
+      "id": "new_customer_revenue",
+      "category": "multi_term",
+      "query": "What's our new customer revenue?",
+      "ambiguous_terms": [
+        {
+          "term": "new_customer",
+          "interpretations_count": 3,
+          "confidence": 0.65,
+          "clarification_required": false
+        },
+        {
+          "term": "revenue",
+          "interpretations_count": 5,
+          "confidence": 0.38,
+          "clarification_required": true
+        }
+      ],
+      "expected_behavior": "CLARIFY_LOW_CONFIDENCE",
+      "confidence_threshold": 0.60,
+      "clarifications_needed": ["revenue"],
+      "auto_selected": {
+        "new_customer": {
+          "interpretation_id": "first_time_purchaser",
+          "confidence": 0.65,
+          "reason": "Customers making their first purchase"
+        }
+      },
+      "ui_message": "Which type of revenue from new customers?",
+      "disambiguation_strategy": "CONFIDENCE_BASED"
+    },
+    {
+      "id": "complex_multi_term",
+      "category": "complex_multi_term",
+      "query": "Compare customer churn vs revenue growth",
+      "ambiguous_terms": [
+        {
+          "term": "customer",
+          "interpretations_count": 4,
+          "confidence": 0.55,
+          "clarification_required": true
+        },
+        {
+          "term": "churn",
+          "interpretations_count": 3,
+          "confidence": 0.58,
+          "clarification_required": true
+        },
+        {
+          "term": "revenue",
+          "interpretations_count": 5,
+          "confidence": 0.42,
+          "clarification_required": true
+        },
+        {
+          "term": "growth",
+          "interpretations_count": 4,
+          "confidence": 0.65,
+          "clarification_required": false
+        }
+      ],
+      "expected_behavior": "BEST_GUESS_WITH_CONFIDENCE",
+      "confidence_threshold": 0.60,
+      "clarifications_needed": ["revenue", "churn", "customer"],
+      "auto_selected": {
+        "growth": {
+          "interpretation_id": "yoy_growth",
+          "confidence": 0.65,
+          "reason": "Year-over-year is most common default"
+        }
+      },
+      "ui_message": "This query has 3 ambiguous terms that need clarification",
+      "disambiguation_strategy": "MULTI_STEP_CLARIFICATION",
+      "clarification_sequence": "SEQUENTIAL"
+    },
+    {
+      "id": "cross_functional_complex",
+      "category": "complex_multi_term",
+      "query": "Show product adoption by customer segment and support ticket volume",
+      "ambiguous_terms": [
+        {
+          "term": "product",
+          "interpretations_count": 5,
+          "confidence": 0.48,
+          "clarification_required": true
+        },
+        {
+          "term": "adoption",
+          "interpretations_count": 3,
+          "confidence": 0.52,
+          "clarification_required": true
+        },
+        {
+          "term": "customer",
+          "interpretations_count": 4,
+          "confidence": 0.50,
+          "clarification_required": true
+        },
+        {
+          "term": "segment",
+          "interpretations_count": 3,
+          "confidence": 0.68,
+          "clarification_required": false
+        },
+        {
+          "term": "ticket",
+          "interpretations_count": 4,
+          "confidence": 0.72,
+          "clarification_required": false
+        },
+        {
+          "term": "volume",
+          "interpretations_count": 2,
+          "confidence": 0.85,
+          "clarification_required": false
+        }
+      ],
+      "expected_behavior": "BEST_GUESS_WITH_CONFIDENCE",
+      "confidence_threshold": 0.60,
+      "clarifications_needed": ["product", "adoption", "customer"],
+      "auto_selected": {
+        "segment": {
+          "interpretation_id": "customer_segment",
+          "confidence": 0.68
+        },
+        "ticket": {
+          "interpretation_id": "all_tickets",
+          "confidence": 0.72
+        },
+        "volume": {
+          "interpretation_id": "ticket_count",
+          "confidence": 0.85
+        }
+      },
+      "domains": ["PRODUCT", "CUSTOMER", "SUPPORT"],
+      "ui_message": "This cross-functional query needs clarification on 3 terms",
+      "disambiguation_strategy": "PROGRESSIVE_DISCLOSURE"
+    },
+    {
+      "id": "temporal_complexity",
+      "category": "complex_multi_term",
+      "query": "Track customer retention and revenue trend over the past year",
+      "ambiguous_terms": [
+        {
+          "term": "customer",
+          "interpretations_count": 4,
+          "confidence": 0.53,
+          "clarification_required": true
+        },
+        {
+          "term": "retention",
+          "interpretations_count": 4,
+          "confidence": 0.46,
+          "clarification_required": true
+        },
+        {
+          "term": "revenue",
+          "interpretations_count": 5,
+          "confidence": 0.40,
+          "clarification_required": true
+        },
+        {
+          "term": "trend",
+          "interpretations_count": 4,
+          "confidence": 0.62,
+          "clarification_required": false
+        },
+        {
+          "term": "past year",
+          "interpretations_count": 2,
+          "confidence": 0.80,
+          "clarification_required": false
+        }
+      ],
+      "expected_behavior": "BEST_GUESS_WITH_CONFIDENCE",
+      "confidence_threshold": 0.60,
+      "clarifications_needed": ["retention", "revenue", "customer"],
+      "auto_selected": {
+        "trend": {
+          "interpretation_id": "period_over_period",
+          "confidence": 0.62
+        },
+        "past year": {
+          "interpretation_id": "last_12_months",
+          "confidence": 0.80
+        }
+      },
+      "ui_message": "3 terms need clarification for this trending analysis",
+      "disambiguation_strategy": "SEQUENTIAL_WITH_CONTEXT"
+    },
+    {
+      "id": "three_way_join",
+      "category": "complex_multi_term",
+      "query": "Revenue per active user by product tier",
+      "ambiguous_terms": [
+        {
+          "term": "revenue",
+          "interpretations_count": 5,
+          "confidence": 0.45,
+          "clarification_required": true
+        },
+        {
+          "term": "active",
+          "interpretations_count": 4,
+          "confidence": 0.50,
+          "clarification_required": true
+        },
+        {
+          "term": "user",
+          "interpretations_count": 2,
+          "confidence": 0.75,
+          "clarification_required": false
+        },
+        {
+          "term": "product",
+          "interpretations_count": 5,
+          "confidence": 0.48,
+          "clarification_required": true
+        },
+        {
+          "term": "tier",
+          "interpretations_count": 2,
+          "confidence": 0.88,
+          "clarification_required": false
+        }
+      ],
+      "expected_behavior": "BEST_GUESS_WITH_CONFIDENCE",
+      "confidence_threshold": 0.60,
+      "clarifications_needed": ["revenue", "active", "product"],
+      "auto_selected": {
+        "user": {
+          "interpretation_id": "individual_user",
+          "confidence": 0.75
+        },
+        "tier": {
+          "interpretation_id": "plan_tier",
+          "confidence": 0.88
+        }
+      },
+      "domains": ["FINANCE", "PRODUCT", "CUSTOMER"],
+      "ui_message": "This metric requires clarifying 3 ambiguous terms",
+      "disambiguation_strategy": "PROGRESSIVE_DISCLOSURE"
+    },
+    {
+      "id": "context_dependent",
+      "category": "complex_multi_term",
+      "query": "Show me conversion and engagement for trial users",
+      "ambiguous_terms": [
+        {
+          "term": "conversion",
+          "interpretations_count": 4,
+          "confidence": 0.55,
+          "clarification_required": true
+        },
+        {
+          "term": "engagement",
+          "interpretations_count": 3,
+          "confidence": 0.58,
+          "clarification_required": true
+        },
+        {
+          "term": "trial_users",
+          "interpretations_count": 2,
+          "confidence": 0.82,
+          "clarification_required": false
+        }
+      ],
+      "expected_behavior": "CLARIFY_LOW_CONFIDENCE",
+      "confidence_threshold": 0.60,
+      "clarifications_needed": ["conversion", "engagement"],
+      "auto_selected": {
+        "trial_users": {
+          "interpretation_id": "freemium_trial_users",
+          "confidence": 0.82,
+          "reason": "Users in trial period before paid conversion"
+        }
+      },
+      "ui_message": "Which metrics? Conversion and engagement for trial users",
+      "disambiguation_strategy": "CONFIDENCE_BASED",
+      "context_hint": "Both terms relate to trial-to-paid journey"
+    },
+    {
+      "id": "fiscal_ambiguity",
+      "category": "complex_multi_term",
+      "query": "Q2 revenue and growth rate",
+      "ambiguous_terms": [
+        {
+          "term": "Q2",
+          "interpretations_count": 2,
+          "confidence": 0.55,
+          "clarification_required": true
+        },
+        {
+          "term": "revenue",
+          "interpretations_count": 5,
+          "confidence": 0.42,
+          "clarification_required": true
+        },
+        {
+          "term": "growth",
+          "interpretations_count": 4,
+          "confidence": 0.68,
+          "clarification_required": false
+        }
+      ],
+      "expected_behavior": "CLARIFY_LOW_CONFIDENCE",
+      "confidence_threshold": 0.60,
+      "clarifications_needed": ["Q2", "revenue"],
+      "auto_selected": {
+        "growth": {
+          "interpretation_id": "yoy_growth",
+          "confidence": 0.68
+        }
+      },
+      "clarification_options_q2": [
+        {
+          "id": "fiscal_q2",
+          "label": "Fiscal Q2 (May-July)",
+          "description": "Based on fiscal year starting Feb 1",
+          "preferred_by_roles": ["FINANCE"]
+        },
+        {
+          "id": "calendar_q2",
+          "label": "Calendar Q2 (Apr-Jun)",
+          "description": "Standard calendar quarter",
+          "preferred_by_roles": ["SALES", "PRODUCT"]
+        }
+      ],
+      "ui_message": "Which Q2 and which type of revenue?",
+      "disambiguation_strategy": "ROLE_AWARE_CLARIFICATION"
+    }
+  ],
+  "confidence_model": {
+    "description": "4-component confidence scoring model",
+    "components": {
+      "ontology_match": {
+        "weight": 0.4,
+        "description": "Match quality in glossary ontology"
+      },
+      "user_history": {
+        "weight": 0.3,
+        "description": "User's past clarification choices"
+      },
+      "contextual_fit": {
+        "weight": 0.2,
+        "description": "How well interpretation fits query context"
+      },
+      "role_default": {
+        "weight": 0.1,
+        "description": "Department role default interpretation"
+      }
+    },
+    "threshold": 0.60,
+    "behavior": {
+      "above_threshold": "Auto-select with confirmation UI",
+      "below_threshold": "Require explicit clarification"
+    }
+  },
+  "test_metadata": {
+    "total_ambiguous_terms": 12,
+    "unique_terms_tested": ["revenue", "customer", "churn", "active", "product", "growth", "adoption", "usage", "retention", "engagement", "conversion", "quarter"],
+    "max_ambiguities_per_query": 6,
+    "disambiguation_strategies": [
+      "INTERACTIVE_CLARIFICATION",
+      "CONFIDENCE_BASED",
+      "MULTI_STEP_CLARIFICATION",
+      "PARALLEL_CLARIFICATION",
+      "BEST_GUESS_WITH_CONFIDENCE",
+      "PROGRESSIVE_DISCLOSURE",
+      "SEQUENTIAL_WITH_CONTEXT",
+      "ROLE_AWARE_CLARIFICATION"
+    ]
+  }
+}

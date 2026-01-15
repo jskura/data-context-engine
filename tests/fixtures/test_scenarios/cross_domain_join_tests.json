@@ -1,0 +1,501 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "version": "1.0",
+  "created": "2026-01-14",
+  "description": "Phase 16.3: Cross-domain join path discovery tests - 10 tests validating multi-table relationship discovery, join path optimization, and graph-based path finding",
+  "total_tests": 10,
+  "test_categories": {
+    "simple_joins": 3,
+    "multi_hop_joins": 3,
+    "ambiguous_paths": 2,
+    "three_way_joins": 2
+  },
+  "tests": [
+    {
+      "id": "finance_customer_simple",
+      "category": "simple_joins",
+      "query": "Show me revenue by customer segment",
+      "domains": ["FINANCE", "CUSTOMER"],
+      "entities_needed": [
+        {
+          "entity": "fct_revenue",
+          "domain": "FINANCE",
+          "role": "fact_table",
+          "provides": "revenue metrics"
+        },
+        {
+          "entity": "dim_customers",
+          "domain": "CUSTOMER",
+          "role": "dimension",
+          "provides": "customer segment attribute"
+        }
+      ],
+      "join_paths_discovered": [
+        {
+          "path_id": "path_1",
+          "description": "Direct foreign key join",
+          "hops": 1,
+          "path": "fct_revenue.customer_id = dim_customers.customer_id",
+          "confidence": 0.95,
+          "reason": "Direct FK relationship exists in schema",
+          "join_type": "INNER",
+          "cardinality": "many-to-one"
+        }
+      ],
+      "expected_join": "path_1",
+      "expected_sql_pattern": "FROM fct_revenue r INNER JOIN dim_customers c ON r.customer_id = c.customer_id",
+      "validation": {
+        "finds_direct_fk": true,
+        "high_confidence": true,
+        "single_optimal_path": true
+      }
+    },
+    {
+      "id": "finance_product_simple",
+      "category": "simple_joins",
+      "query": "Revenue by product line",
+      "domains": ["FINANCE", "PRODUCT"],
+      "entities_needed": [
+        {
+          "entity": "fct_revenue",
+          "domain": "FINANCE"
+        },
+        {
+          "entity": "dim_products",
+          "domain": "PRODUCT"
+        }
+      ],
+      "join_paths_discovered": [
+        {
+          "path_id": "path_1_direct",
+          "description": "Direct product FK",
+          "hops": 1,
+          "path": "fct_revenue.product_id = dim_products.product_id",
+          "confidence": 0.98,
+          "reason": "Direct FK with high selectivity",
+          "preferred": true
+        },
+        {
+          "path_id": "path_2_via_subscription",
+          "description": "Via subscription table",
+          "hops": 2,
+          "path": "fct_revenue.subscription_id = fct_subscriptions.subscription_id → fct_subscriptions.product_id = dim_products.product_id",
+          "confidence": 0.75,
+          "reason": "Alternative path through subscriptions",
+          "preferred": false
+        }
+      ],
+      "expected_join": "path_1_direct",
+      "path_selection_reason": "Prefer direct FK over multi-hop when available",
+      "validation": {
+        "finds_multiple_paths": true,
+        "selects_shortest_path": true,
+        "ranks_by_confidence": true
+      }
+    },
+    {
+      "id": "customer_product_simple",
+      "category": "simple_joins",
+      "query": "Active users by product tier",
+      "domains": ["CUSTOMER", "PRODUCT"],
+      "entities_needed": [
+        {
+          "entity": "dim_users",
+          "domain": "CUSTOMER"
+        },
+        {
+          "entity": "dim_plans",
+          "domain": "PRODUCT",
+          "note": "product tier = subscription plan"
+        }
+      ],
+      "join_paths_discovered": [
+        {
+          "path_id": "path_1",
+          "hops": 2,
+          "path": "dim_users.customer_id = dim_customers.customer_id → dim_customers.plan_id = dim_plans.plan_id",
+          "confidence": 0.90,
+          "reason": "Users belong to customers who have plans"
+        }
+      ],
+      "expected_join": "path_1",
+      "validation": {
+        "handles_synonym": "product tier = plan",
+        "finds_2_hop_path": true
+      }
+    },
+    {
+      "id": "finance_customer_product_3way",
+      "category": "three_way_joins",
+      "query": "Revenue per customer by product category",
+      "domains": ["FINANCE", "CUSTOMER", "PRODUCT"],
+      "entities_needed": [
+        {
+          "entity": "fct_revenue",
+          "domain": "FINANCE"
+        },
+        {
+          "entity": "dim_customers",
+          "domain": "CUSTOMER"
+        },
+        {
+          "entity": "dim_products",
+          "domain": "PRODUCT"
+        }
+      ],
+      "join_paths_discovered": [
+        {
+          "path_id": "star_schema",
+          "description": "Star schema with fact at center",
+          "hops": 2,
+          "path": [
+            "fct_revenue.customer_id = dim_customers.customer_id",
+            "fct_revenue.product_id = dim_products.product_id"
+          ],
+          "confidence": 0.95,
+          "reason": "Classic star schema pattern",
+          "join_order": ["fct_revenue", "dim_customers", "dim_products"]
+        }
+      ],
+      "expected_join": "star_schema",
+      "expected_sql_pattern": "FROM fct_revenue r JOIN dim_customers c ON r.customer_id = c.customer_id JOIN dim_products p ON r.product_id = p.product_id",
+      "validation": {
+        "recognizes_star_schema": true,
+        "joins_fact_to_multiple_dims": true
+      }
+    },
+    {
+      "id": "customer_churn_by_usage",
+      "category": "three_way_joins",
+      "query": "Customer churn by product usage level",
+      "domains": ["CUSTOMER", "FINANCE", "PRODUCT"],
+      "entities_needed": [
+        {
+          "entity": "fct_churn",
+          "domain": "CUSTOMER/FINANCE"
+        },
+        {
+          "entity": "fct_usage",
+          "domain": "PRODUCT"
+        },
+        {
+          "entity": "dim_customers",
+          "domain": "CUSTOMER"
+        }
+      ],
+      "join_paths_discovered": [
+        {
+          "path_id": "via_customer",
+          "description": "Both facts join through customer dimension",
+          "hops": 2,
+          "path": [
+            "fct_churn.customer_id = dim_customers.customer_id",
+            "dim_customers.customer_id = fct_usage.customer_id"
+          ],
+          "confidence": 0.92,
+          "reason": "Customer is common dimension"
+        }
+      ],
+      "expected_join": "via_customer",
+      "temporal_consideration": "Need to aggregate usage BEFORE churn date",
+      "expected_sql_pattern": "JOIN fct_usage u ON c.customer_id = u.customer_id AND u.usage_date < ch.churn_date",
+      "validation": {
+        "finds_common_dimension": true,
+        "handles_temporal_logic": true
+      }
+    },
+    {
+      "id": "deep_lineage_recognized_revenue",
+      "category": "multi_hop_joins",
+      "query": "Show me recognized revenue by customer segment",
+      "domains": ["FINANCE", "CUSTOMER"],
+      "entities_needed": [
+        {
+          "entity": "fct_revenue_recognition",
+          "domain": "FINANCE",
+          "note": "End of lineage chain"
+        },
+        {
+          "entity": "dim_customers",
+          "domain": "CUSTOMER",
+          "type2_scd": true
+        }
+      ],
+      "lineage_traced": {
+        "start": "raw_stripe_invoices",
+        "path": [
+          "raw_stripe_invoices",
+          "stg_stripe__invoices",
+          "stg_stripe__charges",
+          "int_revenue__daily",
+          "fct_net_revenue",
+          "fct_revenue_recognition"
+        ],
+        "total_hops": 6,
+        "final_table": "fct_revenue_recognition"
+      },
+      "join_paths_discovered": [
+        {
+          "path_id": "direct_to_customer",
+          "hops": 1,
+          "path": "fct_revenue_recognition.customer_id = dim_customers.customer_id",
+          "confidence": 0.95,
+          "note": "Even with deep lineage, join to dimension is simple"
+        }
+      ],
+      "expected_join": "direct_to_customer",
+      "type2_scd_join": "AND recognition_date BETWEEN c.valid_from AND c.valid_to",
+      "validation": {
+        "traces_deep_lineage": true,
+        "finds_simple_join_despite_complexity": true,
+        "applies_type2_logic": true
+      }
+    },
+    {
+      "id": "multi_hop_subscription_to_account",
+      "category": "multi_hop_joins",
+      "query": "Subscription revenue by organization",
+      "domains": ["FINANCE", "CUSTOMER"],
+      "entities_needed": [
+        {
+          "entity": "fct_mrr",
+          "domain": "FINANCE"
+        },
+        {
+          "entity": "dim_accounts",
+          "domain": "CUSTOMER",
+          "note": "Organizations, not billing accounts"
+        }
+      ],
+      "join_paths_discovered": [
+        {
+          "path_id": "via_customer",
+          "description": "MRR → Customer → Account",
+          "hops": 2,
+          "path": [
+            "fct_mrr.customer_id = dim_customers.customer_id",
+            "dim_customers.account_id = dim_accounts.account_id"
+          ],
+          "confidence": 0.90,
+          "reason": "Customers belong to organizations/accounts"
+        }
+      ],
+      "expected_join": "via_customer",
+      "aggregation_note": "Need to SUM(mrr) at account level (multiple customers per account)",
+      "expected_sql_pattern": "FROM fct_mrr m JOIN dim_customers c ON m.customer_id = c.customer_id JOIN dim_accounts a ON c.account_id = a.account_id GROUP BY a.account_id",
+      "validation": {
+        "finds_2_hop_path": true,
+        "understands_hierarchy": "customer < account",
+        "suggests_aggregation": true
+      }
+    },
+    {
+      "id": "product_support_correlation",
+      "category": "multi_hop_joins",
+      "query": "Support ticket volume by feature usage",
+      "domains": ["SUPPORT", "PRODUCT"],
+      "entities_needed": [
+        {
+          "entity": "fct_tickets",
+          "domain": "SUPPORT"
+        },
+        {
+          "entity": "fct_feature_usage",
+          "domain": "PRODUCT"
+        }
+      ],
+      "join_paths_discovered": [
+        {
+          "path_id": "via_user",
+          "description": "Both facts have user_id",
+          "hops": 1,
+          "path": "fct_tickets.requester_id = fct_feature_usage.user_id",
+          "confidence": 0.85,
+          "reason": "User is common entity",
+          "note": "May need dim_users as intermediary for clarity"
+        },
+        {
+          "path_id": "via_user_dimension",
+          "description": "Through user dimension",
+          "hops": 2,
+          "path": [
+            "fct_tickets.requester_id = dim_users.user_id",
+            "dim_users.user_id = fct_feature_usage.user_id"
+          ],
+          "confidence": 0.82,
+          "reason": "More explicit but extra hop"
+        }
+      ],
+      "expected_join": "via_user",
+      "validation": {
+        "finds_direct_fact_to_fact": true,
+        "offers_dimension_alternative": true
+      }
+    },
+    {
+      "id": "ambiguous_revenue_per_organization",
+      "category": "ambiguous_paths",
+      "query": "Revenue per organization",
+      "domains": ["FINANCE", "CUSTOMER"],
+      "entities_needed": [
+        {
+          "entity": "fct_revenue",
+          "domain": "FINANCE"
+        },
+        {
+          "entity": "dim_accounts",
+          "domain": "CUSTOMER",
+          "note": "organization = account"
+        }
+      ],
+      "join_paths_discovered": [
+        {
+          "path_id": "via_billing_account",
+          "description": "Via billing customer",
+          "hops": 2,
+          "path": [
+            "fct_revenue.customer_id = dim_customers.customer_id",
+            "dim_customers.account_id = dim_accounts.account_id"
+          ],
+          "confidence": 0.88,
+          "reason": "Revenue is recorded at billing account level",
+          "aggregation": "SUM by account (1:many customer:account)",
+          "preferred": true,
+          "note": "One billing account per organization typically"
+        },
+        {
+          "path_id": "via_users",
+          "description": "Via individual users",
+          "hops": 3,
+          "path": [
+            "fct_revenue.user_id = dim_users.user_id",
+            "dim_users.customer_id = dim_customers.customer_id",
+            "dim_customers.account_id = dim_accounts.account_id"
+          ],
+          "confidence": 0.82,
+          "reason": "User attribution to organization",
+          "aggregation": "SUM by account (many:1 users:account)",
+          "preferred": false,
+          "note": "More complex, many users per organization"
+        }
+      ],
+      "expected_behavior": "SHOW_BOTH_OPTIONS",
+      "ui_shows": {
+        "title": "Multiple ways to join revenue to organization",
+        "options": [
+          {
+            "label": "Via Billing Account (recommended)",
+            "description": "1 billing account per organization typically",
+            "path": "via_billing_account",
+            "simpler": true
+          },
+          {
+            "label": "Via Users",
+            "description": "Rollup all users in organization",
+            "path": "via_users",
+            "more_granular": true
+          }
+        ]
+      },
+      "validation": {
+        "discovers_multiple_paths": true,
+        "explains_tradeoffs": true,
+        "lets_user_choose": true
+      }
+    },
+    {
+      "id": "ambiguous_customer_engagement",
+      "category": "ambiguous_paths",
+      "query": "Customer engagement by plan tier",
+      "domains": ["CUSTOMER", "PRODUCT"],
+      "ambiguity": {
+        "customer": "billing account or user?",
+        "engagement": "usage or activity?"
+      },
+      "clarification_needed": true,
+      "after_clarification": {
+        "customer": "user",
+        "engagement": "product_usage"
+      },
+      "entities_needed": [
+        {
+          "entity": "dim_users",
+          "domain": "CUSTOMER"
+        },
+        {
+          "entity": "fct_usage",
+          "domain": "PRODUCT"
+        },
+        {
+          "entity": "dim_plans",
+          "domain": "PRODUCT"
+        }
+      ],
+      "join_paths_discovered": [
+        {
+          "path_id": "user_to_plan",
+          "hops": 3,
+          "path": [
+            "dim_users.user_id = fct_usage.user_id",
+            "dim_users.customer_id = dim_customers.customer_id",
+            "dim_customers.plan_id = dim_plans.plan_id"
+          ],
+          "confidence": 0.90,
+          "reason": "Users belong to customers who have plans"
+        }
+      ],
+      "expected_join": "user_to_plan",
+      "aggregation": "AVG(engagement_score) GROUP BY plan_tier",
+      "validation": {
+        "requires_clarification_first": true,
+        "then_finds_path": true,
+        "handles_3_hop_join": true
+      }
+    }
+  ],
+  "path_discovery_algorithm": {
+    "description": "Graph-based path finding using Neo4j relationship traversal",
+    "steps": [
+      "1. Identify source and target entities from query",
+      "2. Query Neo4j for all paths between entities (max depth: 5)",
+      "3. Score each path based on: hop count, FK quality, cardinality",
+      "4. Filter paths with confidence > 0.70",
+      "5. Rank by confidence, prefer shorter paths",
+      "6. Present top 1-3 options to user"
+    ],
+    "scoring_factors": {
+      "hop_count": {
+        "weight": 0.40,
+        "formula": "1.0 - (hops - 1) * 0.10",
+        "description": "Prefer shorter paths"
+      },
+      "fk_quality": {
+        "weight": 0.35,
+        "criteria": "Explicit FK > Inferred FK > Common column name",
+        "description": "Prefer strong relationships"
+      },
+      "cardinality": {
+        "weight": 0.15,
+        "preference": "many-to-one > one-to-one > many-to-many",
+        "description": "Simpler cardinality preferred"
+      },
+      "usage_frequency": {
+        "weight": 0.10,
+        "description": "Learn from past successful joins",
+        "boost": "Add 0.05 per previous successful use"
+      }
+    }
+  },
+  "join_types": {
+    "INNER": "Default for fact-to-dimension joins",
+    "LEFT": "Use when dimension might be missing (optional attributes)",
+    "FULL_OUTER": "Rare, only for symmetric relationships"
+  },
+  "test_metadata": {
+    "total_domain_combinations": 6,
+    "max_hops_tested": 3,
+    "ambiguous_path_scenarios": 2,
+    "star_schema_patterns": 2,
+    "fact_to_fact_joins": 2
+  }
+}

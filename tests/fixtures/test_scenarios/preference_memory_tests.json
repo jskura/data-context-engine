@@ -1,0 +1,526 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "version": "1.0",
+  "created": "2026-01-14",
+  "description": "Phase 16.3: Preference memory test scenarios - 10 tests validating storage, expiration, confidence decay, and intelligent invalidation triggers",
+  "total_tests": 10,
+  "test_categories": {
+    "basic_storage": 2,
+    "expiration_triggers": 3,
+    "confidence_decay": 2,
+    "cross_session": 2,
+    "role_based": 1
+  },
+  "tests": [
+    {
+      "id": "basic_preference_storage",
+      "category": "basic_storage",
+      "scenario": "user_clarifies_revenue",
+      "session_id": "sess_001",
+      "user_id": "user_123",
+      "step_1": {
+        "query": "What was our revenue last quarter?",
+        "ambiguous_term": "revenue",
+        "clarification_options": ["gross_revenue", "net_revenue", "recognized_revenue", "mrr", "arr"],
+        "user_selects": "gross_revenue",
+        "expected_behavior": "STORE_PREFERENCE"
+      },
+      "preference_stored": {
+        "user_id": "user_123",
+        "preference_id": "pref_revenue_001",
+        "term": "revenue",
+        "resolved_to": "gross_revenue",
+        "query_pattern": "revenue + time_period",
+        "created_at": "2026-01-14T10:30:00Z",
+        "confidence": 1.0,
+        "usage_count": 0,
+        "corrections": 0,
+        "expires_on": null
+      },
+      "step_2": {
+        "query": "Show me revenue by region",
+        "same_session": true,
+        "expected_behavior": "USE_PREFERENCE",
+        "auto_resolve_to": "gross_revenue",
+        "ui_shows": "Using your preference: Gross Revenue [Change]",
+        "no_clarification": true
+      },
+      "validation": {
+        "preference_usage_count": 1,
+        "confidence_unchanged": 1.0
+      }
+    },
+    {
+      "id": "preference_across_sessions",
+      "category": "cross_session",
+      "scenario": "preference_persists",
+      "user_id": "user_456",
+      "session_1": {
+        "session_id": "sess_101",
+        "timestamp": "2026-01-14T09:00:00Z",
+        "query": "Show revenue",
+        "user_selects": "gross_revenue",
+        "preference_stored": true
+      },
+      "session_2": {
+        "session_id": "sess_102",
+        "timestamp": "2026-01-15T14:00:00Z",
+        "time_elapsed": "29 hours",
+        "query": "What's our revenue?",
+        "expected_behavior": "USE_PREFERENCE",
+        "auto_resolve_to": "gross_revenue",
+        "ui_shows": "Using your preference: Gross Revenue (set yesterday) [Change]",
+        "no_clarification": true
+      },
+      "validation": {
+        "preference_persists_cross_session": true,
+        "usage_count_incremented": true,
+        "confidence_boost": 0.05
+      }
+    },
+    {
+      "id": "preference_correction_invalidates",
+      "category": "expiration_triggers",
+      "scenario": "user_corrects_sql",
+      "session_id": "sess_002",
+      "user_id": "user_123",
+      "existing_preference": {
+        "term": "revenue",
+        "resolved_to": "gross_revenue",
+        "confidence": 0.95
+      },
+      "step_1": {
+        "query": "Show me revenue",
+        "system_uses_preference": "gross_revenue",
+        "generated_sql": "SELECT SUM(gross_amount) FROM fct_revenue",
+        "user_action": "EDIT_SQL"
+      },
+      "step_2": {
+        "user_edits_to": "SELECT SUM(net_amount) FROM fct_net_revenue",
+        "system_detects": "User changed from gross_revenue to net_revenue",
+        "expected_action": "INVALIDATE_PREFERENCE",
+        "invalidation_reason": "USER_CORRECTION"
+      },
+      "preference_updated": {
+        "status": "INVALIDATED",
+        "invalidated_at": "2026-01-14T11:15:00Z",
+        "invalidation_trigger": "USER_CORRECTION",
+        "corrections": 1
+      },
+      "step_3": {
+        "query": "What's Q2 revenue?",
+        "expected_behavior": "RE_ASK_CLARIFICATION",
+        "reason": "Previous preference was invalidated due to user correction",
+        "ui_shows": "Which type of revenue? (You previously edited this)"
+      },
+      "validation": {
+        "preference_invalidated": true,
+        "asks_for_clarification_again": true,
+        "tracks_correction_count": true
+      }
+    },
+    {
+      "id": "role_change_invalidates",
+      "category": "expiration_triggers",
+      "scenario": "role_change",
+      "user_id": "user_789",
+      "initial_state": {
+        "user_role": "SALES",
+        "preference": {
+          "term": "revenue",
+          "resolved_to": "arr",
+          "confidence": 0.92,
+          "reasoning": "Sales role default"
+        }
+      },
+      "role_change_event": {
+        "timestamp": "2026-01-14T12:00:00Z",
+        "new_role": "FINANCE",
+        "trigger": "User switched departments",
+        "expected_action": "INVALIDATE_ROLE_SPECIFIC_PREFERENCES"
+      },
+      "preferences_invalidated": [
+        {
+          "term": "revenue",
+          "old_resolution": "arr",
+          "reason": "SALES-specific preference no longer valid for FINANCE role"
+        },
+        {
+          "term": "quarter",
+          "old_resolution": "calendar_quarter",
+          "reason": "SALES uses calendar, FINANCE uses fiscal"
+        }
+      ],
+      "next_query": {
+        "query": "Show revenue",
+        "expected_behavior": "RE_ASK",
+        "apply_new_role_defaults": "FINANCE",
+        "suggest_default": "recognized_revenue",
+        "ui_shows": "You switched to Finance. Which revenue type? (Finance typically uses Recognized Revenue)"
+      },
+      "validation": {
+        "role_specific_prefs_cleared": true,
+        "new_role_defaults_suggested": true,
+        "generic_prefs_retained": true
+      }
+    },
+    {
+      "id": "schema_drift_detection",
+      "category": "expiration_triggers",
+      "scenario": "schema_change",
+      "user_id": "user_321",
+      "preference": {
+        "term": "revenue",
+        "resolved_to": "gross_revenue",
+        "mapped_to": {
+          "table": "fct_revenue",
+          "column": "gross_amount"
+        }
+      },
+      "schema_change_event": {
+        "timestamp": "2026-01-14T03:00:00Z",
+        "change_type": "COLUMN_RENAMED",
+        "old_column": "gross_amount",
+        "new_column": "gross_revenue_amount",
+        "table": "fct_revenue"
+      },
+      "next_query": {
+        "query": "Show me revenue",
+        "preference_lookup": "Found preference for gross_revenue",
+        "validation_check": "Validate table.column exists",
+        "validation_result": "FAILED - Column gross_amount not found",
+        "expected_behavior": "FAIL_FAST_WITH_ERROR"
+      },
+      "error_message": {
+        "type": "SCHEMA_DRIFT_ERROR",
+        "message": "The data model has changed. Your saved preference for 'revenue' (gross_amount) no longer exists.",
+        "details": "Column 'gross_amount' in 'fct_revenue' not found. Please contact your data team to update the ontology mappings.",
+        "user_action": "Admin must update ontology mapping from gross_amount to gross_revenue_amount"
+      },
+      "preference_status": {
+        "marked_as": "NEEDS_VALIDATION",
+        "requires_admin_fix": true
+      },
+      "validation": {
+        "detects_schema_drift": true,
+        "fails_fast": true,
+        "requires_admin_intervention": true
+      }
+    },
+    {
+      "id": "confidence_decay_over_time",
+      "category": "confidence_decay",
+      "scenario": "old_preference_low_confidence",
+      "user_id": "user_555",
+      "preference_created": {
+        "timestamp": "2025-10-15T10:00:00Z",
+        "term": "revenue",
+        "resolved_to": "gross_revenue",
+        "initial_confidence": 1.0
+      },
+      "current_timestamp": "2026-01-14T10:00:00Z",
+      "time_elapsed": {
+        "days": 91,
+        "weeks": 13
+      },
+      "usage_history": {
+        "usage_count": 0,
+        "last_used": "2025-10-15T10:00:00Z",
+        "corrections": 0
+      },
+      "confidence_calculation": {
+        "formula": "1.0 - (0.02 * weeks_inactive) - (0.15 * corrections) + min(0.05 * usage_count, 0.30)",
+        "weeks_inactive": 13,
+        "time_decay": -0.26,
+        "correction_penalty": 0,
+        "success_boost": 0,
+        "calculated_confidence": 0.74
+      },
+      "next_query": {
+        "query": "Show revenue",
+        "preference_confidence": 0.74,
+        "confidence_threshold": 0.40,
+        "expected_behavior": "USE_WITH_LOW_CONFIDENCE_WARNING",
+        "ui_shows": "Using your old preference: Gross Revenue (low confidence - last used 3 months ago) [Change]"
+      },
+      "validation": {
+        "confidence_decays_over_time": true,
+        "still_usable_above_threshold": true,
+        "warns_user_about_staleness": true
+      }
+    },
+    {
+      "id": "very_old_preference_expires",
+      "category": "confidence_decay",
+      "scenario": "preference_too_old",
+      "user_id": "user_666",
+      "preference_created": {
+        "timestamp": "2025-07-01T10:00:00Z",
+        "term": "revenue",
+        "resolved_to": "gross_revenue",
+        "initial_confidence": 1.0
+      },
+      "current_timestamp": "2026-01-14T10:00:00Z",
+      "time_elapsed": {
+        "days": 197,
+        "weeks": 28
+      },
+      "usage_history": {
+        "usage_count": 0,
+        "last_used": "2025-07-01T10:00:00Z",
+        "corrections": 0
+      },
+      "confidence_calculation": {
+        "weeks_inactive": 28,
+        "time_decay": -0.56,
+        "calculated_confidence": 0.44
+      },
+      "next_query": {
+        "query": "Show revenue",
+        "preference_confidence": 0.44,
+        "confidence_threshold": 0.40,
+        "expected_behavior": "USE_WITH_WARNING"
+      },
+      "further_decay": {
+        "weeks": 30,
+        "calculated_confidence": 0.40,
+        "at_threshold": true,
+        "weeks": 31,
+        "calculated_confidence": 0.38,
+        "below_threshold": true,
+        "expected_behavior": "AUTO_EXPIRE_PREFERENCE"
+      },
+      "expired_preference": {
+        "status": "EXPIRED",
+        "expired_at": "2026-01-14T10:00:00Z",
+        "expiration_reason": "CONFIDENCE_TOO_LOW",
+        "final_confidence": 0.38
+      },
+      "next_query_after_expiration": {
+        "query": "Show revenue",
+        "expected_behavior": "RE_ASK_CLARIFICATION",
+        "ui_shows": "Which type of revenue?",
+        "no_mention_of_old_preference": true
+      },
+      "validation": {
+        "auto_expires_when_too_old": true,
+        "threshold_is_0_40": true,
+        "completely_removes_expired": true
+      }
+    },
+    {
+      "id": "high_usage_boosts_confidence",
+      "category": "basic_storage",
+      "scenario": "frequently_used_preference",
+      "user_id": "user_888",
+      "preference_created": {
+        "timestamp": "2026-01-01T10:00:00Z",
+        "term": "revenue",
+        "resolved_to": "gross_revenue",
+        "initial_confidence": 1.0
+      },
+      "usage_history": {
+        "total_uses": 12,
+        "uses_per_query": [
+          {"timestamp": "2026-01-01T10:00:00Z", "query": "Show revenue"},
+          {"timestamp": "2026-01-02T09:00:00Z", "query": "Revenue by region"},
+          {"timestamp": "2026-01-03T11:00:00Z", "query": "Q1 revenue"},
+          {"timestamp": "2026-01-05T14:00:00Z", "query": "Revenue trend"},
+          {"timestamp": "2026-01-07T10:00:00Z", "query": "Revenue forecast"},
+          {"timestamp": "2026-01-08T15:00:00Z", "query": "Compare revenue"},
+          {"timestamp": "2026-01-10T09:00:00Z", "query": "Revenue breakdown"},
+          {"timestamp": "2026-01-11T13:00:00Z", "query": "Top revenue"},
+          {"timestamp": "2026-01-12T10:00:00Z", "query": "Revenue analysis"},
+          {"timestamp": "2026-01-13T11:00:00Z", "query": "Monthly revenue"},
+          {"timestamp": "2026-01-14T09:00:00Z", "query": "Revenue summary"},
+          {"timestamp": "2026-01-14T15:00:00Z", "query": "Revenue dashboard"}
+        ],
+        "corrections": 0
+      },
+      "current_timestamp": "2026-01-14T16:00:00Z",
+      "time_elapsed": {
+        "days": 13,
+        "weeks": 1.86
+      },
+      "confidence_calculation": {
+        "weeks_inactive": 0,
+        "time_decay": 0,
+        "correction_penalty": 0,
+        "success_boost": "min(0.05 * 12, 0.30) = 0.30",
+        "calculated_confidence": 1.0
+      },
+      "validation": {
+        "high_usage_maintains_confidence": true,
+        "success_boost_caps_at_30_percent": true,
+        "frequent_use_prevents_decay": true
+      }
+    },
+    {
+      "id": "correction_penalty",
+      "category": "confidence_decay",
+      "scenario": "user_corrects_multiple_times",
+      "user_id": "user_999",
+      "preference_history": [
+        {
+          "timestamp": "2026-01-01T10:00:00Z",
+          "action": "CREATE",
+          "resolved_to": "gross_revenue",
+          "confidence": 1.0
+        },
+        {
+          "timestamp": "2026-01-03T11:00:00Z",
+          "action": "USER_CORRECTION",
+          "corrected_to": "net_revenue",
+          "confidence": 0.85
+        },
+        {
+          "timestamp": "2026-01-03T11:05:00Z",
+          "action": "RECREATE",
+          "resolved_to": "net_revenue",
+          "confidence": 1.0,
+          "corrections_count": 1
+        },
+        {
+          "timestamp": "2026-01-07T14:00:00Z",
+          "action": "USER_CORRECTION",
+          "corrected_to": "recognized_revenue",
+          "confidence": 0.85
+        },
+        {
+          "timestamp": "2026-01-07T14:05:00Z",
+          "action": "RECREATE",
+          "resolved_to": "recognized_revenue",
+          "confidence": 1.0,
+          "corrections_count": 2
+        }
+      ],
+      "current_state": {
+        "timestamp": "2026-01-14T10:00:00Z",
+        "term": "revenue",
+        "resolved_to": "recognized_revenue",
+        "usage_count": 8,
+        "corrections": 2,
+        "time_since_creation": "1 week"
+      },
+      "confidence_calculation": {
+        "base": 1.0,
+        "time_decay": "-0.02 * 1 = -0.02",
+        "correction_penalty": "-0.15 * 2 = -0.30",
+        "success_boost": "min(0.05 * 8, 0.30) = 0.30",
+        "calculated_confidence": "1.0 - 0.02 - 0.30 + 0.30 = 0.98"
+      },
+      "next_query": {
+        "query": "Show revenue",
+        "expected_behavior": "USE_WITH_MODERATE_CONFIDENCE",
+        "ui_shows": "Using your preference: Recognized Revenue (you've changed this 2 times) [Change]"
+      },
+      "validation": {
+        "corrections_reduce_confidence": true,
+        "penalty_is_15_percent_per_correction": true,
+        "usage_can_offset_penalties": true
+      }
+    },
+    {
+      "id": "preference_query_pattern_matching",
+      "category": "cross_session",
+      "scenario": "similar_query_patterns",
+      "user_id": "user_111",
+      "preferences": [
+        {
+          "preference_id": "pref_001",
+          "term": "revenue",
+          "resolved_to": "gross_revenue",
+          "query_pattern": "revenue + time_period",
+          "example_queries": ["revenue last month", "Q2 revenue", "revenue this year"]
+        },
+        {
+          "preference_id": "pref_002",
+          "term": "revenue",
+          "resolved_to": "arr",
+          "query_pattern": "revenue + customer_segment",
+          "example_queries": ["revenue by segment", "enterprise revenue", "SMB revenue"]
+        }
+      ],
+      "test_queries": [
+        {
+          "query": "Show me revenue last quarter",
+          "pattern_match": "revenue + time_period",
+          "expected_preference": "pref_001",
+          "auto_resolve_to": "gross_revenue"
+        },
+        {
+          "query": "Revenue by customer tier",
+          "pattern_match": "revenue + customer_segment",
+          "expected_preference": "pref_002",
+          "auto_resolve_to": "arr"
+        },
+        {
+          "query": "Total revenue",
+          "pattern_match": "NONE",
+          "expected_behavior": "ASK_CLARIFICATION",
+          "show_previous_choices": true,
+          "ui_shows": "Which revenue? You've previously used: Gross Revenue (for time-based queries), ARR (for segment analysis)"
+        }
+      ],
+      "validation": {
+        "matches_query_patterns": true,
+        "different_prefs_for_different_contexts": true,
+        "shows_context_when_ambiguous": true
+      }
+    }
+  ],
+  "confidence_decay_formula": {
+    "description": "Preference confidence decreases over time and with corrections, increases with successful usage",
+    "formula": "confidence = 1.0 - (0.02 * weeks_inactive) - (0.15 * corrections) + min(0.05 * usage_count, 0.30)",
+    "components": {
+      "base_confidence": 1.0,
+      "time_decay": {
+        "rate": 0.02,
+        "unit": "per week",
+        "description": "Confidence drops 2% per week of inactivity"
+      },
+      "correction_penalty": {
+        "rate": 0.15,
+        "per": "correction",
+        "description": "Each user correction reduces confidence by 15%"
+      },
+      "success_boost": {
+        "rate": 0.05,
+        "per": "successful_use",
+        "max": 0.30,
+        "description": "Each successful use increases confidence by 5%, capped at +30%"
+      }
+    },
+    "expiration_threshold": 0.40,
+    "behavior": {
+      "above_0_60": "Use with high confidence",
+      "0_40_to_0_60": "Use with low confidence warning",
+      "below_0_40": "Expire and remove preference"
+    }
+  },
+  "invalidation_triggers": {
+    "USER_CORRECTION": {
+      "description": "User manually edits generated SQL to use different table/column",
+      "action": "Invalidate immediately, ask for re-clarification next time"
+    },
+    "ROLE_CHANGE": {
+      "description": "User switches departments (SALES → FINANCE)",
+      "action": "Invalidate role-specific preferences, keep generic ones"
+    },
+    "SCHEMA_DRIFT": {
+      "description": "Referenced table/column no longer exists",
+      "action": "Mark as needs_validation, fail fast with error, require admin fix"
+    },
+    "CONFIDENCE_TOO_LOW": {
+      "description": "Calculated confidence falls below 0.40 threshold",
+      "action": "Auto-expire preference, remove from storage"
+    }
+  },
+  "test_metadata": {
+    "total_scenarios": 10,
+    "expiration_triggers_tested": 3,
+    "confidence_decay_scenarios": 3,
+    "cross_session_tests": 2,
+    "formula_validation": "complete"
+  }
+}

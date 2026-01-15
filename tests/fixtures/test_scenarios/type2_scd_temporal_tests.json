@@ -1,0 +1,411 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "version": "1.0",
+  "created": "2026-01-14",
+  "description": "Phase 16.3: Type 2 SCD temporal test scenarios - 5 tests validating point-in-time queries, historical attribute tracking, and temporal join logic",
+  "total_tests": 5,
+  "scd_entity": "dim_customers",
+  "tracked_attributes": ["segment", "plan_tier", "monthly_spend_tier", "is_active"],
+  "tests": [
+    {
+      "id": "point_in_time_segment_distribution",
+      "category": "historical_snapshot",
+      "query": "What was customer segment distribution in Q1 2024?",
+      "uses_type2": true,
+      "entity": "dim_customers",
+      "temporal_requirement": "Must use customer segment AS OF Q1 2024, not current",
+      "join_condition": {
+        "temporal_filter": "fact_date BETWEEN dim_customers.valid_from AND dim_customers.valid_to",
+        "or_alternative": "fact_date >= dim_customers.valid_from AND (dim_customers.valid_to IS NULL OR fact_date <= dim_customers.valid_to)"
+      },
+      "test_scenario": {
+        "customer_id": "cust_001",
+        "segment_history": [
+          {
+            "segment": "SMB",
+            "valid_from": "2023-01-01",
+            "valid_to": "2024-04-30",
+            "is_current": false
+          },
+          {
+            "segment": "Enterprise",
+            "valid_from": "2024-05-01",
+            "valid_to": null,
+            "is_current": true
+          }
+        ],
+        "query_for_q1_2024": {
+          "date_range": "2024-01-01 to 2024-03-31",
+          "expected_segment": "SMB",
+          "reasoning": "Q1 2024 falls within SMB validity period"
+        },
+        "query_for_q2_2024": {
+          "date_range": "2024-04-01 to 2024-06-30",
+          "expected_segment": "Enterprise",
+          "reasoning": "Upgraded to Enterprise on 2024-05-01"
+        }
+      },
+      "expected_sql": {
+        "pattern": "FROM fct_mrr m JOIN dim_customers c ON m.customer_id = c.customer_id AND m.month_date BETWEEN c.valid_from AND c.valid_to WHERE m.month_date BETWEEN '2024-01-01' AND '2024-03-31' GROUP BY c.segment",
+        "key_elements": [
+          "Temporal join: BETWEEN valid_from AND valid_to",
+          "Date filter on fact table",
+          "GROUP BY dimension attribute (segment)"
+        ]
+      },
+      "validation": {
+        "uses_historical_attribute": true,
+        "correct_temporal_join": true,
+        "returns_historical_segment": "SMB"
+      }
+    },
+    {
+      "id": "current_vs_historical_upgrade_analysis",
+      "category": "historical_comparison",
+      "query": "Show current customers who were SMB last year",
+      "uses_type2": true,
+      "entity": "dim_customers",
+      "complexity": "Joins current state to historical state",
+      "logic": {
+        "description": "Self-join dim_customers to compare current vs historical",
+        "steps": [
+          "Join current dim_customers (is_current = true)",
+          "WITH historical dim_customers (valid_from in 2024)",
+          "WHERE historical.segment = 'SMB'",
+          "AND current.segment != 'SMB'"
+        ]
+      },
+      "expected_result": "Customers who upgraded from SMB",
+      "test_scenario": {
+        "customer_examples": [
+          {
+            "customer_id": "cust_002",
+            "segment_2024": "SMB",
+            "segment_current": "Enterprise",
+            "should_appear": true,
+            "reasoning": "Upgraded from SMB to Enterprise"
+          },
+          {
+            "customer_id": "cust_003",
+            "segment_2024": "SMB",
+            "segment_current": "Mid-Market",
+            "should_appear": true,
+            "reasoning": "Upgraded from SMB to Mid-Market"
+          },
+          {
+            "customer_id": "cust_004",
+            "segment_2024": "Enterprise",
+            "segment_current": "Enterprise",
+            "should_appear": false,
+            "reasoning": "Was already Enterprise, not an upgrade from SMB"
+          },
+          {
+            "customer_id": "cust_005",
+            "segment_2024": "SMB",
+            "segment_current": "SMB",
+            "should_appear": false,
+            "reasoning": "Still SMB, no upgrade"
+          }
+        ]
+      },
+      "expected_sql": {
+        "pattern": "FROM dim_customers current JOIN dim_customers historical ON current.customer_id = historical.customer_id WHERE current.is_current = true AND historical.valid_from BETWEEN '2024-01-01' AND '2024-12-31' AND historical.segment = 'SMB' AND current.segment != 'SMB'",
+        "key_elements": [
+          "Self-join on customer_id",
+          "Filter current.is_current = true",
+          "Filter historical.valid_from in 2024",
+          "Compare segment values"
+        ]
+      },
+      "validation": {
+        "self_join_dim_customers": true,
+        "compares_current_to_historical": true,
+        "identifies_upgrades": true
+      }
+    },
+    {
+      "id": "revenue_attribution_point_in_time",
+      "category": "historical_attribution",
+      "query": "Revenue by customer segment in Q4 2023",
+      "uses_type2": true,
+      "entity": "dim_customers",
+      "importance": "Must use customer's segment AS OF Q4 2023, not their current segment",
+      "test_scenario": {
+        "customer_id": "cust_006",
+        "segment_q4_2023": "SMB",
+        "segment_current": "Enterprise",
+        "revenue_q4_2023": 5000,
+        "expected_attribution": "SMB",
+        "incorrect_attribution": "Enterprise",
+        "reasoning": "Even though customer is now Enterprise, their Q4 2023 revenue should be attributed to SMB (their segment at that time)"
+      },
+      "test_data": [
+        {
+          "customer_id": "cust_006",
+          "revenue_date": "2023-10-15",
+          "revenue_amount": 1500,
+          "segment_at_that_time": "SMB",
+          "current_segment": "Enterprise",
+          "correct_attribution": "SMB"
+        },
+        {
+          "customer_id": "cust_006",
+          "revenue_date": "2023-11-20",
+          "revenue_amount": 2000,
+          "segment_at_that_time": "SMB",
+          "current_segment": "Enterprise",
+          "correct_attribution": "SMB"
+        },
+        {
+          "customer_id": "cust_006",
+          "revenue_date": "2023-12-10",
+          "revenue_amount": 1500,
+          "segment_at_that_time": "SMB",
+          "current_segment": "Enterprise",
+          "correct_attribution": "SMB"
+        }
+      ],
+      "expected_sql": {
+        "pattern": "FROM fct_revenue r JOIN dim_customers c ON r.customer_id = c.customer_id AND r.revenue_date BETWEEN c.valid_from AND c.valid_to WHERE r.revenue_date BETWEEN '2023-10-01' AND '2023-12-31' GROUP BY c.segment",
+        "critical": "Temporal join ensures we get segment AS OF revenue_date"
+      },
+      "validation": {
+        "attributes_to_historical_segment": true,
+        "not_current_segment": true,
+        "total_revenue_q4_2023_smb": 5000
+      }
+    },
+    {
+      "id": "plan_tier_migration_analysis",
+      "category": "historical_transition",
+      "query": "Track plan tier changes over time for customer cohort",
+      "uses_type2": true,
+      "entity": "dim_customers",
+      "analysis_type": "Transition matrix",
+      "logic": {
+        "description": "Analyze how customers move between plan tiers",
+        "steps": [
+          "Identify all plan tier changes for a customer",
+          "Calculate time in each tier",
+          "Build transition matrix (Basic → Pro → Enterprise)"
+        ]
+      },
+      "test_scenario": {
+        "customer_id": "cust_007",
+        "plan_tier_history": [
+          {
+            "plan_tier": "Basic",
+            "valid_from": "2023-01-15",
+            "valid_to": "2023-06-30",
+            "duration_days": 167,
+            "is_current": false
+          },
+          {
+            "plan_tier": "Pro",
+            "valid_from": "2023-07-01",
+            "valid_to": "2024-02-29",
+            "duration_days": 244,
+            "is_current": false
+          },
+          {
+            "plan_tier": "Enterprise",
+            "valid_from": "2024-03-01",
+            "valid_to": null,
+            "duration_days": 320,
+            "is_current": true
+          }
+        ],
+        "transitions": [
+          {
+            "from_tier": "Basic",
+            "to_tier": "Pro",
+            "transition_date": "2023-07-01",
+            "time_in_basic": 167
+          },
+          {
+            "from_tier": "Pro",
+            "to_tier": "Enterprise",
+            "transition_date": "2024-03-01",
+            "time_in_pro": 244
+          }
+        ]
+      },
+      "expected_sql": {
+        "pattern": "FROM dim_customers c1 LEFT JOIN dim_customers c2 ON c1.customer_id = c2.customer_id AND c1.valid_to = c2.valid_from WHERE c1.customer_id = 'cust_007' ORDER BY c1.valid_from",
+        "key_elements": [
+          "Self-join to get next record",
+          "valid_to of current = valid_from of next",
+          "Chronological ordering"
+        ]
+      },
+      "validation": {
+        "tracks_all_changes": true,
+        "calculates_duration": true,
+        "identifies_transitions": true
+      }
+    },
+    {
+      "id": "snapshot_comparison_monthly",
+      "category": "period_comparison",
+      "query": "Compare customer attributes: January 2024 vs January 2025",
+      "uses_type2": true,
+      "entity": "dim_customers",
+      "comparison_type": "Two snapshots at different times",
+      "logic": {
+        "description": "Compare customer base composition at two different points in time",
+        "metrics": [
+          "Count by segment (SMB, Mid-Market, Enterprise)",
+          "Count by plan tier (Basic, Pro, Enterprise)",
+          "Count by spend tier"
+        ]
+      },
+      "test_scenario": {
+        "snapshot_2024_01": {
+          "date": "2024-01-15",
+          "customer_segments": {
+            "SMB": 450,
+            "Mid-Market": 120,
+            "Enterprise": 30,
+            "total": 600
+          },
+          "plan_tiers": {
+            "Basic": 380,
+            "Pro": 180,
+            "Enterprise": 40,
+            "total": 600
+          }
+        },
+        "snapshot_2025_01": {
+          "date": "2025-01-15",
+          "customer_segments": {
+            "SMB": 420,
+            "Mid-Market": 145,
+            "Enterprise": 55,
+            "total": 620
+          },
+          "plan_tiers": {
+            "Basic": 350,
+            "Pro": 200,
+            "Enterprise": 70,
+            "total": 620
+          }
+        },
+        "changes": {
+          "segment_shifts": {
+            "SMB": -30,
+            "Mid-Market": 25,
+            "Enterprise": 25
+          },
+          "plan_tier_shifts": {
+            "Basic": -30,
+            "Pro": 20,
+            "Enterprise": 30
+          },
+          "total_customer_growth": 20
+        }
+      },
+      "expected_sql": {
+        "snapshot_query": "FROM dim_customers WHERE '2024-01-15' BETWEEN valid_from AND valid_to GROUP BY segment",
+        "comparison_query": "WITH snap_2024 AS (...), snap_2025 AS (...) SELECT s24.segment, s24.count as count_2024, s25.count as count_2025, s25.count - s24.count as change FROM snap_2024 s24 FULL OUTER JOIN snap_2025 s25 ON s24.segment = s25.segment"
+      },
+      "validation": {
+        "generates_two_snapshots": true,
+        "compares_metrics": true,
+        "calculates_changes": true
+      }
+    }
+  ],
+  "type2_scd_schema": {
+    "table": "dim_customers",
+    "key_columns": {
+      "customer_key": {
+        "type": "surrogate_key",
+        "formula": "{{ dbt_utils.generate_surrogate_key(['customer_id', 'valid_from']) }}",
+        "description": "Unique key for each version of customer record"
+      },
+      "customer_id": {
+        "type": "natural_key",
+        "description": "Business key (same across all versions)"
+      }
+    },
+    "scd_columns": {
+      "valid_from": {
+        "type": "DATE",
+        "description": "Start of validity period for this version"
+      },
+      "valid_to": {
+        "type": "DATE",
+        "description": "End of validity period (NULL for current version)"
+      },
+      "is_current": {
+        "type": "BOOLEAN",
+        "description": "TRUE for most recent version, FALSE for historical"
+      }
+    },
+    "tracked_attributes": {
+      "segment": {
+        "description": "Customer segment (SMB, Mid-Market, Enterprise)",
+        "can_change": true,
+        "common_transitions": ["SMB → Mid-Market", "Mid-Market → Enterprise"]
+      },
+      "plan_tier": {
+        "description": "Subscription plan tier (Basic, Pro, Enterprise)",
+        "can_change": true,
+        "common_transitions": ["Basic → Pro", "Pro → Enterprise"]
+      },
+      "monthly_spend_tier": {
+        "description": "Spend classification based on MRR",
+        "can_change": true
+      },
+      "is_active": {
+        "description": "Whether customer has active subscription",
+        "can_change": true
+      }
+    }
+  },
+  "temporal_join_patterns": {
+    "basic_point_in_time": {
+      "description": "Get attribute value at a specific date",
+      "pattern": "JOIN dim_customers c ON fact.customer_id = c.customer_id AND fact.date BETWEEN c.valid_from AND c.valid_to"
+    },
+    "current_only": {
+      "description": "Get current version only",
+      "pattern": "JOIN dim_customers c ON fact.customer_id = c.customer_id WHERE c.is_current = true"
+    },
+    "all_versions": {
+      "description": "Get all historical versions",
+      "pattern": "FROM dim_customers c WHERE c.customer_id = 'cust_001' ORDER BY c.valid_from"
+    },
+    "version_comparison": {
+      "description": "Compare two versions (self-join)",
+      "pattern": "FROM dim_customers c1 JOIN dim_customers c2 ON c1.customer_id = c2.customer_id WHERE c1.valid_from < c2.valid_from"
+    }
+  },
+  "common_mistakes": {
+    "mistake_1": {
+      "description": "Joining to dimension without temporal filter",
+      "wrong_sql": "JOIN dim_customers c ON fact.customer_id = c.customer_id",
+      "problem": "Will join to multiple versions or random version",
+      "correct_sql": "JOIN dim_customers c ON fact.customer_id = c.customer_id AND fact.date BETWEEN c.valid_from AND c.valid_to"
+    },
+    "mistake_2": {
+      "description": "Using current attributes for historical analysis",
+      "wrong_sql": "FROM fct_revenue r JOIN dim_customers c ON r.customer_id = c.customer_id WHERE c.is_current = true AND r.date = '2023-01-01'",
+      "problem": "Attributes historical revenue to current segment (anachronism)",
+      "correct_sql": "FROM fct_revenue r JOIN dim_customers c ON r.customer_id = c.customer_id AND r.date BETWEEN c.valid_from AND c.valid_to WHERE r.date = '2023-01-01'"
+    },
+    "mistake_3": {
+      "description": "Forgetting to handle NULL valid_to for current records",
+      "wrong_sql": "WHERE fact.date BETWEEN c.valid_from AND c.valid_to",
+      "problem": "Excludes current records where valid_to IS NULL",
+      "correct_sql": "WHERE fact.date >= c.valid_from AND (c.valid_to IS NULL OR fact.date <= c.valid_to)"
+    }
+  },
+  "test_metadata": {
+    "total_scenarios": 5,
+    "scd_table": "dim_customers",
+    "tracked_attributes_count": 4,
+    "temporal_join_patterns": 4,
+    "common_mistakes_documented": 3
+  }
+}

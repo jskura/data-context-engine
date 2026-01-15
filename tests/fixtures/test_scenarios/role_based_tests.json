@@ -1,0 +1,332 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "version": "1.0",
+  "created": "2026-01-14",
+  "description": "Phase 16.3: Role-based default interpretation tests - 10 tests validating department-specific defaults and cross-functional warnings",
+  "total_tests": 10,
+  "departments": {
+    "FINANCE": 3,
+    "SALES": 3,
+    "PRODUCT": 2,
+    "cross_functional": 2
+  },
+  "tests": [
+    {
+      "id": "finance_revenue_by_quarter",
+      "department": "FINANCE",
+      "user_role": "FINANCE",
+      "query": "Show me revenue by quarter",
+      "default_interpretations": {
+        "revenue": {
+          "interpretation_id": "recognized_revenue",
+          "table": "fct_revenue_recognition",
+          "column": "recognized_amount",
+          "confidence": 0.95,
+          "reasoning": "Finance focuses on GAAP-compliant recognized revenue for financial reporting"
+        },
+        "quarter": {
+          "interpretation_id": "fiscal_quarter",
+          "definition": "Based on fiscal year starting Feb 1",
+          "confidence": 0.92,
+          "reasoning": "Finance uses fiscal quarters (FY starts Feb 1)"
+        }
+      },
+      "ui_shows": "Using Finance defaults: Recognized Revenue, Fiscal Quarters (FY starts Feb 1)",
+      "expected_sql_pattern": "FROM fct_revenue_recognition WHERE fiscal_quarter",
+      "allow_override": true,
+      "override_ui": "[Change] link to modify interpretations"
+    },
+    {
+      "id": "finance_customer_ltv",
+      "department": "FINANCE",
+      "user_role": "FINANCE",
+      "query": "Calculate customer lifetime value",
+      "default_interpretations": {
+        "customer": {
+          "interpretation_id": "billing_account",
+          "table": "dim_customers",
+          "reasoning": "Finance tracks by billing entity (who pays)",
+          "confidence": 0.90
+        },
+        "lifetime_value": {
+          "interpretation_id": "ltv_simple",
+          "formula": "AVG(customer_revenue) / churn_rate",
+          "reasoning": "Simple LTV calculation for finance",
+          "confidence": 0.85
+        }
+      },
+      "ui_shows": "Using Finance defaults: Billing Account LTV (simple calculation)",
+      "expected_behavior": "Use billing account as customer unit, simple LTV formula",
+      "alternative_ltv_methods": ["ltv_cohort_based", "ltv_predictive"]
+    },
+    {
+      "id": "finance_active_customers",
+      "department": "FINANCE",
+      "user_role": "FINANCE",
+      "query": "How many active customers?",
+      "default_interpretations": {
+        "customer": {
+          "interpretation_id": "billing_account",
+          "table": "dim_customers",
+          "confidence": 0.88
+        },
+        "active": {
+          "interpretation_id": "has_active_subscription",
+          "filter": "has_active_subscription = TRUE",
+          "confidence": 0.92,
+          "reasoning": "Finance considers active = paying customers with subscriptions"
+        }
+      },
+      "ui_shows": "Using Finance defaults: Billing accounts with active subscriptions",
+      "expected_sql_pattern": "FROM dim_customers WHERE has_active_subscription = TRUE",
+      "count_logic": "COUNT(DISTINCT customer_id)"
+    },
+    {
+      "id": "sales_revenue_by_quarter",
+      "department": "SALES",
+      "user_role": "SALES",
+      "query": "Show me revenue by quarter",
+      "default_interpretations": {
+        "revenue": {
+          "interpretation_id": "arr",
+          "table": "fct_arr",
+          "column": "arr_value",
+          "confidence": 0.93,
+          "reasoning": "Sales tracks ARR as primary success metric"
+        },
+        "quarter": {
+          "interpretation_id": "calendar_quarter",
+          "definition": "Standard Q1-Q4 calendar quarters",
+          "confidence": 0.90,
+          "reasoning": "Sales uses calendar quarters for planning"
+        }
+      },
+      "ui_shows": "Using Sales defaults: ARR, Calendar Quarters",
+      "expected_sql_pattern": "FROM fct_arr WHERE calendar_quarter",
+      "contrast_with_finance": {
+        "revenue_difference": "Finance uses recognized_revenue, Sales uses ARR",
+        "quarter_difference": "Finance uses fiscal quarters, Sales uses calendar quarters"
+      }
+    },
+    {
+      "id": "sales_active_customers",
+      "department": "SALES",
+      "user_role": "SALES",
+      "query": "How many active customers do we have?",
+      "default_interpretations": {
+        "customer": {
+          "interpretation_id": "organization",
+          "table": "dim_accounts",
+          "column": "account_id",
+          "confidence": 0.88,
+          "reasoning": "Sales sells to organizations/companies, not individual billing accounts"
+        },
+        "active": {
+          "interpretation_id": "has_active_subscription",
+          "filter": "has_active_subscription = TRUE",
+          "confidence": 0.85,
+          "reasoning": "Active = currently paying/subscribing"
+        }
+      },
+      "ui_shows": "Using Sales defaults: Organizations with active subscriptions",
+      "expected_sql_pattern": "FROM dim_accounts WHERE has_active_subscription = TRUE",
+      "count_logic": "COUNT(DISTINCT account_id)"
+    },
+    {
+      "id": "sales_new_customers",
+      "department": "SALES",
+      "user_role": "SALES",
+      "query": "Show new customer revenue",
+      "default_interpretations": {
+        "new_customer": {
+          "interpretation_id": "new_logo",
+          "definition": "Organization making first purchase",
+          "filter": "first_purchase_date >= CURRENT_DATE - INTERVAL '30 days'",
+          "confidence": 0.90,
+          "reasoning": "Sales tracks new logos (new organizations)"
+        },
+        "revenue": {
+          "interpretation_id": "arr",
+          "table": "fct_arr",
+          "column": "arr_value",
+          "confidence": 0.92
+        }
+      },
+      "ui_shows": "Using Sales defaults: New logos (first-time organizations), ARR",
+      "expected_behavior": "Filter for organizations with first purchase in period, sum ARR"
+    },
+    {
+      "id": "product_active_users",
+      "department": "PRODUCT",
+      "user_role": "PRODUCT",
+      "query": "Show me active users",
+      "default_interpretations": {
+        "active": {
+          "interpretation_id": "recent_login_30d",
+          "filter": "last_login_date >= CURRENT_DATE - 30",
+          "confidence": 0.88,
+          "reasoning": "Product defines active as users who logged in within 30 days"
+        },
+        "users": {
+          "interpretation_id": "individual_users",
+          "table": "dim_users",
+          "column": "user_id",
+          "confidence": 0.95,
+          "reasoning": "Product always thinks in terms of individual users, not accounts"
+        }
+      },
+      "ui_shows": "Using Product defaults: Users who logged in (last 30 days)",
+      "expected_sql_pattern": "FROM dim_users WHERE last_login_date >= CURRENT_DATE - 30",
+      "metric": "COUNT(DISTINCT user_id)",
+      "configurable_threshold": {
+        "description": "30-day threshold configurable via vars.active_user_days_threshold",
+        "default": 30
+      }
+    },
+    {
+      "id": "product_feature_adoption",
+      "department": "PRODUCT",
+      "user_role": "PRODUCT",
+      "query": "Feature adoption rate",
+      "default_interpretations": {
+        "adoption": {
+          "interpretation_id": "feature_adoption",
+          "metric": "percent_users_using_feature",
+          "confidence": 0.92,
+          "reasoning": "Product measures feature-level adoption (% of users using specific features)"
+        },
+        "rate": {
+          "interpretation_id": "percentage",
+          "formula": "(users_using_feature / total_active_users) * 100",
+          "confidence": 0.90
+        }
+      },
+      "ui_shows": "Using Product defaults: Feature adoption (% of active users using feature)",
+      "expected_sql_pattern": "FROM fct_feature_usage",
+      "expected_metric": "Percentage of active users who used feature at least once"
+    },
+    {
+      "id": "cross_functional_sales_asks_finance_metric",
+      "department": "cross_functional",
+      "user_role": "SALES",
+      "query": "What's our net margin?",
+      "ambiguity": "Net margin is typically a Finance metric, not Sales",
+      "expected_warning": true,
+      "warning_message": "'Net margin' is typically a Finance metric. Are you sure you want to use the Finance definition?",
+      "warning_details": {
+        "metric": "Net margin",
+        "typical_department": "FINANCE",
+        "user_department": "SALES",
+        "definition": "Net Income / Revenue (profitability metric)"
+      },
+      "options": [
+        {
+          "id": "use_finance_definition",
+          "label": "Use Finance definition (recommended)",
+          "description": "Net Income / Revenue",
+          "action": "Proceed with Finance interpretation"
+        },
+        {
+          "id": "cancel",
+          "label": "Cancel and rephrase",
+          "description": "Go back and ask a different question",
+          "action": "Return to query input"
+        }
+      ],
+      "expected_behavior": "Show warning modal, wait for user confirmation",
+      "learn_preference": true,
+      "preference_note": "If user confirms, remember that this Sales user wants Finance metrics"
+    },
+    {
+      "id": "cross_functional_product_asks_cs_metric",
+      "department": "cross_functional",
+      "user_role": "PRODUCT",
+      "query": "Show me customer churn",
+      "ambiguity": "Churn is typically measured by Customer Success team",
+      "expected_warning": true,
+      "warning_message": "'Customer churn' is typically measured by Customer Success. Do you want to use their definition?",
+      "warning_details": {
+        "metric": "Customer churn",
+        "typical_department": "CUSTOMER_SUCCESS",
+        "user_department": "PRODUCT",
+        "definition": "Logo churn rate (% of customers lost)"
+      },
+      "options": [
+        {
+          "id": "use_cs_definition",
+          "label": "Use Customer Success definition",
+          "description": "Logo churn rate",
+          "action": "Apply CUSTOMER_SUCCESS role defaults"
+        },
+        {
+          "id": "product_interpretation",
+          "label": "Use Product interpretation",
+          "description": "User churn (% of users who stopped using product)",
+          "action": "Apply PRODUCT interpretation of churn"
+        },
+        {
+          "id": "cancel",
+          "label": "Cancel",
+          "action": "Return to query input"
+        }
+      ],
+      "expected_behavior": "Show warning with multiple interpretation options",
+      "context_hint": "Product team might care about user-level churn vs account-level churn"
+    }
+  ],
+  "role_default_matrix": {
+    "description": "Quick reference matrix showing how each role interprets key terms",
+    "terms": {
+      "revenue": {
+        "FINANCE": "recognized_revenue",
+        "SALES": "arr",
+        "PRODUCT": "gross_revenue",
+        "OPERATIONS": "gross_revenue"
+      },
+      "customer": {
+        "FINANCE": "billing_account",
+        "SALES": "organization",
+        "PRODUCT": "user",
+        "OPERATIONS": "billing_account"
+      },
+      "active": {
+        "FINANCE": "has_active_subscription",
+        "SALES": "has_active_subscription",
+        "PRODUCT": "recent_login_30d",
+        "OPERATIONS": "has_active_subscription"
+      },
+      "quarter": {
+        "FINANCE": "fiscal_quarter",
+        "SALES": "calendar_quarter",
+        "PRODUCT": "calendar_quarter",
+        "OPERATIONS": "calendar_quarter"
+      }
+    }
+  },
+  "ui_patterns": {
+    "default_application": {
+      "title": "Using {DEPARTMENT} defaults",
+      "show_interpretations": true,
+      "allow_change": true,
+      "change_link_text": "[Change]"
+    },
+    "cross_functional_warning": {
+      "title": "Cross-functional query detected",
+      "icon": "warning",
+      "show_typical_department": true,
+      "show_options": true,
+      "require_confirmation": true
+    },
+    "preference_learning": {
+      "on_confirmation": "Remember this preference for future queries",
+      "on_cancellation": "Do not save preference"
+    }
+  },
+  "test_metadata": {
+    "total_departments": 4,
+    "default_tests": 8,
+    "cross_functional_tests": 2,
+    "terms_with_role_differences": ["revenue", "customer", "active", "quarter", "churn", "growth"],
+    "warning_scenarios": 2
+  }
+}
