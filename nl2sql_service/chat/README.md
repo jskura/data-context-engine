@@ -1,10 +1,10 @@
 # Talk to My Data - Chat Module
 
-**Phase 17.1: Foundation** | **Phase 17.2: Memory & Context** - Conversational interface for natural language data exploration.
+**Phase 17.1-17.3 Complete** - Conversational interface for natural language data exploration.
 
 ## Overview
 
-The chat module provides a conversational interface for exploring data through natural language. It integrates with the NL2SQL pipeline to generate SQL queries and provides real-time streaming responses with intelligent memory and context awareness.
+The chat module provides a conversational interface for exploring data through natural language. It integrates with the NL2SQL pipeline to generate SQL queries and provides real-time streaming responses with intelligent memory, context awareness, and role-based learning.
 
 ## Features
 
@@ -24,6 +24,14 @@ The chat module provides a conversational interface for exploring data through n
 - **Role-aware Defaults**: Different defaults based on user role
 - **Query Pattern Learning**: Tracks frequently asked patterns
 - **Conversation Summarization**: Summarizes long conversations for context
+
+### Learning & Personalization (Phase 17.3)
+- **Role-based Learning**: Corrections apply to similar roles
+- **Learning Propagation**: When Sales Manager A clarifies "revenue", Sales Manager B benefits
+- **Confidence Progression**: More confirmations = higher confidence (0.7 → 0.95)
+- **Token Budget Tracking**: Warns when context is 80%+ full
+- **Feedback Integration**: Thumbs up/down and corrections improve the system
+- **Personalized Defaults**: Combines user, role, and org preferences
 
 ### Design Principles (from Requirements Interview)
 1. **Honesty over polish**: Admit uncertainty, show SQL, cite sources
@@ -61,6 +69,12 @@ The chat module provides a conversational interface for exploring data through n
 - `ConversationContext` - Full assembled context for prompts
 - `ContextBuilder` - Builds context from multiple sources
 - `ConversationSummarizer` - Summarizes long conversations
+
+### Learning (`learning.py`) - Phase 17.3
+- `RoleLearning` - Learning shared across users with same role
+- `LearningResult` - Result of checking if term is learned
+- `TokenBudget` - Token budget tracking with warnings
+- `LearningManager` - Orchestrates learning and personalization
 
 ### Router (`api/routers/chat.py`)
 - `POST /chat` - Send message (non-streaming)

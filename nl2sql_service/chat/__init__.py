@@ -41,6 +41,15 @@ from .context import (
     ConversationSummarizer,
     get_context_builder,
 )
+from .learning import (
+    LearningSource,
+    RoleLearning,
+    LearningResult,
+    TokenBudget,
+    LearningManager,
+    get_learning_manager,
+    initialize_learning_manager,
+)
 
 __all__ = [
     # Models
@@ -73,4 +82,12 @@ __all__ = [
     "ContextBuilder",
     "ConversationSummarizer",
     "get_context_builder",
+    # Learning
+    "LearningSource",
+    "RoleLearning",
+    "LearningResult",
+    "TokenBudget",
+    "LearningManager",
+    "get_learning_manager",
+    "initialize_learning_manager",
 ]

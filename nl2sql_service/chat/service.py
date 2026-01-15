@@ -47,6 +47,14 @@ from .context import (
     ConversationSummarizer,
     get_context_builder,
 )
+from .learning import (
+    LearningManager,
+    LearningResult,
+    LearningSource,
+    TokenBudget,
+    get_learning_manager,
+    initialize_learning_manager,
+)
 from ..api.models.requests import PipelineRequest
 from ..api.models.responses import ResponseStatus
 from ..memory.session_manager import get_session_manager, SessionManager
@@ -77,6 +85,11 @@ class ChatService:
     - SessionMemory: Ephemeral, tracks current conversation context
     - UserMemory: Persistent preferences and learned patterns
     - OrganizationMemory: Shared knowledge across users
+
+    Learning Architecture (Phase 17.3):
+    - Role-based learning: Corrections apply to similar roles
+    - Feedback integration: Skip clarification after learning
+    - Token budget tracking with warnings
     """
 
     def __init__(self):
@@ -85,10 +98,11 @@ class ChatService:
         self._memory_manager: Optional[MemoryManager] = None
         self._context_builder: Optional[ContextBuilder] = None
         self._summarizer: Optional[ConversationSummarizer] = None
+        self._learning_manager: Optional[LearningManager] = None
         self._initialized = False
 
     async def initialize(self) -> bool:
-        """Initialize the chat service with memory and context components."""
+        """Initialize the chat service with memory, context, and learning components."""
         try:
             # Initialize session manager (Neo4j)
             self._session_manager = get_session_manager()
@@ -104,12 +118,16 @@ class ChatService:
             # Initialize conversation summarizer
             self._summarizer = ConversationSummarizer()
 
+            # Initialize learning manager (Phase 17.3)
+            self._learning_manager = get_learning_manager()
+            await self._learning_manager.initialize()
+
             self._initialized = True
-            print("Chat service initialized with memory and context support")
+            print("Chat service initialized with memory, context, and learning support")
             return True
         except Exception as e:
             print(f"Warning: Chat service initialization failed: {e}")
-            # Graceful degradation - service still works without memory
+            # Graceful degradation - service still works without memory/learning
             self._initialized = True
             return False
 
@@ -682,7 +700,9 @@ class ChatService:
         """
         Handle user's response to clarification request.
 
-        Also learns the user's preference for future queries (Phase 17.2).
+        Also learns the user's preference for future queries.
+        Phase 17.2: Personal preference learning
+        Phase 17.3: Role-based learning (corrections apply to similar roles)
         """
         # Store the resolved term
         # Find the last clarification message
@@ -710,11 +730,22 @@ class ChatService:
                         conversation.resolved_terms[term_resolved] = meaning_resolved
                         break
 
-        # Learn user preference for future queries (Phase 17.2)
-        if term_resolved and meaning_resolved and request.user_id and self._memory_manager:
-            user_memory = await self._memory_manager.get_user_memory(request.user_id)
-            user_memory.learn_term_preference(term_resolved, meaning_resolved)
-            await self._memory_manager.save_user_memory(user_memory)
+        # Learn user preference using LearningManager (Phase 17.3)
+        # This enables both personal and role-based learning
+        if term_resolved and meaning_resolved and request.user_id:
+            if self._learning_manager:
+                await self._learning_manager.record_learning(
+                    term=term_resolved,
+                    preferred_meaning=meaning_resolved,
+                    user_id=request.user_id,
+                    user_role=request.user_role or conversation.user_role,
+                    source=LearningSource.USER_CLARIFICATION
+                )
+            elif self._memory_manager:
+                # Fallback to memory manager if learning not available
+                user_memory = await self._memory_manager.get_user_memory(request.user_id)
+                user_memory.learn_term_preference(term_resolved, meaning_resolved)
+                await self._memory_manager.save_user_memory(user_memory)
 
         # Now process the original question with the clarification
         conversation.status = ConversationStatus.ACTIVE
@@ -860,6 +891,115 @@ class ChatService:
                 break
 
         return pattern
+
+    # =========================================================================
+    # Learning Helpers (Phase 17.3)
+    # =========================================================================
+
+    async def _check_learned_term(
+        self,
+        term: str,
+        user_id: Optional[str],
+        user_role: Optional[str]
+    ) -> LearningResult:
+        """
+        Check if we've learned the meaning of a term.
+
+        Uses LearningManager to check:
+        1. User's personal preference
+        2. Role-based learning
+        """
+        if not self._learning_manager:
+            return LearningResult()
+
+        return await self._learning_manager.check_term_learned(
+            term=term,
+            user_id=user_id,
+            user_role=user_role
+        )
+
+    async def _get_personalized_defaults(
+        self,
+        user_id: Optional[str],
+        user_role: Optional[str]
+    ) -> Dict[str, Any]:
+        """Get personalized defaults from learning manager."""
+        if not self._learning_manager:
+            return {}
+
+        return await self._learning_manager.get_personalized_defaults(
+            user_id=user_id,
+            user_role=user_role
+        )
+
+    def _update_token_budget(
+        self,
+        conversation: Conversation,
+        context: Optional[ConversationContext]
+    ) -> Optional[TokenBudget]:
+        """
+        Update and check token budget for conversation.
+
+        Returns TokenBudget with warning if near limit.
+        """
+        if not self._learning_manager:
+            return None
+
+        # Estimate tokens from context
+        tokens = 0
+        if context:
+            tokens += self._learning_manager.estimate_tokens(context.context_summary)
+
+        # Estimate from conversation messages
+        for msg in conversation.messages[-10:]:  # Last 10 messages
+            tokens += self._learning_manager.estimate_tokens(msg.content)
+
+        return self._learning_manager.update_token_budget(
+            conversation_id=conversation.id,
+            tokens=tokens,
+            messages=len(conversation.messages),
+            tables=len(conversation.tables_in_context)
+        )
+
+    async def process_feedback(
+        self,
+        conversation_id: str,
+        message_id: str,
+        feedback_type: str,
+        feedback_data: Optional[Dict[str, Any]] = None,
+        user_id: Optional[str] = None,
+        user_role: Optional[str] = None
+    ) -> bool:
+        """
+        Process user feedback on a response.
+
+        Args:
+            conversation_id: Conversation containing the message
+            message_id: Message being given feedback
+            feedback_type: "thumbs_up", "thumbs_down", or "correction"
+            feedback_data: Additional data for corrections
+            user_id: User giving feedback
+            user_role: User's role
+
+        Returns:
+            True if feedback was processed successfully
+        """
+        if not self._learning_manager:
+            return False
+
+        try:
+            await self._learning_manager.process_feedback(
+                conversation_id=conversation_id,
+                message_id=message_id,
+                feedback_type=feedback_type,
+                feedback_data=feedback_data,
+                user_id=user_id,
+                user_role=user_role
+            )
+            return True
+        except Exception as e:
+            print(f"Warning: Failed to process feedback: {e}")
+            return False
 
     # =========================================================================
     # Message Builders
