@@ -33,6 +33,20 @@ from .models import (
     StreamChunk,
     StreamChunkType,
 )
+from .memory import (
+    MemoryManager,
+    SessionMemory,
+    UserMemory,
+    FilterContext,
+    get_memory_manager,
+    initialize_memory_manager,
+)
+from .context import (
+    ContextBuilder,
+    ConversationContext,
+    ConversationSummarizer,
+    get_context_builder,
+)
 from ..api.models.requests import PipelineRequest
 from ..api.models.responses import ResponseStatus
 from ..memory.session_manager import get_session_manager, SessionManager
@@ -58,22 +72,45 @@ class ChatService:
 
     Manages conversations, integrates with NL2SQL pipeline, and handles
     streaming responses with full transparency.
+
+    Memory Architecture (Phase 17.2):
+    - SessionMemory: Ephemeral, tracks current conversation context
+    - UserMemory: Persistent preferences and learned patterns
+    - OrganizationMemory: Shared knowledge across users
     """
 
     def __init__(self):
         self._conversations: Dict[str, Conversation] = {}
         self._session_manager: Optional[SessionManager] = None
+        self._memory_manager: Optional[MemoryManager] = None
+        self._context_builder: Optional[ContextBuilder] = None
+        self._summarizer: Optional[ConversationSummarizer] = None
         self._initialized = False
 
     async def initialize(self) -> bool:
-        """Initialize the chat service."""
+        """Initialize the chat service with memory and context components."""
         try:
+            # Initialize session manager (Neo4j)
             self._session_manager = get_session_manager()
+
+            # Initialize memory manager (3-layer architecture)
+            self._memory_manager = get_memory_manager()
+            await self._memory_manager.initialize()
+
+            # Initialize context builder
+            self._context_builder = get_context_builder()
+            await self._context_builder.initialize()
+
+            # Initialize conversation summarizer
+            self._summarizer = ConversationSummarizer()
+
             self._initialized = True
-            print("Chat service initialized")
+            print("Chat service initialized with memory and context support")
             return True
         except Exception as e:
             print(f"Warning: Chat service initialization failed: {e}")
+            # Graceful degradation - service still works without memory
+            self._initialized = True
             return False
 
     async def close(self):
@@ -253,6 +290,11 @@ class ChatService:
                 request.user_role
             )
 
+        # Build rich context using memory layers
+        context = await self._build_conversation_context(
+            conversation, request.message, request.user_id, request.user_role
+        )
+
         # Add user message
         user_message = Message(
             role=MessageRole.USER,
@@ -266,18 +308,25 @@ class ChatService:
         if request.clarification_response and conversation.status == ConversationStatus.WAITING_CLARIFICATION:
             response_message = await self._handle_clarification_response(
                 conversation,
-                request
+                request,
+                context
             )
         else:
-            # Process as new question
+            # Process as new question with context
             response_message = await self._process_question(
                 conversation,
-                request
+                request,
+                context
             )
 
         # Add response to conversation
         response_message.processing_time_ms = int((time.time() - start_time) * 1000)
         conversation.add_message(response_message)
+
+        # Update memory layers after response
+        await self._update_memory_after_response(
+            conversation, request, response_message, context
+        )
 
         # Persist
         await self._persist_conversation(conversation)
@@ -289,7 +338,9 @@ class ChatService:
             context_summary={
                 "tables_in_context": conversation.tables_in_context,
                 "message_count": conversation.message_count,
-                "resolved_terms": conversation.resolved_terms
+                "resolved_terms": conversation.resolved_terms,
+                "active_filters": context.active_filters if context else [],
+                "temporal_context": context.temporal.detected_period if context and context.temporal else None
             }
         )
 
@@ -345,7 +396,8 @@ class ChatService:
     async def _process_question(
         self,
         conversation: Conversation,
-        request: ChatRequest
+        request: ChatRequest,
+        context: Optional[ConversationContext] = None
     ) -> Message:
         """
         Process a user question through the NL2SQL pipeline.
@@ -353,6 +405,7 @@ class ChatService:
         Args:
             conversation: Current conversation
             request: User's request
+            context: Rich conversation context from memory layers
 
         Returns:
             Assistant's response message
@@ -361,6 +414,41 @@ class ChatService:
             # Import pipeline function
             from ..api.routers.pipeline import run_pipeline
 
+            # Build preferences from context
+            preferences = {
+                "user_role": request.user_role or conversation.user_role,
+                "tables_in_context": conversation.tables_in_context,
+                "resolved_terms": conversation.resolved_terms
+            }
+
+            # Enhance preferences with context (Phase 17.2)
+            if context:
+                # Add user's term preferences
+                preferences["resolved_terms"].update(context.resolved_terms)
+
+                # Add active filters
+                if context.active_filters:
+                    preferences["active_filters"] = context.active_filters
+
+                # Add excluded segments
+                if context.excluded_segments:
+                    preferences["excluded_segments"] = context.excluded_segments
+
+                # Add temporal context
+                if context.temporal and context.temporal.detected_period:
+                    preferences["temporal"] = {
+                        "period": context.temporal.detected_period,
+                        "start": context.temporal.period_start,
+                        "end": context.temporal.period_end
+                    }
+
+                # Add role defaults
+                if context.role_context and context.role_context.default_metrics:
+                    preferences["default_metrics"] = context.role_context.default_metrics
+
+                # Add context summary for prompt enhancement
+                preferences["context_summary"] = context.context_summary
+
             # Build pipeline request with conversation context
             pipeline_request = PipelineRequest(
                 question=request.message,
@@ -368,11 +456,7 @@ class ChatService:
                 user_id=request.user_id,
                 include_trace=request.include_pipeline_trace,
                 validate_sql=False,  # Don't auto-validate
-                preferences={
-                    "user_role": request.user_role or conversation.user_role,
-                    "tables_in_context": conversation.tables_in_context,
-                    "resolved_terms": conversation.resolved_terms
-                }
+                preferences=preferences
             )
 
             # Run pipeline
@@ -592,9 +676,14 @@ class ChatService:
     async def _handle_clarification_response(
         self,
         conversation: Conversation,
-        request: ChatRequest
+        request: ChatRequest,
+        context: Optional[ConversationContext] = None
     ) -> Message:
-        """Handle user's response to clarification request."""
+        """
+        Handle user's response to clarification request.
+
+        Also learns the user's preference for future queries (Phase 17.2).
+        """
         # Store the resolved term
         # Find the last clarification message
         last_clarification = None
@@ -602,6 +691,9 @@ class ChatService:
             if msg.clarification:
                 last_clarification = msg
                 break
+
+        term_resolved = None
+        meaning_resolved = None
 
         if last_clarification and last_clarification.clarification:
             # Extract the term that was being clarified from the question
@@ -612,14 +704,162 @@ class ChatService:
                 # Find the selected option
                 for opt in clarification.options:
                     if opt.id == request.clarification_response:
-                        # Use the option label as the key since we don't have the original term
-                        # In a real implementation, we'd store the original term in the clarification
-                        conversation.resolved_terms[opt.label.lower()] = opt.id
+                        # Store in conversation's resolved terms
+                        term_resolved = opt.label.lower()
+                        meaning_resolved = opt.id
+                        conversation.resolved_terms[term_resolved] = meaning_resolved
                         break
+
+        # Learn user preference for future queries (Phase 17.2)
+        if term_resolved and meaning_resolved and request.user_id and self._memory_manager:
+            user_memory = await self._memory_manager.get_user_memory(request.user_id)
+            user_memory.learn_term_preference(term_resolved, meaning_resolved)
+            await self._memory_manager.save_user_memory(user_memory)
 
         # Now process the original question with the clarification
         conversation.status = ConversationStatus.ACTIVE
-        return await self._process_question(conversation, request)
+        return await self._process_question(conversation, request, context)
+
+    # =========================================================================
+    # Memory & Context Helpers (Phase 17.2)
+    # =========================================================================
+
+    async def _build_conversation_context(
+        self,
+        conversation: Conversation,
+        question: str,
+        user_id: Optional[str],
+        user_role: Optional[str]
+    ) -> Optional[ConversationContext]:
+        """
+        Build rich context from memory layers.
+
+        Uses 3-layer priority: Session > User > Organization
+
+        Args:
+            conversation: Current conversation
+            question: User's question
+            user_id: User identifier
+            user_role: User's business role
+
+        Returns:
+            ConversationContext with all relevant context
+        """
+        if not self._context_builder:
+            return None
+
+        try:
+            return await self._context_builder.build_context(
+                conversation=conversation,
+                question=question,
+                user_id=user_id,
+                user_role=user_role
+            )
+        except Exception as e:
+            print(f"Warning: Failed to build context: {e}")
+            return None
+
+    async def _update_memory_after_response(
+        self,
+        conversation: Conversation,
+        request: ChatRequest,
+        response: Message,
+        context: Optional[ConversationContext]
+    ):
+        """
+        Update memory layers after processing a response.
+
+        Updates:
+        - Session memory (turn count, filters, tables)
+        - User memory (query patterns, success rate)
+        - Organization memory (popular queries)
+        """
+        if not self._memory_manager:
+            return
+
+        try:
+            # Get session memory
+            session_memory = self._memory_manager.get_session_memory(
+                session_id=conversation.id,
+                conversation_id=conversation.id
+            )
+
+            # Extract SQL and tables from response
+            sql = None
+            tables = []
+            filters = []
+
+            if response.sql_result:
+                sql = response.sql_result.sql
+                tables = response.sql_result.tables_used or []
+
+            # Update session memory
+            self._memory_manager.update_session_from_response(
+                session_memory=session_memory,
+                question=request.message,
+                answer=response.content[:500],  # Truncate for storage
+                sql=sql,
+                tables=tables,
+                filters=filters
+            )
+
+            # Update user memory if user_id provided
+            if request.user_id:
+                user_memory = await self._memory_manager.get_user_memory(request.user_id)
+
+                # Update role if provided
+                if request.user_role and not user_memory.role:
+                    user_memory.role = request.user_role
+
+                # Record query pattern for learning
+                pattern = self._extract_query_pattern(request.message)
+                confidence = response.sql_result.confidence if response.sql_result else 0.5
+                success = response.type != MessageType.ERROR
+
+                user_memory.record_query(pattern, confidence, success)
+
+                await self._memory_manager.save_user_memory(user_memory)
+
+            # Update organization memory with popular queries
+            if response.type == MessageType.SQL_RESULT and response.sql_result:
+                pattern = self._extract_query_pattern(request.message)
+                self._memory_manager.add_popular_query(
+                    pattern,
+                    response.sql_result.confidence
+                )
+
+        except Exception as e:
+            print(f"Warning: Failed to update memory: {e}")
+
+    def _extract_query_pattern(self, question: str) -> str:
+        """
+        Extract a generalized pattern from a question.
+
+        E.g., "Top 10 customers by revenue" -> "top {n} {entity} by {metric}"
+        """
+        import re
+
+        pattern = question.lower()
+
+        # Replace numbers with placeholders
+        pattern = re.sub(r'\b\d+\b', '{n}', pattern)
+
+        # Replace common entity names with placeholders
+        entities = ["customers", "orders", "products", "users", "sales", "revenue", "profit"]
+        for entity in entities:
+            if entity in pattern:
+                pattern = pattern.replace(entity, '{entity}')
+                break
+
+        # Replace time expressions
+        time_phrases = ["this quarter", "last quarter", "this month", "last month",
+                        "this year", "last year", "ytd", "year to date"]
+        for phrase in time_phrases:
+            if phrase in pattern:
+                pattern = pattern.replace(phrase, '{time_period}')
+                break
+
+        return pattern
 
     # =========================================================================
     # Message Builders

@@ -1,10 +1,10 @@
 # Talk to My Data - Chat Module
 
-**Phase 17.1: Foundation** - Conversational interface for natural language data exploration.
+**Phase 17.1: Foundation** | **Phase 17.2: Memory & Context** - Conversational interface for natural language data exploration.
 
 ## Overview
 
-The chat module provides a conversational interface for exploring data through natural language. It integrates with the NL2SQL pipeline to generate SQL queries and provides real-time streaming responses.
+The chat module provides a conversational interface for exploring data through natural language. It integrates with the NL2SQL pipeline to generate SQL queries and provides real-time streaming responses with intelligent memory and context awareness.
 
 ## Features
 
@@ -15,6 +15,15 @@ The chat module provides a conversational interface for exploring data through n
 - **Clarification Questions**: Asks for clarification when uncertain (<60% confidence)
 - **Proactive Suggestions**: Follow-up suggestions at end of responses (non-intrusive)
 - **Neo4j Persistence**: Full conversation history stored for resume capability
+
+### Memory & Context Features (Phase 17.2)
+- **3-Layer Memory Architecture**: Session, User, and Organization memory layers
+- **Implicit Filter Carry-over**: "Show me more details" carries forward filters
+- **Term Preference Learning**: Learns user's preferred interpretations
+- **Temporal Context Detection**: Parses "this quarter", "last month", etc.
+- **Role-aware Defaults**: Different defaults based on user role
+- **Query Pattern Learning**: Tracks frequently asked patterns
+- **Conversation Summarization**: Summarizes long conversations for context
 
 ### Design Principles (from Requirements Interview)
 1. **Honesty over polish**: Admit uncertainty, show SQL, cite sources
@@ -38,6 +47,20 @@ The chat module provides a conversational interface for exploring data through n
 - Message processing with NL2SQL pipeline integration
 - Streaming response generation
 - Neo4j persistence
+- Memory and context integration
+
+### Memory (`memory.py`) - Phase 17.2
+- `SessionMemory` - Ephemeral, tracks current conversation context
+- `UserMemory` - Persistent preferences, term disambiguation, patterns
+- `OrganizationMemory` - Shared knowledge across users
+- `MemoryManager` - Orchestrates all memory layers
+
+### Context (`context.py`) - Phase 17.2
+- `TemporalContext` - Time-related context (quarters, months, YTD)
+- `RoleContext` - Role-based defaults for metrics and segments
+- `ConversationContext` - Full assembled context for prompts
+- `ContextBuilder` - Builds context from multiple sources
+- `ConversationSummarizer` - Summarizes long conversations
 
 ### Router (`api/routers/chat.py`)
 - `POST /chat` - Send message (non-streaming)
@@ -123,12 +146,54 @@ pytest nl2sql_service/tests/chat/ -v
 # - Helper methods
 ```
 
-## Upcoming Phases
+## Memory Architecture (Phase 17.2)
 
-### Phase 17.2: Conversation Memory + Context
-- Rich context window from conversation history
-- Implicit filter carry-over
-- Referenced tables in context
+### 3-Layer Memory Hierarchy
+
+```
+┌────────────────────────────────────────────────────────────────┐
+│                    Memory Priority (User Sovereignty)           │
+│                                                                 │
+│   Session Memory (Highest)                                      │
+│   ├─ Current conversation context                               │
+│   ├─ Active filters (carry-forward)                             │
+│   ├─ Referenced tables                                          │
+│   └─ Temporal context                                           │
+│                                                                 │
+│   User Memory (Medium)                                          │
+│   ├─ Term preferences ("revenue" → "net_revenue")               │
+│   ├─ Default time periods                                       │
+│   ├─ Frequently asked patterns                                  │
+│   └─ Excluded segments                                          │
+│                                                                 │
+│   Organization Memory (Lowest)                                  │
+│   ├─ Business term definitions                                  │
+│   ├─ Popular queries across org                                 │
+│   └─ Data quality warnings                                      │
+└────────────────────────────────────────────────────────────────┘
+```
+
+### Implicit Filter Carry-over
+
+When a user says "show me more details", filters from the previous query are automatically carried forward:
+
+```python
+# Carry-over phrases that trigger implicit filters:
+"more details", "drill down", "break down", "tell me more",
+"show more", "expand on", "same", "those", "that"
+```
+
+### Role-Based Defaults
+
+| Role | Default Metrics | Default Segments |
+|------|----------------|------------------|
+| Sales | revenue, deals, pipeline, win_rate | region, rep, stage |
+| Finance | revenue, mrr, arr, cash_flow | segment, product |
+| Marketing | leads, conversions, cac, campaigns | channel, campaign |
+| Product | usage, engagement, retention, nps | feature, cohort |
+| Executive | revenue, growth, churn, efficiency | business_unit, region |
+
+## Upcoming Phases
 
 ### Phase 17.3: Learning & Personalization
 - User preference learning
