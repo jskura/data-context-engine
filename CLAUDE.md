@@ -613,3 +613,8 @@ When starting a new phase or significant feature, follow this structured process
 - **TDD Precedes Implementation**: Broad technical design always comes before code
 - **Incremental Commits**: Commit after completing each significant task with clear summaries
 - **Directory Documentation**: Every directory should have a README.md describing contents
+
+### Code Quality & Cleanup
+
+- **Use `/code-simplifier`**: Run the code-simplifier plugin at the end of longer coding sessions or before clearing PRs to ensure code quality and reduce complexity
+- This helps identify overly complex code, unused imports, and opportunities for simplification
