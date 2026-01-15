@@ -1,10 +1,47 @@
 # Talk to My Data - Technical Design Document
 
-**Status**: Draft - Initial Specification
+**Status**: Requirements Complete - Ready for Implementation
 **Created**: 2026-01-13
+**Updated**: 2026-01-15
 **Priority**: Strategic Feature
-**Estimated Effort**: TBD (Pending Requirements Interview)
+**Estimated Effort**: 80-100 hours (see Phase breakdown)
 **Dependencies**: NL2SQL Microservice, Knowledge Graph, LLM Integration
+
+---
+
+## 0. Requirements Interview Results (2026-01-15)
+
+### Key Decisions Made
+
+| # | Decision Area | Choice | Rationale |
+|---|---------------|--------|-----------|
+| 1 | **Uncertainty Handling** | Ask clarifying question first | Don't show uncertain (<60%) answers, get clarity |
+| 2 | **User vs Org Conflict** | User preference wins | Personal context overrides org standards |
+| 3 | **Failure Mode** | Admit failure directly | Be honest: "I can't answer this because X" |
+| 4 | **Proactivity** | End of response only | Add "I noticed X" after answering, never interrupt |
+| 5 | **Learning Scope** | Learn for similar roles | Corrections apply to users with same role/department |
+| 6 | **SQL Transparency** | Always visible | Show query alongside results for trust/debugging |
+| 7 | **Memory Persistence** | Full history | Remember everything, user can resume any past conversation |
+| 8 | **Collaboration** | Fork and continue | Colleagues can branch off and continue exploring |
+| 9 | **Boundaries** | No write operations | Answer anything but never modify/delete data |
+| 10 | **Latency UX** | Stream partial results | Show data as it arrives, build up the answer |
+| 11 | **Data Freshness** | Ignore | Just show data, don't worry about staleness warnings |
+| 12 | **Response Format** | Text-first | Natural language paragraphs, charts only when essential |
+| 13 | **Vague Questions** | Show role-based defaults | Finance sees financials, Sales sees pipeline |
+| 14 | **Voice Support** | Text + voice input, text output | Can speak questions, answers are text |
+| 15 | **LLM Provider** | Google Gemini | Consistent with existing NL2SQL integration |
+| 16 | **Context Conflicts** | Explicit reset | User must say "start over" to clear context |
+| 17 | **Cost Budget** | Soft limit with warning | Alert user when approaching budget, let them continue |
+| 18 | **Source Attribution** | Always show sources | Every answer lists data sources used |
+
+### Design Principles (Derived from Decisions)
+
+1. **Honesty over polish**: Admit uncertainty, show SQL, cite sources
+2. **User sovereignty**: Personal preferences win, full conversation history
+3. **Non-intrusive intelligence**: Insights after answers, never interrupt
+4. **Role-aware defaults**: Adapt to user's role without asking
+5. **Collaborative by design**: Fork conversations, learn across similar roles
+6. **Read-only safety**: Never modify data, always safe to explore
 
 ---
 
@@ -851,43 +888,53 @@ Messages:
 
 ---
 
-## 10. Initial Technical Decisions (Pending Review)
+## 10. Technical Decisions (Confirmed)
 
-### 10.1 Proposed Architecture
+### 10.1 Architecture
 
-| Component | Proposed Approach | Rationale |
-|-----------|-------------------|-----------|
-| LLM | Google Gemini | Already integrated in NL2SQL |
-| Memory Store | Neo4j + Redis | Graph for relationships, Redis for session |
-| Streaming | WebSocket | Real-time feeling |
-| Visualization | Vega-Lite | Declarative, flexible |
-| Frontend | React + Tailwind | Modern, matches existing demos |
+| Component | Decision | Rationale |
+|-----------|----------|-----------|
+| LLM | Google Gemini | Consistent with NL2SQL, already integrated |
+| Memory Store | Neo4j | Full history persistence, graph relationships |
+| Streaming | WebSocket | Stream partial results as they arrive |
+| Response Format | Text-first + SQL | Natural language with always-visible SQL |
+| Frontend | Alpine.js + Tailwind | Matches existing demos, single-file SPA |
+| Voice | Web Speech API | Text + voice input, text output |
 
-### 10.2 Proposed Phases
+### 10.2 Implementation Phases
 
-**Phase 1: Foundation (MVP)**
-- Basic chat interface
-- Single-turn Q&A using existing NL2SQL
-- Session memory only
-- Text responses only
+**Phase 17.1: Foundation (20 hours)**
+- Chat interface (Alpine.js single-file SPA)
+- Single-turn Q&A via existing NL2SQL pipeline
+- SQL always visible alongside response
+- Source attribution on every answer
+- Basic role detection from user profile
 
-**Phase 2: Conversation**
-- Multi-turn context
-- Follow-up suggestions
-- Basic visualizations
-- User preferences
+**Phase 17.2: Conversation Memory (25 hours)**
+- Multi-turn context management
+- Full conversation history in Neo4j
+- Explicit reset command ("start over")
+- Follow-up suggestions (end of response only)
+- Streaming partial results via WebSocket
 
-**Phase 3: Intelligence**
-- Proactive insights
-- Anomaly detection
-- Persistent memory
-- Actions (reports, alerts)
+**Phase 17.3: Learning & Personalization (20 hours)**
+- User preference persistence
+- Role-based learning (corrections apply to similar roles)
+- User preferences win over org standards
+- Role-based defaults for vague questions
+- Soft token budget with warnings
 
-**Phase 4: Polish**
-- Rich visualizations
-- Voice input
-- Mobile interface
-- Team sharing
+**Phase 17.4: Collaboration & Voice (15 hours)**
+- Fork conversation feature
+- Shareable conversation links
+- Voice input via Web Speech API
+- Conversation branching/resumption
+
+**Phase 17.5: Polish & Integration (10 hours)**
+- Error handling (admit failure directly)
+- Clarification flow for low confidence
+- Proactive insights (end of response)
+- Performance optimization
 
 ---
 
@@ -905,30 +952,41 @@ Messages:
 
 ---
 
-## 12. Open Questions
+## 12. Resolved Questions
 
-1. Should this be a standalone product or embedded in existing tools?
-2. How do we handle sensitive/PII data in responses?
-3. What's the cost budget for LLM calls per user per day?
-4. Should we support voice input/output?
-5. How do we handle conflicting user preferences?
-6. What's the mobile experience?
-7. How do we handle real-time vs. cached data?
-8. What audit/compliance requirements exist?
+| Question | Resolution |
+|----------|------------|
+| Standalone or embedded? | Standalone demo page initially, can embed later |
+| PII handling? | Respect existing graph permissions, no special handling |
+| Cost budget? | Soft limit with warning, let user continue |
+| Voice support? | Text + voice input, text output only |
+| Conflicting preferences? | User preference wins over org standards |
+| Mobile experience? | Responsive web, no native app |
+| Real-time vs cached? | Ignore freshness, just show data |
+| Audit requirements? | Full conversation history in Neo4j serves as audit |
+
+## 13. Remaining Open Questions
+
+1. What's the specific token budget threshold for warnings?
+2. How long to retain conversation history? (Forever? 1 year?)
+3. Should role-based learning require admin approval?
+4. Rate limiting for voice input?
 
 ---
 
-## 13. Next Steps
+## 14. Next Steps
 
-1. **Requirements Interview**: Schedule session to clarify scope and priorities
-2. **Prototype**: Build basic chat interface with existing NL2SQL
-3. **User Research**: Interview target users about needs
-4. **Technical Spike**: Test memory and personalization approaches
-5. **Refined TDD**: Update document based on interview findings
+1. ~~**Requirements Interview**~~ ✅ Complete (2026-01-15)
+2. **Phase 17.1**: Build chat interface with NL2SQL integration
+3. **Phase 17.2**: Add conversation memory and streaming
+4. **Phase 17.3**: Implement learning and personalization
+5. **Phase 17.4**: Add collaboration and voice features
+6. **Phase 17.5**: Polish and integrate
 
 ---
 
-**Document Status**: Draft - Awaiting Requirements Interview
+**Document Status**: Requirements Complete - Ready for Implementation
 **Author**: Claude
 **Created**: 2026-01-13
-**Next Review**: After stakeholder interview
+**Interview Completed**: 2026-01-15
+**Estimated Effort**: 80-100 hours across 5 phases

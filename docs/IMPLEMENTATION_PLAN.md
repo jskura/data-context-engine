@@ -93,55 +93,48 @@ Advanced graph features:
 
 ### Phase 17: Talk to My Data - Conversational Interface
 
-**Status**: Planned (requirements gathering)
+**Status**: Requirements Complete ✅ - Ready for Implementation
 **Priority**: High (flagship feature)
-**Effort**: TBD after requirements interview
+**Effort**: 80-100 hours (5 sub-phases)
 **Reference**: `docs/tdd/TALK_TO_MY_DATA_TDD.md`
 
-#### Goals
-Build a conversational AI interface for business users to explore data through natural dialogue.
+#### Requirements Interview Completed (2026-01-15)
 
-#### Core Capabilities
-- **Multi-turn Conversations**: Context-aware dialogue about data
-- **Memory & Personalization**: Remember preferences, learn from corrections
-- **Proactive Intelligence**: Surface anomalies, suggest insights
-- **Data Actions**: Create reports, set alerts, export data
+| Decision | Choice |
+|----------|--------|
+| Uncertainty | Ask clarifying question first (don't show uncertain answers) |
+| User vs Org conflict | User preference wins |
+| Failure mode | Admit failure directly ("I can't because X") |
+| Proactivity | End of response only (never interrupt) |
+| Learning scope | Learn for similar roles |
+| SQL visibility | Always visible (trust/debugging) |
+| Memory | Full history (resume any conversation) |
+| Collaboration | Fork and continue |
+| Boundaries | No write operations (read-only safe) |
+| Latency | Stream partial results |
+| Response format | Text-first (charts only when essential) |
+| Vague questions | Role-based defaults |
+| Voice | Text + voice input, text output |
+| LLM | Google Gemini |
 
-#### Key Components
+#### Implementation Phases
 
-| Component | Description |
-|-----------|-------------|
-| Conversation Manager | Multi-turn orchestration |
-| Context Builder | Comprehensive context assembly |
-| Response Generator | Natural language + visualizations |
-| Memory Store | Session + user + organizational memory |
-| Insight Suggester | Proactive recommendations |
+| Phase | Focus | Hours |
+|-------|-------|-------|
+| 17.1 | Foundation - Chat UI + NL2SQL | 20h |
+| 17.2 | Conversation Memory + Streaming | 25h |
+| 17.3 | Learning & Personalization | 20h |
+| 17.4 | Collaboration & Voice | 15h |
+| 17.5 | Polish & Integration | 10h |
 
-#### Memory Architecture
+#### Design Principles
 
-```
-Session Memory     → Current conversation context
-User Memory        → Preferences, corrections, vocabulary
-Organizational     → Team patterns, shared insights
-```
-
-#### Interface Types
-- Chat interface with cards and visualizations
-- Suggested follow-up questions
-- Inline charts and data summaries
-- Action buttons (drill-down, export, alert)
-
-#### Requirements Questions (To Be Answered)
-1. What types of questions should users be able to ask?
-2. How much context should persist between sessions?
-3. Should the system suggest follow-up questions?
-4. What visualizations should be supported inline?
-5. Should users be able to save/share conversations?
-6. What actions beyond Q&A should be supported?
-7. How should corrections/feedback be handled?
-8. What's the acceptable response latency?
-9. Should there be different modes (exploration vs reporting)?
-10. How should ambiguity be handled in multi-turn context?
+1. **Honesty over polish**: Admit uncertainty, show SQL, cite sources
+2. **User sovereignty**: Personal preferences win, full history retained
+3. **Non-intrusive intelligence**: Insights after answers, never interrupt
+4. **Role-aware defaults**: Adapt without asking
+5. **Collaborative**: Fork conversations, learn across similar roles
+6. **Read-only safety**: Never modify data
 
 ---
 
