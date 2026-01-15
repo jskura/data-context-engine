@@ -232,9 +232,10 @@ Security audit identified 6 CRITICAL vulnerabilities and test coverage gaps in B
 
 ### Phase 19: Talk to My Data Model - Metadata Exploration
 
-**Status**: Planned - Needs Requirements Interview
+**Status**: Requirements Complete - Ready for Implementation
 **Priority**: Medium (complements Phase 17)
-**Effort**: 40-60 hours (estimate)
+**Effort**: 50-70 hours (5 sub-phases)
+**Reference**: `docs/tdd/TALK_TO_MY_DATA_MODEL_TDD.md`
 **Origin**: Promoted from Task 15.8 in `docs/DEMO_ISSUES.md`
 
 #### Purpose
@@ -277,34 +278,60 @@ Conversational interface for exploring the **data model itself** (metadata, sche
    - "What dashboards use this table?"
    - "Who owns this data?"
 
+#### Requirements Interview Completed (2026-01-15)
+
+| Decision | Choice |
+|----------|--------|
+| Handoff to Phase 17 | Explicit prompt before switching |
+| Stale metadata | Admit gaps + show confidence scores |
+| Lineage depth | Full path to source |
+| Visualizations | AUTO for all graph types |
+| History sharing | Unified with Phase 17 |
+| Memory | Full context across conversation |
+| Feedback | Learn from corrections |
+
 #### Technical Approach
 
 - **No SQL generation** - Pure graph traversal and explanation
-- **Leverage existing Graph API** - All data already in Neo4j
-- **Natural language explanations** - LLM formats graph results into readable prose
-- **Visual lineage** - Generate lineage diagrams on demand
+- **AUTO graph visualization** - Always render graphs with vis.js
+- **Full lineage by default** - Trace to source, max 10 hops
+- **Citations always** - Every fact cites source (dbt), (glossary)
+- **Unified with Phase 17** - Shared conversation history, embedded panel
 
-#### Implementation Phases (Tentative)
+#### Implementation Phases
 
-| Phase | Focus | Hours |
-|-------|-------|-------|
-| 19.1 | Schema Q&A - Table/column discovery | 15h |
-| 19.2 | Lineage Q&A - Upstream/downstream exploration | 15h |
-| 19.3 | Relationship Q&A - Joins and connections | 10h |
-| 19.4 | Visual Explanations - Diagram generation | 10h |
-| 19.5 | Integration with Phase 17 UI | 10h |
+| Phase | Focus | Hours | Status |
+|-------|-------|-------|--------|
+| 19.1 | Foundation - Parser, traverser, chat panel | 15h | Pending |
+| 19.2 | Lineage & Visualization - Full DAG, cycles, vis.js | 15h | Pending |
+| 19.3 | Advanced Queries - Comparison, negation, stats | 10h | Pending |
+| 19.4 | Memory & Learning - Context, feedback, popular Qs | 15h | Pending |
+| 19.5 | Polish & Integration - Handoff, streaming, onboarding | 10h | Pending |
+
+#### Design Principles
+
+1. **Graph is truth**: All information comes from the knowledge graph
+2. **Visual by default**: AUTO render graph visualizations
+3. **Full transparency**: Always cite sources, show confidence
+4. **Unified experience**: Seamless with Phase 17
+5. **Learning system**: Remember corrections, show popular questions
 
 #### Dependencies
 
-- Phase 17 (shared UI, conversation patterns)
+- Phase 17.2 (conversation memory architecture)
 - Existing Graph API endpoints
-- Lineage data from extractors
+- vis.js visualization library
+- Neo4j conversation storage
 
-#### Notes
+#### Operational Limits
 
-- Simpler than Phase 17 (no SQL generation risk)
-- Could be delivered as quick win before Phase 17
-- Consider as "metadata mode" toggle in Phase 17 UI
+| Limit | Value |
+|-------|-------|
+| Max visualization nodes | 30 (larger opens full view) |
+| Max lineage depth | 10 hops |
+| Pagination | 20 items |
+| Rate limit | 10/min, 100/hour |
+| Popular question threshold | 3 unique users |
 
 ---
 
@@ -377,7 +404,7 @@ ContextEngine/
 | `docs/IMPLEMENTATION_ARCHIVE.md` | Detailed history of completed phases |
 | `docs/REMEDIATION_PLAN.md` | Security remediation plan (2,000+ lines) |
 | `docs/tdd/TALK_TO_MY_DATA_TDD.md` | Phase 17 technical design |
-| `docs/tdd/TALK_TO_MY_DATA_MODEL_TDD.md` | Phase 19 technical design (TODO) |
+| `docs/tdd/TALK_TO_MY_DATA_MODEL_TDD.md` | Phase 19 technical design |
 | `docs/PHASE_16.6_*.md` | Confidence scoring documentation |
 | `docs/PHASE_16.8_16.10_README.md` | Full pipeline documentation |
 | `knowledge_extraction_architecture.md` | Architecture overview |
