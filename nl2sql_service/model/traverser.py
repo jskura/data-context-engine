@@ -1,0 +1,845 @@
+"""
+Graph Traverser - Execute graph queries for metadata exploration (Phase 19)
+
+Handles all graph traversal operations including:
+- Schema discovery (find tables/columns)
+- Lineage queries (upstream/downstream)
+- Relationship discovery
+- Path finding
+- Graph statistics
+
+Design Principles:
+- Stream partial results for slow queries
+- Max 30 nodes for visualization (truncate larger graphs)
+- Always include confidence scores
+- Detect and warn about cycles
+"""
+
+import asyncio
+import logging
+from typing import List, Dict, Any, Optional, Tuple, AsyncIterator
+from datetime import datetime
+
+from .models import (
+    ModelIntent,
+    ParsedIntent,
+    EntityType,
+    RelationshipType,
+    GraphNode,
+    GraphEdge,
+    GraphVisualization,
+    EntityDetails,
+    EntityReference,
+    LineageStep,
+    LineageResult,
+    CategorizedPath,
+    GraphStatsResult,
+    Citation,
+    GraphResult,
+)
+
+logger = logging.getLogger(__name__)
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+# Maximum nodes to visualize inline (from TDD operational limits)
+MAX_VISUALIZATION_NODES = 30
+
+# Maximum lineage depth (from TDD operational limits)
+MAX_LINEAGE_DEPTH = 10
+
+# Pagination size
+PAGE_SIZE = 20
+
+# Entity type to Neo4j label mapping
+ENTITY_TYPE_LABELS = {
+    EntityType.TABLE: ["Entity", "Table"],
+    EntityType.COLUMN: ["Entity", "Column"],
+    EntityType.DATABASE: ["Entity", "Database"],
+    EntityType.DATASET: ["Entity", "Dataset"],
+    EntityType.MODEL: ["Entity", "Model"],
+    EntityType.GLOSSARY_TERM: ["GlossaryTerm"],
+    EntityType.TAG: ["Tag"],
+    EntityType.OWNER: ["Owner", "Team"],
+}
+
+# Lineage relationship types
+LINEAGE_RELATIONSHIPS = [
+    "DERIVED_FROM", "TRANSFORMS_TO", "DEPENDS_ON",
+    "SOURCES_FROM", "MATERIALIZES", "EXACT_COPY",
+    "AGGREGATED_FROM", "FILTERED_FROM", "JOINED_FROM"
+]
+
+# Node colors by entity type
+NODE_COLORS = {
+    EntityType.TABLE: "#4CAF50",      # Green
+    EntityType.COLUMN: "#2196F3",      # Blue
+    EntityType.DATABASE: "#9C27B0",    # Purple
+    EntityType.DATASET: "#FF9800",     # Orange
+    EntityType.MODEL: "#00BCD4",       # Cyan
+    EntityType.GLOSSARY_TERM: "#E91E63",  # Pink
+    EntityType.TAG: "#795548",         # Brown
+    EntityType.OWNER: "#607D8B",       # Gray
+    EntityType.UNKNOWN: "#9E9E9E",     # Light gray
+}
+
+
+# =============================================================================
+# Graph Traverser Class
+# =============================================================================
+
+class GraphTraverser:
+    """
+    Execute graph traversals for metadata exploration.
+
+    Handles various query types against the Neo4j knowledge graph,
+    returning structured results with visualizations.
+    """
+
+    def __init__(self, storage):
+        """
+        Initialize traverser.
+
+        Args:
+            storage: AsyncNeo4jAdapter instance for executing queries
+        """
+        self._storage = storage
+        self._logger = logger
+
+    # =========================================================================
+    # Schema Discovery
+    # =========================================================================
+
+    async def find_entities(
+        self,
+        search_term: str,
+        entity_type: Optional[EntityType] = None,
+        limit: int = PAGE_SIZE,
+        offset: int = 0,
+        include_negation: bool = False,
+        negation_property: Optional[str] = None
+    ) -> Tuple[List[EntityDetails], int, bool]:
+        """
+        Find entities matching a search term.
+
+        Args:
+            search_term: Term to search for (in name, description)
+            entity_type: Optional filter by entity type
+            limit: Maximum results per page
+            offset: Pagination offset
+            include_negation: If True, find entities WITHOUT the property
+            negation_property: Property to check for negation
+
+        Returns:
+            Tuple of (entities, total_count, has_more)
+        """
+        # Build label filter
+        label_filter = ""
+        if entity_type and entity_type in ENTITY_TYPE_LABELS:
+            labels = ENTITY_TYPE_LABELS[entity_type]
+            label_filter = ":" + ":".join(labels)
+
+        # Build search query
+        if include_negation and negation_property:
+            # Negation query: find entities WITHOUT a property
+            query = f"""
+                MATCH (n{label_filter})
+                WHERE (n.{negation_property} IS NULL OR n.{negation_property} = '')
+                AND (n.name IS NOT NULL)
+                WITH n
+                ORDER BY n.name
+                SKIP $offset
+                LIMIT $limit
+                RETURN n, labels(n) as labels
+            """
+            params = {"offset": offset, "limit": limit + 1}
+        else:
+            # Standard search query
+            search_lower = search_term.lower()
+            query = f"""
+                MATCH (n{label_filter})
+                WHERE toLower(n.name) CONTAINS $search
+                   OR toLower(n.description) CONTAINS $search
+                   OR toLower(n.id) CONTAINS $search
+                WITH n
+                ORDER BY
+                    CASE WHEN toLower(n.name) STARTS WITH $search THEN 0 ELSE 1 END,
+                    n.name
+                SKIP $offset
+                LIMIT $limit
+                RETURN n, labels(n) as labels
+            """
+            params = {"search": search_lower, "offset": offset, "limit": limit + 1}
+
+        try:
+            results = await self._storage.execute_query(query, params)
+
+            # Check if there are more results
+            has_more = len(results) > limit
+            if has_more:
+                results = results[:limit]
+
+            # Convert to EntityDetails
+            entities = []
+            for record in results:
+                node = record.get("n", {})
+                labels = record.get("labels", [])
+                entity = self._node_to_entity_details(node, labels)
+                entities.append(entity)
+
+            # Get total count (separate query for accuracy)
+            total_count = await self._get_search_count(
+                search_term, entity_type, include_negation, negation_property
+            )
+
+            return entities, total_count, has_more
+
+        except Exception as e:
+            self._logger.error(f"Entity search failed: {e}", exc_info=True)
+            return [], 0, False
+
+    async def _get_search_count(
+        self,
+        search_term: str,
+        entity_type: Optional[EntityType],
+        include_negation: bool,
+        negation_property: Optional[str]
+    ) -> int:
+        """Get total count for search query."""
+        label_filter = ""
+        if entity_type and entity_type in ENTITY_TYPE_LABELS:
+            labels = ENTITY_TYPE_LABELS[entity_type]
+            label_filter = ":" + ":".join(labels)
+
+        if include_negation and negation_property:
+            query = f"""
+                MATCH (n{label_filter})
+                WHERE (n.{negation_property} IS NULL OR n.{negation_property} = '')
+                AND (n.name IS NOT NULL)
+                RETURN count(n) as total
+            """
+            params = {}
+        else:
+            query = f"""
+                MATCH (n{label_filter})
+                WHERE toLower(n.name) CONTAINS $search
+                   OR toLower(n.description) CONTAINS $search
+                RETURN count(n) as total
+            """
+            params = {"search": search_term.lower()}
+
+        try:
+            results = await self._storage.execute_query(query, params)
+            return results[0]["total"] if results else 0
+        except Exception:
+            return 0
+
+    async def get_entity_by_id(self, entity_id: str) -> Optional[EntityDetails]:
+        """
+        Get a single entity by its ID.
+
+        Args:
+            entity_id: The canonical entity ID
+
+        Returns:
+            EntityDetails or None if not found
+        """
+        query = """
+            MATCH (n {id: $id})
+            RETURN n, labels(n) as labels
+        """
+        try:
+            results = await self._storage.execute_query(query, {"id": entity_id})
+            if results:
+                node = results[0].get("n", {})
+                labels = results[0].get("labels", [])
+                return self._node_to_entity_details(node, labels)
+            return None
+        except Exception as e:
+            self._logger.error(f"Failed to get entity {entity_id}: {e}")
+            return None
+
+    async def get_entity_by_name(
+        self,
+        name: str,
+        entity_type: Optional[EntityType] = None
+    ) -> Optional[EntityDetails]:
+        """
+        Get entity by name (case-insensitive).
+
+        Args:
+            name: Entity name to find
+            entity_type: Optional type filter
+
+        Returns:
+            EntityDetails or None if not found
+        """
+        label_filter = ""
+        if entity_type and entity_type in ENTITY_TYPE_LABELS:
+            labels = ENTITY_TYPE_LABELS[entity_type]
+            label_filter = ":" + ":".join(labels)
+
+        query = f"""
+            MATCH (n{label_filter})
+            WHERE toLower(n.name) = $name
+            RETURN n, labels(n) as labels
+            LIMIT 1
+        """
+        try:
+            results = await self._storage.execute_query(
+                query, {"name": name.lower()}
+            )
+            if results:
+                node = results[0].get("n", {})
+                labels = results[0].get("labels", [])
+                return self._node_to_entity_details(node, labels)
+            return None
+        except Exception as e:
+            self._logger.error(f"Failed to get entity by name {name}: {e}")
+            return None
+
+    # =========================================================================
+    # Lineage Queries
+    # =========================================================================
+
+    async def get_lineage(
+        self,
+        entity_id: str,
+        direction: str = "upstream",
+        max_depth: int = MAX_LINEAGE_DEPTH
+    ) -> LineageResult:
+        """
+        Get lineage for an entity.
+
+        Args:
+            entity_id: The entity to get lineage for
+            direction: "upstream", "downstream", or "both"
+            max_depth: Maximum traversal depth
+
+        Returns:
+            LineageResult with steps and visualization
+        """
+        # Clamp max_depth
+        max_depth = min(max_depth, MAX_LINEAGE_DEPTH)
+
+        # Build direction-specific query
+        if direction == "upstream":
+            rel_pattern = "<-[r]-"
+        elif direction == "downstream":
+            rel_pattern = "-[r]->"
+        else:  # both
+            rel_pattern = "-[r]-"
+
+        # Build Cypher query
+        query = f"""
+            MATCH path = (start {{id: $entity_id}}){rel_pattern}(end)
+            WHERE length(path) <= $max_depth
+            WITH path, relationships(path) as rels, nodes(path) as path_nodes
+            UNWIND range(0, length(path)-1) as idx
+            WITH path_nodes[idx] as from_node,
+                 path_nodes[idx+1] as to_node,
+                 rels[idx] as rel,
+                 length(path) as depth
+            RETURN DISTINCT
+                from_node,
+                to_node,
+                type(rel) as rel_type,
+                properties(rel) as rel_props,
+                depth,
+                labels(from_node) as from_labels,
+                labels(to_node) as to_labels
+            ORDER BY depth
+            LIMIT 100
+        """
+
+        try:
+            results = await self._storage.execute_query(
+                query, {"entity_id": entity_id, "max_depth": max_depth}
+            )
+
+            # Process results
+            steps = []
+            nodes_seen = set()
+            edges = []
+            has_cycle = False
+            cycle_entities = []
+
+            for record in results:
+                from_node = record.get("from_node", {})
+                to_node = record.get("to_node", {})
+                rel_type = record.get("rel_type", "")
+                rel_props = record.get("rel_props", {})
+                from_labels = record.get("from_labels", [])
+                to_labels = record.get("to_labels", [])
+
+                from_id = from_node.get("id", "")
+                to_id = to_node.get("id", "")
+
+                # Cycle detection
+                if to_id in nodes_seen:
+                    has_cycle = True
+                    if to_id not in cycle_entities:
+                        cycle_entities.append(to_id)
+                else:
+                    nodes_seen.add(to_id)
+
+                # Add step
+                if from_id not in [s.entity_id for s in steps]:
+                    steps.append(LineageStep(
+                        entity_id=from_id,
+                        entity_name=from_node.get("name", from_id),
+                        entity_type=self._labels_to_entity_type(from_labels),
+                        relationship_type=None,
+                        transformation_logic=None,
+                        source=from_node.get("source_system", "unknown")
+                    ))
+
+                steps.append(LineageStep(
+                    entity_id=to_id,
+                    entity_name=to_node.get("name", to_id),
+                    entity_type=self._labels_to_entity_type(to_labels),
+                    relationship_type=rel_type,
+                    transformation_logic=rel_props.get("transformation_logic"),
+                    source=to_node.get("source_system", "unknown")
+                ))
+
+                # Add edge for visualization
+                edges.append({
+                    "from_id": from_id,
+                    "from_name": from_node.get("name", from_id),
+                    "from_type": self._labels_to_entity_type(from_labels),
+                    "to_id": to_id,
+                    "to_name": to_node.get("name", to_id),
+                    "to_type": self._labels_to_entity_type(to_labels),
+                    "rel_type": rel_type,
+                    "rel_props": rel_props
+                })
+
+            # Build visualization
+            visualization = self._build_lineage_visualization(edges, entity_id)
+
+            return LineageResult(
+                target_entity=entity_id,
+                direction=direction,
+                steps=steps,
+                total_depth=len(set(s.entity_id for s in steps)),
+                has_cycle=has_cycle,
+                cycle_entities=cycle_entities,
+                visualization=visualization
+            )
+
+        except Exception as e:
+            self._logger.error(f"Lineage query failed: {e}", exc_info=True)
+            return LineageResult(
+                target_entity=entity_id,
+                direction=direction,
+                steps=[],
+                total_depth=0
+            )
+
+    # =========================================================================
+    # Relationship Queries
+    # =========================================================================
+
+    async def get_relationships(
+        self,
+        entity_id: str,
+        relationship_types: Optional[List[str]] = None,
+        limit: int = 50
+    ) -> Tuple[List[Dict[str, Any]], GraphVisualization]:
+        """
+        Get all relationships for an entity.
+
+        Args:
+            entity_id: The entity to get relationships for
+            relationship_types: Optional filter by relationship type
+            limit: Maximum relationships to return
+
+        Returns:
+            Tuple of (relationships, visualization)
+        """
+        # Build relationship filter
+        rel_filter = ""
+        if relationship_types:
+            rel_filter = ":" + "|".join(relationship_types)
+
+        query = f"""
+            MATCH (n {{id: $entity_id}})-[r{rel_filter}]-(related)
+            RETURN
+                n,
+                r,
+                related,
+                type(r) as rel_type,
+                startNode(r) = n as is_outgoing,
+                labels(n) as n_labels,
+                labels(related) as related_labels
+            LIMIT $limit
+        """
+
+        try:
+            results = await self._storage.execute_query(
+                query, {"entity_id": entity_id, "limit": limit}
+            )
+
+            relationships = []
+            nodes = {}
+            edges = []
+
+            for record in results:
+                n = record.get("n", {})
+                related = record.get("related", {})
+                r = record.get("r", {})
+                rel_type = record.get("rel_type", "")
+                is_outgoing = record.get("is_outgoing", True)
+                n_labels = record.get("n_labels", [])
+                related_labels = record.get("related_labels", [])
+
+                n_id = n.get("id", entity_id)
+                related_id = related.get("id", "")
+
+                # Track nodes
+                if n_id not in nodes:
+                    nodes[n_id] = {
+                        "id": n_id,
+                        "name": n.get("name", n_id),
+                        "type": self._labels_to_entity_type(n_labels)
+                    }
+                if related_id not in nodes:
+                    nodes[related_id] = {
+                        "id": related_id,
+                        "name": related.get("name", related_id),
+                        "type": self._labels_to_entity_type(related_labels)
+                    }
+
+                # Build relationship info
+                relationships.append({
+                    "entity_id": related_id,
+                    "entity_name": related.get("name", related_id),
+                    "relationship_type": rel_type,
+                    "direction": "outgoing" if is_outgoing else "incoming",
+                    "properties": dict(r) if r else {}
+                })
+
+                # Add edge
+                if is_outgoing:
+                    edges.append(GraphEdge(
+                        source=n_id,
+                        target=related_id,
+                        type=rel_type,
+                        label=rel_type
+                    ))
+                else:
+                    edges.append(GraphEdge(
+                        source=related_id,
+                        target=n_id,
+                        type=rel_type,
+                        label=rel_type
+                    ))
+
+            # Build visualization
+            graph_nodes = [
+                GraphNode(
+                    id=node["id"],
+                    label=node["name"],
+                    type=node["type"],
+                    color=NODE_COLORS.get(node["type"], NODE_COLORS[EntityType.UNKNOWN])
+                )
+                for node in nodes.values()
+            ]
+
+            visualization = GraphVisualization(
+                nodes=graph_nodes,
+                edges=edges,
+                center_node=entity_id,
+                truncated=len(results) >= limit
+            )
+
+            return relationships, visualization
+
+        except Exception as e:
+            self._logger.error(f"Relationship query failed: {e}", exc_info=True)
+            return [], GraphVisualization()
+
+    # =========================================================================
+    # Path Finding
+    # =========================================================================
+
+    async def find_paths(
+        self,
+        source_id: str,
+        target_id: str,
+        max_depth: int = 5
+    ) -> List[CategorizedPath]:
+        """
+        Find paths between two entities.
+
+        Args:
+            source_id: Source entity ID
+            target_id: Target entity ID
+            max_depth: Maximum path length
+
+        Returns:
+            List of categorized paths
+        """
+        query = """
+            MATCH path = shortestPath((a {id: $source})-[*1..5]-(b {id: $target}))
+            WITH path, relationships(path) as rels
+            RETURN
+                [n IN nodes(path) | n.id] as node_ids,
+                [n IN nodes(path) | n.name] as node_names,
+                [r IN rels | type(r)] as rel_types,
+                length(path) as path_length
+            LIMIT 10
+        """
+
+        try:
+            results = await self._storage.execute_query(
+                query, {"source": source_id, "target": target_id}
+            )
+
+            paths = []
+            for i, record in enumerate(results):
+                node_ids = record.get("node_ids", [])
+                rel_types = record.get("rel_types", [])
+                path_length = record.get("path_length", 0)
+
+                # Categorize path
+                path_type = self._categorize_path(rel_types)
+
+                paths.append(CategorizedPath(
+                    path_type=path_type,
+                    confidence=1.0 - (path_length * 0.1),  # Shorter paths = higher confidence
+                    steps=node_ids,
+                    relationships=rel_types,
+                    recommended=(i == 0),  # First (shortest) path is recommended
+                    reason="Shortest path" if i == 0 else None
+                ))
+
+            return paths
+
+        except Exception as e:
+            self._logger.error(f"Path finding failed: {e}", exc_info=True)
+            return []
+
+    def _categorize_path(self, rel_types: List[str]) -> str:
+        """Categorize a path based on its relationship types."""
+        lineage_rels = set(LINEAGE_RELATIONSHIPS)
+        path_rels = set(rel_types)
+
+        if "JOINS_TO" in path_rels or "REFERENCES" in path_rels:
+            return "direct_fk"
+        elif path_rels & lineage_rels:
+            return "through_lineage"
+        elif "CONTAINS" in path_rels or "HAS_COLUMN" in path_rels:
+            return "structural"
+        else:
+            return "other"
+
+    # =========================================================================
+    # Graph Statistics
+    # =========================================================================
+
+    async def get_statistics(self) -> GraphStatsResult:
+        """
+        Get graph statistics.
+
+        Returns:
+            GraphStatsResult with counts and coverage metrics
+        """
+        queries = {
+            "tables": "MATCH (n:Table) RETURN count(n) as count",
+            "columns": "MATCH (n:Column) RETURN count(n) as count",
+            "relationships": "MATCH ()-[r]->() RETURN count(r) as count",
+            "with_descriptions": """
+                MATCH (n:Table)
+                WHERE n.description IS NOT NULL AND n.description <> ''
+                RETURN count(n) as count
+            """,
+            "with_owners": """
+                MATCH (n:Table)-[:OWNED_BY]->()
+                RETURN count(DISTINCT n) as count
+            """,
+            "most_connected": """
+                MATCH (n:Table)-[r]-()
+                WITH n, count(r) as edge_count
+                ORDER BY edge_count DESC
+                LIMIT 5
+                RETURN n.id as id, n.name as name, edge_count
+            """,
+            "orphans": """
+                MATCH (n:Table)
+                WHERE NOT (n)-[]-()
+                RETURN count(n) as count
+            """
+        }
+
+        try:
+            stats = GraphStatsResult()
+
+            # Execute count queries
+            for key in ["tables", "columns", "relationships"]:
+                results = await self._storage.execute_query(queries[key], {})
+                count = results[0]["count"] if results else 0
+                if key == "tables":
+                    stats.total_tables = count
+                elif key == "columns":
+                    stats.total_columns = count
+                elif key == "relationships":
+                    stats.total_relationships = count
+
+            # Coverage metrics
+            if stats.total_tables > 0:
+                desc_results = await self._storage.execute_query(
+                    queries["with_descriptions"], {}
+                )
+                desc_count = desc_results[0]["count"] if desc_results else 0
+                stats.with_descriptions = desc_count / stats.total_tables
+
+                owner_results = await self._storage.execute_query(
+                    queries["with_owners"], {}
+                )
+                owner_count = owner_results[0]["count"] if owner_results else 0
+                stats.with_owners = owner_count / stats.total_tables
+
+            # Orphan count
+            orphan_results = await self._storage.execute_query(queries["orphans"], {})
+            stats.orphan_nodes = orphan_results[0]["count"] if orphan_results else 0
+
+            # Most connected
+            connected_results = await self._storage.execute_query(
+                queries["most_connected"], {}
+            )
+            stats.most_connected = [
+                {"id": r["id"], "name": r["name"], "edge_count": r["edge_count"]}
+                for r in connected_results
+            ]
+
+            # Average edges
+            if stats.total_tables > 0:
+                stats.avg_edges_per_node = (
+                    stats.total_relationships / stats.total_tables
+                )
+
+            return stats
+
+        except Exception as e:
+            self._logger.error(f"Statistics query failed: {e}", exc_info=True)
+            return GraphStatsResult()
+
+    # =========================================================================
+    # Helper Methods
+    # =========================================================================
+
+    def _node_to_entity_details(
+        self,
+        node: Dict[str, Any],
+        labels: List[str]
+    ) -> EntityDetails:
+        """Convert a Neo4j node to EntityDetails."""
+        entity_type = self._labels_to_entity_type(labels)
+
+        # Build citations
+        citations = []
+        source = node.get("source_system")
+        if source:
+            citations.append(Citation(
+                text=f"Extracted from {source}",
+                source=source,
+                entity_id=node.get("id")
+            ))
+
+        return EntityDetails(
+            id=node.get("id", ""),
+            name=node.get("name", ""),
+            type=entity_type,
+            description=node.get("description"),
+            database=node.get("database"),
+            dataset=node.get("dataset"),
+            owner=node.get("owner"),
+            tags=node.get("tags", []),
+            confidence=node.get("confidence", 1.0),
+            last_extracted=node.get("extracted_at"),
+            citations=citations
+        )
+
+    def _labels_to_entity_type(self, labels: List[str]) -> EntityType:
+        """Convert Neo4j labels to EntityType."""
+        labels_lower = [l.lower() for l in labels]
+
+        if "table" in labels_lower:
+            return EntityType.TABLE
+        if "column" in labels_lower:
+            return EntityType.COLUMN
+        if "database" in labels_lower:
+            return EntityType.DATABASE
+        if "dataset" in labels_lower:
+            return EntityType.DATASET
+        if "model" in labels_lower:
+            return EntityType.MODEL
+        if "glossaryterm" in labels_lower:
+            return EntityType.GLOSSARY_TERM
+        if "tag" in labels_lower:
+            return EntityType.TAG
+        if "owner" in labels_lower or "team" in labels_lower:
+            return EntityType.OWNER
+
+        return EntityType.UNKNOWN
+
+    def _build_lineage_visualization(
+        self,
+        edges: List[Dict[str, Any]],
+        center_node: str
+    ) -> GraphVisualization:
+        """Build visualization from lineage edges."""
+        nodes = {}
+        graph_edges = []
+
+        for edge in edges:
+            from_id = edge["from_id"]
+            to_id = edge["to_id"]
+
+            # Add nodes
+            if from_id not in nodes:
+                nodes[from_id] = GraphNode(
+                    id=from_id,
+                    label=edge["from_name"],
+                    type=edge["from_type"],
+                    color=NODE_COLORS.get(edge["from_type"], NODE_COLORS[EntityType.UNKNOWN])
+                )
+            if to_id not in nodes:
+                nodes[to_id] = GraphNode(
+                    id=to_id,
+                    label=edge["to_name"],
+                    type=edge["to_type"],
+                    color=NODE_COLORS.get(edge["to_type"], NODE_COLORS[EntityType.UNKNOWN])
+                )
+
+            # Add edge
+            confidence = edge["rel_props"].get("confidence", 1.0)
+            graph_edges.append(GraphEdge(
+                source=from_id,
+                target=to_id,
+                type=edge["rel_type"],
+                label=edge["rel_type"],
+                confidence=confidence,
+                style="solid" if confidence > 0.8 else "dashed"
+            ))
+
+        # Check if truncation needed
+        truncated = len(nodes) > MAX_VISUALIZATION_NODES
+        if truncated:
+            # Keep only nodes closest to center (simplified)
+            self._logger.warning(
+                f"Visualization truncated: {len(nodes)} nodes > {MAX_VISUALIZATION_NODES}"
+            )
+
+        return GraphVisualization(
+            nodes=list(nodes.values())[:MAX_VISUALIZATION_NODES],
+            edges=graph_edges[:MAX_VISUALIZATION_NODES * 2],
+            center_node=center_node,
+            layout="hierarchical",  # Better for lineage DAGs
+            truncated=truncated,
+            full_count=len(nodes) if truncated else None
+        )

@@ -34,8 +34,10 @@ from nl2sql_service.api.routers import (
     session_router,
     feedback_router,
     chat_router,
+    model_chat_router,
 )
 from nl2sql_service.chat import get_chat_service
+from nl2sql_service.model import get_model_chat_service
 
 
 # =============================================================================
@@ -64,10 +66,15 @@ async def lifespan(app: FastAPI):
         await initialize_all()
         print("  Dependencies initialized successfully")
 
-        # Initialize chat service
+        # Initialize chat service (Phase 17 - Talk to My Data)
         chat_service = get_chat_service()
         await chat_service.initialize()
         print("  Chat service initialized")
+
+        # Initialize model chat service (Phase 19 - Talk to My Data Model)
+        model_chat_service = get_model_chat_service()
+        await model_chat_service.initialize()
+        print("  Model chat service initialized")
     except Exception as e:
         print(f"  Warning: Some dependencies failed to initialize: {e}")
         print("  Service will run with limited functionality")
@@ -154,6 +161,25 @@ app = FastAPI(
     - **Shareable Links**: Secure, expiring share links
     - **Voice Input**: Web Speech API support in browser
     - **Conversation Forking**: What-if exploration branches
+
+    ## Talk to My Data Model (Phase 19)
+
+    Use `/api/v1/nl2sql/model` for metadata exploration:
+
+    **Core Model Chat:**
+    - **POST /model/chat** - Send model question (non-streaming)
+    - **POST /model/chat/stream** - Send question with SSE streaming
+    - **WebSocket /model/chat/ws** - Real-time streaming chat
+
+    **Statistics:**
+    - **GET /model/stats** - Get graph statistics
+
+    **Exploration Types:**
+    - Schema Discovery: "What tables contain customer data?"
+    - Lineage Queries: "Where does dim_customers come from?"
+    - Relationship Queries: "What joins to fct_orders?"
+    - Comparisons: "What's the difference between X and Y?"
+    - Impact Analysis: "What breaks if I change this column?"
     """,
     version="0.1.0",
     docs_url="/docs",
@@ -190,6 +216,7 @@ app.include_router(pipeline_router, prefix=API_PREFIX)
 app.include_router(session_router, prefix=API_PREFIX)
 app.include_router(feedback_router, prefix=API_PREFIX)
 app.include_router(chat_router, prefix=API_PREFIX)
+app.include_router(model_chat_router, prefix=API_PREFIX)
 
 
 # =============================================================================

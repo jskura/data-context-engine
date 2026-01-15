@@ -1,7 +1,7 @@
 # Knowledge Extraction Platform - Implementation Plan
 
 **Last Updated**: 2026-01-15
-**Status**: Phase 16 Complete | Core Platform Operational
+**Status**: Phase 17 Complete | Talk to My Data Operational
 
 ---
 
@@ -15,9 +15,9 @@ The Knowledge Extraction Platform is a modular, plugin-based system for extracti
 |-----------|--------|-------|
 | Core Platform (Phases 1-14) | ✅ Complete | 6 extractors, Neo4j storage, REST API, Browser UI |
 | NL2SQL Pipeline (Phase 16) | ✅ Complete | 5-stage pipeline, confidence scoring, Gemini integration |
+| Talk to My Data (Phase 17) | ✅ Complete | Conversational interface, memory, learning, collaboration |
 | Extractors Security | ⚠️ Needs Work | Phase 18 planned for security fixes |
-| Talk to My Data | 📋 Planned | Phase 17 - conversational data querying |
-| Talk to My Data Model | 📋 Planned | Phase 19 - conversational metadata exploration |
+| Talk to My Data Model | 🔄 In Progress | Phase 19.1 ✅ Foundation complete, 4 phases remaining |
 
 ### Quick Start
 
@@ -92,9 +92,9 @@ Advanced graph features:
 
 ---
 
-### Phase 17: Talk to My Data - Conversational Interface
+### Phase 17: Talk to My Data - Conversational Interface ✅
 
-**Status**: Phase 17.1-17.2 Complete ✅ | Phases 17.3-17.5 Pending
+**Status**: Complete
 **Priority**: High (flagship feature)
 **Effort**: 80-100 hours (5 sub-phases)
 **Reference**: `docs/tdd/TALK_TO_MY_DATA_TDD.md`
@@ -124,9 +124,9 @@ Advanced graph features:
 |-------|-------|-------|--------|
 | 17.1 | Foundation - Chat UI + NL2SQL | 20h | ✅ Complete |
 | 17.2 | Conversation Memory + Context | 25h | ✅ Complete |
-| 17.3 | Learning & Personalization | 20h | Pending |
-| 17.4 | Collaboration & Voice | 15h | Pending |
-| 17.5 | Polish & Integration | 10h | Pending |
+| 17.3 | Learning & Personalization | 20h | ✅ Complete |
+| 17.4 | Collaboration & Voice | 15h | ✅ Complete |
+| 17.5 | Polish & Integration | 10h | ✅ Complete |
 
 **Phase 17.1 Deliverables:**
 - Chat module (`nl2sql_service/chat/`)
@@ -143,6 +143,26 @@ Advanced graph features:
 - Term preference learning from clarifications
 - Conversation summarization for long contexts
 - 60 new tests (28 memory + 32 context)
+
+**Phase 17.3 Deliverables:**
+- LearningManager (`nl2sql_service/chat/learning.py`)
+- Role-based learning (corrections apply to similar roles)
+- Token budget tracking with soft warnings
+- Feedback integration (thumbs up/down)
+- Personalized defaults from learning history
+
+**Phase 17.4 Deliverables:**
+- CollaborationManager (`nl2sql_service/chat/collaboration.py`)
+- ShareLink system with secure tokens and expiration
+- Fork conversation feature
+- Voice input via Web Speech API
+- Share/Fork buttons in Chat UI
+
+**Phase 17.5 Deliverables:**
+- Feedback buttons in UI (thumbs up/down)
+- Error handling with honest failure messages
+- WebSocket reconnection logic
+- Code cleanup via code-simplifier (role_defaults.py consolidation)
 
 #### Design Principles
 
@@ -232,7 +252,7 @@ Security audit identified 6 CRITICAL vulnerabilities and test coverage gaps in B
 
 ### Phase 19: Talk to My Data Model - Metadata Exploration
 
-**Status**: Requirements Complete - Ready for Implementation
+**Status**: ✅ Phase 19.1 Complete - Foundation Built
 **Priority**: Medium (complements Phase 17)
 **Effort**: 50-70 hours (5 sub-phases)
 **Reference**: `docs/tdd/TALK_TO_MY_DATA_MODEL_TDD.md`
@@ -302,11 +322,22 @@ Conversational interface for exploring the **data model itself** (metadata, sche
 
 | Phase | Focus | Hours | Status |
 |-------|-------|-------|--------|
-| 19.1 | Foundation - Parser, traverser, chat panel | 15h | Pending |
+| 19.1 | Foundation - Parser, traverser, service, API | 15h | ✅ Complete |
 | 19.2 | Lineage & Visualization - Full DAG, cycles, vis.js | 15h | Pending |
 | 19.3 | Advanced Queries - Comparison, negation, stats | 10h | Pending |
 | 19.4 | Memory & Learning - Context, feedback, popular Qs | 15h | Pending |
 | 19.5 | Polish & Integration - Handoff, streaming, onboarding | 10h | Pending |
+
+#### Phase 19.1 Completed (2026-01-15)
+
+- ✅ `nl2sql_service/model/models.py` - Data models (ModelIntent, ParsedIntent, GraphResult, etc.)
+- ✅ `nl2sql_service/model/parser.py` - Question parser with intent patterns
+- ✅ `nl2sql_service/model/traverser.py` - Graph traverser (async Neo4j queries)
+- ✅ `nl2sql_service/model/formatter.py` - Response formatter (concise bullets, citations)
+- ✅ `nl2sql_service/model/service.py` - ModelChatService orchestration
+- ✅ `nl2sql_service/model/__init__.py` - Module exports
+- ✅ `nl2sql_service/api/routers/model_chat.py` - REST/WebSocket endpoints
+- ✅ Tests in `nl2sql_service/tests/model/` - 85 tests passing
 
 #### Design Principles
 

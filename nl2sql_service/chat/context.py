@@ -17,13 +17,9 @@ from datetime import datetime, timedelta
 from dataclasses import dataclass, field
 from typing import Optional, List, Dict, Any
 
-from .memory import (
-    MemoryManager,
-    SessionMemory,
-    UserMemory,
-    get_memory_manager
-)
+from .memory import get_memory_manager
 from .models import Message, Conversation
+from .role_defaults import get_role_defaults
 
 
 # =============================================================================
@@ -351,52 +347,11 @@ class ContextBuilder:
         """Build role-based context with defaults."""
         role_ctx = RoleContext(role=user_role)
 
-        # Role-specific defaults (from TDD Section 5.3)
-        role_defaults = {
-            "sales": {
-                "metrics": ["revenue", "deals", "pipeline", "win_rate"],
-                "segments": ["region", "rep", "stage"],
-                "filters": {}
-            },
-            "sales_manager": {
-                "metrics": ["revenue", "quota_attainment", "team_performance"],
-                "segments": ["region", "rep"],
-                "filters": {}
-            },
-            "finance": {
-                "metrics": ["revenue", "mrr", "arr", "cash_flow"],
-                "segments": ["segment", "product"],
-                "filters": {}
-            },
-            "marketing": {
-                "metrics": ["leads", "conversions", "cac", "campaigns"],
-                "segments": ["channel", "campaign"],
-                "filters": {}
-            },
-            "product": {
-                "metrics": ["usage", "engagement", "retention", "nps"],
-                "segments": ["feature", "cohort"],
-                "filters": {}
-            },
-            "executive": {
-                "metrics": ["revenue", "growth", "churn", "efficiency"],
-                "segments": ["business_unit", "region"],
-                "filters": {}
-            },
-            "analyst": {
-                "metrics": [],  # Analysts explore everything
-                "segments": [],
-                "filters": {}
-            }
-        }
-
         if user_role:
-            role_lower = user_role.lower().replace(" ", "_")
-            if role_lower in role_defaults:
-                defaults = role_defaults[role_lower]
-                role_ctx.default_metrics = defaults["metrics"]
-                role_ctx.default_segments = defaults["segments"]
-                role_ctx.default_filters = defaults["filters"]
+            defaults = get_role_defaults(user_role)
+            role_ctx.default_metrics = defaults.get("metrics", [])
+            role_ctx.default_segments = defaults.get("segments", [])
+            role_ctx.default_filters = defaults.get("filters", {})
 
         return role_ctx
 

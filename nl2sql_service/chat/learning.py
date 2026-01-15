@@ -11,13 +11,13 @@ Design Principle:
   "net_revenue", other Sales Managers benefit from that learning.
 """
 
-import json
-from datetime import datetime, timedelta
+from datetime import datetime
 from dataclasses import dataclass, field, asdict
-from typing import Optional, List, Dict, Any, Tuple
+from typing import Optional, List, Dict, Any
 from enum import Enum
 
-from .memory import MemoryManager, UserMemory, get_memory_manager
+from .memory import get_memory_manager
+from .role_defaults import get_role_defaults
 
 
 # =============================================================================
@@ -395,52 +395,7 @@ class LearningManager:
 
     def _get_role_defaults(self, role: str) -> Dict[str, Any]:
         """Get default settings for a role."""
-        role_lower = role.lower().replace(" ", "_")
-
-        role_configs = {
-            "sales": {
-                "metrics": ["revenue", "deals", "pipeline", "win_rate"],
-                "segments": ["region", "rep", "stage"],
-                "time_period": "calendar"
-            },
-            "sales_manager": {
-                "metrics": ["revenue", "quota_attainment", "team_performance", "pipeline"],
-                "segments": ["region", "rep"],
-                "time_period": "calendar"
-            },
-            "finance": {
-                "metrics": ["revenue", "mrr", "arr", "cash_flow", "burn_rate"],
-                "segments": ["segment", "product", "region"],
-                "time_period": "fiscal"
-            },
-            "marketing": {
-                "metrics": ["leads", "conversions", "cac", "ltv", "campaigns"],
-                "segments": ["channel", "campaign", "source"],
-                "time_period": "calendar"
-            },
-            "product": {
-                "metrics": ["usage", "engagement", "retention", "nps", "dau", "mau"],
-                "segments": ["feature", "cohort", "platform"],
-                "time_period": "calendar"
-            },
-            "executive": {
-                "metrics": ["revenue", "growth", "churn", "efficiency", "runway"],
-                "segments": ["business_unit", "region"],
-                "time_period": "fiscal"
-            },
-            "analyst": {
-                "metrics": [],  # Analysts explore everything
-                "segments": [],
-                "time_period": "calendar"
-            },
-            "support": {
-                "metrics": ["tickets", "resolution_time", "csat", "nps"],
-                "segments": ["category", "priority", "agent"],
-                "time_period": "calendar"
-            }
-        }
-
-        return role_configs.get(role_lower, {"metrics": [], "segments": [], "time_period": "calendar"})
+        return get_role_defaults(role)
 
     # =========================================================================
     # Feedback Integration

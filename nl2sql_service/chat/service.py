@@ -13,11 +13,10 @@ Design Principles (from Requirements Interview):
 """
 
 import asyncio
-import uuid
+import re
 import time
 from datetime import datetime
 from typing import Optional, List, Dict, Any, AsyncGenerator
-from dataclasses import dataclass
 
 from .models import (
     Message,
@@ -33,32 +32,12 @@ from .models import (
     StreamChunk,
     StreamChunkType,
 )
-from .memory import (
-    MemoryManager,
-    SessionMemory,
-    UserMemory,
-    FilterContext,
-    get_memory_manager,
-    initialize_memory_manager,
-)
-from .context import (
-    ContextBuilder,
-    ConversationContext,
-    ConversationSummarizer,
-    get_context_builder,
-)
-from .learning import (
-    LearningManager,
-    LearningResult,
-    LearningSource,
-    TokenBudget,
-    get_learning_manager,
-    initialize_learning_manager,
-)
+from .memory import get_memory_manager
+from .context import ConversationContext, ConversationSummarizer, get_context_builder
+from .learning import LearningResult, LearningSource, TokenBudget, get_learning_manager
 from ..api.models.requests import PipelineRequest
 from ..api.models.responses import ResponseStatus
-from ..memory.session_manager import get_session_manager, SessionManager
-from ..config import get_config
+from ..memory.session_manager import get_session_manager
 
 
 # =============================================================================
@@ -277,6 +256,14 @@ class ChatService:
     # Message Processing
     # =========================================================================
 
+    async def _get_or_create_conversation(self, request: ChatRequest) -> Conversation:
+        """Get existing conversation or create a new one."""
+        if request.conversation_id:
+            conversation = await self.get_conversation(request.conversation_id)
+            if conversation:
+                return conversation
+        return await self.create_conversation(request.user_id, request.user_role)
+
     async def process_message(
         self,
         request: ChatRequest
@@ -293,20 +280,7 @@ class ChatService:
             ChatResponse with assistant's response
         """
         start_time = time.time()
-
-        # Get or create conversation
-        if request.conversation_id:
-            conversation = await self.get_conversation(request.conversation_id)
-            if not conversation:
-                conversation = await self.create_conversation(
-                    request.user_id,
-                    request.user_role
-                )
-        else:
-            conversation = await self.create_conversation(
-                request.user_id,
-                request.user_role
-            )
+        conversation = await self._get_or_create_conversation(request)
 
         # Build rich context using memory layers
         context = await self._build_conversation_context(
@@ -377,19 +351,7 @@ class ChatService:
         Yields:
             StreamChunk updates
         """
-        # Get or create conversation
-        if request.conversation_id:
-            conversation = await self.get_conversation(request.conversation_id)
-            if not conversation:
-                conversation = await self.create_conversation(
-                    request.user_id,
-                    request.user_role
-                )
-        else:
-            conversation = await self.create_conversation(
-                request.user_id,
-                request.user_role
-            )
+        conversation = await self._get_or_create_conversation(request)
 
         # Add user message
         user_message = Message(
@@ -482,7 +444,9 @@ class ChatService:
 
             # Handle different response statuses
             if pipeline_response.status == ResponseStatus.CLARIFICATION_NEEDED:
-                return self._build_clarification_message(pipeline_response, conversation)
+                return self._build_clarification_message(
+                    pipeline_response.clarification, conversation
+                )
 
             elif pipeline_response.status == ResponseStatus.LOW_CONFIDENCE:
                 return self._build_low_confidence_message(pipeline_response)
@@ -549,7 +513,12 @@ class ChatService:
 
             # Check for clarification
             if parse_result.status == ResponseStatus.CLARIFICATION_NEEDED:
-                message = self._build_clarification_message_from_parse(parse_result, conversation)
+                message = self._build_clarification_message(
+                    parse_result.clarification,
+                    conversation,
+                    reason="I found multiple possible interpretations and want to give you the right answer.",
+                    confidence_without=0.4
+                )
                 conversation.add_message(message)
                 yield StreamChunk(
                     type=StreamChunkType.DONE,
@@ -868,8 +837,6 @@ class ChatService:
 
         E.g., "Top 10 customers by revenue" -> "top {n} {entity} by {metric}"
         """
-        import re
-
         pattern = question.lower()
 
         # Replace numbers with placeholders
@@ -1005,17 +972,29 @@ class ChatService:
     # Message Builders
     # =========================================================================
 
-    def _build_clarification_message(self, pipeline_response, conversation: Conversation) -> Message:
-        """Build a clarification request message."""
-        clarification = pipeline_response.clarification
+    def _build_clarification_message(
+        self,
+        clarification_data,
+        conversation: Conversation,
+        reason: str = "I want to make sure I understand exactly what you're looking for.",
+        confidence_without: float = 0.5
+    ) -> Message:
+        """
+        Build a clarification request message.
 
+        Args:
+            clarification_data: Object with 'question' and 'options' attributes
+            conversation: Current conversation (status will be updated)
+            reason: Reason for asking clarification
+            confidence_without: Confidence if proceeding without clarification
+        """
         options = [
             ClarificationOption(
                 id=opt.value,
                 label=opt.label,
                 description=opt.description
             )
-            for opt in clarification.options
+            for opt in clarification_data.options
         ]
 
         conversation.status = ConversationStatus.WAITING_CLARIFICATION
@@ -1023,39 +1002,12 @@ class ChatService:
         return Message(
             role=MessageRole.ASSISTANT,
             type=MessageType.CLARIFICATION,
-            content=clarification.question,
+            content=clarification_data.question,
             clarification=Clarification(
-                question=clarification.question,
+                question=clarification_data.question,
                 options=options,
-                reason="I want to make sure I understand exactly what you're looking for.",
-                confidence_without=0.5
-            )
-        )
-
-    def _build_clarification_message_from_parse(self, parse_result, conversation: Conversation) -> Message:
-        """Build clarification message from parse result."""
-        clarification = parse_result.clarification
-
-        options = [
-            ClarificationOption(
-                id=opt.value,
-                label=opt.label,
-                description=opt.description
-            )
-            for opt in clarification.options
-        ]
-
-        conversation.status = ConversationStatus.WAITING_CLARIFICATION
-
-        return Message(
-            role=MessageRole.ASSISTANT,
-            type=MessageType.CLARIFICATION,
-            content=clarification.question,
-            clarification=Clarification(
-                question=clarification.question,
-                options=options,
-                reason="I found multiple possible interpretations and want to give you the right answer.",
-                confidence_without=0.4
+                reason=reason,
+                confidence_without=confidence_without
             )
         )
 

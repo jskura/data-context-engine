@@ -8,6 +8,9 @@ Components:
 - service.py: Core chat service with NL2SQL integration
 - memory.py: 3-layer memory architecture (session, user, org)
 - context.py: Rich context assembly for LLM prompts
+- learning.py: Role-based learning and personalization
+- collaboration.py: Sharing and collaboration features
+- role_defaults.py: Shared role configuration (used by context and learning)
 """
 
 from .models import (
@@ -58,6 +61,13 @@ from .collaboration import (
     get_collaboration_manager,
     initialize_collaboration_manager,
 )
+from .role_defaults import (
+    ROLE_DEFAULTS,
+    get_role_defaults,
+    get_role_metrics,
+    get_role_segments,
+    get_role_time_period,
+)
 
 __all__ = [
     # Models
@@ -105,4 +115,10 @@ __all__ = [
     "CollaborationManager",
     "get_collaboration_manager",
     "initialize_collaboration_manager",
+    # Role Defaults
+    "ROLE_DEFAULTS",
+    "get_role_defaults",
+    "get_role_metrics",
+    "get_role_segments",
+    "get_role_time_period",
 ]
