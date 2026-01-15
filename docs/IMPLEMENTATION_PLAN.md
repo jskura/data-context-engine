@@ -94,7 +94,7 @@ Advanced graph features:
 
 ### Phase 17: Talk to My Data - Conversational Interface
 
-**Status**: Requirements Complete ✅ - Ready for Implementation
+**Status**: Phase 17.1 Complete ✅ | Phases 17.2-17.5 Pending
 **Priority**: High (flagship feature)
 **Effort**: 80-100 hours (5 sub-phases)
 **Reference**: `docs/tdd/TALK_TO_MY_DATA_TDD.md`
@@ -120,13 +120,20 @@ Advanced graph features:
 
 #### Implementation Phases
 
-| Phase | Focus | Hours |
-|-------|-------|-------|
-| 17.1 | Foundation - Chat UI + NL2SQL | 20h |
-| 17.2 | Conversation Memory + Streaming | 25h |
-| 17.3 | Learning & Personalization | 20h |
-| 17.4 | Collaboration & Voice | 15h |
-| 17.5 | Polish & Integration | 10h |
+| Phase | Focus | Hours | Status |
+|-------|-------|-------|--------|
+| 17.1 | Foundation - Chat UI + NL2SQL | 20h | ✅ Complete |
+| 17.2 | Conversation Memory + Streaming | 25h | Pending |
+| 17.3 | Learning & Personalization | 20h | Pending |
+| 17.4 | Collaboration & Voice | 15h | Pending |
+| 17.5 | Polish & Integration | 10h | Pending |
+
+**Phase 17.1 Deliverables:**
+- Chat module (`nl2sql_service/chat/`)
+- REST + WebSocket API endpoints
+- Chat UI (`browser/chat.html`)
+- 33 tests passing
+- Neo4j persistence for conversations
 
 #### Design Principles
 
