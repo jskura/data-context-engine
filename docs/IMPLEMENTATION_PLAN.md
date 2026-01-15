@@ -94,7 +94,7 @@ Advanced graph features:
 
 ### Phase 17: Talk to My Data - Conversational Interface
 
-**Status**: Phase 17.1 Complete ✅ | Phases 17.2-17.5 Pending
+**Status**: Phase 17.1-17.2 Complete ✅ | Phases 17.3-17.5 Pending
 **Priority**: High (flagship feature)
 **Effort**: 80-100 hours (5 sub-phases)
 **Reference**: `docs/tdd/TALK_TO_MY_DATA_TDD.md`
@@ -123,7 +123,7 @@ Advanced graph features:
 | Phase | Focus | Hours | Status |
 |-------|-------|-------|--------|
 | 17.1 | Foundation - Chat UI + NL2SQL | 20h | ✅ Complete |
-| 17.2 | Conversation Memory + Streaming | 25h | Pending |
+| 17.2 | Conversation Memory + Context | 25h | ✅ Complete |
 | 17.3 | Learning & Personalization | 20h | Pending |
 | 17.4 | Collaboration & Voice | 15h | Pending |
 | 17.5 | Polish & Integration | 10h | Pending |
@@ -134,6 +134,15 @@ Advanced graph features:
 - Chat UI (`browser/chat.html`)
 - 33 tests passing
 - Neo4j persistence for conversations
+
+**Phase 17.2 Deliverables:**
+- 3-layer memory architecture (Session, User, Organization)
+- Implicit filter carry-over between messages
+- Temporal context detection (this quarter, last month, etc.)
+- Role-based defaults (sales, finance, marketing, etc.)
+- Term preference learning from clarifications
+- Conversation summarization for long contexts
+- 60 new tests (28 memory + 32 context)
 
 #### Design Principles
 
