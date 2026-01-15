@@ -71,6 +71,8 @@ async def run_pipeline(
     # Stage 2: Traverse
     traverse_request = TraverseRequest(
         request_id=parse_result.request_id,
+        question=request.question,
+        user_id=request.user_id,
         concepts=[
             {"text": c.text, "type": c.type.value, "confidence": c.confidence}
             for c in parse_result.concepts
