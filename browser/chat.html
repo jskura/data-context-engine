@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Talk to My Data - Knowledge Extraction Platform</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/sql.min.js"></script>
+    <style>
+        [x-cloak] { display: none !important; }
+
+        /* Custom scrollbar */
+        .chat-messages::-webkit-scrollbar {
+            width: 6px;
+        }
+        .chat-messages::-webkit-scrollbar-track {
+            background: #1f2937;
+        }
+        .chat-messages::-webkit-scrollbar-thumb {
+            background: #4b5563;
+            border-radius: 3px;
+        }
+
+        /* Typing indicator animation */
+        .typing-dot {
+            animation: typing 1.4s infinite ease-in-out;
+        }
+        .typing-dot:nth-child(1) { animation-delay: 0s; }
+        .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes typing {
+            0%, 60%, 100% { transform: translateY(0); }
+            30% { transform: translateY(-4px); }
+        }
+
+        /* SQL code styling */
+        .sql-code {
+            font-family: 'Fira Code', 'Monaco', 'Consolas', monospace;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        /* Confidence badge colors */
+        .confidence-high { background-color: #065f46; color: #6ee7b7; }
+        .confidence-medium { background-color: #92400e; color: #fcd34d; }
+        .confidence-low { background-color: #991b1b; color: #fca5a5; }
+
+        /* Message animations */
+        .message-enter {
+            animation: messageSlideIn 0.3s ease-out;
+        }
+        @keyframes messageSlideIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen">
+    <div x-data="chatApp()" x-init="init()" class="flex h-screen">
+
+        <!-- Sidebar - Conversations List -->
+        <div class="w-64 bg-gray-800 border-r border-gray-700 flex flex-col" x-show="showSidebar">
+            <!-- Header -->
+            <div class="p-4 border-b border-gray-700">
+                <h1 class="text-lg font-semibold text-white">Talk to My Data</h1>
+                <p class="text-xs text-gray-400 mt-1">Conversational Data Exploration</p>
+            </div>
+
+            <!-- New Conversation Button -->
+            <div class="p-3">
+                <button
+                    @click="newConversation()"
+                    class="w-full px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg flex items-center justify-center gap-2 transition-colors"
+                >
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                    </svg>
+                    New Chat
+                </button>
+            </div>
+
+            <!-- Conversations List -->
+            <div class="flex-1 overflow-y-auto p-2">
+                <template x-for="conv in conversations" :key="conv.id">
+                    <div
+                        @click="loadConversation(conv.id)"
+                        :class="{'bg-gray-700': currentConversationId === conv.id}"
+                        class="p-3 rounded-lg cursor-pointer hover:bg-gray-700 transition-colors mb-1"
+                    >
+                        <div class="text-sm font-medium truncate" x-text="conv.title"></div>
+                        <div class="text-xs text-gray-400 truncate mt-1" x-text="conv.preview"></div>
+                        <div class="text-xs text-gray-500 mt-1" x-text="formatDate(conv.updated_at)"></div>
+                    </div>
+                </template>
+
+                <div x-show="conversations.length === 0" class="text-center text-gray-500 py-8">
+                    <p>No conversations yet</p>
+                    <p class="text-sm">Start a new chat!</p>
+                </div>
+            </div>
+
+            <!-- Settings -->
+            <div class="p-3 border-t border-gray-700">
+                <div class="flex items-center gap-2 text-sm text-gray-400">
+                    <input type="checkbox" x-model="showTrace" id="showTrace" class="rounded">
+                    <label for="showTrace">Show pipeline trace</label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Chat Area -->
+        <div class="flex-1 flex flex-col">
+            <!-- Top Bar -->
+            <div class="h-14 bg-gray-800 border-b border-gray-700 flex items-center px-4 gap-4">
+                <button
+                    @click="showSidebar = !showSidebar"
+                    class="p-2 hover:bg-gray-700 rounded-lg transition-colors"
+                >
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
+                </button>
+
+                <div class="flex-1">
+                    <h2 class="font-medium" x-text="currentTitle || 'New Conversation'"></h2>
+                </div>
+
+                <!-- Connection Status -->
+                <div class="flex items-center gap-2">
+                    <div
+                        :class="wsConnected ? 'bg-green-500' : 'bg-red-500'"
+                        class="w-2 h-2 rounded-full"
+                    ></div>
+                    <span class="text-xs text-gray-400" x-text="wsConnected ? 'Connected' : 'Disconnected'"></span>
+                </div>
+
+                <!-- Fork Button -->
+                <button
+                    x-show="messages.length > 1"
+                    @click="forkConversation()"
+                    class="px-3 py-1.5 text-sm bg-gray-700 hover:bg-gray-600 rounded-lg flex items-center gap-2 transition-colors"
+                    title="Fork conversation"
+                >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2"></path>
+                    </svg>
+                    Fork
+                </button>
+            </div>
+
+            <!-- Messages Container -->
+            <div class="flex-1 overflow-y-auto chat-messages p-4 space-y-4" x-ref="messagesContainer">
+                <!-- Welcome Message -->
+                <div x-show="messages.length === 0" class="text-center py-12">
+                    <div class="w-16 h-16 bg-blue-600 rounded-full mx-auto mb-4 flex items-center justify-center">
+                        <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path>
+                        </svg>
+                    </div>
+                    <h3 class="text-xl font-semibold mb-2">Talk to Your Data</h3>
+                    <p class="text-gray-400 max-w-md mx-auto">
+                        Ask questions about your data in natural language. I'll generate SQL queries
+                        and show you exactly how I arrived at the answer.
+                    </p>
+                    <div class="mt-6 flex flex-wrap justify-center gap-2">
+                        <button
+                            @click="sendExample('What are our top 10 customers by revenue?')"
+                            class="px-4 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm transition-colors"
+                        >
+                            Top customers by revenue
+                        </button>
+                        <button
+                            @click="sendExample('Show me sales trends this quarter')"
+                            class="px-4 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm transition-colors"
+                        >
+                            Sales trends
+                        </button>
+                        <button
+                            @click="sendExample('Which products have the highest return rate?')"
+                            class="px-4 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm transition-colors"
+                        >
+                            Product returns
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Message List -->
+                <template x-for="msg in messages" :key="msg.id">
+                    <div class="message-enter" :class="msg.role === 'user' ? 'flex justify-end' : ''">
+                        <!-- User Message -->
+                        <div x-show="msg.role === 'user'" class="max-w-2xl">
+                            <div class="bg-blue-600 text-white px-4 py-3 rounded-2xl rounded-br-md">
+                                <p x-text="msg.content"></p>
+                            </div>
+                        </div>
+
+                        <!-- Assistant Message -->
+                        <div x-show="msg.role === 'assistant'" class="max-w-4xl">
+                            <div class="flex gap-3">
+                                <!-- Avatar -->
+                                <div class="w-8 h-8 bg-purple-600 rounded-full flex-shrink-0 flex items-center justify-center">
+                                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
+                                    </svg>
+                                </div>
+
+                                <!-- Content -->
+                                <div class="flex-1">
+                                    <!-- Text Response -->
+                                    <div x-show="msg.type === 'text' || msg.type === 'error'" class="bg-gray-800 rounded-2xl rounded-tl-md px-4 py-3">
+                                        <p x-text="msg.content" :class="msg.type === 'error' ? 'text-red-400' : ''"></p>
+                                    </div>
+
+                                    <!-- SQL Result -->
+                                    <div x-show="msg.type === 'sql_result' && msg.sql_result" class="space-y-3">
+                                        <!-- Explanation -->
+                                        <div class="bg-gray-800 rounded-2xl rounded-tl-md px-4 py-3">
+                                            <p x-text="msg.content"></p>
+                                        </div>
+
+                                        <!-- SQL Block -->
+                                        <div class="bg-gray-950 rounded-xl overflow-hidden">
+                                            <div class="flex items-center justify-between px-4 py-2 bg-gray-800/50 border-b border-gray-700">
+                                                <span class="text-sm text-gray-400">SQL Query</span>
+                                                <div class="flex items-center gap-3">
+                                                    <!-- Confidence Badge -->
+                                                    <span
+                                                        x-show="msg.sql_result?.confidence"
+                                                        :class="getConfidenceClass(msg.sql_result?.confidence)"
+                                                        class="px-2 py-0.5 rounded text-xs font-medium"
+                                                        x-text="(msg.sql_result?.confidence * 100).toFixed(0) + '% confident'"
+                                                    ></span>
+                                                    <!-- Copy Button -->
+                                                    <button
+                                                        @click="copySQL(msg.sql_result?.sql)"
+                                                        class="text-gray-400 hover:text-white transition-colors"
+                                                        title="Copy SQL"
+                                                    >
+                                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+                                                        </svg>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <pre class="p-4 overflow-x-auto sql-code"><code class="language-sql" x-text="msg.sql_result?.sql"></code></pre>
+                                        </div>
+
+                                        <!-- Tables Used -->
+                                        <div x-show="msg.sql_result?.tables_used?.length" class="flex flex-wrap gap-2">
+                                            <span class="text-xs text-gray-500">Tables:</span>
+                                            <template x-for="table in msg.sql_result?.tables_used" :key="table">
+                                                <span class="px-2 py-0.5 bg-gray-800 rounded text-xs text-gray-400" x-text="table"></span>
+                                            </template>
+                                        </div>
+                                    </div>
+
+                                    <!-- Clarification Request -->
+                                    <div x-show="msg.type === 'clarification' && msg.clarification" class="space-y-3">
+                                        <div class="bg-yellow-900/30 border border-yellow-700/50 rounded-2xl rounded-tl-md px-4 py-3">
+                                            <p class="text-yellow-200" x-text="msg.clarification?.question"></p>
+                                            <p class="text-sm text-yellow-400/70 mt-1" x-text="msg.clarification?.reason"></p>
+                                        </div>
+
+                                        <!-- Clarification Options -->
+                                        <div class="flex flex-wrap gap-2">
+                                            <template x-for="opt in msg.clarification?.options" :key="opt.id">
+                                                <button
+                                                    @click="sendClarification(opt.id)"
+                                                    class="px-4 py-2 bg-gray-800 hover:bg-gray-700 border border-gray-600 rounded-lg text-sm transition-colors"
+                                                >
+                                                    <span class="font-medium" x-text="opt.label"></span>
+                                                    <span x-show="opt.description" class="text-gray-400 ml-1" x-text="'- ' + opt.description"></span>
+                                                </button>
+                                            </template>
+                                        </div>
+                                    </div>
+
+                                    <!-- Suggestions -->
+                                    <div x-show="msg.suggestions?.length" class="flex flex-wrap gap-2 mt-3">
+                                        <span class="text-xs text-gray-500">Try asking:</span>
+                                        <template x-for="suggestion in msg.suggestions" :key="suggestion">
+                                            <button
+                                                @click="sendExample(suggestion)"
+                                                class="px-3 py-1 bg-gray-800 hover:bg-gray-700 rounded-full text-xs transition-colors"
+                                                x-text="suggestion"
+                                            ></button>
+                                        </template>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- System Message -->
+                        <div x-show="msg.role === 'system'" class="text-center">
+                            <p class="text-sm text-gray-500" x-text="msg.content"></p>
+                        </div>
+                    </div>
+                </template>
+
+                <!-- Streaming Indicator -->
+                <div x-show="isStreaming" class="message-enter">
+                    <div class="flex gap-3 max-w-4xl">
+                        <div class="w-8 h-8 bg-purple-600 rounded-full flex-shrink-0 flex items-center justify-center">
+                            <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
+                            </svg>
+                        </div>
+                        <div class="flex-1 space-y-2">
+                            <!-- Thinking Status -->
+                            <div x-show="streamingStatus" class="bg-gray-800 rounded-2xl rounded-tl-md px-4 py-3">
+                                <div class="flex items-center gap-2">
+                                    <div class="flex gap-1">
+                                        <div class="w-2 h-2 bg-purple-500 rounded-full typing-dot"></div>
+                                        <div class="w-2 h-2 bg-purple-500 rounded-full typing-dot"></div>
+                                        <div class="w-2 h-2 bg-purple-500 rounded-full typing-dot"></div>
+                                    </div>
+                                    <span class="text-gray-400" x-text="streamingStatus"></span>
+                                </div>
+                            </div>
+
+                            <!-- Draft SQL (if available) -->
+                            <div x-show="streamingSQL" class="bg-gray-950 rounded-xl overflow-hidden">
+                                <div class="flex items-center justify-between px-4 py-2 bg-gray-800/50 border-b border-gray-700">
+                                    <span class="text-sm text-gray-400">Generating SQL...</span>
+                                </div>
+                                <pre class="p-4 overflow-x-auto sql-code opacity-70"><code class="language-sql" x-text="streamingSQL"></code></pre>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Input Area -->
+            <div class="border-t border-gray-700 p-4 bg-gray-800">
+                <form @submit.prevent="sendMessage()" class="flex gap-3">
+                    <div class="flex-1 relative">
+                        <textarea
+                            x-model="inputMessage"
+                            @keydown.enter.prevent="if (!$event.shiftKey) sendMessage()"
+                            placeholder="Ask a question about your data..."
+                            rows="1"
+                            class="w-full bg-gray-900 border border-gray-600 rounded-xl px-4 py-3 pr-12 resize-none focus:outline-none focus:border-blue-500 transition-colors"
+                            :disabled="isStreaming"
+                        ></textarea>
+                    </div>
+                    <button
+                        type="submit"
+                        :disabled="!inputMessage.trim() || isStreaming"
+                        class="px-6 py-3 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-700 disabled:cursor-not-allowed text-white rounded-xl flex items-center gap-2 transition-colors"
+                    >
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
+                        </svg>
+                        Send
+                    </button>
+                </form>
+                <p class="text-xs text-gray-500 mt-2">
+                    SQL is always shown for transparency. Press Enter to send, Shift+Enter for new line.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notifications -->
+    <div x-data="{ toasts: [] }" @toast.window="toasts.push($event.detail); setTimeout(() => toasts.shift(), 3000)" class="fixed bottom-4 right-4 space-y-2 z-50">
+        <template x-for="(toast, index) in toasts" :key="index">
+            <div
+                :class="toast.type === 'error' ? 'bg-red-600' : 'bg-green-600'"
+                class="px-4 py-2 rounded-lg text-white shadow-lg"
+                x-text="toast.message"
+            ></div>
+        </template>
+    </div>
+
+    <script>
+        function chatApp() {
+            return {
+                // State
+                showSidebar: true,
+                showTrace: false,
+                wsConnected: false,
+                isStreaming: false,
+
+                // Conversation
+                currentConversationId: null,
+                currentTitle: null,
+                conversations: [],
+                messages: [],
+
+                // Input
+                inputMessage: '',
+
+                // Streaming state
+                streamingStatus: '',
+                streamingSQL: '',
+
+                // WebSocket
+                ws: null,
+
+                // API URL
+                apiUrl: window.location.origin,
+                wsUrl: `ws://${window.location.host}/api/v1/nl2sql/chat/ws`,
+
+                init() {
+                    this.connectWebSocket();
+                    this.loadConversations();
+
+                    // Highlight.js initialization
+                    this.$watch('messages', () => {
+                        this.$nextTick(() => {
+                            document.querySelectorAll('pre code').forEach(block => {
+                                hljs.highlightElement(block);
+                            });
+                            this.scrollToBottom();
+                        });
+                    });
+                },
+
+                connectWebSocket() {
+                    try {
+                        this.ws = new WebSocket(this.wsUrl);
+
+                        this.ws.onopen = () => {
+                            this.wsConnected = true;
+                            console.log('WebSocket connected');
+                        };
+
+                        this.ws.onclose = () => {
+                            this.wsConnected = false;
+                            console.log('WebSocket disconnected');
+                            // Reconnect after 3 seconds
+                            setTimeout(() => this.connectWebSocket(), 3000);
+                        };
+
+                        this.ws.onerror = (error) => {
+                            console.error('WebSocket error:', error);
+                            this.wsConnected = false;
+                        };
+
+                        this.ws.onmessage = (event) => {
+                            const chunk = JSON.parse(event.data);
+                            this.handleStreamChunk(chunk);
+                        };
+                    } catch (error) {
+                        console.error('Failed to connect WebSocket:', error);
+                        this.wsConnected = false;
+                    }
+                },
+
+                handleStreamChunk(chunk) {
+                    switch (chunk.type) {
+                        case 'thinking':
+                            this.streamingStatus = chunk.content;
+                            break;
+
+                        case 'sql_draft':
+                            this.streamingSQL = chunk.sql;
+                            this.streamingStatus = chunk.content;
+                            break;
+
+                        case 'sql_final':
+                            this.streamingSQL = chunk.sql;
+                            break;
+
+                        case 'explanation':
+                            // Will be in final message
+                            break;
+
+                        case 'suggestion':
+                            // Handled in final message
+                            break;
+
+                        case 'error':
+                            this.isStreaming = false;
+                            this.streamingStatus = '';
+                            this.streamingSQL = '';
+                            this.messages.push({
+                                id: 'error_' + Date.now(),
+                                role: 'assistant',
+                                type: 'error',
+                                content: chunk.content
+                            });
+                            break;
+
+                        case 'done':
+                            this.isStreaming = false;
+                            this.streamingStatus = '';
+                            this.streamingSQL = '';
+                            // Refresh to get final message from server
+                            if (chunk.message_id && this.currentConversationId) {
+                                this.loadConversation(this.currentConversationId);
+                            }
+                            break;
+                    }
+                },
+
+                async sendMessage() {
+                    const message = this.inputMessage.trim();
+                    if (!message) return;
+
+                    // Add user message to UI immediately
+                    this.messages.push({
+                        id: 'user_' + Date.now(),
+                        role: 'user',
+                        type: 'text',
+                        content: message
+                    });
+
+                    this.inputMessage = '';
+                    this.isStreaming = true;
+                    this.streamingStatus = 'Thinking...';
+
+                    // Send via WebSocket if connected, otherwise use REST
+                    if (this.wsConnected && this.ws) {
+                        this.ws.send(JSON.stringify({
+                            message: message,
+                            conversation_id: this.currentConversationId,
+                            include_pipeline_trace: this.showTrace
+                        }));
+                    } else {
+                        // Fallback to REST with SSE
+                        await this.sendMessageREST(message);
+                    }
+                },
+
+                async sendMessageREST(message) {
+                    try {
+                        const response = await fetch(`${this.apiUrl}/api/v1/nl2sql/chat/stream`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                message: message,
+                                conversation_id: this.currentConversationId,
+                                include_pipeline_trace: this.showTrace
+                            })
+                        });
+
+                        const reader = response.body.getReader();
+                        const decoder = new TextDecoder();
+
+                        while (true) {
+                            const { done, value } = await reader.read();
+                            if (done) break;
+
+                            const text = decoder.decode(value);
+                            const lines = text.split('\n');
+
+                            for (const line of lines) {
+                                if (line.startsWith('data: ')) {
+                                    const chunk = JSON.parse(line.slice(6));
+                                    this.handleStreamChunk(chunk);
+                                }
+                            }
+                        }
+                    } catch (error) {
+                        console.error('REST request failed:', error);
+                        this.isStreaming = false;
+                        this.toast('Failed to send message', 'error');
+                    }
+                },
+
+                sendExample(question) {
+                    this.inputMessage = question;
+                    this.sendMessage();
+                },
+
+                sendClarification(optionId) {
+                    // Re-send with clarification response
+                    if (this.wsConnected && this.ws) {
+                        this.isStreaming = true;
+                        this.streamingStatus = 'Processing...';
+                        this.ws.send(JSON.stringify({
+                            message: optionId,
+                            conversation_id: this.currentConversationId,
+                            clarification_response: optionId
+                        }));
+                    }
+                },
+
+                async loadConversations() {
+                    try {
+                        const response = await fetch(`${this.apiUrl}/api/v1/nl2sql/chat/conversations`);
+                        this.conversations = await response.json();
+                    } catch (error) {
+                        console.error('Failed to load conversations:', error);
+                    }
+                },
+
+                async loadConversation(conversationId) {
+                    try {
+                        const response = await fetch(`${this.apiUrl}/api/v1/nl2sql/chat/conversations/${conversationId}`);
+                        const conversation = await response.json();
+
+                        this.currentConversationId = conversation.id;
+                        this.currentTitle = conversation.title;
+                        this.messages = conversation.messages || [];
+
+                        this.scrollToBottom();
+                    } catch (error) {
+                        console.error('Failed to load conversation:', error);
+                        this.toast('Failed to load conversation', 'error');
+                    }
+                },
+
+                newConversation() {
+                    this.currentConversationId = null;
+                    this.currentTitle = null;
+                    this.messages = [];
+                },
+
+                async forkConversation() {
+                    if (!this.currentConversationId) return;
+
+                    try {
+                        const response = await fetch(
+                            `${this.apiUrl}/api/v1/nl2sql/chat/conversations/${this.currentConversationId}/fork`,
+                            { method: 'POST' }
+                        );
+                        const forked = await response.json();
+
+                        this.currentConversationId = forked.id;
+                        this.currentTitle = forked.title + ' (Fork)';
+                        this.messages = forked.messages || [];
+
+                        await this.loadConversations();
+                        this.toast('Conversation forked', 'success');
+                    } catch (error) {
+                        console.error('Failed to fork conversation:', error);
+                        this.toast('Failed to fork conversation', 'error');
+                    }
+                },
+
+                copySQL(sql) {
+                    if (!sql) return;
+                    navigator.clipboard.writeText(sql);
+                    this.toast('SQL copied to clipboard', 'success');
+                },
+
+                getConfidenceClass(confidence) {
+                    if (!confidence) return '';
+                    if (confidence >= 0.8) return 'confidence-high';
+                    if (confidence >= 0.6) return 'confidence-medium';
+                    return 'confidence-low';
+                },
+
+                formatDate(dateStr) {
+                    if (!dateStr) return '';
+                    const date = new Date(dateStr);
+                    const now = new Date();
+                    const diff = now - date;
+
+                    if (diff < 60000) return 'Just now';
+                    if (diff < 3600000) return Math.floor(diff / 60000) + 'm ago';
+                    if (diff < 86400000) return Math.floor(diff / 3600000) + 'h ago';
+                    return date.toLocaleDateString();
+                },
+
+                scrollToBottom() {
+                    this.$nextTick(() => {
+                        const container = this.$refs.messagesContainer;
+                        if (container) {
+                            container.scrollTop = container.scrollHeight;
+                        }
+                    });
+                },
+
+                toast(message, type = 'success') {
+                    window.dispatchEvent(new CustomEvent('toast', {
+                        detail: { message, type }
+                    }));
+                }
+            };
+        }
+    </script>
+</body>
+</html>

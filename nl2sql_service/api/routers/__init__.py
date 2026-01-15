@@ -8,6 +8,7 @@ from .validate import router as validate_router
 from .pipeline import router as pipeline_router
 from .session import router as session_router
 from .feedback import router as feedback_router
+from .chat import router as chat_router
 
 __all__ = [
     "parse_router",
@@ -18,4 +19,5 @@ __all__ = [
     "pipeline_router",
     "session_router",
     "feedback_router",
+    "chat_router",
 ]

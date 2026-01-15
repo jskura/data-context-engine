@@ -237,7 +237,7 @@ class PipelineRequest(BaseModel):
     user_id: Optional[str] = Field(None)
     validate_sql: bool = Field(default=True, description="Run BigQuery dry-run validation")
     include_trace: bool = Field(default=True, description="Include full LLM trace in response")
-    preferences: Optional[UserPreferences] = Field(None)
+    preferences: Optional[Dict[str, Any]] = Field(None, description="User preferences and context")
 
     class Config:
         json_schema_extra = {

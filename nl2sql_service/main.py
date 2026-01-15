@@ -33,7 +33,9 @@ from nl2sql_service.api.routers import (
     pipeline_router,
     session_router,
     feedback_router,
+    chat_router,
 )
+from nl2sql_service.chat import get_chat_service
 
 
 # =============================================================================
@@ -61,6 +63,11 @@ async def lifespan(app: FastAPI):
     try:
         await initialize_all()
         print("  Dependencies initialized successfully")
+
+        # Initialize chat service
+        chat_service = get_chat_service()
+        await chat_service.initialize()
+        print("  Chat service initialized")
     except Exception as e:
         print(f"  Warning: Some dependencies failed to initialize: {e}")
         print("  Service will run with limited functionality")
@@ -92,6 +99,15 @@ app = FastAPI(
     - Learns from user feedback over time
     - Provides full transparency at every step
 
+    ## Talk to My Data (Chat Interface)
+
+    Use `/api/v1/nl2sql/chat` for conversational data exploration:
+    - **POST /chat** - Send message (non-streaming)
+    - **POST /chat/stream** - Send message with SSE streaming
+    - **WebSocket /chat/ws** - Real-time streaming chat
+    - **GET /chat/conversations** - List conversations
+    - **POST /chat/conversations/{id}/fork** - Fork for what-if exploration
+
     ## Pipeline Stages
 
     1. **Parse** (`/api/v1/nl2sql/parse`) - Extract business concepts
@@ -109,6 +125,8 @@ app = FastAPI(
     - **Session Memory**: Context carried across queries
     - **User Profiles**: Personalized preferences
     - **Feedback Loop**: Improve with usage
+    - **Streaming Responses**: Real-time progress updates
+    - **Conversation History**: Resume any conversation
     """,
     version="0.1.0",
     docs_url="/docs",
@@ -144,6 +162,7 @@ app.include_router(validate_router, prefix=API_PREFIX)
 app.include_router(pipeline_router, prefix=API_PREFIX)
 app.include_router(session_router, prefix=API_PREFIX)
 app.include_router(feedback_router, prefix=API_PREFIX)
+app.include_router(chat_router, prefix=API_PREFIX)
 
 
 # =============================================================================
@@ -211,6 +230,14 @@ if browser_dir.exists():
         if demo_file.exists():
             return FileResponse(demo_file)
         return {"error": "Demo page not found. Run: python browser/serve.py"}
+
+    @app.get("/chat")
+    async def serve_chat():
+        """Serve the Talk to My Data chat interface."""
+        chat_file = browser_dir / "chat.html"
+        if chat_file.exists():
+            return FileResponse(chat_file)
+        return {"error": "Chat page not found"}
 
 
 # =============================================================================

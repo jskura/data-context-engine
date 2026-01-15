@@ -1,0 +1,165 @@
+# Talk to My Data - Chat Module
+
+**Phase 17.1: Foundation** - Conversational interface for natural language data exploration.
+
+## Overview
+
+The chat module provides a conversational interface for exploring data through natural language. It integrates with the NL2SQL pipeline to generate SQL queries and provides real-time streaming responses.
+
+## Features
+
+### Core Features (Phase 17.1)
+- **Conversation Management**: Create, list, resume, and fork conversations
+- **Streaming Responses**: Real-time updates via WebSocket and SSE
+- **SQL Transparency**: Always shows generated SQL with confidence scores
+- **Clarification Questions**: Asks for clarification when uncertain (<60% confidence)
+- **Proactive Suggestions**: Follow-up suggestions at end of responses (non-intrusive)
+- **Neo4j Persistence**: Full conversation history stored for resume capability
+
+### Design Principles (from Requirements Interview)
+1. **Honesty over polish**: Admit uncertainty, show SQL, cite sources
+2. **User sovereignty**: Personal preferences win over org defaults
+3. **Non-intrusive intelligence**: Insights after answers, never interrupt
+4. **Role-aware defaults**: Adapt interpretation based on user role
+5. **Read-only safety**: Never modify data
+
+## Components
+
+### Models (`models.py`)
+- `Message` - Individual chat message with role, type, content
+- `Conversation` - Full conversation thread with history
+- `SQLResult` - SQL query result with confidence and trace
+- `Clarification` - Clarification request when uncertain
+- `StreamChunk` - Streaming response chunk
+
+### Service (`service.py`)
+- `ChatService` - Core service managing conversations
+- Conversation CRUD operations
+- Message processing with NL2SQL pipeline integration
+- Streaming response generation
+- Neo4j persistence
+
+### Router (`api/routers/chat.py`)
+- `POST /chat` - Send message (non-streaming)
+- `POST /chat/stream` - Send message with SSE streaming
+- `WebSocket /chat/ws` - Real-time streaming chat
+- `GET /chat/conversations` - List conversations
+- `GET /chat/conversations/{id}` - Get conversation details
+- `POST /chat/conversations/{id}/fork` - Fork conversation
+
+## API Endpoints
+
+### Send Message (Non-Streaming)
+```bash
+curl -X POST http://localhost:8001/api/v1/nl2sql/chat \
+  -H "Content-Type: application/json" \
+  -d '{
+    "message": "What are our top 10 customers by revenue?",
+    "user_role": "sales_manager"
+  }'
+```
+
+### Send Message (Streaming)
+```bash
+curl -N http://localhost:8001/api/v1/nl2sql/chat/stream \
+  -H "Content-Type: application/json" \
+  -d '{
+    "message": "What are our top 10 customers by revenue?",
+    "conversation_id": "conv_abc123"
+  }'
+```
+
+### WebSocket Chat
+```javascript
+const ws = new WebSocket('ws://localhost:8001/api/v1/nl2sql/chat/ws');
+
+ws.onmessage = (event) => {
+    const chunk = JSON.parse(event.data);
+    console.log(chunk.type, chunk.content);
+};
+
+ws.send(JSON.stringify({
+    message: "What are our top customers?",
+    user_role: "sales_manager"
+}));
+```
+
+## Stream Chunk Types
+
+| Type | Description |
+|------|-------------|
+| `thinking` | Processing status (e.g., "Finding relevant tables...") |
+| `sql_draft` | Draft SQL being refined |
+| `sql_final` | Final SQL with confidence |
+| `explanation` | Natural language explanation |
+| `suggestion` | Follow-up suggestion |
+| `error` | Error during processing |
+| `done` | Stream complete with message ID |
+
+## UI Demo
+
+Access the chat interface at: `http://localhost:8001/chat`
+
+Features:
+- Sidebar with conversation history
+- Real-time streaming responses
+- SQL syntax highlighting
+- Confidence badges
+- Copy SQL button
+- Fork conversations
+- Clarification option buttons
+
+## Testing
+
+```bash
+# Run chat module tests
+pytest nl2sql_service/tests/chat/ -v
+
+# 33 tests covering:
+# - Message creation and serialization
+# - Conversation management
+# - Chat service operations
+# - Streaming functionality
+# - Helper methods
+```
+
+## Upcoming Phases
+
+### Phase 17.2: Conversation Memory + Context
+- Rich context window from conversation history
+- Implicit filter carry-over
+- Referenced tables in context
+
+### Phase 17.3: Learning & Personalization
+- User preference learning
+- Role-based defaults
+- Vocabulary personalization
+
+### Phase 17.4: Collaboration & Voice
+- Conversation forking (already implemented)
+- Voice input support
+
+### Phase 17.5: Polish & Integration
+- Performance optimization
+- Error handling improvements
+- Documentation
+
+## Configuration
+
+```python
+# Confidence threshold for clarification
+CONFIDENCE_THRESHOLD = 0.60
+
+# Maximum clarification rounds
+MAX_CLARIFICATION_ROUNDS = 3
+
+# Context window size
+CONTEXT_WINDOW_MESSAGES = 10
+```
+
+## Dependencies
+
+- FastAPI with WebSocket support
+- Pydantic for data models
+- Neo4j for persistence (optional, degrades gracefully)
+- Existing NL2SQL pipeline components

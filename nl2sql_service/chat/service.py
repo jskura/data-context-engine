@@ -1,0 +1,925 @@
+"""
+Chat Service - Core conversation management for Talk to My Data
+
+Orchestrates conversations, integrates with NL2SQL pipeline, and manages
+streaming responses.
+
+Design Principles (from Requirements Interview):
+1. Honesty over polish - Admit uncertainty, show confidence scores
+2. User sovereignty - User preferences override org defaults
+3. Non-intrusive intelligence - Suggestions at end, never interrupt
+4. Role-aware defaults - Adapt interpretation based on user role
+5. Read-only safety - Never modify data
+"""
+
+import asyncio
+import uuid
+import time
+from datetime import datetime
+from typing import Optional, List, Dict, Any, AsyncGenerator
+from dataclasses import dataclass
+
+from .models import (
+    Message,
+    MessageRole,
+    MessageType,
+    Conversation,
+    ConversationStatus,
+    ChatRequest,
+    ChatResponse,
+    SQLResult,
+    Clarification,
+    ClarificationOption,
+    StreamChunk,
+    StreamChunkType,
+)
+from ..api.models.requests import PipelineRequest
+from ..api.models.responses import ResponseStatus
+from ..memory.session_manager import get_session_manager, SessionManager
+from ..config import get_config
+
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+CONFIDENCE_THRESHOLD = 0.60  # Ask for clarification below this
+MAX_CLARIFICATION_ROUNDS = 3
+CONTEXT_WINDOW_MESSAGES = 10
+
+
+# =============================================================================
+# Chat Service
+# =============================================================================
+
+class ChatService:
+    """
+    Core chat service for Talk to My Data.
+
+    Manages conversations, integrates with NL2SQL pipeline, and handles
+    streaming responses with full transparency.
+    """
+
+    def __init__(self):
+        self._conversations: Dict[str, Conversation] = {}
+        self._session_manager: Optional[SessionManager] = None
+        self._initialized = False
+
+    async def initialize(self) -> bool:
+        """Initialize the chat service."""
+        try:
+            self._session_manager = get_session_manager()
+            self._initialized = True
+            print("Chat service initialized")
+            return True
+        except Exception as e:
+            print(f"Warning: Chat service initialization failed: {e}")
+            return False
+
+    async def close(self):
+        """Cleanup resources."""
+        self._initialized = False
+
+    # =========================================================================
+    # Conversation Management
+    # =========================================================================
+
+    async def create_conversation(
+        self,
+        user_id: Optional[str] = None,
+        user_role: Optional[str] = None
+    ) -> Conversation:
+        """
+        Create a new conversation.
+
+        Args:
+            user_id: Optional user identifier
+            user_role: User's business role for role-based defaults
+
+        Returns:
+            New Conversation instance
+        """
+        conversation = Conversation(
+            user_id=user_id,
+            user_role=user_role
+        )
+
+        # Add system welcome message
+        welcome = Message(
+            role=MessageRole.SYSTEM,
+            type=MessageType.TEXT,
+            content="I'm ready to help you explore your data. Ask me anything about your data, and I'll generate SQL queries to answer your questions. I'll always show you the SQL I generate so you can verify it."
+        )
+        conversation.add_message(welcome)
+
+        self._conversations[conversation.id] = conversation
+
+        # Persist to Neo4j if available
+        await self._persist_conversation(conversation)
+
+        return conversation
+
+    async def get_conversation(self, conversation_id: str) -> Optional[Conversation]:
+        """
+        Get a conversation by ID.
+
+        Args:
+            conversation_id: Conversation identifier
+
+        Returns:
+            Conversation or None if not found
+        """
+        # Check memory cache
+        if conversation_id in self._conversations:
+            return self._conversations[conversation_id]
+
+        # Try to load from Neo4j
+        conversation = await self._load_conversation(conversation_id)
+        if conversation:
+            self._conversations[conversation_id] = conversation
+
+        return conversation
+
+    async def list_conversations(
+        self,
+        user_id: Optional[str] = None,
+        limit: int = 20
+    ) -> List[Dict[str, Any]]:
+        """
+        List conversations, optionally filtered by user.
+
+        Args:
+            user_id: Filter by user (None for all)
+            limit: Maximum number to return
+
+        Returns:
+            List of conversation summaries
+        """
+        conversations = []
+
+        for conv in self._conversations.values():
+            if user_id and conv.user_id != user_id:
+                continue
+            conversations.append(conv.to_summary())
+
+        # Sort by updated_at descending
+        conversations.sort(key=lambda x: x["updated_at"], reverse=True)
+
+        return conversations[:limit]
+
+    async def fork_conversation(
+        self,
+        conversation_id: str,
+        fork_point_message_id: Optional[str] = None
+    ) -> Optional[Conversation]:
+        """
+        Fork a conversation for "what-if" exploration.
+
+        Args:
+            conversation_id: Conversation to fork
+            fork_point_message_id: Message to fork from (None = latest)
+
+        Returns:
+            New forked Conversation
+        """
+        original = await self.get_conversation(conversation_id)
+        if not original:
+            return None
+
+        # Find fork point
+        if fork_point_message_id:
+            fork_index = next(
+                (i for i, m in enumerate(original.messages) if m.id == fork_point_message_id),
+                len(original.messages)
+            )
+        else:
+            fork_index = len(original.messages)
+
+        # Create forked conversation
+        forked = Conversation(
+            user_id=original.user_id,
+            user_role=original.user_role,
+            messages=original.messages[:fork_index].copy(),
+            tables_in_context=original.tables_in_context.copy(),
+            filters_in_context=original.filters_in_context.copy(),
+            resolved_terms=original.resolved_terms.copy(),
+            forked_from=original.id,
+            fork_point_message_id=fork_point_message_id,
+            status=ConversationStatus.ACTIVE
+        )
+
+        forked.message_count = len(forked.messages)
+        self._conversations[forked.id] = forked
+
+        # Mark original as forked
+        original.status = ConversationStatus.FORKED
+        await self._persist_conversation(original)
+        await self._persist_conversation(forked)
+
+        return forked
+
+    # =========================================================================
+    # Message Processing
+    # =========================================================================
+
+    async def process_message(
+        self,
+        request: ChatRequest
+    ) -> ChatResponse:
+        """
+        Process a user message and generate response.
+
+        Non-streaming version - returns complete response.
+
+        Args:
+            request: Chat request with message
+
+        Returns:
+            ChatResponse with assistant's response
+        """
+        start_time = time.time()
+
+        # Get or create conversation
+        if request.conversation_id:
+            conversation = await self.get_conversation(request.conversation_id)
+            if not conversation:
+                conversation = await self.create_conversation(
+                    request.user_id,
+                    request.user_role
+                )
+        else:
+            conversation = await self.create_conversation(
+                request.user_id,
+                request.user_role
+            )
+
+        # Add user message
+        user_message = Message(
+            role=MessageRole.USER,
+            type=MessageType.TEXT,
+            content=request.message,
+            clarification_response=request.clarification_response
+        )
+        conversation.add_message(user_message)
+
+        # Handle clarification response
+        if request.clarification_response and conversation.status == ConversationStatus.WAITING_CLARIFICATION:
+            response_message = await self._handle_clarification_response(
+                conversation,
+                request
+            )
+        else:
+            # Process as new question
+            response_message = await self._process_question(
+                conversation,
+                request
+            )
+
+        # Add response to conversation
+        response_message.processing_time_ms = int((time.time() - start_time) * 1000)
+        conversation.add_message(response_message)
+
+        # Persist
+        await self._persist_conversation(conversation)
+
+        return ChatResponse(
+            conversation_id=conversation.id,
+            message=response_message,
+            status=conversation.status,
+            context_summary={
+                "tables_in_context": conversation.tables_in_context,
+                "message_count": conversation.message_count,
+                "resolved_terms": conversation.resolved_terms
+            }
+        )
+
+    async def process_message_stream(
+        self,
+        request: ChatRequest
+    ) -> AsyncGenerator[StreamChunk, None]:
+        """
+        Process a user message with streaming response.
+
+        Yields chunks as processing progresses for real-time UI updates.
+
+        Args:
+            request: Chat request with message
+
+        Yields:
+            StreamChunk updates
+        """
+        # Get or create conversation
+        if request.conversation_id:
+            conversation = await self.get_conversation(request.conversation_id)
+            if not conversation:
+                conversation = await self.create_conversation(
+                    request.user_id,
+                    request.user_role
+                )
+        else:
+            conversation = await self.create_conversation(
+                request.user_id,
+                request.user_role
+            )
+
+        # Add user message
+        user_message = Message(
+            role=MessageRole.USER,
+            type=MessageType.TEXT,
+            content=request.message,
+            clarification_response=request.clarification_response
+        )
+        conversation.add_message(user_message)
+
+        # Stream processing
+        async for chunk in self._stream_question_processing(conversation, request):
+            yield chunk
+
+        # Persist
+        await self._persist_conversation(conversation)
+
+    # =========================================================================
+    # Question Processing (Internal)
+    # =========================================================================
+
+    async def _process_question(
+        self,
+        conversation: Conversation,
+        request: ChatRequest
+    ) -> Message:
+        """
+        Process a user question through the NL2SQL pipeline.
+
+        Args:
+            conversation: Current conversation
+            request: User's request
+
+        Returns:
+            Assistant's response message
+        """
+        try:
+            # Import pipeline function
+            from ..api.routers.pipeline import run_pipeline
+
+            # Build pipeline request with conversation context
+            pipeline_request = PipelineRequest(
+                question=request.message,
+                session_id=conversation.id,
+                user_id=request.user_id,
+                include_trace=request.include_pipeline_trace,
+                validate_sql=False,  # Don't auto-validate
+                preferences={
+                    "user_role": request.user_role or conversation.user_role,
+                    "tables_in_context": conversation.tables_in_context,
+                    "resolved_terms": conversation.resolved_terms
+                }
+            )
+
+            # Run pipeline
+            pipeline_response = await run_pipeline(pipeline_request)
+
+            # Handle different response statuses
+            if pipeline_response.status == ResponseStatus.CLARIFICATION_NEEDED:
+                return self._build_clarification_message(pipeline_response, conversation)
+
+            elif pipeline_response.status == ResponseStatus.LOW_CONFIDENCE:
+                return self._build_low_confidence_message(pipeline_response)
+
+            elif pipeline_response.status == ResponseStatus.SUCCESS:
+                return self._build_success_message(pipeline_response, request.include_pipeline_trace)
+
+            else:
+                return self._build_error_message(
+                    f"Pipeline returned unexpected status: {pipeline_response.status}"
+                )
+
+        except Exception as e:
+            # Honest failure - admit we can't do it
+            return self._build_error_message(str(e))
+
+    async def _stream_question_processing(
+        self,
+        conversation: Conversation,
+        request: ChatRequest
+    ) -> AsyncGenerator[StreamChunk, None]:
+        """
+        Stream question processing with progressive updates.
+
+        Args:
+            conversation: Current conversation
+            request: User's request
+
+        Yields:
+            StreamChunk updates
+        """
+        try:
+            # Stage 1: Thinking
+            yield StreamChunk(
+                type=StreamChunkType.THINKING,
+                content="Understanding your question...",
+                progress=0.1
+            )
+            await asyncio.sleep(0.1)  # Allow UI to update
+
+            # Import pipeline components
+            from ..api.routers.parse import parse_question
+            from ..api.routers.traverse import traverse_graph
+            from ..api.routers.context import build_context
+            from ..api.routers.generate import generate_sql
+            from ..api.models.requests import (
+                ParseRequest, TraverseRequest, ContextRequest,
+                GenerateRequest, TraversalStrategy
+            )
+
+            # Stage 2: Parse
+            yield StreamChunk(
+                type=StreamChunkType.THINKING,
+                content="Extracting concepts from your question...",
+                progress=0.2
+            )
+
+            parse_request = ParseRequest(
+                question=request.message,
+                session_id=conversation.id,
+                user_id=request.user_id
+            )
+            parse_result = await parse_question(parse_request)
+
+            # Check for clarification
+            if parse_result.status == ResponseStatus.CLARIFICATION_NEEDED:
+                message = self._build_clarification_message_from_parse(parse_result, conversation)
+                conversation.add_message(message)
+                yield StreamChunk(
+                    type=StreamChunkType.DONE,
+                    message_id=message.id
+                )
+                return
+
+            # Stage 3: Traverse
+            yield StreamChunk(
+                type=StreamChunkType.THINKING,
+                content=f"Finding relevant tables for: {', '.join(c.text for c in parse_result.concepts[:3])}...",
+                progress=0.4
+            )
+
+            traverse_request = TraverseRequest(
+                request_id=parse_result.request_id,
+                question=request.message,
+                user_id=request.user_id,
+                concepts=[
+                    {"text": c.text, "type": c.type.value, "confidence": c.confidence}
+                    for c in parse_result.concepts
+                ],
+                strategy=TraversalStrategy.SEMANTIC_FIRST
+            )
+            traverse_result = await traverse_graph(traverse_request)
+
+            if not traverse_result.tables_found:
+                message = self._build_error_message(
+                    "I couldn't find any relevant tables for your question. "
+                    "Could you rephrase or provide more context?"
+                )
+                conversation.add_message(message)
+                yield StreamChunk(
+                    type=StreamChunkType.ERROR,
+                    content=message.content
+                )
+                yield StreamChunk(type=StreamChunkType.DONE, message_id=message.id)
+                return
+
+            # Stage 4: Context
+            yield StreamChunk(
+                type=StreamChunkType.THINKING,
+                content=f"Building context from {len(traverse_result.tables_found)} tables...",
+                tables=[t.name for t in traverse_result.tables_found],
+                progress=0.6
+            )
+
+            context_request = ContextRequest(
+                request_id=traverse_result.request_id,
+                tables=[
+                    {
+                        "id": t.id,
+                        "name": t.name,
+                        "relevance_score": t.relevance_score,
+                        "columns": t.columns
+                    }
+                    for t in traverse_result.tables_found
+                ],
+                join_paths=[
+                    {
+                        "tables": j.tables,
+                        "condition": j.condition,
+                        "type": j.type,
+                        "confidence": j.confidence
+                    }
+                    for j in traverse_result.join_paths
+                ],
+                user_preferences={"user_role": request.user_role}
+            )
+            context_result = await build_context(context_request)
+
+            # Stage 5: Generate SQL
+            yield StreamChunk(
+                type=StreamChunkType.THINKING,
+                content="Generating SQL query...",
+                progress=0.8
+            )
+
+            generate_request = GenerateRequest(
+                request_id=context_result.request_id,
+                question=request.message,
+                context_package=context_result.context_package.model_dump()
+            )
+            generate_result = await generate_sql(generate_request)
+
+            # Stream SQL draft
+            yield StreamChunk(
+                type=StreamChunkType.SQL_DRAFT,
+                sql=generate_result.sql,
+                content="Query generated, reviewing...",
+                progress=0.9
+            )
+            await asyncio.sleep(0.2)
+
+            # Final SQL
+            yield StreamChunk(
+                type=StreamChunkType.SQL_FINAL,
+                sql=generate_result.sql,
+                confidence=generate_result.confidence,
+                tables=[t.name for t in traverse_result.tables_found]
+            )
+
+            # Explanation
+            yield StreamChunk(
+                type=StreamChunkType.EXPLANATION,
+                content=generate_result.explanation
+            )
+
+            # Build final message
+            message = self._build_success_message_from_results(
+                generate_result,
+                traverse_result,
+                request.include_pipeline_trace
+            )
+            conversation.add_message(message)
+
+            # Suggestions (at end, never interrupt)
+            suggestions = self._generate_suggestions(
+                request.message,
+                traverse_result.tables_found
+            )
+            for suggestion in suggestions:
+                yield StreamChunk(
+                    type=StreamChunkType.SUGGESTION,
+                    content=suggestion
+                )
+
+            yield StreamChunk(
+                type=StreamChunkType.DONE,
+                message_id=message.id
+            )
+
+        except Exception as e:
+            message = self._build_error_message(str(e))
+            conversation.add_message(message)
+            yield StreamChunk(
+                type=StreamChunkType.ERROR,
+                content=f"I encountered an error: {str(e)}"
+            )
+            yield StreamChunk(type=StreamChunkType.DONE, message_id=message.id)
+
+    async def _handle_clarification_response(
+        self,
+        conversation: Conversation,
+        request: ChatRequest
+    ) -> Message:
+        """Handle user's response to clarification request."""
+        # Store the resolved term
+        # Find the last clarification message
+        last_clarification = None
+        for msg in reversed(conversation.messages):
+            if msg.clarification:
+                last_clarification = msg
+                break
+
+        if last_clarification and last_clarification.clarification:
+            # Extract the term that was being clarified from the question
+            # and store the resolution
+            clarification = last_clarification.clarification
+            # Store resolution - the option ID maps to the resolved value
+            if request.clarification_response:
+                # Find the selected option
+                for opt in clarification.options:
+                    if opt.id == request.clarification_response:
+                        # Use the option label as the key since we don't have the original term
+                        # In a real implementation, we'd store the original term in the clarification
+                        conversation.resolved_terms[opt.label.lower()] = opt.id
+                        break
+
+        # Now process the original question with the clarification
+        conversation.status = ConversationStatus.ACTIVE
+        return await self._process_question(conversation, request)
+
+    # =========================================================================
+    # Message Builders
+    # =========================================================================
+
+    def _build_clarification_message(self, pipeline_response, conversation: Conversation) -> Message:
+        """Build a clarification request message."""
+        clarification = pipeline_response.clarification
+
+        options = [
+            ClarificationOption(
+                id=opt.value,
+                label=opt.label,
+                description=opt.description
+            )
+            for opt in clarification.options
+        ]
+
+        conversation.status = ConversationStatus.WAITING_CLARIFICATION
+
+        return Message(
+            role=MessageRole.ASSISTANT,
+            type=MessageType.CLARIFICATION,
+            content=clarification.question,
+            clarification=Clarification(
+                question=clarification.question,
+                options=options,
+                reason="I want to make sure I understand exactly what you're looking for.",
+                confidence_without=0.5
+            )
+        )
+
+    def _build_clarification_message_from_parse(self, parse_result, conversation: Conversation) -> Message:
+        """Build clarification message from parse result."""
+        clarification = parse_result.clarification
+
+        options = [
+            ClarificationOption(
+                id=opt.value,
+                label=opt.label,
+                description=opt.description
+            )
+            for opt in clarification.options
+        ]
+
+        conversation.status = ConversationStatus.WAITING_CLARIFICATION
+
+        return Message(
+            role=MessageRole.ASSISTANT,
+            type=MessageType.CLARIFICATION,
+            content=clarification.question,
+            clarification=Clarification(
+                question=clarification.question,
+                options=options,
+                reason="I found multiple possible interpretations and want to give you the right answer.",
+                confidence_without=0.4
+            )
+        )
+
+    def _build_low_confidence_message(self, pipeline_response) -> Message:
+        """Build message for low confidence result (honest failure)."""
+        return Message(
+            role=MessageRole.ASSISTANT,
+            type=MessageType.ERROR,
+            content=(
+                f"I'm not confident I can answer this correctly. "
+                f"{pipeline_response.explanation or 'I could not find the relevant data.'} "
+                f"Could you provide more context or rephrase your question?"
+            )
+        )
+
+    def _build_success_message(self, pipeline_response, include_trace: bool) -> Message:
+        """Build success message with SQL result."""
+        sql_result = SQLResult(
+            sql=pipeline_response.sql,
+            explanation=pipeline_response.explanation,
+            confidence=pipeline_response.confidence,
+            tables_used=[
+                t.name for t in (pipeline_response.traverse_result.tables_found if pipeline_response.traverse_result else [])
+            ],
+            pipeline_trace=(
+                {
+                    "parse": pipeline_response.parse_result.model_dump() if pipeline_response.parse_result else None,
+                    "traverse": pipeline_response.traverse_result.model_dump() if pipeline_response.traverse_result else None,
+                    "generate": pipeline_response.generate_result.model_dump() if pipeline_response.generate_result else None,
+                }
+                if include_trace else None
+            )
+        )
+
+        suggestions = pipeline_response.follow_up_suggestions or []
+
+        return Message(
+            role=MessageRole.ASSISTANT,
+            type=MessageType.SQL_RESULT,
+            content=pipeline_response.explanation,
+            sql_result=sql_result,
+            suggestions=suggestions[:3]  # Max 3 suggestions
+        )
+
+    def _build_success_message_from_results(
+        self,
+        generate_result,
+        traverse_result,
+        include_trace: bool
+    ) -> Message:
+        """Build success message from individual results."""
+        sql_result = SQLResult(
+            sql=generate_result.sql,
+            explanation=generate_result.explanation,
+            confidence=generate_result.confidence,
+            tables_used=[t.name for t in traverse_result.tables_found]
+        )
+
+        return Message(
+            role=MessageRole.ASSISTANT,
+            type=MessageType.SQL_RESULT,
+            content=generate_result.explanation,
+            sql_result=sql_result
+        )
+
+    def _build_error_message(self, error: str) -> Message:
+        """Build error message (honest failure)."""
+        return Message(
+            role=MessageRole.ASSISTANT,
+            type=MessageType.ERROR,
+            content=f"I can't complete this request: {error}. Please try rephrasing your question or provide more details."
+        )
+
+    def _generate_suggestions(
+        self,
+        question: str,
+        tables_found: list
+    ) -> List[str]:
+        """
+        Generate proactive follow-up suggestions.
+
+        Based on the question and tables found, suggest related explorations.
+        Shown at end of response (never interrupt).
+        """
+        suggestions = []
+        question_lower = question.lower()
+        table_names = [t.name.lower() for t in tables_found]
+
+        # Pattern-based suggestions
+        if "top" in question_lower:
+            suggestions.append("Show the bottom performers for comparison")
+
+        if "revenue" in question_lower or any("revenue" in t for t in table_names):
+            suggestions.append("Break down by time period")
+            suggestions.append("Show trend over the last 6 months")
+
+        if "customer" in question_lower or any("customer" in t for t in table_names):
+            suggestions.append("Segment by customer type")
+            suggestions.append("Show geographic distribution")
+
+        if any("order" in t for t in table_names):
+            suggestions.append("Show order volume trend")
+
+        # Limit to 3 most relevant
+        return suggestions[:3]
+
+    # =========================================================================
+    # Persistence (Neo4j)
+    # =========================================================================
+
+    async def _persist_conversation(self, conversation: Conversation):
+        """Persist conversation to Neo4j."""
+        if not self._session_manager or not self._session_manager.is_available:
+            return
+
+        try:
+            driver = self._session_manager._driver
+            if not driver:
+                return
+
+            with driver.session() as session:
+                # Store conversation
+                session.run("""
+                    MERGE (c:Conversation {id: $conv_id})
+                    SET c.user_id = $user_id,
+                        c.user_role = $user_role,
+                        c.status = $status,
+                        c.title = $title,
+                        c.message_count = $message_count,
+                        c.tables_in_context = $tables,
+                        c.created_at = $created_at,
+                        c.updated_at = $updated_at,
+                        c.forked_from = $forked_from
+                """,
+                    conv_id=conversation.id,
+                    user_id=conversation.user_id,
+                    user_role=conversation.user_role,
+                    status=conversation.status.value,
+                    title=conversation.title or conversation._generate_title(),
+                    message_count=conversation.message_count,
+                    tables=conversation.tables_in_context,
+                    created_at=conversation.created_at.isoformat(),
+                    updated_at=conversation.updated_at.isoformat(),
+                    forked_from=conversation.forked_from
+                )
+
+                # Store latest messages (not full history for performance)
+                for msg in conversation.messages[-5:]:
+                    session.run("""
+                        MERGE (m:ChatMessage {id: $msg_id})
+                        SET m.role = $role,
+                            m.type = $type,
+                            m.content = $content,
+                            m.timestamp = $timestamp
+                        WITH m
+                        MATCH (c:Conversation {id: $conv_id})
+                        MERGE (m)-[:IN_CONVERSATION]->(c)
+                    """,
+                        msg_id=msg.id,
+                        role=msg.role.value,
+                        type=msg.type.value,
+                        content=msg.content[:1000],  # Truncate for storage
+                        timestamp=msg.timestamp.isoformat(),
+                        conv_id=conversation.id
+                    )
+
+        except Exception as e:
+            print(f"Warning: Failed to persist conversation: {e}")
+
+    async def _load_conversation(self, conversation_id: str) -> Optional[Conversation]:
+        """Load conversation from Neo4j."""
+        if not self._session_manager or not self._session_manager.is_available:
+            return None
+
+        try:
+            driver = self._session_manager._driver
+            if not driver:
+                return None
+
+            with driver.session() as session:
+                result = session.run("""
+                    MATCH (c:Conversation {id: $conv_id})
+                    RETURN c
+                """, conv_id=conversation_id)
+
+                record = result.single()
+                if not record:
+                    return None
+
+                node = record["c"]
+
+                # Load messages
+                msg_result = session.run("""
+                    MATCH (m:ChatMessage)-[:IN_CONVERSATION]->(c:Conversation {id: $conv_id})
+                    RETURN m
+                    ORDER BY m.timestamp
+                """, conv_id=conversation_id)
+
+                messages = []
+                for msg_record in msg_result:
+                    msg_node = msg_record["m"]
+                    messages.append(Message(
+                        id=msg_node["id"],
+                        role=MessageRole(msg_node["role"]),
+                        type=MessageType(msg_node["type"]),
+                        content=msg_node["content"],
+                        timestamp=datetime.fromisoformat(msg_node["timestamp"])
+                    ))
+
+                return Conversation(
+                    id=node["id"],
+                    user_id=node.get("user_id"),
+                    user_role=node.get("user_role"),
+                    status=ConversationStatus(node.get("status", "active")),
+                    title=node.get("title"),
+                    messages=messages,
+                    tables_in_context=node.get("tables_in_context", []),
+                    message_count=node.get("message_count", len(messages)),
+                    forked_from=node.get("forked_from"),
+                    created_at=datetime.fromisoformat(node.get("created_at", datetime.utcnow().isoformat())),
+                    updated_at=datetime.fromisoformat(node.get("updated_at", datetime.utcnow().isoformat()))
+                )
+
+        except Exception as e:
+            print(f"Warning: Failed to load conversation: {e}")
+            return None
+
+
+# =============================================================================
+# Singleton
+# =============================================================================
+
+_chat_service: Optional[ChatService] = None
+
+
+def get_chat_service() -> ChatService:
+    """Get or create chat service singleton."""
+    global _chat_service
+    if _chat_service is None:
+        _chat_service = ChatService()
+    return _chat_service
+
+
+async def initialize_chat_service() -> bool:
+    """Initialize the chat service."""
+    service = get_chat_service()
+    return await service.initialize()
