@@ -327,6 +327,34 @@ class SearchRepository:
 
         return sanitized
 
+    def _serialize_value(self, value: Any) -> Any:
+        """
+        Serialize Neo4j types to JSON-compatible Python types.
+
+        Args:
+            value: Any value from Neo4j
+
+        Returns:
+            JSON-serializable value
+        """
+        from datetime import datetime
+
+        if value is None:
+            return None
+        if isinstance(value, (str, int, float, bool)):
+            return value
+        if isinstance(value, datetime):
+            return value.isoformat()
+        if hasattr(value, 'isoformat'):
+            # Handle Neo4j DateTime, Date, Time types
+            return value.isoformat()
+        if isinstance(value, (list, tuple)):
+            return [self._serialize_value(v) for v in value]
+        if isinstance(value, dict):
+            return {k: self._serialize_value(v) for k, v in value.items()}
+        # Fallback: convert to string
+        return str(value)
+
     def _node_to_entity(self, node: Dict[str, Any]) -> EntityResponse:
         """
         Convert Neo4j node to EntityResponse model.
@@ -337,27 +365,25 @@ class SearchRepository:
         Returns:
             EntityResponse model
         """
-        from datetime import datetime
-
         canonical_id = node.get("canonical_id", node.get("id", ""))
         entity_type = node.get("entity_type", "unknown")
         name = node.get("name", "")
         source_system = node.get("source_system", "unknown")
         extracted_at = node.get("extracted_at", "")
 
-        # Convert datetime to ISO string if needed
-        if isinstance(extracted_at, datetime):
-            extracted_at = extracted_at.isoformat()
-        elif not isinstance(extracted_at, str):
-            extracted_at = str(extracted_at)
+        # Use _serialize_value to handle Neo4j DateTime and other types
+        extracted_at = self._serialize_value(extracted_at)
+        if not extracted_at:
+            extracted_at = ""
 
         # Extract custom properties
+        # Use _serialize_value to handle Neo4j DateTime and other types
         core_fields = {
             "canonical_id", "id", "entity_type", "name",
             "source_system", "extracted_at", "last_updated"
         }
         properties = {
-            k: v for k, v in node.items()
+            k: self._serialize_value(v) for k, v in node.items()
             if k not in core_fields and not k.startswith("_")
         }
 

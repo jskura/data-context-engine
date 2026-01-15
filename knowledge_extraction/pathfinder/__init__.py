@@ -15,8 +15,34 @@ Key Components:
 """
 
 from .scoring import PathScorer, PathScoringConfig
+from .engine import PathDiscoveryEngine
+from .config import PathfinderConfig
+from .models import (
+    Path,
+    PathWeights,
+    PathScores,
+    PathNode,
+    PathRelationship,
+    OptimizationGoal,
+    ReachableEntity,
+    PathRecommendation,
+    JoinStep,
+    DirectionType,
+)
 
 __all__ = [
     "PathScorer",
     "PathScoringConfig",
+    "PathDiscoveryEngine",
+    "PathfinderConfig",
+    "Path",
+    "PathWeights",
+    "PathScores",
+    "PathNode",
+    "PathRelationship",
+    "OptimizationGoal",
+    "ReachableEntity",
+    "PathRecommendation",
+    "JoinStep",
+    "DirectionType",
 ]

@@ -332,19 +332,19 @@ class EntityRepository:
         source_system = node.get("source_system") or node.get("source_plugin") or "unknown"
         extracted_at = node.get("extracted_at", "")
 
-        # Convert datetime to ISO string if needed
-        if isinstance(extracted_at, datetime):
-            extracted_at = extracted_at.isoformat()
-        elif not isinstance(extracted_at, str):
-            extracted_at = str(extracted_at)
+        # Use _serialize_value to handle Neo4j DateTime and other types
+        extracted_at = self._serialize_value(extracted_at)
+        if not extracted_at:
+            extracted_at = ""
 
         # All other properties go into the properties dict
+        # Use _serialize_value to handle Neo4j DateTime and other types in properties
         core_fields = {
             "canonical_id", "id", "entity_type", "name",
             "source_system", "extracted_at", "last_updated"
         }
         properties = {
-            k: v for k, v in node.items()
+            k: self._serialize_value(v) for k, v in node.items()
             if k not in core_fields and not k.startswith("_")
         }
 
