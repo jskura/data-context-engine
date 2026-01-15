@@ -1,6 +1,6 @@
 # Talk to My Data - Chat Module
 
-**Phase 17.1-17.4 Complete** - Conversational interface for natural language data exploration.
+**Phase 17 Complete** - Conversational interface for natural language data exploration.
 
 ## Overview
 
@@ -40,6 +40,12 @@ The chat module provides a conversational interface for exploring data through n
 - **Link Revocation**: Revoke share links at any time
 - **Voice Input**: Browser-based speech recognition via Web Speech API
 - **Conversation Forking**: Create "what-if" exploration branches
+
+### Polish & Integration (Phase 17.5)
+- **Message Feedback**: Thumbs up/down on individual responses
+- **Feedback Learning**: Feedback integrates with learning system
+- **Enhanced API Docs**: Comprehensive OpenAPI documentation
+- **Production Ready**: Error handling and graceful degradation
 
 ### Design Principles (from Requirements Interview)
 1. **Honesty over polish**: Admit uncertainty, show SQL, cite sources
@@ -97,6 +103,7 @@ The chat module provides a conversational interface for exploring data through n
 - `GET /chat/conversations/{id}` - Get conversation details
 - `POST /chat/conversations/{id}/fork` - Fork conversation
 - `POST /chat/conversations/{id}/share` - Create share link
+- `POST /chat/conversations/{id}/feedback` - Submit message feedback
 - `GET /chat/shared/{share_id}` - Access shared conversation
 - `GET /chat/conversations/{id}/shares` - List share links
 - `DELETE /chat/shares/{share_id}` - Revoke share link
@@ -226,14 +233,6 @@ When a user says "show me more details", filters from the previous query are aut
 | Marketing | leads, conversions, cac, campaigns | channel, campaign |
 | Product | usage, engagement, retention, nps | feature, cohort |
 | Executive | revenue, growth, churn, efficiency | business_unit, region |
-
-## Upcoming Phase
-
-### Phase 17.5: Polish & Integration
-- Performance optimization
-- Error handling improvements
-- Production hardening
-- API documentation
 
 ## Configuration
 

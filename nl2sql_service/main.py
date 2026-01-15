@@ -91,22 +91,34 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="NL2SQL Service",
     description="""
-    Natural Language to SQL generation service.
+    Natural Language to SQL generation service with conversational AI interface.
 
     A transparent, intelligent system that:
     - Understands business context through the Knowledge Graph
     - Generates SQL using Google Gemini with multi-turn refinement
-    - Learns from user feedback over time
+    - Learns from user feedback and role-based patterns
     - Provides full transparency at every step
 
     ## Talk to My Data (Chat Interface)
 
     Use `/api/v1/nl2sql/chat` for conversational data exploration:
+
+    **Core Chat:**
     - **POST /chat** - Send message (non-streaming)
     - **POST /chat/stream** - Send message with SSE streaming
     - **WebSocket /chat/ws** - Real-time streaming chat
+
+    **Conversations:**
     - **GET /chat/conversations** - List conversations
+    - **GET /chat/conversations/{id}** - Get conversation details
     - **POST /chat/conversations/{id}/fork** - Fork for what-if exploration
+    - **DELETE /chat/conversations/{id}** - Delete conversation
+
+    **Sharing (Phase 17.4):**
+    - **POST /chat/conversations/{id}/share** - Create shareable link
+    - **GET /chat/shared/{share_id}** - Access shared conversation
+    - **GET /chat/conversations/{id}/shares** - List share links
+    - **DELETE /chat/shares/{share_id}** - Revoke share link
 
     ## Pipeline Stages
 
@@ -120,13 +132,28 @@ app = FastAPI(
 
     ## Features
 
+    **Core Features:**
     - **Full Transparency**: See every step of the process
-    - **Clarifying Questions**: Interactive disambiguation
-    - **Session Memory**: Context carried across queries
-    - **User Profiles**: Personalized preferences
-    - **Feedback Loop**: Improve with usage
+    - **Clarifying Questions**: Interactive disambiguation (<60% confidence)
     - **Streaming Responses**: Real-time progress updates
-    - **Conversation History**: Resume any conversation
+    - **SQL Always Shown**: No hidden queries
+
+    **Memory & Context (Phase 17.2):**
+    - **3-Layer Memory**: Session → User → Organization hierarchy
+    - **Implicit Filters**: "Show more details" carries forward filters
+    - **Temporal Context**: Understands "this quarter", "last month"
+    - **Role-Aware Defaults**: Different defaults by role
+
+    **Learning (Phase 17.3):**
+    - **Role-Based Learning**: Corrections apply to similar roles
+    - **Confidence Progression**: 0.7 → 0.95 with confirmations
+    - **Token Budget Tracking**: Warns at 80% context usage
+    - **Personalized Defaults**: Combines user, role, org preferences
+
+    **Collaboration (Phase 17.4):**
+    - **Shareable Links**: Secure, expiring share links
+    - **Voice Input**: Web Speech API support in browser
+    - **Conversation Forking**: What-if exploration branches
     """,
     version="0.1.0",
     docs_url="/docs",

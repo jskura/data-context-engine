@@ -73,6 +73,27 @@ class ShareResponse(BaseModel):
     max_views: Optional[int]
 
 
+class ChatFeedbackRequest(BaseModel):
+    """Request to submit feedback on a chat message."""
+    message_id: str = Field(..., description="ID of the message to rate")
+    feedback_type: str = Field(
+        ...,
+        description="Type: thumbs_up, thumbs_down, or correction"
+    )
+    comment: Optional[str] = Field(None, description="Optional comment")
+    corrected_sql: Optional[str] = Field(
+        None,
+        description="Corrected SQL if feedback_type is correction"
+    )
+
+
+class ChatFeedbackResponse(BaseModel):
+    """Response after submitting chat feedback."""
+    success: bool
+    message: str
+    learning_impact: Optional[str] = None
+
+
 # =============================================================================
 # REST Endpoints
 # =============================================================================
@@ -386,6 +407,88 @@ async def revoke_share_link(share_id: str) -> dict:
         raise HTTPException(status_code=404, detail="Share link not found")
 
     return {"status": "revoked", "share_id": share_id}
+
+
+# =============================================================================
+# Feedback Endpoint (Phase 17.5)
+# =============================================================================
+
+@router.post("/conversations/{conversation_id}/feedback", response_model=ChatFeedbackResponse)
+async def submit_chat_feedback(
+    conversation_id: str,
+    request: ChatFeedbackRequest,
+    user_id: Optional[str] = Query(None, description="User ID for learning"),
+    user_role: Optional[str] = Query(None, description="User role for role-based learning")
+) -> ChatFeedbackResponse:
+    """
+    Submit feedback on a chat message.
+
+    Feedback is used to:
+    - Improve SQL generation for similar queries
+    - Learn user and role preferences
+    - Track satisfaction metrics
+
+    Args:
+        conversation_id: Conversation containing the message
+        request: Feedback details
+        user_id: Optional user ID for personalized learning
+        user_role: Optional role for role-based learning
+
+    Returns:
+        ChatFeedbackResponse with success status and learning impact
+    """
+    service = get_chat_service()
+    conversation = await service.get_conversation(conversation_id)
+
+    if not conversation:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    # Find the message
+    message = next(
+        (m for m in conversation.messages if m.id == request.message_id),
+        None
+    )
+    if not message:
+        raise HTTPException(status_code=404, detail="Message not found")
+
+    # Validate feedback type
+    valid_types = ["thumbs_up", "thumbs_down", "correction"]
+    if request.feedback_type not in valid_types:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid feedback_type. Must be one of: {valid_types}"
+        )
+
+    # Process feedback via service
+    feedback_data = {
+        "comment": request.comment,
+        "corrected_sql": request.corrected_sql,
+    }
+
+    success = await service.process_feedback(
+        conversation_id=conversation_id,
+        message_id=request.message_id,
+        feedback_type=request.feedback_type,
+        feedback_data=feedback_data,
+        user_id=user_id,
+        user_role=user_role
+    )
+
+    # Determine learning impact
+    if request.feedback_type == "thumbs_up":
+        learning_impact = "Positive feedback recorded - this pattern will be reinforced"
+    elif request.feedback_type == "thumbs_down":
+        learning_impact = "Negative feedback recorded - will investigate for improvements"
+    elif request.feedback_type == "correction":
+        learning_impact = "SQL correction recorded - will improve similar future queries"
+    else:
+        learning_impact = None
+
+    return ChatFeedbackResponse(
+        success=success,
+        message="Feedback recorded successfully" if success else "Feedback recording failed",
+        learning_impact=learning_impact
+    )
 
 
 # =============================================================================
