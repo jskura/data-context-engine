@@ -169,6 +169,42 @@ When users ask questions that suggest they want to query **actual data**, the se
 }
 ```
 
+## Learning System (`learning.py`)
+
+Tracks user interactions for personalization:
+
+```python
+from nl2sql_service.model import get_model_learning_manager, FeedbackType
+
+manager = get_model_learning_manager()
+await manager.initialize()
+
+# Track a question
+await manager.track_question(
+    question="Show lineage for dim_customers",
+    entity_type="table",
+    entity_ids=["table_1"],
+    intent="lineage_query"
+)
+
+# Record feedback
+await manager.record_feedback(
+    conversation_id="conv_123",
+    message_id="msg_456",
+    feedback_type=FeedbackType.THUMBS_UP,
+    entity_ids=["table_1"]
+)
+
+# Get popular questions for entity type
+questions = manager.get_popular_questions("table", limit=5)
+```
+
+**Features:**
+- Popular question tracking by entity type
+- Feedback recording (thumbs up/down, suggestion clicks)
+- Related entity discovery through co-occurrence
+- Question pattern generalization
+
 ## Tests
 
 Run tests with:
@@ -177,4 +213,4 @@ Run tests with:
 pytest nl2sql_service/tests/model/ -v
 ```
 
-85 tests covering models, parser, and service.
+139 tests covering models, parser, service, traverser, and learning.

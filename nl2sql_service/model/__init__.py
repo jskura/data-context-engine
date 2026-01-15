@@ -84,6 +84,17 @@ from .service import (
     get_model_chat_service,
 )
 
+# Learning
+from .learning import (
+    FeedbackType,
+    QuestionPattern,
+    EntityLearning,
+    ModelFeedback,
+    ModelLearningManager,
+    get_model_learning_manager,
+    initialize_model_learning_manager,
+)
+
 __all__ = [
     # Enums
     "ModelMessageRole",
@@ -128,4 +139,12 @@ __all__ = [
     # Service
     "ModelChatService",
     "get_model_chat_service",
+    # Learning
+    "FeedbackType",
+    "QuestionPattern",
+    "EntityLearning",
+    "ModelFeedback",
+    "ModelLearningManager",
+    "get_model_learning_manager",
+    "initialize_model_learning_manager",
 ]

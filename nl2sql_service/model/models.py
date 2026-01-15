@@ -315,6 +315,9 @@ class GraphStatsResult(BaseModel):
     with_owners: float = 0.0
     with_tags: float = 0.0
 
+    # Source breakdown (source_system -> count)
+    source_breakdown: Dict[str, int] = Field(default_factory=dict)
+
     # Freshness
     oldest_extraction: Optional[datetime] = None
     newest_extraction: Optional[datetime] = None

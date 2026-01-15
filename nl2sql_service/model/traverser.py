@@ -661,6 +661,11 @@ class GraphTraverser:
                 MATCH (n:Table)-[:OWNED_BY]->()
                 RETURN count(DISTINCT n) as count
             """,
+            "with_tags": """
+                MATCH (n:Table)
+                WHERE n.tags IS NOT NULL AND size(n.tags) > 0
+                RETURN count(n) as count
+            """,
             "most_connected": """
                 MATCH (n:Table)-[r]-()
                 WITH n, count(r) as edge_count
@@ -672,6 +677,17 @@ class GraphTraverser:
                 MATCH (n:Table)
                 WHERE NOT (n)-[]-()
                 RETURN count(n) as count
+            """,
+            "source_breakdown": """
+                MATCH (n:Table)
+                WHERE n.source_system IS NOT NULL
+                RETURN n.source_system as source, count(n) as count
+                ORDER BY count DESC
+            """,
+            "freshness": """
+                MATCH (n:Table)
+                WHERE n.extracted_at IS NOT NULL
+                RETURN min(n.extracted_at) as oldest, max(n.extracted_at) as newest
             """
         }
 
@@ -703,6 +719,12 @@ class GraphTraverser:
                 owner_count = owner_results[0]["count"] if owner_results else 0
                 stats.with_owners = owner_count / stats.total_tables
 
+                tag_results = await self._storage.execute_query(
+                    queries["with_tags"], {}
+                )
+                tag_count = tag_results[0]["count"] if tag_results else 0
+                stats.with_tags = tag_count / stats.total_tables
+
             # Orphan count
             orphan_results = await self._storage.execute_query(queries["orphans"], {})
             stats.orphan_nodes = orphan_results[0]["count"] if orphan_results else 0
@@ -716,6 +738,22 @@ class GraphTraverser:
                 for r in connected_results
             ]
 
+            # Source breakdown
+            source_results = await self._storage.execute_query(
+                queries["source_breakdown"], {}
+            )
+            stats.source_breakdown = {
+                r["source"]: r["count"] for r in source_results if r["source"]
+            }
+
+            # Freshness
+            freshness_results = await self._storage.execute_query(
+                queries["freshness"], {}
+            )
+            if freshness_results:
+                stats.oldest_extraction = freshness_results[0].get("oldest")
+                stats.newest_extraction = freshness_results[0].get("newest")
+
             # Average edges
             if stats.total_tables > 0:
                 stats.avg_edges_per_node = (
@@ -727,6 +765,111 @@ class GraphTraverser:
         except Exception as e:
             self._logger.error(f"Statistics query failed: {e}", exc_info=True)
             return GraphStatsResult()
+
+    # =========================================================================
+    # Column-Level Comparison
+    # =========================================================================
+
+    async def get_entity_columns(self, entity_id: str) -> List[Dict[str, Any]]:
+        """
+        Get columns for a table entity.
+
+        Args:
+            entity_id: Table entity ID
+
+        Returns:
+            List of column details
+        """
+        query = """
+            MATCH (t {id: $entity_id})-[:HAS_COLUMN|CONTAINS]->(c:Column)
+            RETURN
+                c.id as id,
+                c.name as name,
+                c.data_type as data_type,
+                c.description as description,
+                c.is_primary_key as is_pk,
+                c.is_nullable as is_nullable
+            ORDER BY c.name
+        """
+
+        try:
+            results = await self._storage.execute_query(query, {"entity_id": entity_id})
+            return [
+                {
+                    "id": r.get("id", ""),
+                    "name": r.get("name", ""),
+                    "data_type": r.get("data_type", "unknown"),
+                    "description": r.get("description"),
+                    "is_pk": r.get("is_pk", False),
+                    "is_nullable": r.get("is_nullable", True)
+                }
+                for r in results
+            ]
+        except Exception as e:
+            self._logger.error(f"Failed to get columns for {entity_id}: {e}")
+            return []
+
+    async def compare_entities_detailed(
+        self,
+        entity_a_id: str,
+        entity_b_id: str
+    ) -> Dict[str, Any]:
+        """
+        Perform detailed comparison of two entities including columns.
+
+        Args:
+            entity_a_id: First entity ID
+            entity_b_id: Second entity ID
+
+        Returns:
+            Detailed comparison with column-level differences
+        """
+        # Get entities
+        entity_a = await self.get_entity_by_id(entity_a_id)
+        entity_b = await self.get_entity_by_id(entity_b_id)
+
+        if not entity_a or not entity_b:
+            return {"error": "One or both entities not found"}
+
+        # Get columns for both
+        columns_a = await self.get_entity_columns(entity_a_id)
+        columns_b = await self.get_entity_columns(entity_b_id)
+
+        # Compare columns
+        columns_a_names = {c["name"]: c for c in columns_a}
+        columns_b_names = {c["name"]: c for c in columns_b}
+
+        only_in_a = [n for n in columns_a_names if n not in columns_b_names]
+        only_in_b = [n for n in columns_b_names if n not in columns_a_names]
+        common_columns = [n for n in columns_a_names if n in columns_b_names]
+
+        # Check for type differences in common columns
+        type_differences = []
+        for col_name in common_columns:
+            col_a = columns_a_names[col_name]
+            col_b = columns_b_names[col_name]
+            if col_a.get("data_type") != col_b.get("data_type"):
+                type_differences.append({
+                    "column": col_name,
+                    "a_type": col_a.get("data_type"),
+                    "b_type": col_b.get("data_type")
+                })
+
+        return {
+            "entity_a": entity_a,
+            "entity_b": entity_b,
+            "column_comparison": {
+                "a_column_count": len(columns_a),
+                "b_column_count": len(columns_b),
+                "only_in_a": only_in_a,
+                "only_in_b": only_in_b,
+                "common_count": len(common_columns),
+                "type_differences": type_differences
+            },
+            "structural_similarity": (
+                len(common_columns) / max(len(columns_a), len(columns_b), 1)
+            ) if columns_a or columns_b else 0.0
+        }
 
     # =========================================================================
     # Helper Methods

@@ -38,6 +38,7 @@ from .models import (
 from .parser import QuestionParser
 from .traverser import GraphTraverser
 from .formatter import ResponseFormatter
+from .learning import get_model_learning_manager, ModelLearningManager, FeedbackType
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +82,7 @@ class ModelChatService:
         self._parser = QuestionParser()
         self._traverser = None
         self._formatter = ResponseFormatter()
+        self._learning: Optional[ModelLearningManager] = None
         self._logger = logger
         self._initialized = True
 
@@ -99,6 +101,10 @@ class ModelChatService:
             self._logger.info("ModelChatService initialized with storage")
         else:
             self._logger.warning("ModelChatService initialized without storage")
+
+        # Initialize learning manager
+        self._learning = get_model_learning_manager()
+        await self._learning.initialize(self._storage)
 
     # =========================================================================
     # Main Entry Points
@@ -407,7 +413,7 @@ class ModelChatService:
         )
 
     async def _execute_comparison(self, intent: ParsedIntent) -> GraphResult:
-        """Execute entity comparison."""
+        """Execute entity comparison with column-level details."""
         if not intent.compare_entity_a or not intent.compare_entity_b:
             return GraphResult(intent=intent.intent)
 
@@ -447,12 +453,63 @@ class ModelChatService:
                 "b_value": entity_b.owner or "N/A"
             })
 
+        # Get column-level comparison for tables
+        detailed_comparison = await self._traverser.compare_entities_detailed(
+            entity_a.id, entity_b.id
+        )
+
+        col_comp = detailed_comparison.get("column_comparison", {})
+
+        # Add column differences
+        if col_comp.get("a_column_count", 0) != col_comp.get("b_column_count", 0):
+            differences.append({
+                "aspect": "Column Count",
+                "a_value": col_comp.get("a_column_count", 0),
+                "b_value": col_comp.get("b_column_count", 0)
+            })
+
+        if col_comp.get("only_in_a"):
+            differences.append({
+                "aspect": "Columns only in A",
+                "a_value": ", ".join(col_comp["only_in_a"][:5]),
+                "b_value": "-"
+            })
+
+        if col_comp.get("only_in_b"):
+            differences.append({
+                "aspect": "Columns only in B",
+                "a_value": "-",
+                "b_value": ", ".join(col_comp["only_in_b"][:5])
+            })
+
+        if col_comp.get("type_differences"):
+            for td in col_comp["type_differences"][:3]:
+                differences.append({
+                    "aspect": f"Column type: {td['column']}",
+                    "a_value": td["a_type"],
+                    "b_value": td["b_type"]
+                })
+
+        # Add structural similarity if available
+        similarity = detailed_comparison.get("structural_similarity", 0)
+        if similarity > 0.8:
+            similarities.append(f"Structural similarity: {similarity:.0%}")
+        elif col_comp.get("common_count", 0) > 0:
+            similarities.append(f"{col_comp['common_count']} columns in common")
+
+        # Build summary
+        summary_parts = [f"Comparing {entity_a.name} and {entity_b.name}"]
+        if col_comp.get("a_column_count"):
+            summary_parts.append(f"{entity_a.name} has {col_comp['a_column_count']} columns")
+        if col_comp.get("b_column_count"):
+            summary_parts.append(f"{entity_b.name} has {col_comp['b_column_count']} columns")
+
         comparison = ComparisonResult(
             entity_a=entity_a,
             entity_b=entity_b,
             differences=differences,
             similarities=similarities,
-            summary=f"Comparing {entity_a.name} and {entity_b.name}"
+            summary=". ".join(summary_parts)
         )
 
         return GraphResult(
@@ -675,20 +732,72 @@ class ModelChatService:
         """
         Check if user might want to query actual data (Phase 17 handoff).
 
+        Triggers handoff when:
+        - User discovered tables they could query
+        - Intent suggests data interest (lineage completed, schema found)
+        - Question contains data-query keywords
+
         Returns:
             Tuple of (can_query, phase17_context)
         """
+        # Check for data-query keywords in original question
+        data_keywords = [
+            "show me", "get me", "query", "select", "count",
+            "how many", "top", "average", "sum", "total",
+            "by", "grouped", "recent", "latest"
+        ]
+        question_lower = intent.original_question.lower()
+        has_data_keywords = any(kw in question_lower for kw in data_keywords)
+
         # Tables found that could be queried
         if result.entities:
             table_entities = [
                 e for e in result.entities
                 if e.type.value == "table"
             ]
+
             if table_entities:
-                return True, {
+                primary_table = table_entities[0]
+
+                # Build context with metadata about the table
+                context = {
                     "relevant_tables": [e.name for e in table_entities[:5]],
-                    "suggested_question": f"Show me data from {table_entities[0].name}"
+                    "primary_table": primary_table.name,
+                    "table_description": primary_table.description,
+                    "table_columns": primary_table.columns[:10] if primary_table.columns else [],
                 }
+
+                # Suggest appropriate question based on table type
+                table_name = primary_table.name.lower()
+                if "dim_" in table_name or "dimension" in table_name:
+                    context["suggested_question"] = f"Show me all unique values from {primary_table.name}"
+                    context["query_type"] = "exploration"
+                elif "fct_" in table_name or "fact" in table_name:
+                    context["suggested_question"] = f"Show me recent records from {primary_table.name}"
+                    context["query_type"] = "analysis"
+                else:
+                    context["suggested_question"] = f"Show me sample data from {primary_table.name}"
+                    context["query_type"] = "preview"
+
+                # Add intent-specific suggestions
+                if intent.intent == ModelIntent.LINEAGE_QUERY:
+                    context["follow_up"] = "Now that you've seen the lineage, would you like to query the data?"
+                elif intent.intent == ModelIntent.SCHEMA_DISCOVERY:
+                    context["follow_up"] = "Found these tables - would you like to explore the actual data?"
+
+                # Flag strong handoff if user asked with data keywords
+                context["strong_handoff"] = has_data_keywords
+
+                return True, context
+
+        # Check if the question itself suggests data query interest
+        if has_data_keywords and not result.entities:
+            return True, {
+                "relevant_tables": [],
+                "suggested_question": intent.original_question,
+                "query_type": "search",
+                "follow_up": "It looks like you want to query data. Let me help you find the right tables."
+            }
 
         return False, None
 
@@ -715,6 +824,66 @@ class ModelChatService:
             message=message,
             can_query_data=False
         )
+
+
+    # =========================================================================
+    # Feedback & Learning
+    # =========================================================================
+
+    async def record_feedback(
+        self,
+        conversation_id: str,
+        message_id: str,
+        feedback_type: str,
+        question: str = "",
+        entity_ids: Optional[List[str]] = None
+    ):
+        """
+        Record user feedback on a response.
+
+        Args:
+            conversation_id: Conversation identifier
+            message_id: Message that received feedback
+            feedback_type: "thumbs_up", "thumbs_down", "suggestion_clicked"
+            question: Original question
+            entity_ids: Entities involved
+        """
+        if not self._learning:
+            return
+
+        try:
+            ft = FeedbackType(feedback_type)
+            await self._learning.record_feedback(
+                conversation_id=conversation_id,
+                message_id=message_id,
+                feedback_type=ft,
+                question=question,
+                entity_ids=entity_ids
+            )
+        except Exception as e:
+            self._logger.error(f"Failed to record feedback: {e}")
+
+    async def track_suggestion_click(
+        self,
+        conversation_id: str,
+        suggestion: str,
+        entity_ids: List[str]
+    ):
+        """Track when a user clicks on a suggested question."""
+        if not self._learning:
+            return
+
+        await self._learning.track_suggestion_click(
+            conversation_id=conversation_id,
+            suggestion=suggestion,
+            entity_ids=entity_ids
+        )
+
+    def get_feedback_stats(self) -> Dict[str, Any]:
+        """Get feedback statistics."""
+        if not self._learning:
+            return {"error": "Learning not initialized"}
+        return self._learning.get_feedback_stats()
 
 
 # =============================================================================
