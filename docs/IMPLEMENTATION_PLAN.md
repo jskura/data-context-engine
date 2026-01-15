@@ -335,6 +335,128 @@ Conversational interface for exploring the **data model itself** (metadata, sche
 
 ---
 
+### Phase 20: Context Showcase - Graph Value Demonstration
+
+**Status**: Planned - Needs Requirements Interview
+**Priority**: Medium (demo/education feature)
+**Effort**: 20-30 hours (estimate)
+**Dependencies**: Phase 16 (NL2SQL), Phase 19 (metadata exploration)
+
+#### Purpose
+
+Interactive demo showcasing how the knowledge graph enables rich context building for NL2SQL. Demonstrates the value of graph-based metadata that would be impossible with traditional catalogs.
+
+**Key question answered**: "Why do we need a knowledge graph? What does it give us?"
+
+#### Core Demonstrations
+
+| What to Show | Graph Capability | Without Graph |
+|--------------|------------------|---------------|
+| **Semantic resolution** | "revenue" → `fct_revenue.net_revenue` via glossary | Would need exact column name |
+| **Join path discovery** | Recommended joins from lineage + co-occurrence | Manual join specification |
+| **Disambiguation** | Multiple "customer" tables ranked by confidence | User must specify exact table |
+| **Role-based context** | Sales user sees sales tables first | Same results for everyone |
+| **Related tables** | USED_WITH relationships from query patterns | No recommendations |
+| **Quality awareness** | Warn about stale/low-quality sources | No quality signals |
+
+#### Use Cases
+
+1. **"How would you answer this question?"**
+   - User enters NL question
+   - System shows step-by-step context assembly
+   - Visualize graph traversal that found each context piece
+   - Highlight what came from which relationship type
+
+2. **"Why did you include X in the context?"**
+   - Click on any context element
+   - See the graph path that led to its inclusion
+   - Show confidence score and source
+
+3. **"What would be missing without the graph?"**
+   - Side-by-side comparison: Graph context vs Basic context
+   - Basic = just schema (tables, columns, types)
+   - Graph = schema + lineage + semantics + usage + quality
+
+4. **"Show me the context for different roles"**
+   - Same question, different user roles
+   - Visualize how context differs
+   - Explain role-based prioritization
+
+#### Example Interaction
+
+```
+User: "Show me how you'd answer: What's our revenue by region?"
+
+System: Context Assembly for "What's our revenue by region?"
+
+        Step 1: Term Resolution (Glossary)
+        ┌─────────────────────────────────────────────────┐
+        │ "revenue" → fct_revenue.net_revenue (0.92)      │
+        │            via: Glossary term "Revenue"         │
+        │                                                 │
+        │ "region"  → dim_geography.region_name (0.88)    │
+        │            via: Glossary term "Region"          │
+        └─────────────────────────────────────────────────┘
+
+        Step 2: Join Path Discovery (Lineage + Co-occurrence)
+        ┌─────────────────────────────────────────────────┐
+        │ fct_revenue ──[JOINS_TO]──> dim_geography       │
+        │   via: region_id (from dbt model definition)    │
+        │   confidence: 0.95                              │
+        │   also: queried together 847 times              │
+        └─────────────────────────────────────────────────┘
+
+        Step 3: Context Enrichment (Graph Relationships)
+        ┌─────────────────────────────────────────────────┐
+        │ Added to context:                               │
+        │ • dim_date (USED_WITH fct_revenue, 0.91)        │
+        │ • Column descriptions from dbt docs             │
+        │ • Sample values for region_name                 │
+        │ • Note: fct_revenue refreshed 2 hours ago       │
+        └─────────────────────────────────────────────────┘
+
+        [GRAPH: Visual showing all relationships traversed]
+
+        WITHOUT the graph, we would only have:
+        • Table names matching "revenue" (3 tables, no ranking)
+        • No join path - user must specify
+        • No related tables suggested
+        • No freshness information
+```
+
+#### Technical Approach
+
+- **Reuse existing NL2SQL pipeline** - Hook into context generation stage
+- **Add "explain" mode** - Return context assembly trace, not just final context
+- **Visualization** - Show graph traversal as animated or step-by-step
+- **Comparison view** - Render "with graph" vs "without graph" side-by-side
+
+#### Implementation Phases (Tentative)
+
+| Phase | Focus | Hours |
+|-------|-------|-------|
+| 20.1 | Context trace capture - instrument NL2SQL pipeline | 8h |
+| 20.2 | Explain API - endpoint returning assembly steps | 6h |
+| 20.3 | Visualization UI - step-by-step + graph animation | 10h |
+| 20.4 | Comparison mode - with/without graph side-by-side | 6h |
+
+#### Success Metrics
+
+| Metric | Target |
+|--------|--------|
+| Demo completion rate | >80% of viewers finish |
+| "Aha moment" feedback | Qualitative - stakeholder buy-in |
+| Feature understanding | Users can explain graph value |
+
+#### Notes
+
+- This is primarily a **demonstration/education** feature
+- Target audience: stakeholders, new users, skeptics
+- Can be used in sales demos, onboarding, documentation
+- Low risk - read-only, uses existing capabilities
+
+---
+
 ## Future Enhancements (Post-MVP)
 
 ### Additional Extractors
@@ -420,12 +542,16 @@ ContextEngine/
 | 1 | **Phase 18** | Security fixes block production deployment |
 | 2 | **Phase 17** | Flagship feature - conversational data querying |
 | 3 | **Phase 19** | Complements Phase 17 - metadata exploration |
-| 4 | **Phase 15** | Nice-to-have optimizations |
+| 4 | **Phase 20** | Demo/education - showcases graph value for stakeholders |
+| 5 | **Phase 15** | Nice-to-have optimizations |
 
-**Note**: Phase 19 could be implemented before or after Phase 17. It's simpler (no SQL generation) and could serve as a quick win or be integrated as a "metadata mode" within Phase 17's UI.
+**Notes**:
+- Phase 19 could be implemented before or after Phase 17. It's simpler (no SQL generation) and could serve as a quick win or be integrated as a "metadata mode" within Phase 17's UI.
+- Phase 20 is ideal for stakeholder demos and user onboarding - shows WHY the graph matters.
 
 ---
 
 *Created: 2026-01-07*
 *Reorganized: 2026-01-15*
 *Phase 19 Added: 2026-01-15*
+*Phase 20 Added: 2026-01-15*
