@@ -16,7 +16,8 @@ The Knowledge Extraction Platform is a modular, plugin-based system for extracti
 | Core Platform (Phases 1-14) | ✅ Complete | 6 extractors, Neo4j storage, REST API, Browser UI |
 | NL2SQL Pipeline (Phase 16) | ✅ Complete | 5-stage pipeline, confidence scoring, Gemini integration |
 | Extractors Security | ⚠️ Needs Work | Phase 18 planned for security fixes |
-| Talk to My Data | 📋 Planned | Phase 17 - conversational interface |
+| Talk to My Data | 📋 Planned | Phase 17 - conversational data querying |
+| Talk to My Data Model | 📋 Planned | Phase 19 - conversational metadata exploration |
 
 ### Quick Start
 
@@ -213,6 +214,84 @@ Security audit identified 6 CRITICAL vulnerabilities and test coverage gaps in B
 
 ---
 
+### Phase 19: Talk to My Data Model - Metadata Exploration
+
+**Status**: Planned - Needs Requirements Interview
+**Priority**: Medium (complements Phase 17)
+**Effort**: 40-60 hours (estimate)
+**Origin**: Promoted from Task 15.8 in `docs/DEMO_ISSUES.md`
+
+#### Purpose
+
+Conversational interface for exploring the **data model itself** (metadata, schemas, relationships, lineage) - distinct from Phase 17 which queries **actual data**.
+
+#### Key Differentiator
+
+| Feature | Phase 17: Talk to My Data | Phase 19: Talk to My Data Model |
+|---------|---------------------------|----------------------------------|
+| **Purpose** | Query actual data | Explore metadata/schema |
+| **Output** | SQL + results | Explanations + visualizations |
+| **Example** | "Top customers by revenue?" | "What tables contain customer data?" |
+| **Complexity** | High (SQL generation) | Medium (graph traversal) |
+
+#### Use Cases
+
+1. **Schema Discovery**
+   - "What tables contain customer data?"
+   - "What columns track revenue?"
+   - "Show me all fact tables in the analytics dataset"
+
+2. **Lineage Exploration**
+   - "How does fct_orders get populated?"
+   - "What upstream sources feed into this dashboard?"
+   - "Show me the data flow from raw to analytics"
+
+3. **Relationship Understanding**
+   - "What joins to dim_customers?"
+   - "How are orders and products related?"
+   - "What tables share the same grain?"
+
+4. **Business Term Clarification**
+   - "What does 'active customer' mean in our data?"
+   - "Where is 'revenue' calculated?"
+   - "What's the difference between gross and net revenue?"
+
+5. **Impact Analysis**
+   - "What would break if I change this column?"
+   - "What dashboards use this table?"
+   - "Who owns this data?"
+
+#### Technical Approach
+
+- **No SQL generation** - Pure graph traversal and explanation
+- **Leverage existing Graph API** - All data already in Neo4j
+- **Natural language explanations** - LLM formats graph results into readable prose
+- **Visual lineage** - Generate lineage diagrams on demand
+
+#### Implementation Phases (Tentative)
+
+| Phase | Focus | Hours |
+|-------|-------|-------|
+| 19.1 | Schema Q&A - Table/column discovery | 15h |
+| 19.2 | Lineage Q&A - Upstream/downstream exploration | 15h |
+| 19.3 | Relationship Q&A - Joins and connections | 10h |
+| 19.4 | Visual Explanations - Diagram generation | 10h |
+| 19.5 | Integration with Phase 17 UI | 10h |
+
+#### Dependencies
+
+- Phase 17 (shared UI, conversation patterns)
+- Existing Graph API endpoints
+- Lineage data from extractors
+
+#### Notes
+
+- Simpler than Phase 17 (no SQL generation risk)
+- Could be delivered as quick win before Phase 17
+- Consider as "metadata mode" toggle in Phase 17 UI
+
+---
+
 ## Future Enhancements (Post-MVP)
 
 ### Additional Extractors
@@ -282,6 +361,7 @@ ContextEngine/
 | `docs/IMPLEMENTATION_ARCHIVE.md` | Detailed history of completed phases |
 | `docs/REMEDIATION_PLAN.md` | Security remediation plan (2,000+ lines) |
 | `docs/tdd/TALK_TO_MY_DATA_TDD.md` | Phase 17 technical design |
+| `docs/tdd/TALK_TO_MY_DATA_MODEL_TDD.md` | Phase 19 technical design (TODO) |
 | `docs/PHASE_16.6_*.md` | Confidence scoring documentation |
 | `docs/PHASE_16.8_16.10_README.md` | Full pipeline documentation |
 | `knowledge_extraction_architecture.md` | Architecture overview |
@@ -295,10 +375,14 @@ ContextEngine/
 | Priority | Phase | Rationale |
 |----------|-------|-----------|
 | 1 | **Phase 18** | Security fixes block production deployment |
-| 2 | **Phase 17** | Flagship feature for business users |
-| 3 | **Phase 15** | Nice-to-have optimizations |
+| 2 | **Phase 17** | Flagship feature - conversational data querying |
+| 3 | **Phase 19** | Complements Phase 17 - metadata exploration |
+| 4 | **Phase 15** | Nice-to-have optimizations |
+
+**Note**: Phase 19 could be implemented before or after Phase 17. It's simpler (no SQL generation) and could serve as a quick win or be integrated as a "metadata mode" within Phase 17's UI.
 
 ---
 
 *Created: 2026-01-07*
 *Reorganized: 2026-01-15*
+*Phase 19 Added: 2026-01-15*
