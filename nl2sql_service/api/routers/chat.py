@@ -9,6 +9,8 @@ Endpoints:
 - GET /chat/conversations - List conversations
 - GET /chat/conversations/{id} - Get conversation
 - POST /chat/conversations/{id}/fork - Fork conversation
+- POST /chat/conversations/{id}/share - Create share link
+- GET /chat/shared/{share_id} - Access shared conversation
 """
 
 import json
@@ -16,6 +18,7 @@ import asyncio
 from typing import Optional, List
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException, Query
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 
 from ..models.responses import ResponseStatus
 from ...chat import (
@@ -27,10 +30,47 @@ from ...chat import (
     Message,
     StreamChunk,
     StreamChunkType,
+    SharePermission,
+    ShareLink,
+    get_collaboration_manager,
 )
 
 
 router = APIRouter(prefix="/chat", tags=["chat"])
+
+
+# =============================================================================
+# Share Request/Response Models
+# =============================================================================
+
+class ShareRequest(BaseModel):
+    """Request to create a share link."""
+    permission: str = Field(
+        default="view_only",
+        description="Permission level: view_only, view_fork, or full_access"
+    )
+    expires_in_hours: Optional[int] = Field(
+        None,
+        ge=1,
+        le=720,  # Max 30 days
+        description="Hours until link expires (None = never)"
+    )
+    max_views: Optional[int] = Field(
+        None,
+        ge=1,
+        le=1000,
+        description="Maximum views before link expires"
+    )
+
+
+class ShareResponse(BaseModel):
+    """Response with share link details."""
+    share_id: str
+    share_url: str
+    token: str  # Only returned once!
+    permission: str
+    expires_at: Optional[str]
+    max_views: Optional[int]
 
 
 # =============================================================================
@@ -179,6 +219,173 @@ async def delete_conversation(conversation_id: str) -> dict:
         del service._conversations[conversation_id]
 
     return {"status": "deleted", "conversation_id": conversation_id}
+
+
+# =============================================================================
+# Sharing Endpoints (Phase 17.4)
+# =============================================================================
+
+@router.post("/conversations/{conversation_id}/share", response_model=ShareResponse)
+async def create_share_link(
+    conversation_id: str,
+    request: ShareRequest
+) -> ShareResponse:
+    """
+    Create a shareable link for a conversation.
+
+    Generates a secure link that can be shared with others.
+    The token is only returned once - store it safely!
+
+    Args:
+        conversation_id: Conversation to share
+        request: Share settings (permission, expiration, max views)
+
+    Returns:
+        ShareResponse with share URL and token
+    """
+    service = get_chat_service()
+    conversation = await service.get_conversation(conversation_id)
+
+    if not conversation:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    # Parse permission
+    try:
+        permission = SharePermission(request.permission)
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid permission. Must be one of: {[p.value for p in SharePermission]}"
+        )
+
+    # Create share link
+    collab_manager = get_collaboration_manager()
+    share_link = collab_manager.create_share_link(
+        conversation_id=conversation_id,
+        permission=permission,
+        expires_in_hours=request.expires_in_hours,
+        max_views=request.max_views
+    )
+
+    # Build share URL (frontend will handle this)
+    base_url = "/chat"  # Relative URL
+    share_url = f"{base_url}/shared/{share_link.id}"
+
+    return ShareResponse(
+        share_id=share_link.id,
+        share_url=share_url,
+        token=share_link.token,  # Only time we return the raw token!
+        permission=share_link.permission.value,
+        expires_at=share_link.expires_at.isoformat() if share_link.expires_at else None,
+        max_views=share_link.max_views
+    )
+
+
+@router.get("/shared/{share_id}")
+async def access_shared_conversation(
+    share_id: str,
+    token: str = Query(..., description="Share token")
+) -> dict:
+    """
+    Access a shared conversation.
+
+    Validates the share token and returns the conversation if valid.
+    Records the view for analytics.
+
+    Args:
+        share_id: Share link ID
+        token: Share token (from URL)
+
+    Returns:
+        Conversation data (based on permission level)
+    """
+    collab_manager = get_collaboration_manager()
+
+    # Validate token
+    share_link = collab_manager.validate_share_token(share_id, token)
+    if not share_link:
+        raise HTTPException(
+            status_code=403,
+            detail="Invalid or expired share link"
+        )
+
+    # Get conversation
+    service = get_chat_service()
+    conversation = await service.get_conversation(share_link.conversation_id)
+
+    if not conversation:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    # Record view
+    collab_manager.record_share_access(share_id)
+
+    # Return based on permission
+    conv_data = conversation.model_dump()
+    conv_data["share_permission"] = share_link.permission.value
+    conv_data["is_shared"] = True
+
+    # Remove sensitive info for view-only
+    if share_link.permission == SharePermission.VIEW_ONLY:
+        conv_data["user_id"] = None  # Don't expose owner
+
+    return conv_data
+
+
+@router.get("/conversations/{conversation_id}/shares")
+async def list_conversation_shares(conversation_id: str) -> List[dict]:
+    """
+    List all share links for a conversation.
+
+    Returns active and expired shares (for management).
+
+    Args:
+        conversation_id: Conversation ID
+
+    Returns:
+        List of share link summaries
+    """
+    service = get_chat_service()
+    conversation = await service.get_conversation(conversation_id)
+
+    if not conversation:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    collab_manager = get_collaboration_manager()
+    shares = collab_manager.get_conversation_shares(conversation_id)
+
+    return [
+        {
+            "share_id": s.id,
+            "permission": s.permission.value,
+            "status": s.status.value,
+            "created_at": s.created_at.isoformat(),
+            "expires_at": s.expires_at.isoformat() if s.expires_at else None,
+            "view_count": s.view_count,
+            "is_valid": s.is_valid()
+        }
+        for s in shares
+    ]
+
+
+@router.delete("/shares/{share_id}")
+async def revoke_share_link(share_id: str) -> dict:
+    """
+    Revoke a share link.
+
+    Makes the link permanently invalid.
+
+    Args:
+        share_id: Share link ID to revoke
+
+    Returns:
+        Confirmation
+    """
+    collab_manager = get_collaboration_manager()
+
+    if not collab_manager.revoke_share_link(share_id):
+        raise HTTPException(status_code=404, detail="Share link not found")
+
+    return {"status": "revoked", "share_id": share_id}
 
 
 # =============================================================================

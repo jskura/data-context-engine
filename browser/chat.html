@@ -138,6 +138,19 @@
                     <span class="text-xs text-gray-400" x-text="wsConnected ? 'Connected' : 'Disconnected'"></span>
                 </div>
 
+                <!-- Share Button -->
+                <button
+                    x-show="messages.length > 1"
+                    @click="showShareModal = true"
+                    class="px-3 py-1.5 text-sm bg-gray-700 hover:bg-gray-600 rounded-lg flex items-center gap-2 transition-colors"
+                    title="Share conversation"
+                >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"></path>
+                    </svg>
+                    Share
+                </button>
+
                 <!-- Fork Button -->
                 <button
                     x-show="messages.length > 1"
@@ -340,13 +353,29 @@
                     <div class="flex-1 relative">
                         <textarea
                             x-model="inputMessage"
+                            x-ref="messageInput"
                             @keydown.enter.prevent="if (!$event.shiftKey) sendMessage()"
                             placeholder="Ask a question about your data..."
                             rows="1"
                             class="w-full bg-gray-900 border border-gray-600 rounded-xl px-4 py-3 pr-12 resize-none focus:outline-none focus:border-blue-500 transition-colors"
-                            :disabled="isStreaming"
+                            :disabled="isStreaming || isListening"
                         ></textarea>
                     </div>
+
+                    <!-- Voice Input Button -->
+                    <button
+                        type="button"
+                        @click="toggleVoiceInput()"
+                        :disabled="!voiceSupported || isStreaming"
+                        :class="isListening ? 'bg-red-600 hover:bg-red-700 animate-pulse' : 'bg-gray-700 hover:bg-gray-600'"
+                        class="px-4 py-3 disabled:bg-gray-800 disabled:cursor-not-allowed text-white rounded-xl flex items-center gap-2 transition-colors"
+                        :title="voiceSupported ? (isListening ? 'Stop listening' : 'Start voice input') : 'Voice input not supported'"
+                    >
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"></path>
+                        </svg>
+                    </button>
+
                     <button
                         type="submit"
                         :disabled="!inputMessage.trim() || isStreaming"
@@ -358,9 +387,15 @@
                         Send
                     </button>
                 </form>
-                <p class="text-xs text-gray-500 mt-2">
-                    SQL is always shown for transparency. Press Enter to send, Shift+Enter for new line.
-                </p>
+                <div class="flex items-center justify-between mt-2">
+                    <p class="text-xs text-gray-500">
+                        SQL is always shown for transparency. Press Enter to send, Shift+Enter for new line.
+                    </p>
+                    <span x-show="isListening" class="text-xs text-red-400 flex items-center gap-1">
+                        <span class="w-2 h-2 bg-red-500 rounded-full animate-pulse"></span>
+                        Listening...
+                    </span>
+                </div>
             </div>
         </div>
     </div>
@@ -374,6 +409,98 @@
                 x-text="toast.message"
             ></div>
         </template>
+    </div>
+
+    <!-- Share Modal -->
+    <div
+        x-show="showShareModal"
+        x-cloak
+        class="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+        @click.self="showShareModal = false"
+    >
+        <div class="bg-gray-800 rounded-xl p-6 w-full max-w-md mx-4 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-semibold">Share Conversation</h3>
+                <button @click="showShareModal = false" class="text-gray-400 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Share Options -->
+            <div x-show="!shareLink" class="space-y-4">
+                <div>
+                    <label class="block text-sm text-gray-400 mb-2">Permission Level</label>
+                    <select x-model="sharePermission" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2">
+                        <option value="view_only">View Only</option>
+                        <option value="view_fork">View & Fork</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm text-gray-400 mb-2">Link Expiration</label>
+                    <select x-model="shareExpiration" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2">
+                        <option value="">Never expires</option>
+                        <option value="24">24 hours</option>
+                        <option value="72">3 days</option>
+                        <option value="168">1 week</option>
+                        <option value="720">30 days</option>
+                    </select>
+                </div>
+
+                <button
+                    @click="createShareLink()"
+                    class="w-full px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
+                >
+                    Generate Share Link
+                </button>
+            </div>
+
+            <!-- Generated Link -->
+            <div x-show="shareLink" class="space-y-4">
+                <div class="bg-gray-900 rounded-lg p-3">
+                    <label class="block text-xs text-gray-400 mb-1">Share URL</label>
+                    <div class="flex items-center gap-2">
+                        <input
+                            type="text"
+                            :value="shareLink?.share_url + '?token=' + shareLink?.token"
+                            readonly
+                            class="flex-1 bg-transparent text-sm text-gray-300 outline-none"
+                        >
+                        <button
+                            @click="copyShareLink()"
+                            class="text-blue-400 hover:text-blue-300"
+                        >
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="text-sm text-gray-400">
+                    <p><span class="text-gray-500">Permission:</span> <span x-text="shareLink?.permission"></span></p>
+                    <p x-show="shareLink?.expires_at">
+                        <span class="text-gray-500">Expires:</span>
+                        <span x-text="shareLink?.expires_at ? new Date(shareLink.expires_at).toLocaleString() : 'Never'"></span>
+                    </p>
+                </div>
+
+                <div class="bg-yellow-900/30 border border-yellow-700/50 rounded-lg p-3">
+                    <p class="text-sm text-yellow-200">
+                        <strong>Important:</strong> This link contains a secret token. Save it now - you won't be able to see it again.
+                    </p>
+                </div>
+
+                <button
+                    @click="shareLink = null"
+                    class="w-full px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg transition-colors"
+                >
+                    Create Another Link
+                </button>
+            </div>
+        </div>
     </div>
 
     <script>
@@ -398,6 +525,17 @@
                 streamingStatus: '',
                 streamingSQL: '',
 
+                // Voice Input (Phase 17.4)
+                voiceSupported: false,
+                isListening: false,
+                recognition: null,
+
+                // Sharing (Phase 17.4)
+                showShareModal: false,
+                sharePermission: 'view_only',
+                shareExpiration: '',
+                shareLink: null,
+
                 // WebSocket
                 ws: null,
 
@@ -408,6 +546,7 @@
                 init() {
                     this.connectWebSocket();
                     this.loadConversations();
+                    this.initVoiceInput();
 
                     // Highlight.js initialization
                     this.$watch('messages', () => {
@@ -672,6 +811,126 @@
                     window.dispatchEvent(new CustomEvent('toast', {
                         detail: { message, type }
                     }));
+                },
+
+                // =================================================================
+                // Voice Input (Phase 17.4)
+                // =================================================================
+
+                initVoiceInput() {
+                    // Check for Web Speech API support
+                    if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+                        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                        this.recognition = new SpeechRecognition();
+                        this.recognition.continuous = false;
+                        this.recognition.interimResults = true;
+                        this.recognition.lang = 'en-US';
+
+                        this.recognition.onstart = () => {
+                            this.isListening = true;
+                        };
+
+                        this.recognition.onend = () => {
+                            this.isListening = false;
+                        };
+
+                        this.recognition.onresult = (event) => {
+                            const results = event.results;
+                            let transcript = '';
+
+                            for (let i = 0; i < results.length; i++) {
+                                transcript += results[i][0].transcript;
+                            }
+
+                            this.inputMessage = transcript;
+
+                            // Auto-send on final result
+                            if (results[results.length - 1].isFinal) {
+                                this.isListening = false;
+                                // Focus the input for user to review before sending
+                                this.$refs.messageInput?.focus();
+                            }
+                        };
+
+                        this.recognition.onerror = (event) => {
+                            console.error('Speech recognition error:', event.error);
+                            this.isListening = false;
+
+                            if (event.error === 'no-speech') {
+                                this.toast('No speech detected. Try again.', 'error');
+                            } else if (event.error === 'not-allowed') {
+                                this.toast('Microphone access denied.', 'error');
+                                this.voiceSupported = false;
+                            } else {
+                                this.toast('Voice input error: ' + event.error, 'error');
+                            }
+                        };
+
+                        this.voiceSupported = true;
+                        console.log('Voice input initialized');
+                    } else {
+                        console.log('Web Speech API not supported');
+                        this.voiceSupported = false;
+                    }
+                },
+
+                toggleVoiceInput() {
+                    if (!this.voiceSupported || !this.recognition) return;
+
+                    if (this.isListening) {
+                        this.recognition.stop();
+                    } else {
+                        try {
+                            this.inputMessage = ''; // Clear existing input
+                            this.recognition.start();
+                        } catch (error) {
+                            console.error('Failed to start voice recognition:', error);
+                            this.toast('Failed to start voice input', 'error');
+                        }
+                    }
+                },
+
+                // =================================================================
+                // Sharing (Phase 17.4)
+                // =================================================================
+
+                async createShareLink() {
+                    if (!this.currentConversationId) {
+                        this.toast('No conversation to share', 'error');
+                        return;
+                    }
+
+                    try {
+                        const response = await fetch(
+                            `${this.apiUrl}/api/v1/nl2sql/chat/conversations/${this.currentConversationId}/share`,
+                            {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    permission: this.sharePermission,
+                                    expires_in_hours: this.shareExpiration ? parseInt(this.shareExpiration) : null
+                                })
+                            }
+                        );
+
+                        if (!response.ok) {
+                            throw new Error('Failed to create share link');
+                        }
+
+                        this.shareLink = await response.json();
+                        this.toast('Share link created!', 'success');
+                    } catch (error) {
+                        console.error('Failed to create share link:', error);
+                        this.toast('Failed to create share link', 'error');
+                    }
+                },
+
+                copyShareLink() {
+                    if (!this.shareLink) return;
+
+                    const fullUrl = window.location.origin + this.shareLink.share_url + '?token=' + this.shareLink.token;
+                    navigator.clipboard.writeText(fullUrl);
+                    this.toast('Share link copied to clipboard', 'success');
                 }
             };
         }

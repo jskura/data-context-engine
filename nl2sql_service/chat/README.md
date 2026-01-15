@@ -1,6 +1,6 @@
 # Talk to My Data - Chat Module
 
-**Phase 17.1-17.3 Complete** - Conversational interface for natural language data exploration.
+**Phase 17.1-17.4 Complete** - Conversational interface for natural language data exploration.
 
 ## Overview
 
@@ -32,6 +32,14 @@ The chat module provides a conversational interface for exploring data through n
 - **Token Budget Tracking**: Warns when context is 80%+ full
 - **Feedback Integration**: Thumbs up/down and corrections improve the system
 - **Personalized Defaults**: Combines user, role, and org preferences
+
+### Collaboration & Voice (Phase 17.4)
+- **Shareable Links**: Generate secure, optionally expiring share links
+- **Permission Levels**: View-only, view-and-fork, or full access
+- **Share Analytics**: Track view counts and unique viewers
+- **Link Revocation**: Revoke share links at any time
+- **Voice Input**: Browser-based speech recognition via Web Speech API
+- **Conversation Forking**: Create "what-if" exploration branches
 
 ### Design Principles (from Requirements Interview)
 1. **Honesty over polish**: Admit uncertainty, show SQL, cite sources
@@ -76,6 +84,11 @@ The chat module provides a conversational interface for exploring data through n
 - `TokenBudget` - Token budget tracking with warnings
 - `LearningManager` - Orchestrates learning and personalization
 
+### Collaboration (`collaboration.py`) - Phase 17.4
+- `ShareLink` - Secure, expiring share link model
+- `SharePermission` - VIEW_ONLY, VIEW_WITH_FORK, FULL_ACCESS
+- `CollaborationManager` - Manages share links and access
+
 ### Router (`api/routers/chat.py`)
 - `POST /chat` - Send message (non-streaming)
 - `POST /chat/stream` - Send message with SSE streaming
@@ -83,6 +96,10 @@ The chat module provides a conversational interface for exploring data through n
 - `GET /chat/conversations` - List conversations
 - `GET /chat/conversations/{id}` - Get conversation details
 - `POST /chat/conversations/{id}/fork` - Fork conversation
+- `POST /chat/conversations/{id}/share` - Create share link
+- `GET /chat/shared/{share_id}` - Access shared conversation
+- `GET /chat/conversations/{id}/shares` - List share links
+- `DELETE /chat/shares/{share_id}` - Revoke share link
 
 ## API Endpoints
 
@@ -152,12 +169,15 @@ Features:
 # Run chat module tests
 pytest nl2sql_service/tests/chat/ -v
 
-# 33 tests covering:
+# 151 tests covering:
 # - Message creation and serialization
 # - Conversation management
 # - Chat service operations
 # - Streaming functionality
-# - Helper methods
+# - Memory management (Phase 17.2)
+# - Context building (Phase 17.2)
+# - Role-based learning (Phase 17.3)
+# - Sharing and collaboration (Phase 17.4)
 ```
 
 ## Memory Architecture (Phase 17.2)
@@ -207,21 +227,13 @@ When a user says "show me more details", filters from the previous query are aut
 | Product | usage, engagement, retention, nps | feature, cohort |
 | Executive | revenue, growth, churn, efficiency | business_unit, region |
 
-## Upcoming Phases
-
-### Phase 17.3: Learning & Personalization
-- User preference learning
-- Role-based defaults
-- Vocabulary personalization
-
-### Phase 17.4: Collaboration & Voice
-- Conversation forking (already implemented)
-- Voice input support
+## Upcoming Phase
 
 ### Phase 17.5: Polish & Integration
 - Performance optimization
 - Error handling improvements
-- Documentation
+- Production hardening
+- API documentation
 
 ## Configuration
 

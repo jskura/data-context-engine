@@ -50,6 +50,14 @@ from .learning import (
     get_learning_manager,
     initialize_learning_manager,
 )
+from .collaboration import (
+    SharePermission,
+    ShareStatus,
+    ShareLink,
+    CollaborationManager,
+    get_collaboration_manager,
+    initialize_collaboration_manager,
+)
 
 __all__ = [
     # Models
@@ -90,4 +98,11 @@ __all__ = [
     "LearningManager",
     "get_learning_manager",
     "initialize_learning_manager",
+    # Collaboration
+    "SharePermission",
+    "ShareStatus",
+    "ShareLink",
+    "CollaborationManager",
+    "get_collaboration_manager",
+    "initialize_collaboration_manager",
 ]
