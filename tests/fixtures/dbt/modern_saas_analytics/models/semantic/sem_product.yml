@@ -1,0 +1,153 @@
+version: 2
+
+semantic_models:
+  # ==========================================================================
+  # User Activity Semantic Model
+  # Product usage and engagement tracking
+  # ==========================================================================
+  - name: user_activity
+    description: |
+      User activity and product engagement semantic model.
+      Tracks daily active users, session metrics, and feature adoption.
+      Essential for product-led growth analysis.
+    model: ref('int_user__activity_daily')
+    defaults:
+      agg_time_dimension: activity_date
+
+    entities:
+      - name: activity_record
+        type: primary
+        expr: activity_id
+      - name: user
+        type: foreign
+        expr: user_id
+      - name: customer
+        type: foreign
+        expr: customer_id
+
+    dimensions:
+      - name: activity_date
+        type: time
+        type_params:
+          time_granularity: day
+        expr: activity_date
+
+      - name: day_of_week
+        type: categorical
+        description: Day of the week
+        expr: day_of_week
+
+      - name: user_role
+        type: categorical
+        description: User role in the product (admin, member, viewer)
+        expr: user_role
+
+      - name: device_type
+        type: categorical
+        description: Device used (desktop, mobile, tablet)
+        expr: device_type
+
+      - name: is_power_user
+        type: categorical
+        description: Whether user is in top 10% by activity
+        expr: CASE WHEN percentile_rank > 0.9 THEN 'Yes' ELSE 'No' END
+
+    measures:
+      - name: daily_active_users
+        description: Count of unique users active on a day
+        agg: count_distinct
+        expr: user_id
+        create_metric: true
+
+      - name: session_count
+        description: Total number of sessions
+        agg: sum
+        expr: session_count
+
+      - name: total_session_duration
+        description: Total time spent in product (seconds)
+        agg: sum
+        expr: session_duration_seconds
+
+      - name: average_session_duration
+        description: Average session duration (seconds)
+        agg: average
+        expr: session_duration_seconds
+
+      - name: actions_count
+        description: Total actions taken
+        agg: sum
+        expr: actions_count
+
+      - name: features_used
+        description: Count of distinct features used
+        agg: count_distinct
+        expr: feature_id
+
+
+  # ==========================================================================
+  # Feature Adoption Semantic Model
+  # Feature-level usage and adoption metrics
+  # ==========================================================================
+  - name: feature_adoption
+    description: |
+      Feature adoption tracking semantic model.
+      Measures adoption rates, usage patterns, and feature stickiness.
+      Critical for product roadmap decisions.
+    model: ref('fct_adoption')
+    defaults:
+      agg_time_dimension: adoption_date
+
+    entities:
+      - name: adoption_record
+        type: primary
+        expr: adoption_id
+      - name: feature
+        type: foreign
+        expr: feature_id
+      - name: customer
+        type: foreign
+        expr: customer_id
+
+    dimensions:
+      - name: adoption_date
+        type: time
+        type_params:
+          time_granularity: day
+        expr: adoption_date
+
+      - name: feature_name
+        type: categorical
+        description: Name of the feature
+        expr: feature_name
+
+      - name: feature_category
+        type: categorical
+        description: Feature category (core, advanced, integration, reporting)
+        expr: feature_category
+
+      - name: adoption_stage
+        type: categorical
+        description: Adoption stage (discovered, tried, adopted, champion)
+        expr: adoption_stage
+
+      - name: plan_required
+        type: categorical
+        description: Minimum plan required for this feature
+        expr: plan_required
+
+    measures:
+      - name: adopters_count
+        description: Count of customers who adopted the feature
+        agg: count_distinct
+        expr: customer_id
+
+      - name: usage_count
+        description: Total times feature was used
+        agg: sum
+        expr: usage_count
+
+      - name: adoption_rate
+        description: Percentage of eligible customers using feature
+        agg: average
+        expr: adoption_rate

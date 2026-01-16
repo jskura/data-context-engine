@@ -1,0 +1,175 @@
+version: 2
+
+semantic_models:
+  # ==========================================================================
+  # Customer Dimension Semantic Model
+  # Core customer attributes for all analyses
+  # ==========================================================================
+  - name: customers
+    description: |
+      Customer dimension semantic model.
+      Contains all customer attributes for segmentation, analysis, and reporting.
+      Supports Type 2 SCD for historical analysis.
+    model: ref('dim_customers')
+    defaults:
+      agg_time_dimension: first_subscription_date
+
+    entities:
+      - name: customer
+        type: primary
+        expr: customer_id
+      - name: account
+        type: foreign
+        expr: account_id
+      - name: sales_rep
+        type: foreign
+        expr: sales_rep_id
+
+    dimensions:
+      - name: first_subscription_date
+        type: time
+        type_params:
+          time_granularity: day
+        description: Date of first paid subscription
+        expr: first_subscription_date
+
+      - name: customer_name
+        type: categorical
+        description: Company or organization name
+        expr: customer_name
+
+      - name: industry
+        type: categorical
+        description: Customer industry vertical
+        expr: industry
+
+      - name: company_size
+        type: categorical
+        description: Employee count range (1-10, 11-50, 51-200, 201-1000, 1000+)
+        expr: company_size
+
+      - name: segment
+        type: categorical
+        description: |
+          Customer segment based on ARR:
+          - SMB: < $10K ARR
+          - Mid-Market: $10K - $100K ARR
+          - Enterprise: > $100K ARR
+        expr: segment
+
+      - name: region
+        type: categorical
+        description: Geographic region
+        expr: region
+
+      - name: country
+        type: categorical
+        description: Country of headquarters
+        expr: country
+
+      - name: acquisition_source
+        type: categorical
+        description: How customer was acquired
+        expr: acquisition_source
+
+      - name: lifecycle_stage
+        type: categorical
+        description: Current lifecycle stage (prospect, onboarding, active, at_risk, churned)
+        expr: lifecycle_stage
+
+      - name: health_score_tier
+        type: categorical
+        description: Customer health tier (healthy, neutral, at_risk, critical)
+        expr: health_score_tier
+
+      - name: current_plan
+        type: categorical
+        description: Current subscription plan name
+        expr: current_plan
+
+      - name: is_active
+        type: categorical
+        description: Whether customer has active subscription
+        expr: CASE WHEN lifecycle_stage NOT IN ('churned') THEN 'Yes' ELSE 'No' END
+
+    measures:
+      - name: customer_count
+        description: Count of customers
+        agg: count_distinct
+        expr: customer_id
+        create_metric: true
+
+      - name: total_lifetime_value
+        description: Sum of all revenue from customer
+        agg: sum
+        expr: lifetime_value
+
+      - name: average_contract_value
+        description: Average contract value
+        agg: average
+        expr: current_arr
+
+      - name: active_users
+        description: Count of active users across customers
+        agg: sum
+        expr: active_user_count
+
+
+  # ==========================================================================
+  # Customer Health Semantic Model
+  # Health scoring and engagement metrics
+  # ==========================================================================
+  - name: customer_health
+    description: |
+      Customer health and engagement metrics.
+      Combines product usage, support interactions, and financial signals
+      into a composite health score for churn prediction.
+    model: ref('fct_customer_health')
+    defaults:
+      agg_time_dimension: scored_at
+
+    entities:
+      - name: health_record
+        type: primary
+        expr: health_id
+      - name: customer
+        type: foreign
+        expr: customer_id
+
+    dimensions:
+      - name: scored_at
+        type: time
+        type_params:
+          time_granularity: day
+        expr: scored_at
+
+      - name: health_tier
+        type: categorical
+        description: Health score tier (healthy, neutral, at_risk, critical)
+        expr: health_tier
+
+      - name: risk_reason
+        type: categorical
+        description: Primary reason for at-risk classification
+        expr: risk_reason
+
+    measures:
+      - name: health_score
+        description: Composite health score (0-100)
+        agg: average
+        expr: health_score
+
+      - name: engagement_score
+        description: Product engagement score (0-100)
+        agg: average
+        expr: engagement_score
+
+      - name: nps_score
+        description: Net Promoter Score (-100 to 100)
+        agg: average
+        expr: nps_score
+
+      - name: at_risk_customer_count
+        description: Count of at-risk customers
+        agg: count_distinct
+        expr: CASE WHEN health_tier IN ('at_risk', 'critical') THEN customer_id END

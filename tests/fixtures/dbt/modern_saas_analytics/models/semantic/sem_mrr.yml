@@ -1,0 +1,197 @@
+version: 2
+
+semantic_models:
+  # ==========================================================================
+  # MRR (Monthly Recurring Revenue) Semantic Model
+  # Primary financial metric for SaaS companies
+  # ==========================================================================
+  - name: mrr
+    description: |
+      Monthly Recurring Revenue semantic model.
+      Tracks the predictable, recurring portion of revenue from subscriptions.
+      Primary metric for SaaS business health and growth.
+    model: ref('fct_mrr')
+    defaults:
+      agg_time_dimension: date_month
+
+    # Entities: Join keys for connecting models
+    entities:
+      - name: mrr_record
+        type: primary
+        expr: mrr_id
+      - name: customer
+        type: foreign
+        expr: customer_id
+      - name: account
+        type: foreign
+        expr: account_id
+      - name: plan
+        type: foreign
+        expr: plan_id
+
+    # Dimensions: Attributes for grouping and filtering
+    dimensions:
+      - name: date_month
+        type: time
+        type_params:
+          time_granularity: month
+        description: The month this MRR is attributed to
+        expr: date_month
+
+      - name: mrr_type
+        type: categorical
+        description: |
+          Type of MRR movement:
+          - new: First payment from customer
+          - expansion: Upgrade or add-on
+          - contraction: Downgrade
+          - churn: Cancellation
+          - reactivation: Previously churned customer returns
+        expr: mrr_type
+
+      - name: plan_tier
+        type: categorical
+        description: Subscription plan tier (free, starter, professional, enterprise)
+        expr: plan_tier
+
+      - name: billing_interval
+        type: categorical
+        description: Monthly or annual billing
+        expr: billing_interval
+
+      - name: customer_segment
+        type: categorical
+        description: Customer size segment (SMB, mid-market, enterprise)
+        expr: customer_segment
+
+      - name: region
+        type: categorical
+        description: Geographic region (NA, EMEA, APAC, LATAM)
+        expr: region
+
+      - name: acquisition_channel
+        type: categorical
+        description: How the customer was acquired (organic, paid, partner, referral)
+        expr: acquisition_channel
+
+      - name: is_churned
+        type: categorical
+        description: Whether this record represents churned MRR
+        expr: CASE WHEN mrr_type = 'churn' THEN 'Yes' ELSE 'No' END
+
+    # Measures: Aggregatable numeric values
+    measures:
+      - name: mrr_amount
+        description: Monthly recurring revenue amount in dollars
+        agg: sum
+        expr: mrr_amount
+        create_metric: true
+
+      - name: mrr_change
+        description: Change in MRR (positive for expansion, negative for churn)
+        agg: sum
+        expr: mrr_change
+
+      - name: new_mrr
+        description: MRR from new customers
+        agg: sum
+        expr: CASE WHEN mrr_type = 'new' THEN mrr_amount ELSE 0 END
+
+      - name: expansion_mrr
+        description: MRR from expansions and upgrades
+        agg: sum
+        expr: CASE WHEN mrr_type = 'expansion' THEN mrr_amount ELSE 0 END
+
+      - name: contraction_mrr
+        description: MRR lost from downgrades
+        agg: sum
+        expr: CASE WHEN mrr_type = 'contraction' THEN ABS(mrr_amount) ELSE 0 END
+
+      - name: churned_mrr
+        description: MRR lost from cancellations
+        agg: sum
+        expr: CASE WHEN mrr_type = 'churn' THEN ABS(mrr_amount) ELSE 0 END
+
+      - name: reactivation_mrr
+        description: MRR from reactivated customers
+        agg: sum
+        expr: CASE WHEN mrr_type = 'reactivation' THEN mrr_amount ELSE 0 END
+
+      - name: customer_count
+        description: Count of unique customers
+        agg: count_distinct
+        expr: customer_id
+
+      - name: subscription_count
+        description: Count of active subscriptions
+        agg: count_distinct
+        expr: subscription_id
+
+
+  # ==========================================================================
+  # ARR (Annual Recurring Revenue) Semantic Model
+  # Annualized view of recurring revenue
+  # ==========================================================================
+  - name: arr
+    description: |
+      Annual Recurring Revenue semantic model.
+      ARR = MRR * 12 for each subscription.
+      Primary metric for investor reporting and annual planning.
+    model: ref('fct_arr')
+    defaults:
+      agg_time_dimension: date_day
+
+    entities:
+      - name: arr_record
+        type: primary
+        expr: arr_id
+      - name: customer
+        type: foreign
+        expr: customer_id
+      - name: account
+        type: foreign
+        expr: account_id
+
+    dimensions:
+      - name: date_day
+        type: time
+        type_params:
+          time_granularity: day
+        expr: date_day
+
+      - name: fiscal_quarter
+        type: categorical
+        description: Fiscal quarter (Q1-Q4)
+        expr: fiscal_quarter
+
+      - name: fiscal_year
+        type: categorical
+        description: Fiscal year
+        expr: fiscal_year
+
+      - name: movement_type
+        type: categorical
+        description: ARR movement type (new, expansion, contraction, churn, reactivation)
+        expr: movement_type
+
+      - name: customer_tier
+        type: categorical
+        description: Customer value tier (A/B/C/D based on ARR)
+        expr: customer_tier
+
+    measures:
+      - name: arr_amount
+        description: Annual recurring revenue
+        agg: sum
+        expr: arr_amount
+        create_metric: true
+
+      - name: arr_delta
+        description: Change in ARR
+        agg: sum
+        expr: arr_delta
+
+      - name: net_new_arr
+        description: Net new ARR (new + expansion - churn - contraction)
+        agg: sum
+        expr: net_new_arr

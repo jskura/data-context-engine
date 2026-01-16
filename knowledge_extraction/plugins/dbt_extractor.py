@@ -98,6 +98,7 @@ class DbtExtractorConfig(PluginConfig):
     manifest_path: Optional[str] = None
     catalog_path: Optional[str] = None
     run_results_path: Optional[str] = None
+    semantic_manifest_path: Optional[str] = None  # dbt 1.6+ semantic layer
 
     # Project metadata
     project_name: Optional[str] = None
@@ -105,6 +106,7 @@ class DbtExtractorConfig(PluginConfig):
     # Feature flags
     extract_column_lineage: bool = True
     extract_test_results: bool = True
+    extract_semantic_layer: bool = True  # dbt 1.6+ semantic models, metrics, dimensions
     include_disabled: bool = False
 
     # Performance tuning
@@ -363,6 +365,10 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
             self._catalog = self._load_catalog()
             if self.config.extract_test_results:
                 self._run_results = self._load_run_results()
+            if self.config.extract_semantic_layer:
+                self._semantic_manifest = self._load_semantic_manifest()
+            else:
+                self._semantic_manifest = None
 
             # Step 2: Extract entities
             all_entities = []
@@ -375,6 +381,11 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
             all_entities.extend(list(self._extract_tests()))
             all_entities.extend(list(self._extract_macros()))
             all_entities.extend(list(self._extract_exposures()))
+
+            # Extract semantic layer entities (dbt 1.6+)
+            if self._semantic_manifest:
+                all_entities.extend(list(self._extract_semantic_models()))
+                all_entities.extend(list(self._extract_metrics()))
 
             # Optionally extract columns as entities
             if self.config.extract_column_lineage and self._manifest_version >= 5:
@@ -402,6 +413,10 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
 
             if self.config.extract_column_lineage and self._manifest_version >= 5:
                 all_relationships.extend(list(self._extract_column_lineage_v5_plus(self._manifest)))
+
+            # Extract semantic layer relationships
+            if self._semantic_manifest:
+                all_relationships.extend(list(self._extract_semantic_relationships()))
 
             # Update statistics
             self.update_statistics(relationships_extracted=len(all_relationships))
@@ -595,6 +610,52 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
 
         except Exception as e:
             self.add_warning(f"Failed to load run_results.json: {e}")
+            return None
+
+    def _load_semantic_manifest(self) -> Optional[Dict[str, Any]]:
+        """
+        Load and parse semantic_manifest.json (optional, dbt 1.6+).
+
+        The semantic manifest contains the dbt Semantic Layer definition:
+        - Semantic models with dimensions, measures, and entities
+        - Metrics (simple, derived, cumulative, ratio)
+        - Saved queries
+
+        Returns:
+            Parsed semantic_manifest dictionary, or None if not available
+        """
+        # Determine path to semantic_manifest.json
+        if self.config.semantic_manifest_path:
+            semantic_path = Path(self.config.semantic_manifest_path)
+        else:
+            semantic_path = self.config.project_dir / "target" / "semantic_manifest.json"
+
+        if not semantic_path.exists():
+            self._logger.info("semantic_manifest.json not found, skipping semantic layer")
+            return None
+
+        try:
+            self._logger.info(f"Loading semantic_manifest: {semantic_path}")
+
+            # Use safe read with size limit
+            semantic_manifest = self._safe_read_json(
+                semantic_path,
+                self.config.max_manifest_size_mb // 2,
+                "semantic_manifest.json"
+            )
+
+            # Check if semantic layer is populated
+            models_count = len(semantic_manifest.get("semantic_models", []))
+            metrics_count = len(semantic_manifest.get("metrics", []))
+
+            self._logger.info(
+                f"Loaded semantic_manifest with {models_count} semantic models, {metrics_count} metrics"
+            )
+
+            return semantic_manifest
+
+        except Exception as e:
+            self.add_warning(f"Failed to load semantic_manifest.json: {e}")
             return None
 
     # ============================================================================
@@ -1185,6 +1246,382 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                 properties=properties,
                 metadata=metadata,
             )
+
+    # ============================================================================
+    # Semantic Layer Extraction (dbt 1.6+ MetricFlow)
+    # ============================================================================
+
+    def _extract_semantic_models(self) -> Iterator[ExtractedEntity]:
+        """
+        Extract semantic models with their dimensions and measures.
+
+        Semantic models are the foundation of the dbt Semantic Layer,
+        defining how data can be queried and aggregated.
+
+        Yields:
+            ExtractedEntity: Semantic model, dimension, and measure entities
+        """
+        if not self._semantic_manifest:
+            return
+
+        semantic_models = self._semantic_manifest.get("semantic_models", [])
+
+        for sem_model in semantic_models:
+            model_name = sem_model.get("name", "")
+            # Build semantic model ID directly (not using _build_entity_id which expects dbt unique_id format)
+            model_id = f"dbt_semantic_model:{self.config.project_name}.{model_name}"
+
+            # Extract model-level properties
+            model_properties = {
+                "name": model_name,
+                "description": sem_model.get("description", ""),
+                "model_ref": sem_model.get("model", ""),
+                "default_agg_time_dimension": sem_model.get("defaults", {}).get("agg_time_dimension"),
+            }
+
+            # Add node_relation info if available
+            node_relation = sem_model.get("node_relation", {})
+            if node_relation:
+                model_properties["schema_name"] = node_relation.get("schema_name")
+                model_properties["database"] = node_relation.get("database")
+                model_properties["relation_name"] = node_relation.get("relation_name")
+
+            yield ExtractedEntity(
+                id=model_id,
+                type=EntityType.DBT_SEMANTIC_MODEL,
+                source_plugin=self.get_metadata().name,
+                properties=model_properties,
+                metadata={"extraction_timestamp": datetime.now().isoformat()},
+            )
+
+            # Extract dimensions
+            for dim in sem_model.get("dimensions", []):
+                dim_name = dim.get("name", "")
+                dim_id = f"{model_id}:dimension:{dim_name}"
+
+                dim_properties = {
+                    "name": dim_name,
+                    "type": dim.get("type", "categorical"),  # categorical or time
+                    "description": dim.get("description", ""),
+                    "expr": dim.get("expr", dim_name),
+                    "label": dim.get("label"),
+                    "semantic_model": model_name,
+                }
+
+                # Add time-specific properties
+                type_params = dim.get("type_params", {})
+                if type_params:
+                    dim_properties["time_granularity"] = type_params.get("time_granularity")
+                    dim_properties["is_partition"] = type_params.get("is_partition")
+
+                yield ExtractedEntity(
+                    id=dim_id,
+                    type=EntityType.DBT_DIMENSION,
+                    source_plugin=self.get_metadata().name,
+                    properties=dim_properties,
+                    metadata={"extraction_timestamp": datetime.now().isoformat()},
+                )
+
+            # Extract measures
+            for measure in sem_model.get("measures", []):
+                measure_name = measure.get("name", "")
+                measure_id = f"{model_id}:measure:{measure_name}"
+
+                measure_properties = {
+                    "name": measure_name,
+                    "description": measure.get("description", ""),
+                    "agg": measure.get("agg", "sum"),  # sum, count, count_distinct, average, etc.
+                    "expr": measure.get("expr", measure_name),
+                    "create_metric": measure.get("create_metric", False),
+                    "semantic_model": model_name,
+                }
+
+                yield ExtractedEntity(
+                    id=measure_id,
+                    type=EntityType.DBT_MEASURE,
+                    source_plugin=self.get_metadata().name,
+                    properties=measure_properties,
+                    metadata={"extraction_timestamp": datetime.now().isoformat()},
+                )
+
+    def _extract_metrics(self) -> Iterator[ExtractedEntity]:
+        """
+        Extract metrics from semantic manifest.
+
+        Metrics are business calculations built on measures,
+        supporting types: simple, derived, cumulative, ratio.
+
+        Yields:
+            ExtractedEntity: Metric entities
+        """
+        if not self._semantic_manifest:
+            return
+
+        metrics = self._semantic_manifest.get("metrics", [])
+
+        for metric in metrics:
+            metric_name = metric.get("name", "")
+            metric_id = f"dbt_metric:{self.config.project_name}.{metric_name}"
+
+            # Extract properties
+            properties = {
+                "name": metric_name,
+                "label": metric.get("label", metric_name),
+                "description": metric.get("description", ""),
+                "type": metric.get("type", "simple"),  # simple, derived, cumulative, ratio
+            }
+
+            # Extract type-specific params
+            type_params = metric.get("type_params", {})
+            if type_params:
+                # For simple/cumulative metrics
+                if "measure" in type_params:
+                    measure_ref = type_params["measure"]
+                    if isinstance(measure_ref, dict):
+                        properties["measure_name"] = measure_ref.get("name")
+                    else:
+                        properties["measure_name"] = measure_ref
+
+                # For derived metrics
+                if "expr" in type_params:
+                    properties["expression"] = type_params["expr"]
+
+                if "metrics" in type_params:
+                    properties["input_metrics"] = [
+                        m.get("name") if isinstance(m, dict) else m
+                        for m in type_params["metrics"]
+                    ]
+
+                # For ratio metrics
+                if "numerator" in type_params:
+                    num = type_params["numerator"]
+                    properties["numerator_metric"] = num.get("name") if isinstance(num, dict) else num
+                if "denominator" in type_params:
+                    den = type_params["denominator"]
+                    properties["denominator_metric"] = den.get("name") if isinstance(den, dict) else den
+
+                # For cumulative metrics
+                cumulative_params = type_params.get("cumulative_type_params", {})
+                if cumulative_params:
+                    properties["window"] = cumulative_params.get("window")
+                    properties["grain_to_date"] = cumulative_params.get("grain_to_date")
+
+            # Extract config
+            config = metric.get("config", {})
+            if config:
+                properties["group"] = config.get("group")
+                properties["meta"] = config.get("meta", {})
+
+            # Extract filter
+            metric_filter = metric.get("filter")
+            if metric_filter:
+                properties["filter"] = metric_filter
+
+            yield ExtractedEntity(
+                id=metric_id,
+                type=EntityType.DBT_METRIC,
+                source_plugin=self.get_metadata().name,
+                properties=properties,
+                metadata={"extraction_timestamp": datetime.now().isoformat()},
+            )
+
+        # Also extract saved queries
+        saved_queries = self._semantic_manifest.get("saved_queries", [])
+        for query in saved_queries:
+            query_name = query.get("name", "")
+            query_id = f"dbt_saved_query:{self.config.project_name}.{query_name}"
+
+            properties = {
+                "name": query_name,
+                "label": query.get("label", query_name),
+                "description": query.get("description", ""),
+            }
+
+            # Extract query params
+            query_params = query.get("query_params", {})
+            if query_params:
+                properties["metrics"] = query_params.get("metrics", [])
+                properties["group_by"] = query_params.get("group_by", [])
+                properties["where"] = query_params.get("where", [])
+
+            yield ExtractedEntity(
+                id=query_id,
+                type=EntityType.DBT_SAVED_QUERY,
+                source_plugin=self.get_metadata().name,
+                properties=properties,
+                metadata={"extraction_timestamp": datetime.now().isoformat()},
+            )
+
+    def _extract_semantic_relationships(self) -> Iterator[ExtractedRelationship]:
+        """
+        Extract relationships between semantic layer entities.
+
+        Creates relationships:
+        - SemanticModel -> dbt_model (BASED_ON)
+        - SemanticModel -> Dimension (HAS_DIMENSION)
+        - SemanticModel -> Measure (HAS_MEASURE)
+        - Metric -> Measure (USES_MEASURE)
+        - Metric -> Metric (USES_METRIC for derived metrics)
+        - SavedQuery -> Metric (USES_METRIC)
+
+        Yields:
+            ExtractedRelationship: Semantic layer relationships
+        """
+        if not self._semantic_manifest:
+            return
+
+        semantic_models = self._semantic_manifest.get("semantic_models", [])
+
+        for sem_model in semantic_models:
+            model_name = sem_model.get("name", "")
+            model_id = f"dbt_semantic_model:{self.config.project_name}.{model_name}"
+
+            # Link semantic model to underlying dbt model
+            model_ref = sem_model.get("model", "")
+            if model_ref:
+                # Parse ref('model_name') to get model name
+                match = re.search(r"ref\(['\"]([^'\"]+)['\"]\)", model_ref)
+                if match:
+                    dbt_model_name = match.group(1)
+                    # Find the dbt model unique_id
+                    for unique_id, node in self._manifest.get("nodes", {}).items():
+                        if node.get("name") == dbt_model_name and node.get("resource_type") == "model":
+                            dbt_model_id = self._build_entity_id("model", unique_id)
+                            yield ExtractedRelationship(
+                                source_id=model_id,
+                                target_id=dbt_model_id,
+                                type=RelationshipType.BASED_ON,
+                                properties={"semantic_model": model_name},
+                            )
+                            break
+
+            # Link semantic model to its dimensions
+            for dim in sem_model.get("dimensions", []):
+                dim_name = dim.get("name", "")
+                dim_id = f"{model_id}:dimension:{dim_name}"
+
+                yield ExtractedRelationship(
+                    source_id=model_id,
+                    target_id=dim_id,
+                    type=RelationshipType.HAS_DIMENSION,
+                    properties={"dimension_type": dim.get("type", "categorical")},
+                )
+
+            # Link semantic model to its measures
+            for measure in sem_model.get("measures", []):
+                measure_name = measure.get("name", "")
+                measure_id = f"{model_id}:measure:{measure_name}"
+
+                yield ExtractedRelationship(
+                    source_id=model_id,
+                    target_id=measure_id,
+                    type=RelationshipType.HAS_MEASURE,
+                    properties={"agg": measure.get("agg", "sum")},
+                )
+
+        # Build a lookup for measure -> semantic_model
+        measure_to_model = {}
+        for sem_model in semantic_models:
+            model_name = sem_model.get("name", "")
+            model_id = f"dbt_semantic_model:{self.config.project_name}.{model_name}"
+            for measure in sem_model.get("measures", []):
+                measure_name = measure.get("name", "")
+                measure_to_model[measure_name] = (model_id, f"{model_id}:measure:{measure_name}")
+
+        # Link metrics to their measures
+        metrics = self._semantic_manifest.get("metrics", [])
+
+        for metric in metrics:
+            metric_name = metric.get("name", "")
+            metric_id = f"dbt_metric:{self.config.project_name}.{metric_name}"
+            metric_type = metric.get("type", "simple")
+
+            type_params = metric.get("type_params", {})
+
+            # Simple/cumulative metrics reference a measure
+            if metric_type in ["simple", "cumulative"]:
+                measure_ref = type_params.get("measure", {})
+                measure_name = measure_ref.get("name") if isinstance(measure_ref, dict) else measure_ref
+                if measure_name and measure_name in measure_to_model:
+                    model_id, measure_id = measure_to_model[measure_name]
+                    yield ExtractedRelationship(
+                        source_id=metric_id,
+                        target_id=measure_id,
+                        type=RelationshipType.USES_MEASURE,
+                    )
+
+            # Derived metrics reference other metrics
+            if metric_type == "derived":
+                input_metrics = type_params.get("metrics", [])
+                for input_metric in input_metrics:
+                    input_name = input_metric.get("name") if isinstance(input_metric, dict) else input_metric
+                    if input_name:
+                        input_metric_id = f"dbt_metric:{self.config.project_name}.{input_name}"
+                        yield ExtractedRelationship(
+                            source_id=metric_id,
+                            target_id=input_metric_id,
+                            type=RelationshipType.USES_METRIC,
+                        )
+
+            # Ratio metrics reference numerator and denominator metrics
+            if metric_type == "ratio":
+                numerator = type_params.get("numerator", {})
+                denominator = type_params.get("denominator", {})
+
+                num_name = numerator.get("name") if isinstance(numerator, dict) else numerator
+                den_name = denominator.get("name") if isinstance(denominator, dict) else denominator
+
+                if num_name:
+                    # Could be a metric or measure
+                    if num_name in measure_to_model:
+                        _, measure_id = measure_to_model[num_name]
+                        yield ExtractedRelationship(
+                            source_id=metric_id,
+                            target_id=measure_id,
+                            type=RelationshipType.USES_MEASURE,
+                            properties={"role": "numerator"},
+                        )
+                    else:
+                        num_metric_id = f"dbt_metric:{self.config.project_name}.{num_name}"
+                        yield ExtractedRelationship(
+                            source_id=metric_id,
+                            target_id=num_metric_id,
+                            type=RelationshipType.USES_METRIC,
+                            properties={"role": "numerator"},
+                        )
+
+                if den_name:
+                    if den_name in measure_to_model:
+                        _, measure_id = measure_to_model[den_name]
+                        yield ExtractedRelationship(
+                            source_id=metric_id,
+                            target_id=measure_id,
+                            type=RelationshipType.USES_MEASURE,
+                            properties={"role": "denominator"},
+                        )
+                    else:
+                        den_metric_id = f"dbt_metric:{self.config.project_name}.{den_name}"
+                        yield ExtractedRelationship(
+                            source_id=metric_id,
+                            target_id=den_metric_id,
+                            type=RelationshipType.USES_METRIC,
+                            properties={"role": "denominator"},
+                        )
+
+        # Link saved queries to their metrics
+        saved_queries = self._semantic_manifest.get("saved_queries", [])
+        for query in saved_queries:
+            query_name = query.get("name", "")
+            query_id = f"dbt_saved_query:{self.config.project_name}.{query_name}"
+
+            query_params = query.get("query_params", {})
+            for metric_name in query_params.get("metrics", []):
+                metric_id = f"dbt_metric:{self.config.project_name}.{metric_name}"
+                yield ExtractedRelationship(
+                    source_id=query_id,
+                    target_id=metric_id,
+                    type=RelationshipType.USES_METRIC,
+                )
 
     def _extract_columns(self) -> Iterator[ExtractedEntity]:
         """

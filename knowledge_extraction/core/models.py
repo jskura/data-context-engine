@@ -51,6 +51,14 @@ class EntityType(str, Enum):
     DBT_MACRO = "dbt_macro"
     DBT_EXPOSURE = "dbt_exposure"
 
+    # Semantic Layer: dbt MetricFlow entities (dbt 1.6+)
+    # These form the business-facing analytics layer
+    DBT_SEMANTIC_MODEL = "dbt_semantic_model"  # Container for dimensions/measures/entities
+    DBT_METRIC = "dbt_metric"  # Business metric (simple, derived, cumulative, ratio)
+    DBT_DIMENSION = "dbt_dimension"  # Categorical or time dimension for grouping
+    DBT_MEASURE = "dbt_measure"  # Aggregatable numeric value
+    DBT_SAVED_QUERY = "dbt_saved_query"  # Pre-built query combining metrics/dimensions
+
     # Transformation Layer: Dataform entities
     DATAFORM_REPOSITORY = "dataform_repository"
     DATAFORM_WORKFLOW = "dataform_workflow"
@@ -156,6 +164,16 @@ class RelationshipType(str, Enum):
     # Example: revenue_column HAS_ASSERTION not_null_assertion
     HAS_QUALITY_METRIC = "HAS_QUALITY_METRIC"  # Column → Quality Metric
     HAS_POLICY = "HAS_POLICY"  # Column/Table → Policy (access control, masking)
+
+    # Semantic Layer: dbt MetricFlow relationships
+    HAS_DIMENSION = "HAS_DIMENSION"  # SemanticModel → Dimension
+    HAS_MEASURE = "HAS_MEASURE"  # SemanticModel → Measure
+    HAS_ENTITY = "HAS_ENTITY"  # SemanticModel → Entity (join key)
+    USES_MEASURE = "USES_MEASURE"  # Metric → Measure (metric calculation)
+    USES_METRIC = "USES_METRIC"  # Metric → Metric (derived metrics)
+    BASED_ON = "BASED_ON"  # SemanticModel → dbt_model (source model)
+    GROUPS_BY = "GROUPS_BY"  # Metric → Dimension (valid dimensions for metric)
+    FILTERS_BY = "FILTERS_BY"  # Metric/Query → Dimension (filter dimensions)
 
     # Execution: Process relationships
     EXECUTES = "EXECUTES"  # Job → Query

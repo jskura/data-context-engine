@@ -1,0 +1,389 @@
+version: 2
+
+metrics:
+  # ==========================================================================
+  # FINANCIAL METRICS - Core SaaS unit economics
+  # ==========================================================================
+
+  # Simple Metrics: Direct measure aggregations
+  - name: total_mrr
+    label: Total MRR
+    description: |
+      Total Monthly Recurring Revenue across all active subscriptions.
+      Primary metric for tracking SaaS business health.
+    type: simple
+    type_params:
+      measure: mrr_amount
+    config:
+      group: finance
+      meta:
+        tier: 1
+        owner: finance_team
+
+  - name: total_arr
+    label: Total ARR
+    description: Annual Recurring Revenue (MRR × 12)
+    type: simple
+    type_params:
+      measure: arr_amount
+    config:
+      group: finance
+
+  - name: new_mrr
+    label: New MRR
+    description: MRR from newly acquired customers
+    type: simple
+    type_params:
+      measure: new_mrr
+    filter:
+      - "{{ Dimension('mrr__mrr_type') }} = 'new'"
+    config:
+      group: finance
+
+  - name: expansion_mrr
+    label: Expansion MRR
+    description: MRR growth from existing customers (upgrades, add-ons)
+    type: simple
+    type_params:
+      measure: expansion_mrr
+    config:
+      group: finance
+
+  - name: churned_mrr
+    label: Churned MRR
+    description: MRR lost from customer cancellations
+    type: simple
+    type_params:
+      measure: churned_mrr
+    config:
+      group: finance
+
+  # Derived Metrics: Calculations using other metrics
+  - name: net_new_mrr
+    label: Net New MRR
+    description: |
+      Net change in MRR = New + Expansion + Reactivation - Churn - Contraction.
+      Positive value indicates growth.
+    type: derived
+    type_params:
+      expr: new_mrr + expansion_mrr + reactivation_mrr - churned_mrr - contraction_mrr
+      metrics:
+        - name: new_mrr
+        - name: expansion_mrr
+        - name: churned_mrr
+          offset_window: 1 month
+        - name: contraction_mrr
+          alias: contraction_mrr
+        - name: reactivation_mrr
+    config:
+      group: finance
+
+  - name: net_revenue_retention
+    label: Net Revenue Retention (NRR)
+    description: |
+      Percentage of revenue retained from existing customers including expansion.
+      NRR > 100% indicates growth from existing customers.
+      Formula: (Starting MRR + Expansion - Contraction - Churn) / Starting MRR
+    type: derived
+    type_params:
+      expr: "(starting_mrr + expansion_mrr - contraction_mrr - churned_mrr) / NULLIF(starting_mrr, 0)"
+      metrics:
+        - name: starting_mrr
+        - name: expansion_mrr
+        - name: contraction_mrr
+        - name: churned_mrr
+    config:
+      group: finance
+      meta:
+        tier: 1
+        target: "> 110%"
+
+  - name: gross_revenue_retention
+    label: Gross Revenue Retention (GRR)
+    description: |
+      Percentage of revenue retained excluding expansion.
+      Max is 100%. Below 85% is concerning.
+      Formula: (Starting MRR - Contraction - Churn) / Starting MRR
+    type: derived
+    type_params:
+      expr: "(starting_mrr - contraction_mrr - churned_mrr) / NULLIF(starting_mrr, 0)"
+      metrics:
+        - name: starting_mrr
+        - name: contraction_mrr
+        - name: churned_mrr
+    config:
+      group: finance
+
+  # Ratio Metrics: Division of two measures
+  - name: revenue_churn_rate
+    label: Revenue Churn Rate
+    description: Percentage of MRR lost to churn in the period
+    type: ratio
+    type_params:
+      numerator:
+        name: churned_mrr
+        filter:
+          - "{{ Dimension('mrr__mrr_type') }} = 'churn'"
+      denominator:
+        name: total_mrr
+        offset_window: 1 month
+    config:
+      group: finance
+      meta:
+        target: "< 2%"
+
+  - name: logo_churn_rate
+    label: Logo Churn Rate
+    description: Percentage of customers who churned in the period
+    type: ratio
+    type_params:
+      numerator:
+        name: churned_customer_count
+      denominator:
+        name: total_customers
+        offset_window: 1 month
+    config:
+      group: finance
+
+  - name: average_revenue_per_customer
+    label: ARPC (Average Revenue Per Customer)
+    description: Average MRR per customer
+    type: ratio
+    type_params:
+      numerator:
+        name: total_mrr
+      denominator:
+        name: total_customers
+    config:
+      group: finance
+
+
+  # ==========================================================================
+  # CUSTOMER METRICS - Growth and retention
+  # ==========================================================================
+
+  - name: total_customers
+    label: Total Customers
+    description: Count of unique paying customers
+    type: simple
+    type_params:
+      measure: customer_count
+    filter:
+      - "{{ Dimension('customers__is_active') }} = 'Yes'"
+    config:
+      group: customers
+
+  - name: new_customers
+    label: New Customers
+    description: Count of customers acquired in the period
+    type: simple
+    type_params:
+      measure: customer_count
+    filter:
+      - "{{ Dimension('customers__lifecycle_stage') }} = 'new'"
+    config:
+      group: customers
+
+  - name: churned_customers
+    label: Churned Customers
+    description: Count of customers who cancelled in the period
+    type: simple
+    type_params:
+      measure: customer_count
+    filter:
+      - "{{ Dimension('customers__lifecycle_stage') }} = 'churned'"
+    config:
+      group: customers
+
+  - name: at_risk_customers
+    label: At-Risk Customers
+    description: Customers with low health scores who may churn
+    type: simple
+    type_params:
+      measure: at_risk_customer_count
+    config:
+      group: customers
+
+  - name: average_customer_health_score
+    label: Average Health Score
+    description: Average health score across all customers (0-100)
+    type: simple
+    type_params:
+      measure: health_score
+    config:
+      group: customers
+
+  # Cumulative Metrics: Running totals over time
+  - name: cumulative_customers
+    label: Cumulative Customers (All-Time)
+    description: Total customers acquired since inception
+    type: cumulative
+    type_params:
+      measure: customer_count
+      cumulative_type_params:
+        grain_to_date: true
+    config:
+      group: customers
+
+
+  # ==========================================================================
+  # PRODUCT METRICS - Usage and engagement
+  # ==========================================================================
+
+  - name: daily_active_users
+    label: DAU (Daily Active Users)
+    description: Count of unique users active on a given day
+    type: simple
+    type_params:
+      measure: daily_active_users
+    config:
+      group: product
+
+  - name: weekly_active_users
+    label: WAU (Weekly Active Users)
+    description: Count of unique users active in the last 7 days
+    type: cumulative
+    type_params:
+      measure: daily_active_users
+      cumulative_type_params:
+        window: 7 days
+    config:
+      group: product
+
+  - name: monthly_active_users
+    label: MAU (Monthly Active Users)
+    description: Count of unique users active in the last 30 days
+    type: cumulative
+    type_params:
+      measure: daily_active_users
+      cumulative_type_params:
+        window: 30 days
+    config:
+      group: product
+
+  - name: dau_mau_ratio
+    label: DAU/MAU Ratio (Stickiness)
+    description: |
+      Product stickiness ratio. Higher is better.
+      - > 50%: Highly engaged (daily habit)
+      - 20-50%: Good engagement
+      - < 20%: Low engagement
+    type: ratio
+    type_params:
+      numerator:
+        name: daily_active_users
+      denominator:
+        name: monthly_active_users
+    config:
+      group: product
+      meta:
+        target: "> 25%"
+
+  - name: average_session_duration_minutes
+    label: Avg Session Duration (min)
+    description: Average time users spend per session
+    type: derived
+    type_params:
+      expr: average_session_duration / 60
+      metrics:
+        - name: average_session_duration
+    config:
+      group: product
+
+  - name: feature_adoption_rate
+    label: Feature Adoption Rate
+    description: Percentage of customers using key features
+    type: simple
+    type_params:
+      measure: adoption_rate
+    config:
+      group: product
+
+
+  # ==========================================================================
+  # UNIT ECONOMICS - LTV, CAC, Payback
+  # ==========================================================================
+
+  - name: customer_lifetime_value
+    label: Customer Lifetime Value (LTV)
+    description: |
+      Predicted total revenue from a customer over their lifetime.
+      Formula: ARPC / Revenue Churn Rate
+    type: derived
+    type_params:
+      expr: arpc / NULLIF(revenue_churn_rate, 0)
+      metrics:
+        - name: average_revenue_per_customer
+          alias: arpc
+        - name: revenue_churn_rate
+    config:
+      group: finance
+      meta:
+        tier: 1
+
+  - name: ltv_cac_ratio
+    label: LTV:CAC Ratio
+    description: |
+      Ratio of customer lifetime value to acquisition cost.
+      - > 3:1: Healthy unit economics
+      - 1-3:1: Needs improvement
+      - < 1:1: Losing money on customers
+    type: ratio
+    type_params:
+      numerator:
+        name: customer_lifetime_value
+      denominator:
+        name: customer_acquisition_cost
+    config:
+      group: finance
+      meta:
+        tier: 1
+        target: "> 3"
+
+
+# ==========================================================================
+# SAVED QUERIES - Pre-built analysis queries
+# ==========================================================================
+saved_queries:
+  - name: executive_dashboard
+    description: Key metrics for executive leadership
+    label: Executive Dashboard
+    query_params:
+      metrics:
+        - total_arr
+        - net_revenue_retention
+        - total_customers
+        - logo_churn_rate
+        - average_customer_health_score
+      group_by:
+        - TimeDimension('mrr__date_month', 'month')
+        - Dimension('customers__segment')
+      where:
+        - "{{ TimeDimension('mrr__date_month', 'month') }} >= '2024-01-01'"
+
+  - name: product_engagement
+    description: Product usage and engagement metrics
+    label: Product Engagement Report
+    query_params:
+      metrics:
+        - daily_active_users
+        - weekly_active_users
+        - monthly_active_users
+        - dau_mau_ratio
+        - feature_adoption_rate
+      group_by:
+        - TimeDimension('user_activity__activity_date', 'day')
+
+  - name: revenue_waterfall
+    description: MRR movement analysis (new, expansion, churn)
+    label: Revenue Waterfall
+    query_params:
+      metrics:
+        - total_mrr
+        - new_mrr
+        - expansion_mrr
+        - churned_mrr
+        - net_new_mrr
+      group_by:
+        - TimeDimension('mrr__date_month', 'month')
+        - Dimension('mrr__customer_segment')

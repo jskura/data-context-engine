@@ -42,9 +42,13 @@ ENTITY_TYPE_TO_LAYER: Dict[str, Layer] = {
     "glossary_category": Layer.BUSINESS,
     "glossary_term": Layer.BUSINESS,
 
-    # Semantic Layer: Metrics and exposures (business-facing analytics)
+    # Semantic Layer: Metrics, dimensions, and semantic models (business-facing analytics)
     "dbt_exposure": Layer.SEMANTIC,
-    "dbt_metric": Layer.SEMANTIC,  # Future: when dbt metrics are added
+    "dbt_metric": Layer.SEMANTIC,  # Business metrics (simple, derived, cumulative, ratio)
+    "dbt_semantic_model": Layer.SEMANTIC,  # Container for dimensions/measures
+    "dbt_dimension": Layer.SEMANTIC,  # Categorical or time dimension
+    "dbt_measure": Layer.SEMANTIC,  # Aggregatable numeric value
+    "dbt_saved_query": Layer.SEMANTIC,  # Pre-built metric queries
 
     # Logical Layer: dbt transformation entities
     "dbt_model": Layer.LOGICAL,
