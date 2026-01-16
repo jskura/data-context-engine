@@ -6,6 +6,87 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Status: Alpha](https://img.shields.io/badge/status-alpha-orange.svg)]()
 
+---
+
+## Executive Summary
+
+### What This System Does
+
+Data Context Engine extracts metadata from your data infrastructure (BigQuery, dbt, Dataplex), builds a knowledge graph of relationships between assets, and provides APIs to query and explore that graph. The system supports natural language interfaces for both querying data and exploring metadata.
+
+### Implemented Capabilities
+
+| Capability | Description | Status |
+|------------|-------------|--------|
+| **Metadata Extraction** | Extracts schemas, tables, columns, lineage from 6 source types | Operational |
+| **Knowledge Graph** | Neo4j-based graph with entity resolution across sources | Operational |
+| **REST API** | FastAPI endpoints for graph queries, lineage, statistics | Operational |
+| **NL2SQL Pipeline** | Natural language to SQL with 5-stage pipeline (parse → traverse → context → generate → validate) | Operational |
+| **Talk to My Data** | Conversational interface for querying actual data via natural language | Operational |
+| **Talk to My Data Model** | Conversational interface for exploring metadata, schemas, and lineage | Operational |
+| **Browser UI** | Interactive graph visualization with lineage, similarity, and layer views | Operational |
+
+### Supported Data Sources
+
+| Source | What's Extracted |
+|--------|------------------|
+| **BigQuery** | Datasets, tables, views, columns, data types, descriptions |
+| **dbt** | Models, sources, tests, macros, column lineage, documentation |
+| **Dataplex Catalog** | Entry groups, entries, aspects, tags |
+| **Dataplex Glossary** | Business terms, categories, synonyms, definitions |
+| **Dataplex Lineage** | Process-level data lineage from GCP |
+| **Dataform** | SQLX models, assertions, dependencies |
+
+### Key Technical Facts
+
+- **~29,000 lines** of Python code
+- **821+ tests** with comprehensive coverage
+- **6 extraction plugins** with plugin architecture for extension
+- **Entity resolution** identifies same assets across different sources (e.g., BigQuery table referenced in dbt)
+- **Relationship discovery** finds implicit connections (SIMILAR_TO, USED_WITH) beyond explicit lineage
+- **NL2SQL uses Google Gemini** with multi-turn refinement (draft → critique → refine)
+- **Confidence scoring** on all recommendations and generated queries
+
+### Architecture Layers
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│  Conversational Interfaces                                           │
+│  Talk to My Data (SQL queries) │ Talk to My Data Model (metadata)   │
+└─────────────────────────────────────────────────────────────────────┘
+                                   │
+┌─────────────────────────────────────────────────────────────────────┐
+│  NL2SQL Pipeline                                                     │
+│  Parse → Traverse → Context → Generate (Gemini) → Validate (BQ)     │
+└─────────────────────────────────────────────────────────────────────┘
+                                   │
+┌─────────────────────────────────────────────────────────────────────┐
+│  Knowledge Graph (Neo4j)                                             │
+│  Entities │ Relationships │ Entity Resolution │ Relationship Discovery│
+└─────────────────────────────────────────────────────────────────────┘
+                                   │
+┌─────────────────────────────────────────────────────────────────────┐
+│  Extraction Plugins                                                  │
+│  BigQuery │ dbt │ Dataplex (Catalog/Glossary/Lineage) │ Dataform    │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+### Current Development Focus
+
+- Extractor security hardening (Phase 18)
+- Graph analytics and optimization (centrality metrics, community detection)
+- Usage-based lineage strength scoring
+- Additional extraction plugins (Looker, Tableau, Airflow planned)
+
+### Limitations
+
+- Requires GCP credentials for BigQuery/Dataplex extractors
+- Neo4j is the only supported graph database (ArangoDB, PostgreSQL planned)
+- NL2SQL accuracy depends on quality of extracted metadata and business glossary
+- Large graphs (1M+ nodes) may require performance tuning
+
+---
+
 ## Overview
 
 Data Context Engine connects to your data sources—BigQuery, dbt projects, Dataplex catalogs, and more—extracts meaningful metadata and relationships, and builds an explorable knowledge graph. Unlike static data catalogs, this platform creates a **living, interconnected web** of your data assets that grows smarter with every interaction.
@@ -19,19 +100,20 @@ Data Context Engine connects to your data sources—BigQuery, dbt projects, Data
 
 ## Current Status
 
-**Alpha** - Core architecture implemented with working extractors and graph storage.
+**Alpha** - Core platform operational with 6 extractors, graph storage, and conversational interfaces.
 
-| Component | Status |
-|-----------|--------|
-| Plugin Architecture | ✅ Complete |
-| BigQuery Extractor | ✅ Complete |
-| dbt Extractor | ✅ Complete |
-| Dataplex Extractor | ✅ Complete |
-| Entity Resolution Engine | ✅ Complete |
-| Relationship Discovery | ✅ Complete |
-| Neo4j Storage | ✅ Complete |
-| REST/GraphQL API | ✅ Complete |
-| CLI Tools | ✅ Complete |
+| Component | Status | Notes |
+|-----------|--------|-------|
+| **Core Platform** | ✅ Complete | Plugin architecture, Neo4j storage, REST API |
+| **Extractors** | ✅ Complete | BigQuery, dbt, Dataform, Dataplex (Catalog/Glossary/Lineage) |
+| **Entity Resolution** | ✅ Complete | Cross-source deduplication with SAME_AS relationships |
+| **Relationship Discovery** | ✅ Complete | Implicit relationships (SIMILAR_TO, USED_WITH) |
+| **NL2SQL Pipeline** | ✅ Complete | 5-stage pipeline with confidence scoring |
+| **Talk to My Data** | ✅ Complete | Conversational data querying with memory |
+| **Talk to My Data Model** | ✅ Complete | Metadata exploration interface |
+| **Browser UI** | ✅ Complete | Graph visualization, lineage, similarity views |
+| **Extractor Security** | ⚠️ Planned | Phase 18 - security hardening |
+| **Graph Analytics** | ⚠️ Planned | Centrality metrics, community detection |
 
 ## Quick Start
 
@@ -380,10 +462,14 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## Roadmap
 
-See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for the detailed development roadmap.
+See [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for the detailed development roadmap.
 
-**Near-term priorities:**
+**Current priorities:**
+- Extractor security hardening (Phase 18)
+- Graph analytics (centrality metrics, community detection)
+- Usage-based lineage strength scoring
+
+**Planned:**
 - Additional storage backends (ArangoDB, PostgreSQL)
 - More extraction plugins (Looker, Tableau, Airflow)
-- Enhanced relationship discovery algorithms
-- Performance optimization for large graphs
+- Performance optimization for large graphs (1M+ nodes)
