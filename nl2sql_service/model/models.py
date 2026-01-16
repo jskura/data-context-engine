@@ -358,6 +358,10 @@ class GraphResult(BaseModel):
     # Freshness warning
     freshness_warning: Optional[str] = None
 
+    # Clarification (if disambiguation needed)
+    clarification: Optional["ModelClarification"] = None
+    needs_clarification: bool = False
+
     # Popular questions about these entities
     popular_questions: List[str] = Field(default_factory=list)
 

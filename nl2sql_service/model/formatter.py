@@ -160,6 +160,13 @@ class ResponseFormatter:
         formatter = formatters.get(intent.intent, self._format_generic)
         content, technical = formatter(graph_result, intent)
 
+        # Add freshness warnings if data is stale
+        freshness_warning = self._check_freshness(graph_result.entities)
+        if freshness_warning:
+            content = content + f"\n\n⚠️ {freshness_warning}"
+            # Also set on graph_result for API consumers
+            graph_result.freshness_warning = freshness_warning
+
         # Generate suggestions
         suggestions = self._generate_suggestions(intent, graph_result)
 
@@ -383,39 +390,110 @@ class ResponseFormatter:
         result: GraphResult,
         intent: ParsedIntent
     ) -> tuple[str, str]:
-        """Format impact analysis results."""
+        """
+        Format impact analysis results with governance info.
+
+        Per TDD Section 4.5:
+        - Show downstream dependency tree
+        - Include governance tags (PII, retention, compliance)
+        - Show HIGH IMPACT warning for widely-referenced assets
+        - Show ownership information
+        """
         if not result.entities:
             return "No downstream dependencies found.", ""
 
         entity_name = intent.entities[0].name if intent.entities else "entity"
 
+        # Separate source entity from dependents
+        # First entity is the source, rest are dependents
+        source_entity = result.entities[0] if result.entities else None
+        dependents = result.entities[1:] if len(result.entities) > 1 else []
+
         # Count by type
         by_type: Dict[EntityType, int] = {}
-        for entity in result.entities:
+        for entity in dependents:
             by_type[entity.type] = by_type.get(entity.type, 0) + 1
+
+        # Count governance-related items
+        pii_entities = [e for e in dependents if "PII" in e.tags]
+        sensitive_entities = [e for e in dependents
+                             if any(t.lower() in ["sensitive", "confidential"] for t in e.tags)]
+        entities_with_owners = [e for e in dependents if e.owner]
+
+        # Get unique owners affected
+        owners = set(e.owner for e in entities_with_owners if e.owner)
 
         lines = [f"Impact analysis for `{entity_name}`:"]
         lines.append("")
-        lines.append(f"**{len(result.entities)} downstream dependents would be affected:**")
+
+        # HIGH IMPACT warning per TDD
+        dependent_count = len(dependents)
+        if dependent_count >= 10:
+            lines.append(f"⚠️ **HIGH IMPACT**: This asset is referenced by {dependent_count} downstream assets.")
+            lines.append("")
+        elif dependent_count >= 5:
+            lines.append(f"⚠️ **MEDIUM IMPACT**: {dependent_count} downstream assets would be affected.")
+            lines.append("")
+
+        # Show source entity tags if any
+        if source_entity and source_entity.tags:
+            lines.append(f"**Source governance tags:** {', '.join(source_entity.tags)}")
+            lines.append("")
+
+        lines.append(f"**{dependent_count} downstream dependents would be affected:**")
         lines.append("")
 
         # Summary by type
         for entity_type, count in by_type.items():
-            lines.append(f"- {entity_type.value.title()}s: {count}")
+            type_name = entity_type.value.title() if hasattr(entity_type, 'value') else str(entity_type).title()
+            lines.append(f"- {type_name}s: {count}")
         lines.append("")
 
-        # List dependents
+        # Governance summary - PER TDD: "Governance tags (PII, retention, compliance)"
+        if pii_entities or sensitive_entities or owners:
+            lines.append("**Governance impact:**")
+            if pii_entities:
+                lines.append(f"- ⚠️ **{len(pii_entities)}** entities contain **PII** data")
+            if sensitive_entities:
+                lines.append(f"- ⚠️ **{len(sensitive_entities)}** entities marked **sensitive/confidential**")
+            if owners:
+                lines.append(f"- {len(owners)} team(s) affected: {', '.join(sorted(owners))}")
+            lines.append("")
+
+        # List dependents with governance info
         lines.append("**Dependents:**")
-        for entity in result.entities[:15]:
+        for entity in dependents[:15]:
             citation = self._format_citation(entity.citations)
             owner = f" (owner: {entity.owner})" if entity.owner else ""
-            lines.append(f"- `{entity.name}`{owner} {citation}")
 
-        if len(result.entities) > 15:
-            lines.append(f"... and {len(result.entities) - 15} more")
+            # Show governance tags inline
+            gov_tags = ""
+            if entity.tags:
+                important_tags = [t for t in entity.tags
+                                  if t.upper() in ["PII", "SENSITIVE", "CONFIDENTIAL", "GDPR", "SOX"]]
+                if important_tags:
+                    gov_tags = f" [{', '.join(important_tags)}]"
+
+            lines.append(f"- `{entity.name}`{owner}{gov_tags} {citation}")
+
+        if len(dependents) > 15:
+            lines.append(f"... and {len(dependents) - 15} more")
 
         content = "\n".join(lines)
-        technical = ""
+
+        # Technical details
+        technical_lines = []
+        if pii_entities:
+            technical_lines.append("**PII-containing entities:**")
+            for e in pii_entities[:10]:
+                technical_lines.append(f"- {e.name}: {', '.join(e.tags)}")
+        if sensitive_entities:
+            technical_lines.append("")
+            technical_lines.append("**Sensitive entities:**")
+            for e in sensitive_entities[:10]:
+                technical_lines.append(f"- {e.name}: {', '.join(e.tags)}")
+
+        technical = "\n".join(technical_lines) if technical_lines else ""
 
         return content, technical
 
@@ -626,6 +704,77 @@ class ResponseFormatter:
                 suggestions.append(template)
 
         return suggestions[:3]  # Always max 3
+
+    def _check_freshness(self, entities: List[EntityDetails]) -> Optional[str]:
+        """
+        Check entity freshness and return warning if stale.
+
+        Per TDD: "raw_salesforce.accounts was last extracted 6 hours ago."
+
+        Args:
+            entities: List of entities to check
+
+        Returns:
+            Warning string if any entity is stale (>24h), None otherwise
+        """
+        from datetime import datetime, timezone
+
+        if not entities:
+            return None
+
+        stale_entities = []
+        STALE_THRESHOLD_HOURS = 24  # Warn if older than 24 hours
+
+        for entity in entities:
+            if not entity.last_extracted:
+                continue
+
+            # Parse the timestamp
+            try:
+                if isinstance(entity.last_extracted, datetime):
+                    extracted_at = entity.last_extracted
+                elif isinstance(entity.last_extracted, str):
+                    # Handle ISO format string
+                    extracted_at = datetime.fromisoformat(
+                        entity.last_extracted.replace('Z', '+00:00')
+                    )
+                else:
+                    continue
+
+                # Make timezone-aware for comparison
+                if extracted_at.tzinfo is None:
+                    extracted_at = extracted_at.replace(tzinfo=timezone.utc)
+
+                now = datetime.now(timezone.utc)
+                hours_ago = (now - extracted_at).total_seconds() / 3600
+
+                if hours_ago > STALE_THRESHOLD_HOURS:
+                    stale_entities.append((entity.name, hours_ago))
+
+            except (ValueError, TypeError) as e:
+                self._logger.debug(f"Could not parse timestamp for {entity.name}: {e}")
+                continue
+
+        if not stale_entities:
+            return None
+
+        # Build warning message
+        if len(stale_entities) == 1:
+            name, hours = stale_entities[0]
+            if hours >= 48:
+                days = int(hours / 24)
+                return f"`{name}` was last extracted {days} days ago."
+            else:
+                return f"`{name}` was last extracted {int(hours)} hours ago."
+        else:
+            # Multiple stale entities
+            oldest = max(stale_entities, key=lambda x: x[1])
+            name, hours = oldest
+            if hours >= 48:
+                days = int(hours / 24)
+                return f"{len(stale_entities)} entities have stale metadata. Oldest: `{name}` ({days} days ago)."
+            else:
+                return f"{len(stale_entities)} entities have stale metadata. Oldest: `{name}` ({int(hours)}h ago)."
 
     def _generate_related_insights(self, result: GraphResult) -> List[str]:
         """Generate related insights (shown at end of response)."""

@@ -95,6 +95,22 @@ from .learning import (
     initialize_model_learning_manager,
 )
 
+# Visualizer (Phase 19.2)
+from .visualizer import (
+    LineageVisualizer,
+    VisualizationData,
+    get_visualizer,
+    format_lineage_for_visualization,
+)
+
+# Rate Limiter
+from .rate_limiter import (
+    ModelChatRateLimiter,
+    RateLimitConfig,
+    get_rate_limiter,
+    reset_rate_limiter,
+)
+
 __all__ = [
     # Enums
     "ModelMessageRole",
@@ -147,4 +163,14 @@ __all__ = [
     "ModelLearningManager",
     "get_model_learning_manager",
     "initialize_model_learning_manager",
+    # Visualizer
+    "LineageVisualizer",
+    "VisualizationData",
+    "get_visualizer",
+    "format_lineage_for_visualization",
+    # Rate Limiter
+    "ModelChatRateLimiter",
+    "RateLimitConfig",
+    "get_rate_limiter",
+    "reset_rate_limiter",
 ]

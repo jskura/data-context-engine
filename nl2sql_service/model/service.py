@@ -33,7 +33,10 @@ from .models import (
     GraphResult,
     GraphVisualization,
     EntityDetails,
+    EntityType,
     ParsedIntent,
+    ModelClarification,
+    ModelClarificationOption,
 )
 from .parser import QuestionParser
 from .traverser import GraphTraverser
@@ -139,6 +142,13 @@ class ModelChatService:
 
             # Execute graph traversal
             graph_result = await self._execute_traversal(intent, request)
+
+            # Check if clarification is needed (multiple entities matched)
+            if graph_result.needs_clarification and graph_result.clarification:
+                # Return clarification response instead of proceeding
+                return self._create_clarification_response(
+                    request, graph_result.clarification, intent
+                )
 
             # Format response
             content, technical, suggestions, related = self._formatter.format_response(
@@ -359,10 +369,13 @@ class ModelChatService:
 
         entity_ref = intent.entities[0]
 
-        # Try to resolve entity by name
-        entity = await self._traverser.get_entity_by_name(entity_ref.name)
+        # Try to resolve entity with disambiguation check
+        entity, clarification = await self._resolve_entity_with_disambiguation(
+            entity_ref.name, intent
+        )
+
         if not entity:
-            # Try direct ID lookup
+            # Try direct ID lookup as fallback
             entity = await self._traverser.get_entity_by_id(entity_ref.name)
 
         if not entity:
@@ -375,7 +388,7 @@ class ModelChatService:
             direction=direction
         )
 
-        return GraphResult(
+        result = GraphResult(
             intent=intent.intent,
             entities=[entity],
             entity_count=1,
@@ -383,13 +396,24 @@ class ModelChatService:
             visualization=lineage.visualization or GraphVisualization()
         )
 
+        # Include clarification if entity was ambiguous
+        if clarification:
+            result.clarification = clarification
+            result.needs_clarification = True
+
+        return result
+
     async def _execute_relationship_query(self, intent: ParsedIntent) -> GraphResult:
         """Execute relationship discovery."""
         if not intent.entities:
             return GraphResult(intent=intent.intent)
 
         entity_ref = intent.entities[0]
-        entity = await self._traverser.get_entity_by_name(entity_ref.name)
+
+        # Resolve with disambiguation
+        entity, clarification = await self._resolve_entity_with_disambiguation(
+            entity_ref.name, intent
+        )
 
         if not entity:
             return GraphResult(intent=intent.intent)
@@ -405,12 +429,19 @@ class ModelChatService:
                 type=entity_ref.type
             ))
 
-        return GraphResult(
+        result = GraphResult(
             intent=intent.intent,
             entities=related_entities,
             entity_count=len(related_entities),
             visualization=visualization
         )
+
+        # Include clarification if entity was ambiguous
+        if clarification:
+            result.clarification = clarification
+            result.needs_clarification = True
+
+        return result
 
     async def _execute_comparison(self, intent: ParsedIntent) -> GraphResult:
         """Execute entity comparison with column-level details."""
@@ -540,12 +571,24 @@ class ModelChatService:
         )
 
     async def _execute_impact_analysis(self, intent: ParsedIntent) -> GraphResult:
-        """Execute impact analysis (downstream dependents)."""
+        """
+        Execute impact analysis (downstream dependents) with governance info.
+
+        Per TDD Section 2.2.5:
+        - Downstream dependency discovery (from graph)
+        - Ownership information
+        - Governance tags (PII, retention, compliance)
+        - Change impact assessment
+        """
         if not intent.entities:
             return GraphResult(intent=intent.intent)
 
         entity_ref = intent.entities[0]
-        entity = await self._traverser.get_entity_by_name(entity_ref.name)
+
+        # Resolve with disambiguation
+        entity, clarification = await self._resolve_entity_with_disambiguation(
+            entity_ref.name, intent
+        )
 
         if not entity:
             return GraphResult(intent=intent.intent)
@@ -558,20 +601,72 @@ class ModelChatService:
 
         # Convert lineage steps to entity list
         dependent_entities = []
+        entity_ids = []
         for step in lineage.steps:
             if step.entity_id != entity.id:
+                entity_ids.append(step.entity_id)
                 dependent_entities.append(EntityDetails(
                     id=step.entity_id,
                     name=step.entity_name,
                     type=step.entity_type
                 ))
 
-        return GraphResult(
+        # Get governance info for all downstream entities
+        # Per TDD: "Governance tags (PII, retention, compliance)"
+        if entity_ids:
+            governance_info = await self._traverser.get_governance_info(entity_ids)
+
+            # Enrich entities with governance data
+            for ent in dependent_entities:
+                gov = governance_info.get(ent.id, {})
+                ent.tags = gov.get("tags", [])
+                ent.owner = gov.get("owner")
+
+        # Also get governance info for the source entity
+        source_gov = await self._traverser.get_governance_info([entity.id])
+        source_gov_info = source_gov.get(entity.id, {})
+        entity.tags = source_gov_info.get("tags", [])
+        entity.owner = source_gov_info.get("owner")
+
+        # Build impact assessment
+        # Count affected entities by type
+        from collections import Counter
+        type_counts = Counter(e.type.value if hasattr(e.type, 'value') else str(e.type)
+                              for e in dependent_entities)
+
+        # Count entities with governance tags
+        pii_count = sum(1 for e in dependent_entities if "PII" in e.tags)
+        sensitive_count = sum(1 for e in dependent_entities
+                              if any(t in e.tags for t in ["sensitive", "SENSITIVE", "confidential"]))
+
+        # Build citations for governance
+        from .models import Citation
+        citations = []
+        if source_gov_info.get("tags"):
+            citations.append(Citation(
+                text=f"Source entity has tags: {', '.join(source_gov_info['tags'])}",
+                source="graph"
+            ))
+        if pii_count > 0:
+            citations.append(Citation(
+                text=f"{pii_count} downstream entities contain PII data",
+                source="graph"
+            ))
+
+        result = GraphResult(
             intent=intent.intent,
-            entities=dependent_entities,
+            entities=[entity] + dependent_entities,  # Include source entity first
             entity_count=len(dependent_entities),
-            visualization=lineage.visualization or GraphVisualization()
+            visualization=lineage.visualization or GraphVisualization(),
+            citations=citations
         )
+
+        # Include clarification if entity was ambiguous
+        if clarification:
+            result.clarification = clarification
+            result.needs_clarification = True
+
+        return result
 
     async def _execute_definition_lookup(self, intent: ParsedIntent) -> GraphResult:
         """Execute definition/glossary lookup."""
@@ -632,21 +727,103 @@ class ModelChatService:
         )
 
     async def _execute_column_context(self, intent: ParsedIntent) -> GraphResult:
-        """Execute full column context lookup."""
+        """
+        Execute full column context lookup.
+
+        Per TDD: "Full column context (siblings, types, stats)"
+        """
         if not intent.entities:
             return GraphResult(intent=intent.intent)
 
         entity_ref = intent.entities[0]
-        entity = await self._traverser.get_entity_by_name(entity_ref.name)
+
+        # Resolve with disambiguation
+        entity, clarification = await self._resolve_entity_with_disambiguation(
+            entity_ref.name, intent
+        )
 
         if not entity:
             return GraphResult(intent=intent.intent)
 
-        return GraphResult(
+        # Get full column context (parent table, siblings, stats)
+        column_context = await self._traverser.get_column_context(entity.id)
+
+        # Enrich entity with column context
+        if column_context and not column_context.get("error"):
+            # Add parent table info
+            parent = column_context.get("parent_table")
+            if parent:
+                entity.dataset = parent.get("name")  # Use dataset field for parent table
+
+            # Add sibling columns to entity
+            siblings = column_context.get("sibling_columns", [])
+            if siblings:
+                entity.columns = [s.get("name") for s in siblings[:10]]
+
+        # Build visualization showing column in context of table
+        visualization = GraphVisualization()
+        if column_context and column_context.get("parent_table"):
+            from .models import GraphNode, GraphEdge
+            from .traverser import NODE_COLORS
+
+            parent = column_context["parent_table"]
+            siblings = column_context.get("sibling_columns", [])
+
+            # Add parent table node
+            nodes = [GraphNode(
+                id=parent["id"],
+                label=parent["name"],
+                type=EntityType.TABLE,
+                color=NODE_COLORS.get(EntityType.TABLE, "#4CAF50")
+            )]
+
+            # Add column node (highlighted)
+            nodes.append(GraphNode(
+                id=entity.id,
+                label=entity.name,
+                type=EntityType.COLUMN,
+                color=NODE_COLORS.get(EntityType.COLUMN, "#2196F3")
+            ))
+
+            # Add sibling column nodes (max 5)
+            for sib in siblings[:5]:
+                if sib.get("id"):
+                    nodes.append(GraphNode(
+                        id=sib["id"],
+                        label=sib["name"],
+                        type=EntityType.COLUMN,
+                        color="#90CAF9"  # Lighter blue for siblings
+                    ))
+
+            # Add edges from table to columns
+            edges = []
+            for node in nodes[1:]:  # Skip table node
+                edges.append(GraphEdge(
+                    source=parent["id"],
+                    target=node.id,
+                    type="HAS_COLUMN",
+                    label="HAS_COLUMN"
+                ))
+
+            visualization = GraphVisualization(
+                nodes=nodes,
+                edges=edges,
+                center_node=entity.id
+            )
+
+        result = GraphResult(
             intent=intent.intent,
             entities=[entity],
-            entity_count=1
+            entity_count=1,
+            visualization=visualization
         )
+
+        # Include clarification if entity was ambiguous
+        if clarification:
+            result.clarification = clarification
+            result.needs_clarification = True
+
+        return result
 
     async def _execute_owner_lookup(self, intent: ParsedIntent) -> GraphResult:
         """Execute owner lookup."""
@@ -663,6 +840,109 @@ class ModelChatService:
             intent=intent.intent,
             entities=[entity],
             entity_count=1
+        )
+
+    # =========================================================================
+    # Entity Disambiguation
+    # =========================================================================
+
+    async def _resolve_entity_with_disambiguation(
+        self,
+        name: str,
+        intent: ParsedIntent
+    ) -> tuple[Optional[EntityDetails], Optional[ModelClarification]]:
+        """
+        Resolve an entity by name, returning clarification if ambiguous.
+
+        Per TDD: "Did you mean: • dim_customers (table) • customer_id (column)"
+
+        Args:
+            name: Entity name to resolve
+            intent: The parsed intent (for context)
+
+        Returns:
+            Tuple of (entity, clarification). If entity is None and clarification
+            is not None, caller should return clarification to user.
+        """
+        if not self._traverser:
+            return None, None
+
+        # Find all matching entities
+        matches = await self._traverser.find_entities_by_name(name, limit=10)
+
+        if not matches:
+            return None, None
+
+        if len(matches) == 1:
+            # Single match - no disambiguation needed
+            return matches[0], None
+
+        # Multiple matches - need clarification
+        # Group by type for clearer presentation
+        by_type: Dict[str, List[EntityDetails]] = {}
+        for entity in matches:
+            type_key = entity.type.value if entity.type else "unknown"
+            by_type.setdefault(type_key, []).append(entity)
+
+        # Build clarification options
+        options = []
+        for entity in matches[:5]:  # Max 5 options
+            type_label = entity.type.value.replace("_", " ") if entity.type else "entity"
+            desc = entity.description[:50] + "..." if entity.description and len(entity.description) > 50 else entity.description
+            options.append(ModelClarificationOption(
+                id=entity.id,
+                label=f"{entity.name} ({type_label})",
+                description=desc or f"A {type_label} in {entity.dataset or 'the graph'}",
+                entity_type=entity.type
+            ))
+
+        # Build type summary for reason
+        type_summary = ", ".join([
+            f"{len(entities)} {type_name}{'s' if len(entities) > 1 else ''}"
+            for type_name, entities in by_type.items()
+        ])
+
+        clarification = ModelClarification(
+            question=f'Did you mean "{name}" as:',
+            options=options,
+            reason=f"Found {len(matches)} entities matching '{name}' ({type_summary})",
+            default_choice=matches[0].id,
+            default_reason=f"Most relevant match: {matches[0].name} ({matches[0].type.value if matches[0].type else 'entity'})"
+        )
+
+        # Return first match as default entity, but also return clarification
+        # The caller decides whether to ask for clarification or proceed with default
+        return matches[0], clarification
+
+    def _create_clarification_response(
+        self,
+        request: ModelChatRequest,
+        clarification: ModelClarification,
+        intent: ParsedIntent
+    ) -> ModelChatResponse:
+        """Create a response asking for clarification."""
+        # Build content showing options
+        lines = [clarification.question, ""]
+        for opt in clarification.options:
+            lines.append(f"• **{opt.label}**")
+            if opt.description:
+                lines.append(f"  {opt.description}")
+
+        if clarification.default_choice:
+            lines.append("")
+            lines.append(f"_Default: {clarification.default_reason}_")
+
+        message = ModelMessage(
+            role=ModelMessageRole.ASSISTANT,
+            type=ModelMessageType.CLARIFICATION,
+            content="\n".join(lines),
+            clarification=clarification
+        )
+
+        return ModelChatResponse(
+            conversation_id=request.conversation_id or self._generate_conversation_id(),
+            message=message,
+            can_query_data=False
         )
 
     # =========================================================================

@@ -341,10 +341,22 @@ Conversational interface for exploring the **data model itself** (metadata, sche
 
 #### Phase 19.2-19.5 Completed (2026-01-15)
 
-**Phase 19.2 - Lineage & Visualization:**
-- ✅ Enhanced traverser with vis.js hierarchical layout options
-- ✅ Cycle detection in lineage traversal
-- ✅ Bidirectional lineage support
+**Phase 19.2 - Lineage & Visualization (Cytoscape.js Upgrade):**
+- ✅ TDD: `docs/tdd/PHASE_19_2_LINEAGE_VISUALIZATION_TDD.md`
+- ✅ Backend: `nl2sql_service/model/visualizer.py` - Pre-computed styles for Cytoscape.js
+  - `LineageVisualizer` class with node type inference and clustering
+  - `format_lineage_for_visualization()` helper for JSON serialization
+  - Path cache pre-computation for O(1) highlight lookup
+  - Cycle detection and disconnected component counting
+- ✅ Frontend: `browser/lineage/` module
+  - `lineage-graph.js` - Cytoscape.js with WebGL, dagre layout, batched highlighting
+  - `lineage-panel.js` - Side panel component (Overview, Columns, Lineage tabs)
+  - `lineage-styles.css` - Dark glass/neon theme with CSS variables
+  - `index.js` - Public API entry point
+- ✅ Demo: `browser/demo-lineage-v2.html` - Full lineage explorer
+- ✅ Tests: `tests/unit/test_lineage_visualizer.py` - 45+ tests for visualizer
+- ✅ Performance: WebGL for 50+ nodes, haystack curves for 100+ edges, instance recycling
+- ✅ Accessibility: Keyboard navigation (arrows, Enter, Escape), ARIA roles, skip links
 
 **Phase 19.3 - Advanced Queries:**
 - ✅ Column-level entity comparison in `traverser.py`
@@ -521,6 +533,120 @@ System: Context Assembly for "What's our revenue by region?"
 - Target audience: stakeholders, new users, skeptics
 - Can be used in sales demos, onboarding, documentation
 - Low risk - read-only, uses existing capabilities
+
+---
+
+## Known Gaps & Technical Debt
+
+> **Added**: 2026-01-15 | Based on testing with populated Neo4j database
+
+### Gap 1: Cross-System Entity Resolution NOT Working 🔴
+
+**Severity**: HIGH | **Blocks**: Dense graph, intelligent recommendations
+
+**Issue**: BigQuery tables and dbt sources that reference the same data are NOT linked.
+
+| BigQuery Entity | dbt Source Entity | Status |
+|-----------------|-------------------|--------|
+| `bigquery:context-engine-demo.demo_raw.customers` | `dbt:source.demo_analytics.demo_raw.customers` | ❌ NOT LINKED |
+
+**Root Cause**: Entity Resolution (Phase 12) was implemented but matching rules don't cover BigQuery↔dbt source mapping.
+
+**Impact**:
+- Cannot traverse from physical table to dbt model
+- Lineage is fragmented by source system
+- No unified view of data assets
+
+**Fix Required**:
+- Add entity resolution rule: BigQuery table identifier matches dbt source `database.schema.identifier`
+- Create SAME_AS relationships between matched entities
+- Update confidence scoring for cross-system matches
+
+**Effort**: ~8 hours
+
+---
+
+### Gap 2: Missing Semantic/Logical Entities 🟡
+
+**Severity**: MEDIUM | **Blocks**: Business-friendly navigation
+
+**Issue**: No metrics, dimensions, or business concepts extracted.
+
+| Entity Type | Count | Status |
+|-------------|-------|--------|
+| `metric` | 0 | Not in API schema |
+| `dimension` | 0 | Not in API schema |
+| `glossary_term` | 0 | Exists in schema but none extracted |
+
+**Root Cause**:
+- dbt metrics/semantic layer not extracted
+- No Looker/Cube.js extractors
+- Glossary terms from Dataplex not populated in test data
+
+**Fix Required**:
+- Add dbt semantic layer extraction (metrics.yml, semantic_models.yml)
+- Add `metric` and `dimension` to entity type enum
+- Extract glossary terms from modern_saas_analytics project
+
+**Effort**: ~16 hours
+
+---
+
+### Gap 3: Sparse Relationships 🟡
+
+**Severity**: MEDIUM | **Blocks**: Rich context assembly
+
+**Issue**: Only **191 relationships** for **1,158 entities** (0.16 per entity). Goal was 15+ per entity.
+
+| Relationship Type | Count | Notes |
+|-------------------|-------|-------|
+| HAS_COLUMN | 33 | BigQuery only |
+| DEPENDS_ON | 105 | dbt lineage |
+| SOURCES_FROM | 27 | dbt sources |
+| CONTAINS | 6 | Dataset→Table |
+| HAS_TEST | 14 | dbt tests |
+| **SAME_AS** | **0** | ❌ Cross-system links missing |
+| **SIMILAR_TO** | **0** | ❌ Similarity not computed |
+| **USED_WITH** | **0** | ❌ Co-occurrence not computed |
+
+**Root Cause**:
+- Entity Resolution not creating SAME_AS links
+- Relationship Discovery (Phase 13) not running
+- No usage patterns (query logs) ingested
+
+**Fix Required**:
+- Run entity resolution to create SAME_AS
+- Run relationship discovery for SIMILAR_TO
+- Ingest sample query patterns for USED_WITH
+
+**Effort**: ~12 hours
+
+---
+
+### Gap 4: Graph Explorer Shows 0 Edges 🔴
+
+**Severity**: HIGH | **Blocks**: Graph visualization
+
+**Issue**: Live Graph Visualization shows 150 nodes but 0 edges.
+
+**Root Cause**: TBD - likely API/visualization issue
+
+**Fix Required**: Debug and fix edge rendering
+
+**Effort**: ~4 hours
+
+---
+
+### Gap Remediation Priority
+
+| Priority | Gap | Effort | Impact |
+|----------|-----|--------|--------|
+| 1 | Gap 4: Graph Explorer Edges | 4h | Unblocks visualization |
+| 2 | Gap 1: Entity Resolution | 8h | Enables cross-system navigation |
+| 3 | Gap 3: Relationship Discovery | 12h | Enriches graph density |
+| 4 | Gap 2: Semantic Entities | 16h | Business-friendly metadata |
+
+**Total**: ~40 hours to address all gaps
 
 ---
 

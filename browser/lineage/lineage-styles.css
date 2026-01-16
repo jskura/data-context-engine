@@ -1,0 +1,692 @@
+/**
+ * Lineage Visualization - Dark Glass/Neon Theme
+ *
+ * Design principles:
+ * - Dark glass aesthetic with subtle gradients
+ * - Neon accent colors for different node types
+ * - Smooth animations that don't distract
+ * - High contrast for accessibility
+ *
+ * Reference: docs/tdd/PHASE_19_2_LINEAGE_VISUALIZATION_TDD.md
+ */
+
+/* =============================================================================
+   CSS Variables - Theme Configuration
+   ============================================================================= */
+
+:root {
+  /* Background colors */
+  --lineage-bg-primary: #0f172a;
+  --lineage-bg-secondary: #1e293b;
+  --lineage-bg-glass: rgba(30, 41, 59, 0.8);
+  --lineage-bg-glass-hover: rgba(51, 65, 85, 0.9);
+
+  /* Text colors */
+  --lineage-text-primary: #f1f5f9;
+  --lineage-text-secondary: #94a3b8;
+  --lineage-text-muted: #64748b;
+
+  /* Node type accent colors (neon) */
+  --lineage-color-table: #22d3ee;       /* Cyan */
+  --lineage-color-view: #a78bfa;        /* Purple */
+  --lineage-color-model: #34d399;       /* Green */
+  --lineage-color-source: #60a5fa;      /* Blue */
+  --lineage-color-metric: #f472b6;      /* Pink */
+  --lineage-color-dimension: #fbbf24;   /* Yellow */
+  --lineage-color-cluster: #94a3b8;     /* Gray */
+  --lineage-color-default: #64748b;     /* Slate */
+
+  /* Node backgrounds (glass effect) */
+  --lineage-node-bg-table: rgba(34, 211, 238, 0.15);
+  --lineage-node-bg-view: rgba(167, 139, 250, 0.15);
+  --lineage-node-bg-model: rgba(52, 211, 153, 0.15);
+  --lineage-node-bg-source: rgba(96, 165, 250, 0.15);
+  --lineage-node-bg-metric: rgba(244, 114, 182, 0.15);
+  --lineage-node-bg-dimension: rgba(251, 191, 36, 0.15);
+  --lineage-node-bg-cluster: rgba(148, 163, 184, 0.1);
+
+  /* Edge colors */
+  --lineage-edge-default: #475569;
+  --lineage-edge-highlighted: #6366f1;
+  --lineage-edge-cyclic: #f59e0b;
+
+  /* UI elements */
+  --lineage-border-color: rgba(148, 163, 184, 0.2);
+  --lineage-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
+  --lineage-shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -2px rgba(0, 0, 0, 0.2);
+
+  /* Animation */
+  --lineage-transition-fast: 150ms ease-out;
+  --lineage-transition-normal: 250ms ease-out;
+  --lineage-transition-slow: 400ms ease-out;
+}
+
+/* =============================================================================
+   Main Container
+   ============================================================================= */
+
+.lineage-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 400px;
+  background: var(--lineage-bg-primary);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.lineage-graph {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    135deg,
+    var(--lineage-bg-primary) 0%,
+    var(--lineage-bg-secondary) 100%
+  );
+}
+
+/* Grid pattern overlay for depth */
+.lineage-graph::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.05) 1px, transparent 0);
+  background-size: 24px 24px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* =============================================================================
+   Toolbar
+   ============================================================================= */
+
+.lineage-toolbar {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  gap: 8px;
+  z-index: 100;
+}
+
+.lineage-toolbar-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  background: var(--lineage-bg-glass);
+  border: 1px solid var(--lineage-border-color);
+  border-radius: 8px;
+  color: var(--lineage-text-secondary);
+  cursor: pointer;
+  transition: all var(--lineage-transition-fast);
+  backdrop-filter: blur(8px);
+}
+
+.lineage-toolbar-btn:hover {
+  background: var(--lineage-bg-glass-hover);
+  color: var(--lineage-text-primary);
+  border-color: var(--lineage-color-table);
+}
+
+.lineage-toolbar-btn:focus-visible {
+  outline: 2px solid var(--lineage-color-table);
+  outline-offset: 2px;
+}
+
+.lineage-toolbar-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* =============================================================================
+   Legend
+   ============================================================================= */
+
+.lineage-legend {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--lineage-bg-glass);
+  border: 1px solid var(--lineage-border-color);
+  border-radius: 8px;
+  backdrop-filter: blur(8px);
+  z-index: 100;
+  max-width: 300px;
+}
+
+.lineage-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--lineage-text-secondary);
+}
+
+.lineage-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.lineage-legend-dot.table { background: var(--lineage-color-table); }
+.lineage-legend-dot.view { background: var(--lineage-color-view); }
+.lineage-legend-dot.model { background: var(--lineage-color-model); }
+.lineage-legend-dot.source { background: var(--lineage-color-source); }
+.lineage-legend-dot.metric { background: var(--lineage-color-metric); }
+.lineage-legend-dot.dimension { background: var(--lineage-color-dimension); }
+.lineage-legend-dot.cluster {
+  background: var(--lineage-color-cluster);
+  border: 1px dashed var(--lineage-text-muted);
+}
+
+/* =============================================================================
+   Tippy Tooltip Theme (lineage-dark)
+   ============================================================================= */
+
+.tippy-box[data-theme~='lineage-dark'] {
+  background: var(--lineage-bg-glass);
+  border: 1px solid var(--lineage-border-color);
+  border-radius: 8px;
+  box-shadow: var(--lineage-shadow-lg);
+  backdrop-filter: blur(12px);
+}
+
+.tippy-box[data-theme~='lineage-dark'] .tippy-content {
+  padding: 0;
+}
+
+.tippy-box[data-theme~='lineage-dark'] .tippy-arrow {
+  color: var(--lineage-bg-glass);
+}
+
+.lineage-tooltip {
+  padding: 12px;
+  min-width: 180px;
+}
+
+.lineage-tooltip .tooltip-header {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lineage-text-primary);
+  margin-bottom: 4px;
+  word-break: break-word;
+}
+
+.lineage-tooltip .tooltip-type {
+  font-size: 11px;
+  color: var(--lineage-color-table);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 8px;
+}
+
+.lineage-tooltip .tooltip-meta {
+  font-size: 11px;
+  color: var(--lineage-text-secondary);
+  margin-top: 4px;
+}
+
+/* =============================================================================
+   Side Panel
+   ============================================================================= */
+
+.lineage-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 360px;
+  height: 100%;
+  background: var(--lineage-bg-secondary);
+  border-left: 1px solid var(--lineage-border-color);
+  transform: translateX(100%);
+  transition: transform var(--lineage-transition-normal);
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.lineage-panel.open {
+  transform: translateX(0);
+}
+
+.lineage-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px;
+  border-bottom: 1px solid var(--lineage-border-color);
+  background: var(--lineage-bg-glass);
+}
+
+.lineage-panel-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--lineage-text-primary);
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+
+.lineage-panel-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--lineage-text-secondary);
+  cursor: pointer;
+  transition: all var(--lineage-transition-fast);
+}
+
+.lineage-panel-close:hover {
+  background: var(--lineage-bg-glass-hover);
+  color: var(--lineage-text-primary);
+}
+
+.lineage-panel-close:focus-visible {
+  outline: 2px solid var(--lineage-color-table);
+  outline-offset: 2px;
+}
+
+/* Panel Tabs */
+.lineage-panel-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--lineage-border-color);
+  background: var(--lineage-bg-glass);
+}
+
+.lineage-panel-tab {
+  flex: 1;
+  padding: 12px 16px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--lineage-text-secondary);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  transition: all var(--lineage-transition-fast);
+}
+
+.lineage-panel-tab:hover {
+  color: var(--lineage-text-primary);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.lineage-panel-tab.active {
+  color: var(--lineage-color-table);
+  border-bottom-color: var(--lineage-color-table);
+}
+
+.lineage-panel-tab:focus-visible {
+  outline: 2px solid var(--lineage-color-table);
+  outline-offset: -2px;
+}
+
+/* Panel Content */
+.lineage-panel-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+}
+
+.lineage-panel-section {
+  margin-bottom: 20px;
+}
+
+.lineage-panel-section:last-child {
+  margin-bottom: 0;
+}
+
+.lineage-panel-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lineage-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 12px;
+}
+
+/* Stats Grid */
+.lineage-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.lineage-stat {
+  padding: 12px;
+  background: var(--lineage-bg-glass);
+  border: 1px solid var(--lineage-border-color);
+  border-radius: 8px;
+}
+
+.lineage-stat-value {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--lineage-text-primary);
+  margin-bottom: 4px;
+}
+
+.lineage-stat-label {
+  font-size: 11px;
+  color: var(--lineage-text-secondary);
+}
+
+/* Quality Badge */
+.lineage-quality-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.lineage-quality-badge.excellent {
+  background: rgba(52, 211, 153, 0.15);
+  color: #34d399;
+}
+
+.lineage-quality-badge.good {
+  background: rgba(96, 165, 250, 0.15);
+  color: #60a5fa;
+}
+
+.lineage-quality-badge.fair {
+  background: rgba(251, 191, 36, 0.15);
+  color: #fbbf24;
+}
+
+.lineage-quality-badge.poor {
+  background: rgba(248, 113, 113, 0.15);
+  color: #f87171;
+}
+
+/* Freshness Indicator */
+.lineage-freshness {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--lineage-bg-glass);
+  border: 1px solid var(--lineage-border-color);
+  border-radius: 8px;
+}
+
+.lineage-freshness-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.lineage-freshness-dot.fresh { background: #34d399; }
+.lineage-freshness-dot.stale { background: #fbbf24; }
+.lineage-freshness-dot.very-stale { background: #f87171; }
+
+.lineage-freshness-text {
+  font-size: 12px;
+  color: var(--lineage-text-secondary);
+}
+
+/* Column List */
+.lineage-column-list {
+  max-height: 200px;
+  overflow-y: auto;
+  border: 1px solid var(--lineage-border-color);
+  border-radius: 8px;
+}
+
+.lineage-column-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--lineage-border-color);
+  font-size: 12px;
+}
+
+.lineage-column-item:last-child {
+  border-bottom: none;
+}
+
+.lineage-column-name {
+  color: var(--lineage-text-primary);
+  font-family: 'SF Mono', Monaco, 'Cascadia Code', monospace;
+  flex: 1;
+}
+
+.lineage-column-type {
+  color: var(--lineage-text-muted);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+/* =============================================================================
+   Loading State
+   ============================================================================= */
+
+.lineage-loading {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--lineage-bg-primary);
+  z-index: 300;
+}
+
+.lineage-loading-spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid var(--lineage-border-color);
+  border-top-color: var(--lineage-color-table);
+  border-radius: 50%;
+  animation: lineage-spin 1s linear infinite;
+}
+
+.lineage-loading-text {
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--lineage-text-secondary);
+}
+
+@keyframes lineage-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* =============================================================================
+   Empty State
+   ============================================================================= */
+
+.lineage-empty {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--lineage-bg-primary);
+}
+
+.lineage-empty-icon {
+  width: 64px;
+  height: 64px;
+  color: var(--lineage-text-muted);
+  margin-bottom: 16px;
+}
+
+.lineage-empty-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--lineage-text-primary);
+  margin-bottom: 8px;
+}
+
+.lineage-empty-text {
+  font-size: 13px;
+  color: var(--lineage-text-secondary);
+  text-align: center;
+  max-width: 300px;
+}
+
+/* =============================================================================
+   Accessibility - Screen Reader Only
+   ============================================================================= */
+
+.lineage-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Live announcer for screen readers */
+#lineage-announcer {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* =============================================================================
+   Focus Styles - Keyboard Navigation
+   ============================================================================= */
+
+.lineage-container:focus-within .lineage-graph {
+  /* Subtle indicator when graph has keyboard focus */
+}
+
+/* Skip link for accessibility */
+.lineage-skip-link {
+  position: absolute;
+  top: -40px;
+  left: 16px;
+  padding: 8px 16px;
+  background: var(--lineage-color-table);
+  color: var(--lineage-bg-primary);
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+  z-index: 1000;
+  transition: top var(--lineage-transition-fast);
+}
+
+.lineage-skip-link:focus {
+  top: 16px;
+}
+
+/* =============================================================================
+   Responsive Design
+   ============================================================================= */
+
+@media (max-width: 768px) {
+  .lineage-panel {
+    width: 100%;
+  }
+
+  .lineage-legend {
+    bottom: auto;
+    top: 16px;
+    left: 16px;
+    right: 60px;
+  }
+
+  .lineage-toolbar {
+    top: auto;
+    bottom: 16px;
+    right: 16px;
+  }
+
+  .lineage-stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .lineage-legend {
+    display: none;
+  }
+
+  .lineage-panel-tabs {
+    overflow-x: auto;
+  }
+
+  .lineage-panel-tab {
+    white-space: nowrap;
+    padding: 12px;
+  }
+}
+
+/* =============================================================================
+   High Contrast Mode
+   ============================================================================= */
+
+@media (prefers-contrast: high) {
+  :root {
+    --lineage-border-color: rgba(255, 255, 255, 0.4);
+    --lineage-text-secondary: #cbd5e1;
+  }
+
+  .lineage-toolbar-btn,
+  .lineage-panel-tab {
+    border: 2px solid var(--lineage-text-secondary);
+  }
+}
+
+/* =============================================================================
+   Reduced Motion
+   ============================================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .lineage-loading-spinner {
+    animation: none;
+    border-top-color: var(--lineage-color-table);
+    border-right-color: var(--lineage-color-table);
+  }
+}

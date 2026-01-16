@@ -7,12 +7,17 @@ Endpoints:
 - POST /model/chat - Send model question (non-streaming)
 - POST /model/chat/stream - Send message with SSE streaming
 - GET /model/stats - Get graph statistics
+- GET /model/rate-limit - Get current rate limit usage
+
+Rate Limiting (per TDD):
+- 10 questions per minute per user
+- 100 questions per hour per user
 """
 
 import json
 import asyncio
 from typing import Optional
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException, Query
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException, Query, Header
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -26,6 +31,7 @@ from ...model import (
     ModelStreamChunkType,
     GraphStatsResult,
 )
+from ...model.rate_limiter import get_rate_limiter, RateLimitConfig
 
 
 router = APIRouter(prefix="/model", tags=["model-chat"])
@@ -40,6 +46,34 @@ class ModelStatsResponse(BaseModel):
     status: ResponseStatus
     stats: Optional[GraphStatsResult] = None
     error: Optional[str] = None
+
+
+class RateLimitResponse(BaseModel):
+    """Response with rate limit usage."""
+    status: ResponseStatus
+    usage: Optional[dict] = None
+    error: Optional[str] = None
+
+
+# =============================================================================
+# Rate Limit Helper
+# =============================================================================
+
+async def check_rate_limit_or_raise(user_id: Optional[str] = None) -> None:
+    """
+    Check rate limit and raise HTTPException if exceeded.
+
+    Per TDD: 10 questions/min, 100/hour per user
+    """
+    rate_limiter = get_rate_limiter()
+    allowed, reason = await rate_limiter.check_rate_limit(user_id)
+
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=reason,
+            headers={"Retry-After": "60"}  # Suggest retry after 1 minute
+        )
 
 
 # =============================================================================
@@ -66,18 +100,28 @@ class ModelStatsResponse(BaseModel):
     - Source citations for transparency
     - Follow-up question suggestions
     - Phase 17 handoff context if user might want to query actual data
+
+    Rate limits: 10 requests/minute, 100 requests/hour per user.
     """
 )
-async def send_model_message(request: ModelChatRequest) -> ModelChatResponse:
+async def send_model_message(
+    request: ModelChatRequest,
+    x_user_id: Optional[str] = Header(None, alias="X-User-ID")
+) -> ModelChatResponse:
     """
     Process a model exploration message.
 
     Args:
         request: ModelChatRequest with question and context
+        x_user_id: Optional user ID from header for rate limiting
 
     Returns:
         ModelChatResponse with formatted answer and visualization
     """
+    # Check rate limit (per TDD: 10/min, 100/hour)
+    user_id = x_user_id or request.user_id
+    await check_rate_limit_or_raise(user_id)
+
     service = get_model_chat_service()
 
     # Ensure service is initialized
@@ -105,18 +149,28 @@ async def send_model_message(request: ModelChatRequest) -> ModelChatResponse:
     - error: Error occurred
 
     Use this endpoint for better UX on complex queries that may take time.
+
+    Rate limits: 10 requests/minute, 100 requests/hour per user.
     """
 )
-async def send_model_message_stream(request: ModelChatRequest):
+async def send_model_message_stream(
+    request: ModelChatRequest,
+    x_user_id: Optional[str] = Header(None, alias="X-User-ID")
+):
     """
     Process a model message with Server-Sent Events streaming.
 
     Args:
         request: ModelChatRequest with question
+        x_user_id: Optional user ID from header for rate limiting
 
     Returns:
         StreamingResponse with SSE events
     """
+    # Check rate limit (per TDD: 10/min, 100/hour)
+    user_id = x_user_id or request.user_id
+    await check_rate_limit_or_raise(user_id)
+
     service = get_model_chat_service()
 
     if not service._traverser:
@@ -276,3 +330,49 @@ async def model_chat_websocket(websocket: WebSocket):
             })
         except Exception:
             pass
+
+
+# =============================================================================
+# Rate Limit Endpoint
+# =============================================================================
+
+@router.get(
+    "/rate-limit",
+    response_model=RateLimitResponse,
+    summary="Get rate limit usage",
+    description="""
+    Get the current rate limit usage for the requesting user.
+
+    Returns usage for both minute and hour windows:
+    - used: Number of requests made in the window
+    - limit: Maximum allowed requests
+    - remaining: Requests remaining before rate limit
+
+    Per TDD: 10 requests/minute, 100 requests/hour per user.
+    """
+)
+async def get_rate_limit_usage(
+    x_user_id: Optional[str] = Header(None, alias="X-User-ID")
+) -> RateLimitResponse:
+    """
+    Get rate limit usage for the current user.
+
+    Args:
+        x_user_id: Optional user ID from header
+
+    Returns:
+        RateLimitResponse with usage statistics
+    """
+    try:
+        rate_limiter = get_rate_limiter()
+        usage = await rate_limiter.get_user_usage(x_user_id)
+
+        return RateLimitResponse(
+            status=ResponseStatus.SUCCESS,
+            usage=usage
+        )
+    except Exception as e:
+        return RateLimitResponse(
+            status=ResponseStatus.ERROR,
+            error=str(e)
+        )

@@ -98,10 +98,15 @@ async def get_graph_data(
 ) -> GraphData:
     """Get graph data for visualization."""
 
-    # Query nodes - use 'id' property and extract type/source from properties
+    # Query nodes - prioritize nodes with relationships, exclude macros
+    # (macros are internal dbt artifacts with no cross-entity relationships)
     nodes_query = """
     MATCH (n)
-    WHERE n.id IS NOT NULL OR n.canonical_id IS NOT NULL
+    WHERE (n.id IS NOT NULL OR n.canonical_id IS NOT NULL)
+      AND n.type <> 'dbt_macro'
+    OPTIONAL MATCH (n)-[r]-()
+    WITH n, count(r) as rel_count
+    ORDER BY rel_count DESC, n.name
     RETURN coalesce(n.canonical_id, n.id) as id,
            coalesce(n.name, n.id) as name,
            coalesce(n.type, labels(n)[0]) as type,

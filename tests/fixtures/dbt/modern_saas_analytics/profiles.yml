@@ -1,0 +1,11 @@
+modern_saas:
+  target: dev
+  outputs:
+    dev:
+      type: bigquery
+      method: oauth
+      project: mock-project
+      dataset: mock_dataset
+      location: US
+      threads: 4
+      timeout_seconds: 300

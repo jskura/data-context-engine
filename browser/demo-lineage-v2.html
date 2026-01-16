@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lineage Explorer V2 - Cytoscape.js</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Alpine.js - loaded without defer, started manually after module registration -->
+    <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Import our custom lineage styles -->
+    <link rel="stylesheet" href="lineage/lineage-styles.css">
+    <style>
+        body {
+            font-family: 'Inter', system-ui, sans-serif;
+            background: #0f172a;
+        }
+        [x-cloak] { display: none !important; }
+
+        /* Glass effect for nav */
+        .glass {
+            background: rgba(30, 41, 59, 0.8);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+        }
+
+        /* Search box */
+        .search-input {
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+        }
+        .search-input:focus {
+            border-color: #22d3ee;
+            box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.2);
+        }
+
+        /* Slide-out panel container */
+        .lineage-slide-panel {
+            position: fixed;
+            top: 64px; /* Below nav */
+            right: 0;
+            bottom: 0;
+            width: 60%;
+            max-width: 1200px;
+            background: #0f172a;
+            border-left: 1px solid rgba(148, 163, 184, 0.2);
+            transform: translateX(100%);
+            transition: transform 0.3s ease-out;
+            z-index: 40;
+        }
+        .lineage-slide-panel.open {
+            transform: translateX(0);
+        }
+
+        /* Overlay when panel is open */
+        .panel-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 35;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease-out;
+        }
+        .panel-overlay.visible {
+            opacity: 1;
+            pointer-events: auto;
+        }
+    </style>
+</head>
+<body class="text-gray-100 min-h-screen" x-data="lineageApp()" x-init="init()">
+    <!-- Navigation -->
+    <nav class="fixed top-0 left-0 right-0 z-50 glass h-16">
+        <div class="max-w-7xl mx-auto px-6 h-full flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="font-semibold text-white">Lineage Explorer</h1>
+                    <p class="text-xs text-gray-400">Cytoscape.js + WebGL</p>
+                </div>
+            </div>
+
+            <!-- Search -->
+            <div class="flex-1 max-w-lg mx-8">
+                <div class="relative">
+                    <input
+                        type="text"
+                        x-model="searchQuery"
+                        @input.debounce.300ms="searchEntities()"
+                        @focus="showResults = searchResults.length > 0"
+                        placeholder="Search tables, models, views..."
+                        class="w-full search-input rounded-xl px-4 py-2.5 pl-10 text-sm text-white placeholder-gray-500 focus:outline-none transition-all"
+                    >
+                    <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                    </svg>
+
+                    <!-- Search Results Dropdown -->
+                    <div
+                        x-show="showResults && searchResults.length > 0"
+                        x-cloak
+                        @click.away="showResults = false"
+                        class="absolute top-full left-0 right-0 mt-2 bg-slate-800 border border-slate-700 rounded-xl overflow-hidden shadow-xl z-50"
+                    >
+                        <template x-for="result in searchResults" :key="result.canonical_id">
+                            <button
+                                @click="selectEntity(result)"
+                                class="w-full flex items-center gap-3 px-4 py-3 hover:bg-slate-700/50 transition-colors text-left"
+                            >
+                                <div
+                                    class="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold"
+                                    :class="getTypeColorClass(result.entity_type)"
+                                >
+                                    <span x-text="result.entity_type?.charAt(0) || 'E'"></span>
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <p class="font-medium text-white truncate" x-text="result.name"></p>
+                                    <p class="text-sm text-gray-400" x-text="result.entity_type"></p>
+                                </div>
+                            </button>
+                        </template>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Navigation Links -->
+            <div class="flex items-center gap-4">
+                <a href="demo-lineage.html" class="text-gray-400 hover:text-white text-sm transition-colors">V1 (vis.js)</a>
+                <a href="chat.html" class="text-gray-400 hover:text-white text-sm transition-colors">Chat</a>
+                <div class="flex items-center gap-2 px-3 py-1.5 rounded-full"
+                     :class="connected ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'">
+                    <div class="w-2 h-2 rounded-full" :class="connected ? 'bg-green-400' : 'bg-red-400'"></div>
+                    <span class="text-xs font-medium" x-text="connected ? 'Connected' : 'Disconnected'"></span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="pt-16">
+        <!-- Hero Section when no entity selected -->
+        <div x-show="!selectedEntity" class="min-h-[calc(100vh-64px)] flex items-center justify-center px-6">
+            <div class="text-center max-w-2xl">
+                <div class="w-20 h-20 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 mx-auto mb-6 flex items-center justify-center">
+                    <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                    </svg>
+                </div>
+                <h2 class="text-3xl font-bold text-white mb-4">Explore Data Lineage</h2>
+                <p class="text-gray-400 mb-8">
+                    Search for a table, model, or view to visualize its upstream dependencies and downstream impacts.
+                    Powered by Cytoscape.js with WebGL acceleration.
+                </p>
+
+                <!-- Quick Access Cards -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-8">
+                    <button
+                        @click="quickSearch('orders')"
+                        class="p-4 bg-slate-800/50 hover:bg-slate-800 border border-slate-700 rounded-xl text-left transition-colors"
+                    >
+                        <div class="w-10 h-10 rounded-lg bg-cyan-500/20 text-cyan-400 flex items-center justify-center mb-3">
+                            <span class="font-bold">T</span>
+                        </div>
+                        <h3 class="font-medium text-white">Orders Table</h3>
+                        <p class="text-sm text-gray-500 mt-1">Core transaction data</p>
+                    </button>
+
+                    <button
+                        @click="quickSearch('customers')"
+                        class="p-4 bg-slate-800/50 hover:bg-slate-800 border border-slate-700 rounded-xl text-left transition-colors"
+                    >
+                        <div class="w-10 h-10 rounded-lg bg-purple-500/20 text-purple-400 flex items-center justify-center mb-3">
+                            <span class="font-bold">M</span>
+                        </div>
+                        <h3 class="font-medium text-white">Customers Model</h3>
+                        <p class="text-sm text-gray-500 mt-1">Customer analytics</p>
+                    </button>
+
+                    <button
+                        @click="quickSearch('revenue')"
+                        class="p-4 bg-slate-800/50 hover:bg-slate-800 border border-slate-700 rounded-xl text-left transition-colors"
+                    >
+                        <div class="w-10 h-10 rounded-lg bg-pink-500/20 text-pink-400 flex items-center justify-center mb-3">
+                            <span class="font-bold">V</span>
+                        </div>
+                        <h3 class="font-medium text-white">Revenue View</h3>
+                        <p class="text-sm text-gray-500 mt-1">Financial reporting</p>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Entity Selected - Show Lineage Controls -->
+        <div x-show="selectedEntity" x-cloak class="px-6 py-8">
+            <div class="max-w-7xl mx-auto">
+                <!-- Selected Entity Header -->
+                <div class="flex items-center justify-between mb-6">
+                    <div class="flex items-center gap-4">
+                        <button
+                            @click="clearSelection()"
+                            class="p-2 hover:bg-slate-800 rounded-lg transition-colors text-gray-400 hover:text-white"
+                        >
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+                            </svg>
+                        </button>
+                        <div
+                            class="w-12 h-12 rounded-xl flex items-center justify-center text-lg font-bold"
+                            :class="getTypeColorClass(selectedEntity.entity_type)"
+                        >
+                            <span x-text="selectedEntity.entity_type?.charAt(0) || 'E'"></span>
+                        </div>
+                        <div>
+                            <h2 class="text-xl font-semibold text-white" x-text="selectedEntity.name"></h2>
+                            <p class="text-sm text-gray-400" x-text="selectedEntity.entity_type"></p>
+                        </div>
+                    </div>
+
+                    <!-- Direction Buttons -->
+                    <div class="flex gap-3">
+                        <button
+                            @click="fetchLineage('upstream')"
+                            :class="direction === 'upstream' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-blue-400 hover:bg-slate-700'"
+                            class="flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-colors"
+                        >
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 10l7-7m0 0l7 7m-7-7v18"/>
+                            </svg>
+                            <span>Upstream</span>
+                        </button>
+                        <button
+                            @click="fetchLineage('downstream')"
+                            :class="direction === 'downstream' ? 'bg-green-600 text-white' : 'bg-slate-800 text-green-400 hover:bg-slate-700'"
+                            class="flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-colors"
+                        >
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"/>
+                            </svg>
+                            <span>Downstream</span>
+                        </button>
+                        <button
+                            @click="fetchLineage('both')"
+                            :class="direction === 'both' ? 'bg-purple-600 text-white' : 'bg-slate-800 text-purple-400 hover:bg-slate-700'"
+                            class="flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-colors"
+                        >
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/>
+                            </svg>
+                            <span>Both</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Stats Bar -->
+                <div x-show="lineageData" class="flex items-center gap-4 mb-4">
+                    <div class="flex items-center gap-2 px-3 py-1.5 bg-slate-800 rounded-lg">
+                        <span class="text-gray-400 text-sm">Nodes:</span>
+                        <span class="text-white font-medium" x-text="lineageData?.totalNodeCount || 0"></span>
+                    </div>
+                    <div class="flex items-center gap-2 px-3 py-1.5 bg-slate-800 rounded-lg">
+                        <span class="text-gray-400 text-sm">Edges:</span>
+                        <span class="text-white font-medium" x-text="lineageData?.edges?.length || 0"></span>
+                    </div>
+                    <div x-show="lineageData?.useWebGL" class="flex items-center gap-2 px-3 py-1.5 bg-cyan-500/20 rounded-lg">
+                        <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                        </svg>
+                        <span class="text-cyan-400 text-sm font-medium">WebGL Enabled</span>
+                    </div>
+                </div>
+
+                <!-- Lineage Graph Container -->
+                <div
+                    id="lineage-root"
+                    class="w-full rounded-2xl overflow-hidden"
+                    style="height: 600px;"
+                    x-show="lineageData"
+                ></div>
+
+                <!-- Loading State -->
+                <div x-show="loading" class="w-full h-[600px] flex items-center justify-center bg-slate-900 rounded-2xl">
+                    <div class="text-center">
+                        <div class="w-12 h-12 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+                        <p class="text-gray-400">Loading lineage graph...</p>
+                    </div>
+                </div>
+
+                <!-- Empty State -->
+                <div x-show="!lineageData && !loading && direction" class="w-full h-[600px] flex items-center justify-center bg-slate-900 rounded-2xl">
+                    <div class="text-center">
+                        <svg class="w-16 h-16 text-gray-600 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                        </svg>
+                        <p class="text-gray-400">No lineage data found</p>
+                        <p class="text-gray-500 text-sm mt-1">Try selecting a different direction</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Toast Notifications -->
+    <div x-data="{ toasts: [] }" @toast.window="toasts.push($event.detail); setTimeout(() => toasts.shift(), 3000)" class="fixed bottom-4 right-4 space-y-2 z-50">
+        <template x-for="(toast, index) in toasts" :key="index">
+            <div
+                :class="toast.type === 'error' ? 'bg-red-600' : 'bg-green-600'"
+                class="px-4 py-2 rounded-lg text-white shadow-lg"
+                x-text="toast.message"
+            ></div>
+        </template>
+    </div>
+
+    <!-- Define lineageApp globally first -->
+    <script>
+        // Placeholder that will be populated by the module
+        window.createLineageVisualization = null;
+
+        window.lineageApp = function() {
+            return {
+                // API
+                apiBase: 'http://localhost:8000/api/v1',
+                connected: false,
+
+                // Search
+                searchQuery: '',
+                searchResults: [],
+                showResults: false,
+
+                // Selection
+                selectedEntity: null,
+                direction: null,
+
+                // Lineage
+                lineageData: null,
+                loading: false,
+                visualization: null,
+
+                async init() {
+                    await this.checkConnection();
+                },
+
+                async checkConnection() {
+                    try {
+                        const response = await fetch(`${this.apiBase}/health/`);
+                        this.connected = response.ok;
+                    } catch {
+                        this.connected = false;
+                    }
+                },
+
+                async searchEntities() {
+                    if (this.searchQuery.length < 2) {
+                        this.searchResults = [];
+                        return;
+                    }
+                    try {
+                        const response = await fetch(`${this.apiBase}/search/?q=${encodeURIComponent(this.searchQuery)}&limit=10`);
+                        if (response.ok) {
+                            const data = await response.json();
+                            this.searchResults = (data.results || []).map(r => r.entity || r);
+                            this.showResults = this.searchResults.length > 0;
+                        }
+                    } catch (e) {
+                        console.error('Search failed:', e);
+                    }
+                },
+
+                selectEntity(entity) {
+                    this.selectedEntity = entity;
+                    this.showResults = false;
+                    this.searchQuery = '';
+                    this.lineageData = null;
+                    this.direction = null;
+                },
+
+                clearSelection() {
+                    this.selectedEntity = null;
+                    this.lineageData = null;
+                    this.direction = null;
+                    if (this.visualization) {
+                        this.visualization.destroy();
+                        this.visualization = null;
+                    }
+                },
+
+                quickSearch(term) {
+                    this.searchQuery = term;
+                    this.searchEntities();
+                },
+
+                async fetchLineage(dir) {
+                    if (!this.selectedEntity) return;
+
+                    this.direction = dir;
+                    this.loading = true;
+
+                    try {
+                        const entityId = encodeURIComponent(this.selectedEntity.canonical_id || this.selectedEntity.id);
+
+                        // Fetch lineage data
+                        let lineageResponse;
+                        if (dir === 'both') {
+                            // Fetch both upstream and downstream
+                            const [upRes, downRes] = await Promise.all([
+                                fetch(`${this.apiBase}/lineage/${entityId}/upstream?max_depth=3&max_nodes=50`),
+                                fetch(`${this.apiBase}/lineage/${entityId}/downstream?max_depth=3&max_nodes=50`)
+                            ]);
+                            const upData = await upRes.json();
+                            const downData = await downRes.json();
+
+                            // Merge the data
+                            // Extract entities from LineageNode objects (which have {entity, depth, path})
+                            const nodeMap = new Map();
+                            const edgeSet = new Set();
+
+                            [...(upData.nodes || []), ...(downData.nodes || [])].forEach(n => {
+                                const entity = n.entity || n;
+                                nodeMap.set(entity.canonical_id || entity.id, entity);
+                            });
+
+                            const edges = [];
+                            [...(upData.relationships || []), ...(downData.relationships || [])].forEach(e => {
+                                const key = `${e.source_id}->${e.target_id}`;
+                                if (!edgeSet.has(key)) {
+                                    edgeSet.add(key);
+                                    edges.push(e);
+                                }
+                            });
+
+                            lineageResponse = {
+                                nodes: Array.from(nodeMap.values()),
+                                relationships: edges
+                            };
+                        } else {
+                            const response = await fetch(`${this.apiBase}/lineage/${entityId}/${dir}?max_depth=5&max_nodes=100`);
+                            lineageResponse = await response.json();
+                        }
+
+                        // Format for visualization using our backend formatter
+                        // In production, this would be a separate API call
+                        // Extract entities from LineageNode objects (which have {entity, depth, path})
+                        const rawNodes = (lineageResponse.nodes || []).map(n => n.entity || n);
+
+                        // Add the root entity to nodes list (it's referenced by edges but not included in lineage response)
+                        const rootId = this.selectedEntity.canonical_id || this.selectedEntity.id;
+                        if (!rawNodes.find(n => (n.canonical_id || n.id) === rootId)) {
+                            rawNodes.push(this.selectedEntity);
+                        }
+
+                        this.lineageData = this.formatForVisualization(
+                            rawNodes,
+                            lineageResponse.relationships || [],
+                            rootId
+                        );
+
+                        // Initialize visualization
+                        await this.renderGraph();
+
+                    } catch (e) {
+                        console.error('Lineage fetch error:', e);
+                        this.toast('Failed to fetch lineage', 'error');
+                    } finally {
+                        this.loading = false;
+                    }
+                },
+
+                formatForVisualization(nodes, relationships, centerNodeId) {
+                    // This replicates what visualizer.py does on the backend
+                    // In production, the backend would return pre-formatted data
+
+                    const nodeTypeColors = {
+                        'BigQueryTable': { bg: 'rgba(34, 211, 238, 0.15)', accent: '#22d3ee' },
+                        'table': { bg: 'rgba(34, 211, 238, 0.15)', accent: '#22d3ee' },
+                        'DbtModel': { bg: 'rgba(52, 211, 153, 0.15)', accent: '#34d399' },
+                        'model': { bg: 'rgba(52, 211, 153, 0.15)', accent: '#34d399' },
+                        'view': { bg: 'rgba(167, 139, 250, 0.15)', accent: '#a78bfa' },
+                        'DbtSource': { bg: 'rgba(96, 165, 250, 0.15)', accent: '#60a5fa' },
+                        'source': { bg: 'rgba(96, 165, 250, 0.15)', accent: '#60a5fa' },
+                        'metric': { bg: 'rgba(244, 114, 182, 0.15)', accent: '#f472b6' },
+                        'dimension': { bg: 'rgba(251, 191, 36, 0.15)', accent: '#fbbf24' }
+                    };
+
+                    const defaultColors = { bg: 'rgba(100, 116, 139, 0.15)', accent: '#64748b' };
+
+                    // Format nodes
+                    const formattedNodes = nodes.map(node => {
+                        const id = node.canonical_id || node.id;
+                        const type = node.entity_type || 'unknown';
+                        const colors = nodeTypeColors[type] || defaultColors;
+                        const isCenter = id === centerNodeId;
+
+                        return {
+                            data: {
+                                id: id,
+                                label: node.name || id,
+                                displayLabel: (node.name || id).length > 25
+                                    ? (node.name || id).substring(0, 22) + '...'
+                                    : (node.name || id),
+                                nodeType: type,
+                                bgColor: isCenter ? 'rgba(99, 102, 241, 0.3)' : colors.bg,
+                                accentColor: isCenter ? '#6366f1' : colors.accent,
+                                sourceSystem: node.source_system,
+                                columnCount: node.column_count,
+                                rowCount: node.row_count,
+                                qualityScore: node.quality_score,
+                                freshnessHours: node.freshness_hours,
+                                queryCountWeek: node.query_count_week
+                            }
+                        };
+                    });
+
+                    // Format edges
+                    const formattedEdges = relationships.map((rel, idx) => ({
+                        data: {
+                            id: `e${idx}`,
+                            source: rel.source_id,
+                            target: rel.target_id,
+                            edgeType: rel.relationship_type || 'default'
+                        }
+                    }));
+
+                    // Build path cache for highlighting
+                    const pathCache = {};
+                    const nodeIds = new Set(nodes.map(n => n.canonical_id || n.id));
+
+                    nodeIds.forEach(nodeId => {
+                        const ancestors = new Set();
+                        const descendants = new Set();
+
+                        // Find ancestors (nodes that point to this node)
+                        relationships.forEach(rel => {
+                            if (rel.target_id === nodeId) {
+                                ancestors.add(rel.source_id);
+                            }
+                        });
+
+                        // Find descendants (nodes this node points to)
+                        relationships.forEach(rel => {
+                            if (rel.source_id === nodeId) {
+                                descendants.add(rel.target_id);
+                            }
+                        });
+
+                        pathCache[nodeId] = {
+                            ancestors: Array.from(ancestors),
+                            descendants: Array.from(descendants)
+                        };
+                    });
+
+                    return {
+                        nodes: formattedNodes,
+                        edges: formattedEdges,
+                        pathCache: pathCache,
+                        totalNodeCount: nodes.length,
+                        useWebGL: nodes.length > 50,
+                        layoutHint: 'TB' // Top-to-bottom
+                    };
+                },
+
+                async renderGraph() {
+                    const container = document.getElementById('lineage-root');
+                    if (!container || !this.lineageData) return;
+
+                    // Destroy previous visualization
+                    if (this.visualization) {
+                        this.visualization.destroy();
+                    }
+
+                    // Wait for module to load if needed
+                    if (!window.createLineageVisualization) {
+                        console.warn('Visualization module not yet loaded');
+                        return;
+                    }
+
+                    try {
+                        this.visualization = await window.createLineageVisualization({
+                            container: container,
+                            data: this.lineageData,
+                            onNodeClick: (node) => {
+                                console.log('Node clicked:', node);
+                            },
+                            onError: (error) => {
+                                console.error('Visualization error:', error);
+                                this.toast('Failed to render graph', 'error');
+                            }
+                        });
+                    } catch (error) {
+                        console.error('Failed to create visualization:', error);
+                        this.toast('Failed to create visualization', 'error');
+                    }
+                },
+
+                getTypeColorClass(type) {
+                    const colors = {
+                        'BigQueryTable': 'bg-cyan-500/20 text-cyan-400',
+                        'table': 'bg-cyan-500/20 text-cyan-400',
+                        'DbtModel': 'bg-green-500/20 text-green-400',
+                        'model': 'bg-green-500/20 text-green-400',
+                        'view': 'bg-purple-500/20 text-purple-400',
+                        'DbtSource': 'bg-blue-500/20 text-blue-400',
+                        'source': 'bg-blue-500/20 text-blue-400',
+                        'metric': 'bg-pink-500/20 text-pink-400',
+                        'dimension': 'bg-yellow-500/20 text-yellow-400'
+                    };
+                    return colors[type] || 'bg-gray-500/20 text-gray-400';
+                },
+
+                toast(message, type = 'success') {
+                    window.dispatchEvent(new CustomEvent('toast', {
+                        detail: { message, type }
+                    }));
+                }
+            };
+        };
+    </script>
+
+    <!-- Load the lineage visualization module -->
+    <script type="module">
+        import { createLineageVisualization } from './lineage/index.js';
+        window.createLineageVisualization = createLineageVisualization;
+    </script>
+</body>
+</html>

@@ -300,6 +300,98 @@ class GraphTraverser:
             self._logger.error(f"Failed to get entity by name {name}: {e}")
             return None
 
+    async def find_entities_by_name(
+        self,
+        name: str,
+        limit: int = 10
+    ) -> List[EntityDetails]:
+        """
+        Find ALL entities matching a name (for disambiguation).
+
+        Searches across all entity types and returns multiple matches
+        when the name is ambiguous (e.g., "customer" might match
+        dim_customers table, customer_id column, and "Customer" glossary term).
+
+        Args:
+            name: Entity name to search for
+            limit: Maximum results to return
+
+        Returns:
+            List of matching EntityDetails, sorted by relevance
+        """
+        name_lower = name.lower()
+
+        # Search for exact matches first, then partial matches
+        query = """
+            MATCH (n)
+            WHERE toLower(n.name) = $name
+               OR toLower(n.name) CONTAINS $name
+               OR $name CONTAINS toLower(n.name)
+            WITH n, labels(n) as labels,
+                 CASE
+                     WHEN toLower(n.name) = $name THEN 0
+                     WHEN toLower(n.name) STARTS WITH $name THEN 1
+                     WHEN toLower(n.name) CONTAINS $name THEN 2
+                     ELSE 3
+                 END as relevance
+            ORDER BY relevance, n.name
+            LIMIT $limit
+            RETURN n, labels
+        """
+
+        try:
+            results = await self._storage.execute_query(
+                query, {"name": name_lower, "limit": limit}
+            )
+
+            entities = []
+            for record in results:
+                node = record.get("n", {})
+                labels = record.get("labels", [])
+                entity = self._node_to_entity_details(node, labels)
+                entities.append(entity)
+
+            return entities
+
+        except Exception as e:
+            self._logger.error(f"Failed to find entities by name {name}: {e}")
+            return []
+
+    async def count_entities_by_name(
+        self,
+        name: str,
+        entity_type: Optional[EntityType] = None
+    ) -> int:
+        """
+        Count how many entities match a name (for quick ambiguity check).
+
+        Args:
+            name: Entity name to search for
+            entity_type: Optional type filter
+
+        Returns:
+            Count of matching entities
+        """
+        label_filter = ""
+        if entity_type and entity_type in ENTITY_TYPE_LABELS:
+            labels = ENTITY_TYPE_LABELS[entity_type]
+            label_filter = ":" + ":".join(labels)
+
+        query = f"""
+            MATCH (n{label_filter})
+            WHERE toLower(n.name) = $name
+               OR toLower(n.name) CONTAINS $name
+            RETURN count(n) as count
+        """
+
+        try:
+            results = await self._storage.execute_query(
+                query, {"name": name.lower()}
+            )
+            return results[0]["count"] if results else 0
+        except Exception:
+            return 0
+
     # =========================================================================
     # Lineage Queries
     # =========================================================================
@@ -808,6 +900,175 @@ class GraphTraverser:
         except Exception as e:
             self._logger.error(f"Failed to get columns for {entity_id}: {e}")
             return []
+
+    async def get_column_context(self, column_id: str) -> Dict[str, Any]:
+        """
+        Get full context for a column including parent table and siblings.
+
+        Per TDD: "Full column context (siblings, types, stats)"
+
+        Args:
+            column_id: Column entity ID
+
+        Returns:
+            Dict with parent_table, sibling_columns, column_stats
+        """
+        # Query to get column, its parent table, and sibling columns
+        query = """
+            MATCH (c {id: $column_id})
+            OPTIONAL MATCH (t)-[:HAS_COLUMN|CONTAINS]->(c)
+            OPTIONAL MATCH (t)-[:HAS_COLUMN|CONTAINS]->(sibling:Column)
+            WHERE sibling.id <> $column_id
+            WITH c, t, collect(DISTINCT {
+                id: sibling.id,
+                name: sibling.name,
+                data_type: sibling.data_type,
+                description: sibling.description,
+                is_pk: sibling.is_primary_key
+            }) as siblings
+            RETURN
+                c.id as column_id,
+                c.name as column_name,
+                c.data_type as column_type,
+                c.description as column_description,
+                c.is_primary_key as is_pk,
+                c.is_nullable as is_nullable,
+                c.statistics as column_stats,
+                t.id as table_id,
+                t.name as table_name,
+                t.description as table_description,
+                labels(t) as table_labels,
+                siblings
+        """
+
+        try:
+            results = await self._storage.execute_query(query, {"column_id": column_id})
+
+            if not results:
+                return {"error": "Column not found"}
+
+            r = results[0]
+
+            # Parse sibling columns (filter out null entries)
+            siblings = [
+                s for s in r.get("siblings", [])
+                if s.get("id") is not None
+            ]
+
+            # Parse column stats if available (might be JSON string)
+            stats = r.get("column_stats")
+            if isinstance(stats, str):
+                import json
+                try:
+                    stats = json.loads(stats)
+                except json.JSONDecodeError:
+                    stats = None
+
+            return {
+                "column": {
+                    "id": r.get("column_id"),
+                    "name": r.get("column_name"),
+                    "data_type": r.get("column_type"),
+                    "description": r.get("column_description"),
+                    "is_primary_key": r.get("is_pk", False),
+                    "is_nullable": r.get("is_nullable", True),
+                },
+                "parent_table": {
+                    "id": r.get("table_id"),
+                    "name": r.get("table_name"),
+                    "description": r.get("table_description"),
+                } if r.get("table_id") else None,
+                "sibling_columns": siblings[:20],  # Limit to 20
+                "sibling_count": len(siblings),
+                "column_stats": stats,
+            }
+
+        except Exception as e:
+            self._logger.error(f"Failed to get column context for {column_id}: {e}")
+            return {"error": str(e)}
+
+    async def get_governance_info(
+        self,
+        entity_ids: List[str]
+    ) -> Dict[str, Dict[str, Any]]:
+        """
+        Get governance information (tags, owner) for multiple entities.
+
+        Per TDD: "Governance tags (PII, retention, compliance)"
+
+        Args:
+            entity_ids: List of entity IDs to get governance info for
+
+        Returns:
+            Dict mapping entity_id to governance info {tags, owner, sensitivity_level}
+        """
+        if not entity_ids:
+            return {}
+
+        # Query to get governance info for all entities at once
+        query = """
+            UNWIND $entity_ids as eid
+            MATCH (n {id: eid})
+            OPTIONAL MATCH (n)-[:OWNED_BY|:owned_by]->(owner)
+            OPTIONAL MATCH (n)-[:HAS_TAG|:has_tag|:TAGGED_WITH]->(tag)
+            RETURN
+                n.id as entity_id,
+                n.tags as tags,
+                n.owner as owner_property,
+                n.sensitivity as sensitivity,
+                n.pii as is_pii,
+                n.retention_policy as retention,
+                n.compliance_tags as compliance_tags,
+                owner.name as owner_name,
+                collect(DISTINCT tag.name) as tag_nodes
+        """
+
+        try:
+            results = await self._storage.execute_query(
+                query, {"entity_ids": entity_ids}
+            )
+
+            governance_info = {}
+            for r in results:
+                entity_id = r.get("entity_id")
+                if not entity_id:
+                    continue
+
+                # Combine tags from property and tag nodes
+                tags = []
+                if r.get("tags"):
+                    if isinstance(r["tags"], list):
+                        tags.extend(r["tags"])
+                    elif isinstance(r["tags"], str):
+                        tags.append(r["tags"])
+                if r.get("tag_nodes"):
+                    tags.extend([t for t in r["tag_nodes"] if t])
+                if r.get("compliance_tags"):
+                    if isinstance(r["compliance_tags"], list):
+                        tags.extend(r["compliance_tags"])
+                    elif isinstance(r["compliance_tags"], str):
+                        tags.append(r["compliance_tags"])
+
+                # Determine sensitivity level
+                sensitivity = r.get("sensitivity", "unknown")
+                if r.get("is_pii"):
+                    sensitivity = "PII"
+                    if "PII" not in tags:
+                        tags.append("PII")
+
+                governance_info[entity_id] = {
+                    "tags": list(set(tags)),  # Deduplicate
+                    "owner": r.get("owner_name") or r.get("owner_property"),
+                    "sensitivity_level": sensitivity,
+                    "retention_policy": r.get("retention"),
+                    "is_pii": r.get("is_pii", False),
+                }
+
+            return governance_info
+
+        except Exception as e:
+            self._logger.error(f"Failed to get governance info: {e}")
+            return {}
 
     async def compare_entities_detailed(
         self,
