@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Demos - Context Engine</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    animation: {
+                        'float': 'float 6s ease-in-out infinite',
+                        'float-delayed': 'float 6s ease-in-out 2s infinite',
+                        'float-slow': 'float 8s ease-in-out 1s infinite',
+                        'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'gradient': 'gradient 8s ease infinite',
+                        'gradient-fast': 'gradient 3s ease infinite',
+                        'slide-up': 'slideUp 0.6s ease-out',
+                        'fade-in': 'fadeIn 0.8s ease-out',
+                        'scale-in': 'scaleIn 0.5s ease-out',
+                        'glow': 'glow 2s ease-in-out infinite alternate',
+                        'spin-slow': 'spin 20s linear infinite',
+                        'shimmer': 'shimmer 2s linear infinite',
+                        'pulse-ring': 'pulseRing 2s ease-out infinite',
+                        'bounce-slow': 'bounce 3s infinite',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0px) rotate(0deg)' },
+                            '33%': { transform: 'translateY(-15px) rotate(1deg)' },
+                            '66%': { transform: 'translateY(-8px) rotate(-1deg)' },
+                        },
+                        gradient: {
+                            '0%, 100%': { backgroundPosition: '0% 50%' },
+                            '50%': { backgroundPosition: '100% 50%' },
+                        },
+                        slideUp: {
+                            '0%': { transform: 'translateY(40px)', opacity: '0' },
+                            '100%': { transform: 'translateY(0)', opacity: '1' },
+                        },
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        scaleIn: {
+                            '0%': { transform: 'scale(0.8)', opacity: '0' },
+                            '100%': { transform: 'scale(1)', opacity: '1' },
+                        },
+                        glow: {
+                            '0%': { boxShadow: '0 0 20px rgba(99, 102, 241, 0.3)' },
+                            '100%': { boxShadow: '0 0 60px rgba(99, 102, 241, 0.6)' },
+                        },
+                        shimmer: {
+                            '0%': { backgroundPosition: '-200% 0' },
+                            '100%': { backgroundPosition: '200% 0' },
+                        },
+                        pulseRing: {
+                            '0%': { transform: 'scale(0.8)', opacity: '1' },
+                            '100%': { transform: 'scale(2)', opacity: '0' },
+                        },
+                    },
+                },
+            },
+        }
+    </script>
+    <style>
+        :root {
+            --bg-primary: #0a0a12;
+            --bg-secondary: #12121f;
+            --gradient-start: #667eea;
+            --gradient-mid: #764ba2;
+            --gradient-end: #f093fb;
+        }
+
+        body {
+            background: var(--bg-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Animated mesh gradient background */
+        .mesh-gradient {
+            position: fixed;
+            inset: 0;
+            background:
+                radial-gradient(ellipse 80% 50% at 20% 40%, rgba(102, 126, 234, 0.15) 0%, transparent 50%),
+                radial-gradient(ellipse 60% 60% at 80% 20%, rgba(118, 75, 162, 0.12) 0%, transparent 50%),
+                radial-gradient(ellipse 70% 70% at 60% 80%, rgba(240, 147, 251, 0.1) 0%, transparent 50%),
+                radial-gradient(ellipse 50% 80% at 10% 90%, rgba(99, 102, 241, 0.08) 0%, transparent 50%);
+            animation: meshMove 20s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        @keyframes meshMove {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            25% { transform: translate(2%, -2%) scale(1.02); }
+            50% { transform: translate(-1%, 3%) scale(0.98); }
+            75% { transform: translate(-2%, -1%) scale(1.01); }
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.02);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .glass-strong {
+            background: rgba(255, 255, 255, 0.04);
+            backdrop-filter: blur(30px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .glass-card {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.02) 100%);
+            backdrop-filter: blur(40px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .glass-card:hover {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.04) 100%);
+            border-color: rgba(255, 255, 255, 0.2);
+            transform: translateY(-8px) scale(1.01);
+            box-shadow:
+                0 30px 60px -15px rgba(0, 0, 0, 0.5),
+                0 0 40px rgba(102, 126, 234, 0.15);
+        }
+
+        .gradient-text {
+            background: linear-gradient(135deg, var(--gradient-start) 0%, var(--gradient-mid) 50%, var(--gradient-end) 100%);
+            background-size: 200% 200%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: gradient 8s ease infinite;
+        }
+
+        .gradient-border {
+            position: relative;
+        }
+
+        .gradient-border::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            padding: 1px;
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-mid), var(--gradient-end));
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask-composite: exclude;
+            opacity: 0.6;
+            transition: opacity 0.3s ease;
+        }
+
+        .gradient-border:hover::before {
+            opacity: 1;
+        }
+
+        /* Demo card specific styles */
+        .demo-card {
+            position: relative;
+            overflow: hidden;
+        }
+
+        .demo-card::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: conic-gradient(from 0deg, transparent, rgba(102, 126, 234, 0.1), transparent 30%);
+            animation: rotate 8s linear infinite;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+
+        .demo-card:hover::before {
+            opacity: 1;
+        }
+
+        @keyframes rotate {
+            100% { transform: rotate(360deg); }
+        }
+
+        .demo-card-content {
+            position: relative;
+            z-index: 1;
+            background: linear-gradient(135deg, rgba(10, 10, 18, 0.95) 0%, rgba(18, 18, 31, 0.95) 100%);
+            border-radius: inherit;
+            height: 100%;
+        }
+
+        .demo-icon {
+            transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .demo-card:hover .demo-icon {
+            transform: scale(1.15) rotate(-5deg);
+            filter: drop-shadow(0 0 20px currentColor);
+        }
+
+        /* Category pill styles */
+        .category-pill {
+            position: relative;
+            overflow: hidden;
+        }
+
+        .category-pill::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            animation: shimmer 2s infinite;
+        }
+
+        /* Featured badge */
+        .featured-badge {
+            background: linear-gradient(135deg, #f59e0b, #ef4444);
+            animation: pulse-slow 2s infinite;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg-primary); }
+        ::-webkit-scrollbar-thumb {
+            background: linear-gradient(var(--gradient-start), var(--gradient-mid));
+            border-radius: 4px;
+        }
+
+        /* Background particles */
+        .particle {
+            position: absolute;
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        /* GSAP reveal */
+        .gsap-reveal {
+            opacity: 0;
+            transform: translateY(50px);
+        }
+
+        /* Navigation active state */
+        .nav-link {
+            position: relative;
+        }
+
+        .nav-link::after {
+            content: '';
+            position: absolute;
+            bottom: -4px;
+            left: 0;
+            width: 0;
+            height: 2px;
+            background: linear-gradient(90deg, var(--gradient-start), var(--gradient-end));
+            transition: width 0.3s ease;
+        }
+
+        .nav-link:hover::after,
+        .nav-link.active::after {
+            width: 100%;
+        }
+
+        /* Status indicator pulse */
+        .status-pulse {
+            position: relative;
+        }
+
+        .status-pulse::before {
+            content: '';
+            position: absolute;
+            inset: -3px;
+            border-radius: 50%;
+            background: inherit;
+            animation: pulseRing 2s ease-out infinite;
+        }
+
+        /* Preview animation styles */
+        .preview-graph {
+            position: relative;
+            overflow: hidden;
+        }
+
+        .preview-graph::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(to bottom, transparent 60%, rgba(10, 10, 18, 0.95) 100%);
+            pointer-events: none;
+        }
+
+        /* Tag styles */
+        .tech-tag {
+            transition: all 0.3s ease;
+        }
+
+        .demo-card:hover .tech-tag {
+            transform: translateY(-2px);
+        }
+    </style>
+</head>
+<body class="font-sans text-white antialiased" x-data="demosApp()" x-init="init()">
+
+    <!-- Animated Mesh Background -->
+    <div class="mesh-gradient"></div>
+
+    <!-- Floating Particles -->
+    <div class="fixed inset-0 overflow-hidden pointer-events-none" id="particles">
+        <div class="particle w-2 h-2 bg-indigo-500/40 animate-float" style="top: 10%; left: 15%;"></div>
+        <div class="particle w-3 h-3 bg-purple-500/30 animate-float-delayed" style="top: 20%; left: 85%;"></div>
+        <div class="particle w-2 h-2 bg-pink-500/40 animate-float-slow" style="top: 65%; left: 10%;"></div>
+        <div class="particle w-4 h-4 bg-indigo-400/20 animate-float" style="top: 75%; left: 80%;"></div>
+        <div class="particle w-2 h-2 bg-purple-400/30 animate-float-delayed" style="top: 45%; left: 50%;"></div>
+        <div class="particle w-3 h-3 bg-pink-400/25 animate-float-slow" style="top: 85%; left: 35%;"></div>
+        <div class="particle w-2 h-2 bg-indigo-300/35 animate-float" style="top: 35%; left: 75%;"></div>
+        <div class="particle w-3 h-3 bg-purple-300/20 animate-float-delayed" style="top: 55%; left: 25%;"></div>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="fixed top-0 left-0 right-0 z-50 glass">
+        <div class="max-w-7xl mx-auto px-6 py-4">
+            <div class="flex items-center justify-between">
+                <a href="index.html" class="flex items-center space-x-3 group">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center animate-glow group-hover:scale-110 transition-transform">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                        </svg>
+                    </div>
+                    <span class="text-xl font-bold gradient-text">Context Engine</span>
+                </a>
+
+                <!-- Desktop Navigation -->
+                <div class="hidden md:flex items-center space-x-8">
+                    <a href="index.html" class="nav-link text-gray-400 hover:text-white transition-colors">Explorer</a>
+                    <a href="demos.html" class="nav-link active text-white transition-colors">Demos</a>
+                    <a href="chat.html" class="nav-link text-gray-400 hover:text-white transition-colors">Chat</a>
+                    <div class="h-4 w-px bg-white/20"></div>
+                    <div class="flex items-center space-x-2 px-3 py-1.5 rounded-full glass text-sm"
+                         :class="connected ? 'text-green-400' : 'text-yellow-400'">
+                        <span class="w-2 h-2 rounded-full status-pulse" :class="connected ? 'bg-green-400' : 'bg-yellow-400'"></span>
+                        <span x-text="connected ? 'API Connected' : 'Demo Mode'"></span>
+                    </div>
+                </div>
+
+                <!-- Mobile Menu Button -->
+                <button @click="mobileMenuOpen = !mobileMenuOpen" class="md:hidden p-2 glass rounded-lg">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path x-show="!mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+                        <path x-show="mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Mobile Menu -->
+        <div x-show="mobileMenuOpen"
+             x-transition:enter="transition ease-out duration-200"
+             x-transition:enter-start="opacity-0 -translate-y-4"
+             x-transition:enter-end="opacity-100 translate-y-0"
+             x-transition:leave="transition ease-in duration-150"
+             x-transition:leave-start="opacity-100 translate-y-0"
+             x-transition:leave-end="opacity-0 -translate-y-4"
+             class="md:hidden glass-strong border-t border-white/10">
+            <div class="p-6 space-y-4">
+                <a href="index.html" class="block py-2 text-gray-300 hover:text-white">Explorer</a>
+                <a href="demos.html" class="block py-2 text-white font-medium">Demos</a>
+                <a href="chat.html" class="block py-2 text-gray-300 hover:text-white">Chat Interface</a>
+                <div class="border-t border-white/10 pt-4 mt-4">
+                    <p class="text-xs text-gray-500 mb-3 uppercase tracking-wider">Quick Access</p>
+                    <template x-for="demo in allDemos" :key="demo.id">
+                        <a :href="demo.url" @click="mobileMenuOpen = false"
+                           class="block py-2 text-sm hover:text-white transition-colors"
+                           :style="`color: ${demo.color}`" x-text="demo.title"></a>
+                    </template>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <section class="relative min-h-[60vh] flex items-center justify-center pt-24 pb-16">
+        <div class="relative z-10 max-w-7xl mx-auto px-6 text-center">
+            <!-- Badge -->
+            <div class="inline-flex items-center space-x-2 px-5 py-2.5 rounded-full glass-strong text-sm mb-8 gsap-reveal">
+                <span class="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
+                <span class="text-gray-300"><span class="text-white font-semibold" x-text="allDemos.length"></span> Interactive Experiences</span>
+            </div>
+
+            <!-- Title -->
+            <h1 class="text-5xl md:text-7xl lg:text-8xl font-black leading-tight mb-6 gsap-reveal">
+                <span class="text-white">Experience the</span><br>
+                <span class="gradient-text">Knowledge Graph</span>
+            </h1>
+
+            <!-- Subtitle -->
+            <p class="text-xl md:text-2xl text-gray-400 max-w-3xl mx-auto mb-10 gsap-reveal">
+                Explore our collection of interactive demos showcasing intelligent graph traversal,
+                natural language processing, and real-time data exploration.
+            </p>
+
+            <!-- Category Pills -->
+            <div class="flex flex-wrap justify-center gap-3 gsap-reveal">
+                <button @click="filterCategory('all')"
+                        class="category-pill px-6 py-2.5 rounded-full text-sm font-medium transition-all"
+                        :class="activeCategory === 'all' ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white' : 'glass text-gray-400 hover:text-white'">
+                    All Demos
+                </button>
+                <button @click="filterCategory('intelligence')"
+                        class="category-pill px-6 py-2.5 rounded-full text-sm font-medium transition-all"
+                        :class="activeCategory === 'intelligence' ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white' : 'glass text-gray-400 hover:text-white'">
+                    <span class="mr-2">🧠</span>Intelligence
+                </button>
+                <button @click="filterCategory('exploration')"
+                        class="category-pill px-6 py-2.5 rounded-full text-sm font-medium transition-all"
+                        :class="activeCategory === 'exploration' ? 'bg-gradient-to-r from-pink-600 to-red-600 text-white' : 'glass text-gray-400 hover:text-white'">
+                    <span class="mr-2">🔍</span>Exploration
+                </button>
+                <button @click="filterCategory('communication')"
+                        class="category-pill px-6 py-2.5 rounded-full text-sm font-medium transition-all"
+                        :class="activeCategory === 'communication' ? 'bg-gradient-to-r from-green-600 to-teal-600 text-white' : 'glass text-gray-400 hover:text-white'">
+                    <span class="mr-2">💬</span>Communication
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Featured Demo -->
+    <section class="relative py-12">
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="gsap-reveal">
+                <a href="chat.html" class="block demo-card glass-card rounded-3xl overflow-hidden gradient-border group">
+                    <div class="demo-card-content p-8 md:p-12">
+                        <div class="flex flex-col lg:flex-row items-center gap-8">
+                            <!-- Icon and Badge -->
+                            <div class="relative">
+                                <div class="demo-icon w-24 h-24 md:w-32 md:h-32 rounded-3xl bg-gradient-to-br from-cyan-500 via-blue-500 to-purple-600 flex items-center justify-center shadow-2xl shadow-cyan-500/30">
+                                    <svg class="w-12 h-12 md:w-16 md:h-16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+                                    </svg>
+                                </div>
+                                <div class="absolute -top-2 -right-2 featured-badge px-3 py-1 rounded-full text-xs font-bold text-white">
+                                    FEATURED
+                                </div>
+                            </div>
+
+                            <!-- Content -->
+                            <div class="flex-1 text-center lg:text-left">
+                                <div class="flex flex-wrap justify-center lg:justify-start gap-2 mb-4">
+                                    <span class="px-3 py-1 rounded-full text-xs bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">NEW</span>
+                                    <span class="px-3 py-1 rounded-full text-xs bg-purple-500/20 text-purple-300 border border-purple-500/30">Conversational AI</span>
+                                </div>
+                                <h2 class="text-3xl md:text-4xl font-bold mb-4 group-hover:text-cyan-400 transition-colors">
+                                    Talk to My Data
+                                </h2>
+                                <p class="text-gray-400 text-lg mb-6 max-w-2xl">
+                                    Have natural conversations with your data. Ask questions in plain English and get intelligent responses
+                                    with SQL generation, context-aware explanations, and confidence scoring.
+                                </p>
+                                <div class="flex flex-wrap justify-center lg:justify-start gap-3">
+                                    <span class="tech-tag px-4 py-2 rounded-lg text-sm bg-white/5 text-gray-300 border border-white/10">Natural Language</span>
+                                    <span class="tech-tag px-4 py-2 rounded-lg text-sm bg-white/5 text-gray-300 border border-white/10">SQL Generation</span>
+                                    <span class="tech-tag px-4 py-2 rounded-lg text-sm bg-white/5 text-gray-300 border border-white/10">Context Aware</span>
+                                    <span class="tech-tag px-4 py-2 rounded-lg text-sm bg-white/5 text-gray-300 border border-white/10">Real-time</span>
+                                </div>
+                            </div>
+
+                            <!-- Arrow -->
+                            <div class="hidden lg:flex items-center">
+                                <div class="w-16 h-16 rounded-full glass-strong flex items-center justify-center group-hover:bg-white/10 transition-all">
+                                    <svg class="w-6 h-6 text-gray-400 group-hover:text-white group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                                    </svg>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <!-- Demo Grid -->
+    <section class="relative py-16">
+        <div class="max-w-7xl mx-auto px-6">
+            <!-- Section Header -->
+            <div class="flex items-center justify-between mb-12 gsap-reveal">
+                <div>
+                    <h2 class="text-2xl md:text-3xl font-bold mb-2">
+                        <span x-text="activeCategory === 'all' ? 'All Demos' : getCategoryTitle(activeCategory)"></span>
+                    </h2>
+                    <p class="text-gray-500" x-text="'Showing ' + filteredDemos.length + ' demo' + (filteredDemos.length !== 1 ? 's' : '')"></p>
+                </div>
+                <div class="hidden md:flex items-center space-x-2 text-sm text-gray-500">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                    <span>Click any card to explore</span>
+                </div>
+            </div>
+
+            <!-- Demo Cards Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <template x-for="demo in filteredDemos" :key="demo.id">
+                    <a :href="demo.url"
+                       class="demo-card glass-card rounded-2xl overflow-hidden gradient-border group gsap-reveal"
+                       x-show="shouldShowDemo(demo)">
+                        <div class="demo-card-content p-6 h-full flex flex-col">
+                            <!-- Header -->
+                            <div class="flex items-start justify-between mb-4">
+                                <div class="demo-icon w-14 h-14 rounded-xl flex items-center justify-center"
+                                     :style="`background: linear-gradient(135deg, ${demo.color}40, ${demo.colorEnd || demo.color}20)`">
+                                    <div :style="`color: ${demo.color}`" x-html="demo.icon"></div>
+                                </div>
+                                <div class="flex items-center space-x-2">
+                                    <span x-show="demo.isNew" class="px-2 py-1 rounded-full text-[10px] font-bold bg-green-500/20 text-green-400 border border-green-500/30">NEW</span>
+                                    <span x-show="demo.version" class="px-2 py-1 rounded-full text-[10px] font-medium bg-white/10 text-gray-400" x-text="demo.version"></span>
+                                </div>
+                            </div>
+
+                            <!-- Title & Description -->
+                            <h3 class="text-xl font-bold mb-2 group-hover:text-white transition-colors"
+                                :style="{ color: demo.color }" x-text="demo.title"></h3>
+                            <p class="text-gray-400 text-sm mb-4 flex-1" x-text="demo.description"></p>
+
+                            <!-- Tags -->
+                            <div class="flex flex-wrap gap-2 mb-4">
+                                <template x-for="tag in demo.tags.slice(0, 3)" :key="tag">
+                                    <span class="tech-tag px-3 py-1 rounded-full text-xs transition-all"
+                                          :style="`background: ${demo.color}15; color: ${demo.color}; border: 1px solid ${demo.color}30`"
+                                          x-text="tag"></span>
+                                </template>
+                            </div>
+
+                            <!-- Footer -->
+                            <div class="flex items-center justify-between pt-4 border-t border-white/10">
+                                <span class="text-xs text-gray-500 flex items-center">
+                                    <span class="w-2 h-2 rounded-full mr-2" :style="`background: ${demo.categoryColor}`"></span>
+                                    <span x-text="demo.categoryLabel"></span>
+                                </span>
+                                <svg class="w-5 h-5 text-gray-500 group-hover:text-white group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                                </svg>
+                            </div>
+                        </div>
+                    </a>
+                </template>
+            </div>
+        </div>
+    </section>
+
+    <!-- Quick Start Section -->
+    <section class="relative py-20">
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="glass-strong rounded-3xl p-8 md:p-12 text-center gsap-reveal">
+                <h2 class="text-3xl md:text-4xl font-bold mb-4">
+                    Ready to <span class="gradient-text">Explore?</span>
+                </h2>
+                <p class="text-gray-400 text-lg max-w-2xl mx-auto mb-8">
+                    Start with our main Knowledge Graph Explorer to browse entities, visualize relationships,
+                    and understand your data ecosystem.
+                </p>
+                <div class="flex flex-wrap justify-center gap-4">
+                    <a href="index.html" class="group px-8 py-4 bg-gradient-to-r from-indigo-600 to-purple-600 rounded-xl font-semibold
+                                             hover:from-indigo-500 hover:to-purple-500 transition-all transform hover:scale-105
+                                             flex items-center space-x-2 shadow-lg shadow-indigo-500/30">
+                        <span>Open Explorer</span>
+                        <svg class="w-5 h-5 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                        </svg>
+                    </a>
+                    <a href="chat.html" class="px-8 py-4 glass rounded-xl font-semibold hover:bg-white/10 transition-all
+                                         flex items-center space-x-2 gradient-border">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+                        </svg>
+                        <span>Start Chatting</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="relative py-8 border-t border-white/5">
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="flex flex-col md:flex-row items-center justify-between text-sm text-gray-500">
+                <div class="flex items-center space-x-2 mb-4 md:mb-0">
+                    <div class="w-6 h-6 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                        </svg>
+                    </div>
+                    <span>Context Engine</span>
+                </div>
+                <div class="flex items-center space-x-6">
+                    <span>Knowledge Extraction Platform</span>
+                    <span class="hidden md:inline">|</span>
+                    <span class="hidden md:inline">Powered by Neo4j + FastAPI</span>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        function demosApp() {
+            return {
+                connected: false,
+                mobileMenuOpen: false,
+                activeCategory: 'all',
+
+                allDemos: [
+                    {
+                        id: 'nl2sql',
+                        title: 'NL2SQL Context Generation',
+                        description: 'Transform natural language questions into SQL-ready context packages through intelligent 7-step graph traversal.',
+                        url: 'demo-nl2sql.html',
+                        icon: '<svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>',
+                        color: '#818cf8',
+                        colorEnd: '#a78bfa',
+                        category: 'intelligence',
+                        categoryLabel: 'Intelligence',
+                        categoryColor: '#818cf8',
+                        tags: ['Graph Traversal', 'Context Packages', 'SQL Generation'],
+                        isNew: false,
+                        version: 'v1'
+                    },
+                    {
+                        id: 'nl2sql-v2',
+                        title: 'NL2SQL Context v2',
+                        description: 'Enhanced NL2SQL demo with improved visualizations, refined glassmorphism design, and better animations.',
+                        url: 'demo-nl2sql-v2.html',
+                        icon: '<svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>',
+                        color: '#a78bfa',
+                        colorEnd: '#c084fc',
+                        category: 'intelligence',
+                        categoryLabel: 'Intelligence',
+                        categoryColor: '#818cf8',
+                        tags: ['Enhanced UI', 'Gradient Animations', 'Responsive'],
+                        isNew: true,
+                        version: 'v2'
+                    },
+                    {
+                        id: 'similarity',
+                        title: 'Entity Similarity Discovery',
+                        description: 'Find similar entities using multi-signal scoring with name, schema, and lineage-based detection algorithms.',
+                        url: 'demo-similarity.html',
+                        icon: '<svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>',
+                        color: '#f472b6',
+                        colorEnd: '#e879f9',
+                        category: 'intelligence',
+                        categoryLabel: 'Intelligence',
+                        categoryColor: '#818cf8',
+                        tags: ['Duplicate Detection', 'Schema Comparison', 'Cross-source'],
+                        isNew: false,
+                        version: null
+                    },
+                    {
+                        id: 'lineage',
+                        title: 'Lineage Explorer',
+                        description: 'Trace data lineage upstream and downstream with impact analysis, path visualization, and dependency tracking.',
+                        url: 'demo-lineage.html',
+                        icon: '<svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2"/></svg>',
+                        color: '#fb7185',
+                        colorEnd: '#f97316',
+                        category: 'exploration',
+                        categoryLabel: 'Exploration',
+                        categoryColor: '#fb7185',
+                        tags: ['Bidirectional', 'Impact Analysis', 'vis.js'],
+                        isNew: false,
+                        version: 'v1'
+                    },
+                    {
+                        id: 'lineage-v2',
+                        title: 'Lineage Explorer v2',
+                        description: 'GPU-accelerated lineage visualization with Cytoscape.js, featuring slide-out panels and enhanced performance.',
+                        url: 'demo-lineage-v2.html',
+                        icon: '<svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2"/></svg>',
+                        color: '#f97316',
+                        colorEnd: '#ef4444',
+                        category: 'exploration',
+                        categoryLabel: 'Exploration',
+                        categoryColor: '#fb7185',
+                        tags: ['Cytoscape.js', 'GPU Accelerated', 'Detail Panel'],
+                        isNew: true,
+                        version: 'v2'
+                    },
+                    {
+                        id: 'layers',
+                        title: 'Layer Overview Dashboard',
+                        description: 'Explore the four-layer architecture with entity counts, health metrics, and cross-layer relationship insights.',
+                        url: 'demo-layers.html',
+                        icon: '<svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>',
+                        color: '#34d399',
+                        colorEnd: '#22d3ee',
+                        category: 'exploration',
+                        categoryLabel: 'Exploration',
+                        categoryColor: '#fb7185',
+                        tags: ['4-Layer Architecture', 'Entity Browser', 'Health Metrics'],
+                        isNew: false,
+                        version: null
+                    },
+                    {
+                        id: 'explorer',
+                        title: 'Knowledge Graph Explorer',
+                        description: 'The main interactive graph visualization with entity filtering, search, and real-time relationship exploration.',
+                        url: 'index.html#explore',
+                        icon: '<svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>',
+                        color: '#60a5fa',
+                        colorEnd: '#818cf8',
+                        category: 'exploration',
+                        categoryLabel: 'Exploration',
+                        categoryColor: '#fb7185',
+                        tags: ['Live Graph', 'Entity Filtering', 'Interactive'],
+                        isNew: false,
+                        version: null
+                    }
+                ],
+
+                get filteredDemos() {
+                    if (this.activeCategory === 'all') {
+                        return this.allDemos;
+                    }
+                    return this.allDemos.filter(d => d.category === this.activeCategory);
+                },
+
+                filterCategory(category) {
+                    this.activeCategory = category;
+                },
+
+                getCategoryTitle(category) {
+                    const titles = {
+                        'intelligence': 'Intelligence Demos',
+                        'exploration': 'Exploration Demos',
+                        'communication': 'Communication Demos'
+                    };
+                    return titles[category] || 'All Demos';
+                },
+
+                shouldShowDemo(demo) {
+                    return this.activeCategory === 'all' || demo.category === this.activeCategory;
+                },
+
+                async checkConnection() {
+                    try {
+                        const response = await fetch('http://localhost:8000/api/v1/health', {
+                            method: 'GET',
+                            signal: AbortSignal.timeout(2000)
+                        });
+                        this.connected = response.ok;
+                    } catch {
+                        this.connected = false;
+                    }
+                },
+
+                initAnimations() {
+                    gsap.registerPlugin(ScrollTrigger);
+
+                    // Reveal animations
+                    gsap.utils.toArray('.gsap-reveal').forEach((elem, i) => {
+                        gsap.to(elem, {
+                            scrollTrigger: {
+                                trigger: elem,
+                                start: 'top 85%',
+                                toggleActions: 'play none none none'
+                            },
+                            opacity: 1,
+                            y: 0,
+                            duration: 0.8,
+                            delay: i * 0.05,
+                            ease: 'power3.out'
+                        });
+                    });
+                },
+
+                init() {
+                    this.checkConnection();
+                    setInterval(() => this.checkConnection(), 10000);
+
+                    // Initialize GSAP after DOM is ready
+                    this.$nextTick(() => {
+                        setTimeout(() => this.initAnimations(), 100);
+                    });
+                }
+            }
+        }
+    </script>
+</body>
+</html>

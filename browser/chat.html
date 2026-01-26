@@ -553,6 +553,7 @@
                 streamingConfidence: null,
                 streamingTables: [],
                 streamingSuggestions: [],
+                streamingStartTime: null,
 
                 // Voice Input (Phase 17.4)
                 voiceSupported: false,
@@ -623,11 +624,13 @@
                     switch (chunk.type) {
                         case 'thinking':
                             this.streamingStatus = chunk.content;
+                            this.$nextTick(() => this.scrollToBottom());
                             break;
 
                         case 'sql_draft':
                             this.streamingSQL = chunk.sql;
                             this.streamingStatus = chunk.content;
+                            this.$nextTick(() => this.scrollToBottom());
                             break;
 
                         case 'sql_final':
@@ -658,8 +661,8 @@
                             break;
 
                         case 'done':
-                            this.isStreaming = false;
-                            this.streamingStatus = '';
+                            // Show "Complete!" briefly before showing response
+                            this.streamingStatus = 'Complete!';
 
                             // Build assistant message from accumulated streaming data
                             if (this.streamingSQL || this.streamingExplanation) {
@@ -678,12 +681,17 @@
                                 });
                             }
 
+                            // Hide streaming indicator
+                            this.isStreaming = false;
+                            this.streamingStatus = '';
+
                             // Reset streaming state
                             this.streamingSQL = '';
                             this.streamingExplanation = '';
                             this.streamingConfidence = null;
                             this.streamingTables = [];
                             this.streamingSuggestions = [];
+                            this.streamingStartTime = null;
 
                             // Update conversation ID if provided
                             if (chunk.conversation_id) {
@@ -697,7 +705,13 @@
                     const message = this.inputMessage.trim();
                     if (!message) return;
 
-                    // Add user message to UI immediately
+                    // Clear input and start streaming state FIRST
+                    this.inputMessage = '';
+                    this.isStreaming = true;
+                    this.streamingStatus = 'Processing your question...';
+                    this.streamingStartTime = Date.now();
+
+                    // Add user message to UI
                     this.messages.push({
                         id: 'user_' + Date.now(),
                         role: 'user',
@@ -705,9 +719,9 @@
                         content: message
                     });
 
-                    this.inputMessage = '';
-                    this.isStreaming = true;
-                    this.streamingStatus = 'Thinking...';
+                    // Scroll to show streaming indicator after DOM update
+                    await this.$nextTick();
+                    this.scrollToBottom();
 
                     // Send via WebSocket if connected, otherwise use REST
                     if (this.wsConnected && this.ws) {
