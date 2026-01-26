@@ -549,6 +549,10 @@
                 // Streaming state
                 streamingStatus: '',
                 streamingSQL: '',
+                streamingExplanation: '',
+                streamingConfidence: null,
+                streamingTables: [],
+                streamingSuggestions: [],
 
                 // Voice Input (Phase 17.4)
                 voiceSupported: false,
@@ -564,9 +568,9 @@
                 // WebSocket
                 ws: null,
 
-                // API URL
-                apiUrl: window.location.origin,
-                wsUrl: `ws://${window.location.host}/api/v1/nl2sql/chat/ws`,
+                // API URL - NL2SQL service runs on port 8001
+                apiUrl: 'http://localhost:8001',
+                wsUrl: 'ws://localhost:8001/api/v1/nl2sql/chat/ws',
 
                 init() {
                     this.connectWebSocket();
@@ -628,14 +632,17 @@
 
                         case 'sql_final':
                             this.streamingSQL = chunk.sql;
+                            this.streamingConfidence = chunk.confidence;
+                            this.streamingTables = chunk.tables || [];
                             break;
 
                         case 'explanation':
-                            // Will be in final message
+                            this.streamingExplanation = chunk.content;
                             break;
 
                         case 'suggestion':
-                            // Handled in final message
+                            if (!this.streamingSuggestions) this.streamingSuggestions = [];
+                            this.streamingSuggestions.push(chunk.content);
                             break;
 
                         case 'error':
@@ -653,10 +660,34 @@
                         case 'done':
                             this.isStreaming = false;
                             this.streamingStatus = '';
+
+                            // Build assistant message from accumulated streaming data
+                            if (this.streamingSQL || this.streamingExplanation) {
+                                this.messages.push({
+                                    id: chunk.message_id || ('msg_' + Date.now()),
+                                    role: 'assistant',
+                                    type: 'sql_result',
+                                    content: this.streamingExplanation || '',
+                                    sql_result: {
+                                        sql: this.streamingSQL,
+                                        explanation: this.streamingExplanation || '',
+                                        confidence: this.streamingConfidence || 1.0,
+                                        tables_used: this.streamingTables || []
+                                    },
+                                    suggestions: this.streamingSuggestions || []
+                                });
+                            }
+
+                            // Reset streaming state
                             this.streamingSQL = '';
-                            // Refresh to get final message from server
-                            if (chunk.message_id && this.currentConversationId) {
-                                this.loadConversation(this.currentConversationId);
+                            this.streamingExplanation = '';
+                            this.streamingConfidence = null;
+                            this.streamingTables = [];
+                            this.streamingSuggestions = [];
+
+                            // Update conversation ID if provided
+                            if (chunk.conversation_id) {
+                                this.currentConversationId = chunk.conversation_id;
                             }
                             break;
                     }
