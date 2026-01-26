@@ -60,7 +60,29 @@
     </style>
 </head>
 <body class="bg-gray-900 text-gray-100 min-h-screen">
-    <div x-data="chatApp()" x-init="init()" class="flex h-screen">
+    <div x-data="chatApp()" x-init="init()" class="flex flex-col h-screen">
+
+        <!-- Top Navigation Bar -->
+        <nav class="h-12 bg-gray-800/80 backdrop-blur-lg border-b border-gray-700 flex items-center px-4 gap-6 flex-shrink-0">
+            <a href="index.html" class="flex items-center gap-2 hover:opacity-80 transition-opacity">
+                <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                    </svg>
+                </div>
+                <span class="font-semibold text-sm bg-gradient-to-r from-indigo-400 to-purple-400 bg-clip-text text-transparent">Context Engine</span>
+            </a>
+            <div class="h-4 w-px bg-gray-700"></div>
+            <div class="flex items-center gap-4 text-sm">
+                <a href="index.html" class="text-gray-400 hover:text-white transition-colors">Explorer</a>
+                <a href="demos.html" class="text-gray-400 hover:text-white transition-colors">All Demos</a>
+                <span class="text-cyan-400 font-medium">Chat</span>
+            </div>
+            <div class="flex-1"></div>
+            <a href="demo-nl2sql.html" class="text-xs text-gray-500 hover:text-gray-300 transition-colors">Try NL2SQL Demo →</a>
+        </nav>
+
+        <div class="flex flex-1 overflow-hidden">
 
         <!-- Sidebar - Conversations List -->
         <div class="w-64 bg-gray-800 border-r border-gray-700 flex flex-col" x-show="showSidebar">
@@ -527,6 +549,8 @@
             </div>
         </div>
     </div>
+
+    </div><!-- Close main x-data container -->
 
     <script>
         function chatApp() {

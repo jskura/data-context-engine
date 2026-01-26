@@ -4,6 +4,21 @@ A stunning, modern web interface for exploring your knowledge graph.
 
 ## Pages
 
+### Demos Showcase (`demos.html`) ⭐ NEW
+- **Interactive Demo Gallery** - All demos in one stunning page
+- **Category Filtering** - Intelligence, Exploration, Communication
+- **Featured Section** - Highlighted "Talk to My Data" chat interface
+- **Consistent Navigation** - Easy access to all platform features
+- **Glassmorphism Design** - Modern, animated UI with gradient effects
+
+### Chat Interface (`chat.html`) ⭐ FEATURED
+- **Conversational Data Exploration** - Ask questions in natural language
+- **Real-time Streaming** - WebSocket-based response streaming
+- **SQL Generation** - Transparent SQL with syntax highlighting
+- **Conversation History** - Persistent conversations with search
+- **Voice Input** - Speech-to-text for hands-free queries
+- **Share & Fork** - Collaborate on conversations
+
 ### Main Explorer (`index.html`)
 - **Hero Section** - Animated landing with live stats
 - **Graph Visualization** - Interactive vis.js network graph
@@ -41,6 +56,19 @@ A stunning, modern web interface for exploring your knowledge graph.
 - **Impact Analysis** - See counts of dependents, connections, depth
 - **Entity Type Breakdown** - Distribution of entity types in lineage
 - **Truncation Warning** - Alerts when results exceed node limits
+
+### NL2SQL Context Demo V2 (`demo-nl2sql-v2.html`) ⭐ NEW
+- **Enhanced Visuals** - Refined glassmorphism design
+- **Better Animations** - Smooth gradient transitions
+- **Improved Layout** - More responsive and cleaner UI
+- **Same Functionality** - All v1 features with visual upgrade
+
+### Lineage Explorer V2 (`demo-lineage-v2.html`) ⭐ NEW
+- **Cytoscape.js Engine** - GPU-accelerated WebGL rendering
+- **50+ Node Support** - Better performance for large graphs
+- **Slide-out Panel** - 60% width detail panel for node info
+- **Enhanced Search** - Better search with dropdown results
+- **Dark Glass Theme** - Neon accents with modern aesthetics
 
 ## Prerequisites
 
