@@ -11,7 +11,8 @@ Complete inventory of all demo, test, and sample data sets in the Data Context E
 3. [Test Fixtures](#3-test-fixtures)
 4. [Demo Analytics Project](#4-demo-analytics-project)
 5. [Example Scripts](#5-example-scripts)
-6. [Summary Statistics](#6-summary-statistics)
+6. [Business Questions](#6-business-questions)
+7. [Summary Statistics](#7-summary-statistics)
 
 ---
 
@@ -327,7 +328,46 @@ Complete dbt project for full-scale demos:
 
 ---
 
-## 6. Summary Statistics
+## 6. Business Questions
+
+**Location:** `demo_data/BUSINESS_QUESTIONS.md`
+
+63 ambiguous business questions designed to test Knowledge Graph capabilities:
+
+| Category | Count | Challenge Type |
+|----------|-------|----------------|
+| Term Disambiguation | 15 | Same word, different metrics |
+| Multi-Hop Joins | 12 | Non-obvious 3-4 table paths |
+| Role-Dependent | 10 | Context changes meaning |
+| Temporal Ambiguity | 8 | Time range interpretation |
+| Cross-Domain | 10 | Bridging business areas |
+| Aggregation Ambiguity | 8 | Granularity decisions |
+
+### Example Questions by Category
+
+**Term Disambiguation:**
+- "What was our revenue last quarter?" → Gross? Net? ARR? MRR?
+- "How many customers do we have?" → Total? Active? Paying? Subscribed?
+- "What's our churn rate?" → Logo churn? Revenue churn? Gross? Net?
+
+**Multi-Hop Joins:**
+- "Which products have the highest payment failure rates?" → products → order_items → orders → payments
+- "What product categories do Enterprise customers buy most?" → customers → orders → order_items → products
+- "Do hardware buyers renew subscriptions at higher rates?" → 2 paths from customers, comparison
+
+**Role-Dependent:**
+- "What's our conversion rate?" → Sales (lead→customer), Product (trial→paid), Marketing (click→order)
+- "Show me top performers" → Sales (reps), Product (features), Finance (products by margin)
+
+**Complexity Distribution:**
+- Low: 15%
+- Medium: 35%
+- High: 35%
+- Very High: 15%
+
+---
+
+## 7. Summary Statistics
 
 ### By Data Volume
 

@@ -23,6 +23,18 @@ See **[DEMO_DATA_OPERATIONS_MANUAL.md](./DEMO_DATA_OPERATIONS_MANUAL.md)** for i
 - Using test fixtures
 - Customizing data sets
 
+## Business Questions for Testing
+
+See **[BUSINESS_QUESTIONS.md](./BUSINESS_QUESTIONS.md)** for 63 ambiguous business questions designed to test:
+- **Term Disambiguation** - Same word, multiple valid interpretations (e.g., "revenue" = gross, net, ARR, MRR?)
+- **Multi-Hop Joins** - Non-obvious paths through 3-4 tables (e.g., products → order_items → orders → payments)
+- **Role-Dependent Context** - Same question, different answers based on who's asking
+- **Temporal Ambiguity** - Date range interpretation (calendar vs. fiscal, complete vs. current period)
+- **Cross-Domain Analysis** - Questions spanning Finance, Product, Marketing domains
+- **Aggregation Decisions** - Unclear granularity (by customer, by segment, by time period?)
+
+These questions demonstrate why a Knowledge Graph is essential for NL2SQL - naive table-to-schema mapping fails on these real-world queries.
+
 ## Data Set Overview
 
 ### 1. BigQuery Demo Data (Primary)
