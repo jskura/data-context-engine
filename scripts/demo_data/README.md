@@ -1,5 +1,7 @@
 # BigQuery Demo Data Generator
 
+> **See also:** [demo_data/README.md](../../demo_data/README.md) for the consolidated demo data hub with links to all data sets, and [DEMO_DATA_OPERATIONS_MANUAL.md](../../demo_data/DEMO_DATA_OPERATIONS_MANUAL.md) for complete usage instructions.
+
 This directory contains scripts and configuration for generating realistic demo data in BigQuery that the Knowledge Graph extractors can harvest for demonstrations.
 
 ## Overview
