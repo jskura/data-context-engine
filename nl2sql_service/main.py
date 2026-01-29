@@ -35,6 +35,7 @@ from nl2sql_service.api.routers import (
     feedback_router,
     chat_router,
     model_chat_router,
+    sql_assistant_router,
 )
 from nl2sql_service.chat import get_chat_service
 from nl2sql_service.model import get_model_chat_service
@@ -180,6 +181,25 @@ app = FastAPI(
     - Relationship Queries: "What joins to fct_orders?"
     - Comparisons: "What's the difference between X and Y?"
     - Impact Analysis: "What breaks if I change this column?"
+
+    ## SQL Assistant API (Phase 20)
+
+    Use `/api/v1/sql-assistant` for real-time SQL analysis and suggestions:
+
+    **Unified Analysis:**
+    - **POST /sql-assistant/analyze** - Complete SQL analysis with all components
+
+    **Individual Endpoints:**
+    - **POST /sql-assistant/analyze/sql** - Parse SQL structure
+    - **POST /sql-assistant/suggest/tables** - Get table suggestions
+    - **POST /sql-assistant/suggest/joins** - Get join suggestions
+    - **POST /sql-assistant/analyze/security** - PII/security warnings
+    - **POST /sql-assistant/analyze/performance** - Performance analysis
+    - **POST /sql-assistant/disambiguate** - Business term disambiguation
+
+    **Session Management:**
+    - **POST /sql-assistant/session/role** - Set user role for session
+    - **GET /sql-assistant/session/role** - Get current session role
     """,
     version="0.1.0",
     docs_url="/docs",
@@ -217,6 +237,10 @@ app.include_router(session_router, prefix=API_PREFIX)
 app.include_router(feedback_router, prefix=API_PREFIX)
 app.include_router(chat_router, prefix=API_PREFIX)
 app.include_router(model_chat_router, prefix=API_PREFIX)
+
+# SQL Assistant API (Phase 20)
+SQL_ASSISTANT_PREFIX = "/api/v1"
+app.include_router(sql_assistant_router, prefix=SQL_ASSISTANT_PREFIX)
 
 
 # =============================================================================
