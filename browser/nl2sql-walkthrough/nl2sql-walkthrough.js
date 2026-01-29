@@ -32,9 +32,11 @@ function nl2sqlWalkthroughApp() {
     financeData: null,
     salesData: null,
 
-    // Graph path state
+    // Graph path state - now supports dual paths
     graphPathNodes: [],
     highlightedPathIndex: -1,
+    financeTraversal: [],
+    salesTraversal: [],
 
     // Explore mode state
     nl2sqlExamples: {},
@@ -249,18 +251,59 @@ function nl2sqlWalkthroughApp() {
     },
 
     // ==========================================================================
-    // Graph Path
+    // Graph Path - Now supports dual paths for Finance vs Sales comparison
     // ==========================================================================
     loadGraphPath(step) {
       if (!this.currentExample) {
         this.graphPathNodes = [];
+        this.financeTraversal = [];
+        this.salesTraversal = [];
         return;
       }
 
-      // Use Finance path by default, or combine both
+      // Load Finance traversal with layer info
+      const financeGraph = this.currentExample.interpretations?.FINANCE?.graphTraversal || [];
+      this.financeTraversal = financeGraph.map(edge => ({
+        from: edge.from,
+        to: edge.to,
+        type: edge.type,
+        confidence: edge.confidence,
+        layerFrom: this.getLayerFromNode(edge.from),
+        layerTo: this.getLayerFromNode(edge.to)
+      }));
+
+      // Load Sales traversal with layer info
+      const salesGraph = this.currentExample.interpretations?.SALES?.graphTraversal || [];
+      this.salesTraversal = salesGraph.map(edge => ({
+        from: edge.from,
+        to: edge.to,
+        type: edge.type,
+        confidence: edge.confidence,
+        layerFrom: this.getLayerFromNode(edge.from),
+        layerTo: this.getLayerFromNode(edge.to)
+      }));
+
+      // Legacy support for simple path display
       const financePath = this.currentExample.interpretations?.FINANCE?.path || [];
       this.graphPathNodes = financePath;
       this.highlightedPathIndex = -1;
+    },
+
+    getLayerFromNode(nodeName) {
+      if (nodeName.startsWith('term_')) return 'business';
+      if (nodeName.startsWith('metric_')) return 'semantic';
+      if (nodeName.startsWith('fct_') || nodeName.startsWith('dim_') || nodeName.startsWith('stg_')) return 'logical';
+      return 'physical'; // user_activity, support_tickets, etc.
+    },
+
+    getLayerColor(layer) {
+      const colors = {
+        business: '#fbbf24',  // Amber
+        semantic: '#a78bfa',  // Purple
+        logical: '#f472b6',   // Pink
+        physical: '#22d3ee'   // Cyan
+      };
+      return colors[layer] || '#22d3ee';
     },
 
     async animateGraphPath() {

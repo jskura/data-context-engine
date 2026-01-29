@@ -72,43 +72,62 @@ const NL2SQL_STEPS = [
   },
 
   // ==========================================================================
-  // Step 2: Parsing - Extract Multiple Concepts
+  // Step 2: Parsing - Extract Multiple Concepts with Visual NLP
   // ==========================================================================
   {
     id: 'parse',
-    title: 'Extracting Multiple Concepts',
+    title: 'NLP Concept Extraction',
     stageLabel: 'Parse',
     content: `
       <div class="space-y-4">
         <p class="text-gray-300">
-          The parser identifies <span class="text-purple-400 font-medium">three separate metrics</span> and a dimension from the question.
+          The NLP parser scans the question and extracts <span class="text-purple-400 font-medium">semantic concepts</span>:
         </p>
 
+        <!-- Visual question breakdown -->
         <div class="glass rounded-lg p-4">
-          <div class="text-xs text-gray-500 mb-3 uppercase tracking-wider">Extracted Concepts</div>
-          <div class="space-y-3">
-            <div class="flex items-center justify-between">
-              <span class="text-gray-400">Metrics:</span>
-              <div class="flex space-x-2">
-                <span class="text-purple-400 font-mono text-xs px-2 py-1 bg-purple-500/10 rounded">revenue</span>
-                <span class="text-purple-400 font-mono text-xs px-2 py-1 bg-purple-500/10 rounded">engagement</span>
-                <span class="text-purple-400 font-mono text-xs px-2 py-1 bg-purple-500/10 rounded">satisfaction</span>
+          <div class="text-xs text-gray-500 mb-3 uppercase tracking-wider">Question Analysis</div>
+          <div class="text-sm leading-relaxed">
+            <span class="text-gray-500">"Show me</span>
+            <span class="parse-concept metric mx-1">revenue</span>
+            <span class="text-gray-500">by</span>
+            <span class="parse-concept dimension mx-1">customer segment</span>
+            <span class="text-gray-500">with</span>
+            <span class="parse-concept metric mx-1">engagement</span>
+            <span class="text-gray-500">and</span>
+            <span class="parse-concept metric mx-1">satisfaction</span>
+            <span class="text-gray-500">"</span>
+          </div>
+        </div>
+
+        <!-- Extracted structure -->
+        <div class="glass rounded-lg p-4">
+          <div class="text-xs text-gray-500 mb-3 uppercase tracking-wider">Extracted Structure</div>
+          <div class="space-y-2">
+            <div class="flex items-start">
+              <span class="text-[10px] uppercase tracking-wider text-gray-600 w-24">Metrics</span>
+              <div class="flex flex-wrap gap-1">
+                <span class="parse-concept metric">revenue</span>
+                <span class="parse-concept metric">engagement</span>
+                <span class="parse-concept metric">satisfaction</span>
               </div>
             </div>
-            <div class="flex items-center justify-between">
-              <span class="text-gray-400">Dimension:</span>
-              <span class="text-cyan-400 font-mono text-xs px-2 py-1 bg-cyan-500/10 rounded">customer segment</span>
+            <div class="flex items-start">
+              <span class="text-[10px] uppercase tracking-wider text-gray-600 w-24">Dimensions</span>
+              <span class="parse-concept dimension">segment</span>
             </div>
-            <div class="flex items-center justify-between">
-              <span class="text-gray-400">Aggregations:</span>
-              <span class="text-purple-400 font-mono">SUM, AVG</span>
+            <div class="flex items-start">
+              <span class="text-[10px] uppercase tracking-wider text-gray-600 w-24">Aggregation</span>
+              <span class="parse-concept aggregation">SUM / AVG</span>
             </div>
           </div>
         </div>
 
-        <p class="text-sm text-gray-500">
-          Each metric maps to <span class="text-white">different tables</span> - we'll need to join them intelligently.
-        </p>
+        <div class="glass rounded-lg p-3 border border-indigo-500/30">
+          <p class="text-xs text-indigo-400">
+            <span class="font-medium">3 metrics detected</span> — each will require its own table lookup and potential joins.
+          </p>
+        </div>
       </div>
     `,
     pipelineState: {
@@ -124,51 +143,65 @@ const NL2SQL_STEPS = [
   },
 
   // ==========================================================================
-  // Step 3: The Ambiguity Problem
+  // Step 3: The Ambiguity Problem - Visual Decision Tree
   // ==========================================================================
   {
     id: 'ambiguity',
-    title: 'Multiple Ambiguous Terms',
+    title: 'The Disambiguation Challenge',
     stageLabel: 'Disambiguate',
     content: `
       <div class="space-y-4">
         <p class="text-gray-300">
-          <span class="text-pink-400 font-medium">Each term</span> has multiple valid interpretations:
+          Each extracted concept branches into <span class="text-pink-400 font-medium">multiple valid interpretations</span>:
         </p>
 
-        <div class="space-y-3">
-          <div class="glass rounded-lg p-3">
-            <div class="text-sm font-medium text-pink-400 mb-2">"Revenue"</div>
-            <div class="flex flex-wrap gap-1">
-              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">Recognized</span>
-              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">ARR</span>
-              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">Gross</span>
-              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">Net</span>
+        <!-- Visual disambiguation tree -->
+        <div class="glass rounded-lg p-4">
+          <div class="space-y-4">
+            <!-- Revenue branch -->
+            <div>
+              <div class="flex items-center space-x-2 mb-2">
+                <span class="parse-concept metric">revenue</span>
+                <svg class="w-4 h-4 text-pink-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5"/>
+                </svg>
+              </div>
+              <div class="disambig-branch">
+                <div class="disambig-option"><span class="text-xs text-gray-400">Recognized Revenue</span> <span class="text-[10px] text-gray-600 ml-2">→ fct_revenue</span></div>
+                <div class="disambig-option"><span class="text-xs text-gray-400">ARR</span> <span class="text-[10px] text-gray-600 ml-2">→ fct_arr</span></div>
+                <div class="disambig-option"><span class="text-xs text-gray-400">Gross Revenue</span> <span class="text-[10px] text-gray-600 ml-2">→ orders</span></div>
+                <div class="disambig-option"><span class="text-xs text-gray-400">Net Revenue</span> <span class="text-[10px] text-gray-600 ml-2">→ orders</span></div>
+              </div>
             </div>
-          </div>
 
-          <div class="glass rounded-lg p-3">
-            <div class="text-sm font-medium text-pink-400 mb-2">"Engagement"</div>
-            <div class="flex flex-wrap gap-1">
-              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">Login frequency</span>
-              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">Feature usage</span>
-              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">Session time</span>
-            </div>
-          </div>
-
-          <div class="glass rounded-lg p-3">
-            <div class="text-sm font-medium text-pink-400 mb-2">"Satisfaction"</div>
-            <div class="flex flex-wrap gap-1">
-              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">CSAT score</span>
-              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">NPS</span>
-              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">Resolution time</span>
+            <!-- Engagement branch -->
+            <div>
+              <div class="flex items-center space-x-2 mb-2">
+                <span class="parse-concept metric">engagement</span>
+                <svg class="w-4 h-4 text-pink-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5"/>
+                </svg>
+              </div>
+              <div class="disambig-branch">
+                <div class="disambig-option"><span class="text-xs text-gray-400">Login frequency</span> <span class="text-[10px] text-gray-600 ml-2">→ user_sessions</span></div>
+                <div class="disambig-option"><span class="text-xs text-gray-400">Feature usage</span> <span class="text-[10px] text-gray-600 ml-2">→ user_activity</span></div>
+                <div class="disambig-option"><span class="text-xs text-gray-400">Session duration</span> <span class="text-[10px] text-gray-600 ml-2">→ user_sessions</span></div>
+              </div>
             </div>
           </div>
         </div>
 
-        <p class="text-xs text-gray-500">
-          That's <span class="text-white">4 × 3 × 3 = 36</span> possible query combinations!
-        </p>
+        <div class="glass rounded-lg p-3 border border-amber-500/30">
+          <div class="flex items-center space-x-2 text-amber-400 text-xs mb-1">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+              <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>
+            </svg>
+            <span class="font-medium">Combinatorial Explosion</span>
+          </div>
+          <p class="text-xs text-gray-400">
+            <span class="text-white">4 × 3 × 3 = 36</span> possible interpretations — without context, how do we choose?
+          </p>
+        </div>
       </div>
     `,
     pipelineState: {
@@ -184,47 +217,86 @@ const NL2SQL_STEPS = [
   },
 
   // ==========================================================================
-  // Step 4: Role Context Resolution
+  // Step 4: Role Context Resolution - Show selected branches
   // ==========================================================================
   {
     id: 'context',
-    title: 'Role-Based Resolution',
+    title: 'Role-Based Path Selection',
     stageLabel: 'Disambiguate',
     content: `
       <div class="space-y-4">
         <p class="text-gray-300">
-          The graph resolves each term based on the <span class="text-white font-medium">requester's role</span>:
+          The graph selects <span class="text-white font-medium">different branches</span> based on who's asking:
         </p>
 
+        <!-- Side-by-side role comparison with tree selection -->
         <div class="grid grid-cols-2 gap-3">
-          <div class="glass rounded-lg p-3 text-center border border-cyan-500/30">
-            <div class="text-sm font-medium text-cyan-400 mb-2">Finance</div>
-            <div class="space-y-1 text-xs text-gray-400">
-              <div>Revenue → <span class="text-cyan-300">Recognized</span></div>
-              <div>Engagement → <span class="text-cyan-300">Feature usage</span></div>
-              <div>Satisfaction → <span class="text-cyan-300">CSAT score</span></div>
+          <!-- Finance selections -->
+          <div class="glass rounded-lg p-3 border border-cyan-500/30">
+            <div class="flex items-center space-x-2 mb-3">
+              <div class="w-3 h-3 rounded-full bg-cyan-400"></div>
+              <span class="text-sm font-medium text-cyan-400">Finance</span>
+            </div>
+            <div class="space-y-2">
+              <div class="disambig-option selected finance">
+                <div class="flex justify-between items-center">
+                  <span class="text-xs text-cyan-300">Recognized Revenue</span>
+                  <span class="text-[10px] font-mono text-cyan-400">fct_revenue</span>
+                </div>
+              </div>
+              <div class="disambig-option selected finance">
+                <div class="flex justify-between items-center">
+                  <span class="text-xs text-cyan-300">Feature usage score</span>
+                  <span class="text-[10px] font-mono text-cyan-400">user_activity</span>
+                </div>
+              </div>
+              <div class="disambig-option selected finance">
+                <div class="flex justify-between items-center">
+                  <span class="text-xs text-cyan-300">CSAT score</span>
+                  <span class="text-[10px] font-mono text-cyan-400">support_tickets</span>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div class="glass rounded-lg p-3 text-center border border-purple-500/30">
-            <div class="text-sm font-medium text-purple-400 mb-2">Sales</div>
-            <div class="space-y-1 text-xs text-gray-400">
-              <div>Revenue → <span class="text-purple-300">ARR</span></div>
-              <div>Engagement → <span class="text-purple-300">Activity score</span></div>
-              <div>Satisfaction → <span class="text-purple-300">CSAT + churn risk</span></div>
+          <!-- Sales selections -->
+          <div class="glass rounded-lg p-3 border border-purple-500/30">
+            <div class="flex items-center space-x-2 mb-3">
+              <div class="w-3 h-3 rounded-full bg-purple-400"></div>
+              <span class="text-sm font-medium text-purple-400">Sales</span>
+            </div>
+            <div class="space-y-2">
+              <div class="disambig-option selected sales">
+                <div class="flex justify-between items-center">
+                  <span class="text-xs text-purple-300">ARR (Annual Recurring)</span>
+                  <span class="text-[10px] font-mono text-purple-400">fct_arr</span>
+                </div>
+              </div>
+              <div class="disambig-option selected sales">
+                <div class="flex justify-between items-center">
+                  <span class="text-xs text-purple-300">Activity score</span>
+                  <span class="text-[10px] font-mono text-purple-400">user_activity</span>
+                </div>
+              </div>
+              <div class="disambig-option selected sales">
+                <div class="flex justify-between items-center">
+                  <span class="text-xs text-purple-300">CSAT + churn risk</span>
+                  <span class="text-[10px] font-mono text-purple-400">support_tickets</span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
 
-        <div class="glass rounded-lg p-3 border border-indigo-500/30">
-          <div class="flex items-center space-x-2 text-xs text-indigo-400 mb-1">
+        <div class="glass rounded-lg p-3 border border-green-500/30">
+          <div class="flex items-center space-x-2 text-xs text-green-400 mb-1">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
             </svg>
-            <span class="font-medium">Key Insight</span>
+            <span class="font-medium">Key Difference</span>
           </div>
           <p class="text-xs text-gray-400">
-            Sales gets an <span class="text-white">extra column</span> - "at_risk_arr" - because their context includes churn prediction.
+            Same concepts, <span class="text-white">different starting tables</span>: <span class="text-cyan-400">fct_revenue</span> vs <span class="text-purple-400">fct_arr</span>. This fundamentally changes the graph traversal.
           </p>
         </div>
       </div>
@@ -487,50 +559,67 @@ const NL2SQL_STEPS = [
   },
 
   // ==========================================================================
-  // Step 9: Graph Traversal Detail
+  // Step 9: Graph Traversal Detail - Explain WHY paths differ
   // ==========================================================================
   {
     id: 'traversal-detail',
-    title: 'The Graph Traversal',
-    stageLabel: 'Complete',
+    title: 'Why Two Different Paths?',
+    stageLabel: 'Traverse',
     content: `
       <div class="space-y-4">
         <p class="text-gray-300">
-          The graph traversed <span class="text-amber-400 font-medium">5 relationship types</span> to build this query:
+          Look at the <span class="text-amber-400 font-medium">graph comparison below</span> — same question, completely different traversals:
         </p>
 
-        <div class="space-y-2 text-xs">
-          <div class="glass rounded-lg p-2 flex items-center space-x-2">
-            <span class="layer-badge business">Business</span>
-            <span class="text-gray-400">→</span>
-            <span class="layer-badge semantic">Semantic</span>
-            <span class="text-gray-500 ml-auto">MATERIALIZES</span>
+        <!-- Key divergence point -->
+        <div class="glass rounded-lg p-4">
+          <div class="text-xs text-gray-500 mb-3 uppercase tracking-wider">The Divergence Point</div>
+          <div class="space-y-3">
+            <div class="flex items-center space-x-2">
+              <span class="layer-badge business">term_revenue</span>
+              <span class="text-gray-500 text-xs">starts the same...</span>
+            </div>
+            <div class="pl-4 space-y-2">
+              <div class="flex items-center space-x-2">
+                <div class="w-3 h-3 rounded-full bg-cyan-400"></div>
+                <span class="text-cyan-400 text-xs">Finance: → metric_total_revenue → <span class="font-mono">fct_revenue</span></span>
+              </div>
+              <div class="flex items-center space-x-2">
+                <div class="w-3 h-3 rounded-full bg-purple-400"></div>
+                <span class="text-purple-400 text-xs">Sales: → metric_arr → <span class="font-mono">fct_arr</span></span>
+              </div>
+            </div>
           </div>
+        </div>
 
-          <div class="glass rounded-lg p-2 flex items-center space-x-2">
-            <span class="layer-badge semantic">Semantic</span>
-            <span class="text-gray-400">→</span>
-            <span class="layer-badge logical">Logical</span>
-            <span class="text-gray-500 ml-auto">IMPLEMENTS</span>
-          </div>
-
-          <div class="glass rounded-lg p-2 flex items-center space-x-2 border border-cyan-500/30">
-            <span class="layer-badge logical">Logical</span>
-            <span class="text-gray-400">→</span>
-            <span class="layer-badge physical">Physical</span>
-            <span class="text-cyan-400 ml-auto">QUERIED_TOGETHER</span>
+        <!-- Relationship types used -->
+        <div class="glass rounded-lg p-3">
+          <div class="text-xs text-gray-500 mb-2">Relationship Types Traversed</div>
+          <div class="space-y-1 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-gray-400">MATERIALIZES</span>
+              <span class="text-amber-400">Business → Semantic</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-gray-400">IMPLEMENTS</span>
+              <span class="text-purple-400">Semantic → Logical</span>
+            </div>
+            <div class="flex items-center justify-between border-t border-white/10 pt-1 mt-1">
+              <span class="text-cyan-400 font-medium">QUERIED_TOGETHER</span>
+              <span class="text-cyan-400">Usage-discovered joins</span>
+            </div>
           </div>
         </div>
 
         <div class="glass rounded-lg p-3 border border-green-500/30">
-          <div class="flex items-center space-x-2 text-green-400 text-xs mb-2">
+          <div class="flex items-center space-x-2 text-green-400 text-xs mb-1">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
             </svg>
-            <span class="font-medium">The Magic</span>
+            <span class="font-medium">The Graph's Value</span>
           </div>
           <p class="text-xs text-gray-400">
-            The QUERIED_TOGETHER edges (in cyan) are the non-obvious joins discovered from usage patterns - this is what makes the graph valuable!
+            Both paths use the <span class="text-cyan-400">same QUERIED_TOGETHER relationships</span> to reach user_activity and support_tickets — but from different starting points!
           </p>
         </div>
       </div>
