@@ -441,54 +441,117 @@
         </div>
     </section>
 
-    <!-- Featured Demo -->
+    <!-- Featured Walkthroughs -->
     <section class="relative py-12">
         <div class="max-w-7xl mx-auto px-6">
-            <div class="gsap-reveal">
-                <a href="demo-walkthrough.html" class="block demo-card glass-card rounded-3xl overflow-hidden gradient-border group">
-                    <div class="demo-card-content p-8 md:p-12">
-                        <div class="flex flex-col lg:flex-row items-center gap-8">
-                            <!-- Icon and Badge -->
-                            <div class="relative">
-                                <div class="demo-icon w-24 h-24 md:w-32 md:h-32 rounded-3xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-600 flex items-center justify-center shadow-2xl shadow-indigo-500/30">
-                                    <svg class="w-12 h-12 md:w-16 md:h-16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/>
-                                    </svg>
-                                </div>
-                                <div class="absolute -top-2 -right-2 featured-badge px-3 py-1 rounded-full text-xs font-bold text-white">
-                                    FEATURED
-                                </div>
-                            </div>
+            <!-- Section Header -->
+            <div class="text-center mb-10 gsap-reveal">
+                <div class="inline-flex items-center space-x-2 px-4 py-2 rounded-full glass-strong text-sm mb-4">
+                    <span class="w-2 h-2 bg-amber-400 rounded-full animate-pulse"></span>
+                    <span class="text-amber-400 font-medium">GUIDED TOURS</span>
+                </div>
+                <h2 class="text-3xl md:text-4xl font-bold mb-3">
+                    <span class="gradient-text">Interactive Walkthroughs</span>
+                </h2>
+                <p class="text-gray-400 max-w-2xl mx-auto">
+                    Step-by-step guided tours to understand each feature. Perfect for getting started.
+                </p>
+            </div>
 
-                            <!-- Content -->
-                            <div class="flex-1 text-center lg:text-left">
-                                <div class="flex flex-wrap justify-center lg:justify-start gap-2 mb-4">
-                                    <span class="px-3 py-1 rounded-full text-xs bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">INTERACTIVE</span>
-                                    <span class="px-3 py-1 rounded-full text-xs bg-purple-500/20 text-purple-300 border border-purple-500/30">12 Steps</span>
-                                </div>
-                                <h2 class="text-3xl md:text-4xl font-bold mb-4 group-hover:text-indigo-400 transition-colors">
-                                    Data Context Engine Walkthrough
-                                </h2>
-                                <p class="text-gray-400 text-lg mb-6 max-w-2xl">
-                                    Take an interactive guided tour through the knowledge graph architecture. Learn how the four-layer
-                                    system enables intelligent NL2SQL context generation with 12 narrative steps.
-                                </p>
-                                <div class="flex flex-wrap justify-center lg:justify-start gap-3">
-                                    <span class="tech-tag px-4 py-2 rounded-lg text-sm bg-white/5 text-gray-300 border border-white/10">Guided Tour</span>
-                                    <span class="tech-tag px-4 py-2 rounded-lg text-sm bg-white/5 text-gray-300 border border-white/10">Graph Layers</span>
-                                    <span class="tech-tag px-4 py-2 rounded-lg text-sm bg-white/5 text-gray-300 border border-white/10">NL2SQL Flow</span>
-                                    <span class="tech-tag px-4 py-2 rounded-lg text-sm bg-white/5 text-gray-300 border border-white/10">Interactive</span>
-                                </div>
+            <!-- 3 Walkthrough Cards -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Walkthrough 1: Data Context Engine -->
+                <a href="demo-walkthrough.html" class="demo-card glass-card rounded-2xl overflow-hidden gradient-border group gsap-reveal">
+                    <div class="demo-card-content p-6 h-full flex flex-col">
+                        <div class="flex items-start justify-between mb-4">
+                            <div class="demo-icon w-16 h-16 rounded-xl bg-gradient-to-br from-indigo-500/30 to-purple-500/20 flex items-center justify-center">
+                                <svg class="w-8 h-8 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/>
+                                </svg>
                             </div>
+                            <div class="flex items-center space-x-2">
+                                <span class="px-2 py-1 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">12 STEPS</span>
+                            </div>
+                        </div>
+                        <h3 class="text-xl font-bold mb-2 text-indigo-400 group-hover:text-indigo-300 transition-colors">
+                            Data Context Engine
+                        </h3>
+                        <p class="text-gray-400 text-sm mb-4 flex-1">
+                            Understand the 4-layer graph architecture and how it enables intelligent NL2SQL context generation.
+                        </p>
+                        <div class="flex flex-wrap gap-2 mb-4">
+                            <span class="px-3 py-1 rounded-full text-xs bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">Graph Layers</span>
+                            <span class="px-3 py-1 rounded-full text-xs bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">Architecture</span>
+                        </div>
+                        <div class="flex items-center justify-between pt-4 border-t border-white/10">
+                            <span class="text-xs text-gray-500">~5 min</span>
+                            <svg class="w-5 h-5 text-indigo-400 group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                            </svg>
+                        </div>
+                    </div>
+                </a>
 
-                            <!-- Arrow -->
-                            <div class="hidden lg:flex items-center">
-                                <div class="w-16 h-16 rounded-full glass-strong flex items-center justify-center group-hover:bg-white/10 transition-all">
-                                    <svg class="w-6 h-6 text-gray-400 group-hover:text-white group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
-                                    </svg>
-                                </div>
+                <!-- Walkthrough 2: NL2SQL Pipeline -->
+                <a href="demo-nl2sql-walkthrough.html" class="demo-card glass-card rounded-2xl overflow-hidden gradient-border group gsap-reveal">
+                    <div class="demo-card-content p-6 h-full flex flex-col">
+                        <div class="flex items-start justify-between mb-4">
+                            <div class="demo-icon w-16 h-16 rounded-xl bg-gradient-to-br from-pink-500/30 to-purple-500/20 flex items-center justify-center">
+                                <svg class="w-8 h-8 text-pink-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                                </svg>
                             </div>
+                            <div class="flex items-center space-x-2">
+                                <span class="px-2 py-1 rounded-full text-[10px] font-bold bg-pink-500/20 text-pink-400 border border-pink-500/30">12 STEPS</span>
+                            </div>
+                        </div>
+                        <h3 class="text-xl font-bold mb-2 text-pink-400 group-hover:text-pink-300 transition-colors">
+                            NL2SQL Pipeline
+                        </h3>
+                        <p class="text-gray-400 text-sm mb-4 flex-1">
+                            See how natural language questions get disambiguated and transformed into SQL through role-based context.
+                        </p>
+                        <div class="flex flex-wrap gap-2 mb-4">
+                            <span class="px-3 py-1 rounded-full text-xs bg-pink-500/15 text-pink-400 border border-pink-500/30">Role Context</span>
+                            <span class="px-3 py-1 rounded-full text-xs bg-pink-500/15 text-pink-400 border border-pink-500/30">Disambiguation</span>
+                        </div>
+                        <div class="flex items-center justify-between pt-4 border-t border-white/10">
+                            <span class="text-xs text-gray-500">~5 min</span>
+                            <svg class="w-5 h-5 text-pink-400 group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                            </svg>
+                        </div>
+                    </div>
+                </a>
+
+                <!-- Walkthrough 3: SQL Assistant -->
+                <a href="demo-sql-assistant-walkthrough.html" class="demo-card glass-card rounded-2xl overflow-hidden gradient-border group gsap-reveal">
+                    <div class="demo-card-content p-6 h-full flex flex-col">
+                        <div class="flex items-start justify-between mb-4">
+                            <div class="demo-icon w-16 h-16 rounded-xl bg-gradient-to-br from-teal-500/30 to-green-500/20 flex items-center justify-center">
+                                <svg class="w-8 h-8 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+                                </svg>
+                            </div>
+                            <div class="flex items-center space-x-2">
+                                <span class="px-2 py-1 rounded-full text-[10px] font-bold bg-teal-500/20 text-teal-400 border border-teal-500/30">10 STEPS</span>
+                            </div>
+                        </div>
+                        <h3 class="text-xl font-bold mb-2 text-teal-400 group-hover:text-teal-300 transition-colors">
+                            SQL Assistant
+                        </h3>
+                        <p class="text-gray-400 text-sm mb-4 flex-1">
+                            Learn to use the SQL editor with smart suggestions, join paths, PII warnings, and disambiguation dialogs.
+                        </p>
+                        <div class="flex flex-wrap gap-2 mb-4">
+                            <span class="px-3 py-1 rounded-full text-xs bg-teal-500/15 text-teal-400 border border-teal-500/30">Editor Features</span>
+                            <span class="px-3 py-1 rounded-full text-xs bg-teal-500/15 text-teal-400 border border-teal-500/30">Warnings</span>
+                        </div>
+                        <div class="flex items-center justify-between pt-4 border-t border-white/10">
+                            <span class="text-xs text-gray-500">~5 min</span>
+                            <svg class="w-5 h-5 text-teal-400 group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                            </svg>
                         </div>
                     </div>
                 </a>
