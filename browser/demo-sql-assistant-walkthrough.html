@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SQL Assistant Walkthrough - Context Engine</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- CodeMirror 6 -->
+    <script type="module">
+        import { EditorView, basicSetup } from 'https://esm.sh/@codemirror/basic-setup@0.20.0';
+        import { sql, PostgreSQL } from 'https://esm.sh/@codemirror/lang-sql@6.5.4';
+        import { oneDark } from 'https://esm.sh/@codemirror/theme-one-dark@6.1.2';
+        window.CodeMirror = { EditorView, basicSetup, sql, PostgreSQL, oneDark };
+        window.dispatchEvent(new Event('codemirror-ready'));
+    </script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    animation: {
+                        'float': 'float 6s ease-in-out infinite',
+                        'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'gradient': 'gradient 8s ease infinite',
+                        'glow': 'glow 2s ease-in-out infinite alternate',
+                        'pulse-ring': 'pulseRing 2s ease-out infinite',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0px)' },
+                            '50%': { transform: 'translateY(-10px)' },
+                        },
+                        gradient: {
+                            '0%, 100%': { backgroundPosition: '0% 50%' },
+                            '50%': { backgroundPosition: '100% 50%' },
+                        },
+                        glow: {
+                            '0%': { boxShadow: '0 0 20px rgba(99, 102, 241, 0.3)' },
+                            '100%': { boxShadow: '0 0 60px rgba(99, 102, 241, 0.6)' },
+                        },
+                        pulseRing: {
+                            '0%': { transform: 'scale(0.8)', opacity: '1' },
+                            '100%': { transform: 'scale(2)', opacity: '0' },
+                        },
+                    },
+                },
+            },
+        }
+    </script>
+    <style>
+        :root {
+            --bg-primary: #0a0a12;
+            --bg-secondary: #12121f;
+            --gradient-start: #667eea;
+            --gradient-mid: #764ba2;
+            --gradient-end: #f093fb;
+
+            /* Role colors */
+            --role-finance: #22d3ee;
+            --role-sales: #a78bfa;
+            --role-product: #34d399;
+            --role-operations: #f472b6;
+        }
+
+        body {
+            background: var(--bg-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Animated mesh gradient background */
+        .mesh-gradient {
+            position: fixed;
+            inset: 0;
+            background:
+                radial-gradient(ellipse 80% 50% at 20% 40%, rgba(102, 126, 234, 0.15) 0%, transparent 50%),
+                radial-gradient(ellipse 60% 60% at 80% 20%, rgba(118, 75, 162, 0.12) 0%, transparent 50%),
+                radial-gradient(ellipse 70% 70% at 60% 80%, rgba(240, 147, 251, 0.1) 0%, transparent 50%);
+            animation: meshMove 20s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        @keyframes meshMove {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            25% { transform: translate(2%, -2%) scale(1.02); }
+            50% { transform: translate(-1%, 3%) scale(0.98); }
+            75% { transform: translate(-2%, -1%) scale(1.01); }
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.02);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .glass-strong {
+            background: rgba(255, 255, 255, 0.04);
+            backdrop-filter: blur(30px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .glass-panel {
+            background: linear-gradient(135deg, rgba(15, 23, 42, 0.95) 0%, rgba(30, 41, 59, 0.9) 100%);
+            backdrop-filter: blur(40px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .gradient-text {
+            background: linear-gradient(135deg, var(--gradient-start) 0%, var(--gradient-mid) 50%, var(--gradient-end) 100%);
+            background-size: 200% 200%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: gradient 8s ease infinite;
+        }
+
+        /* Main layout */
+        .main-layout {
+            display: grid;
+            grid-template-columns: 1fr 320px;
+            gap: 1.5rem;
+            height: calc(100vh - 80px);
+        }
+
+        @media (max-width: 1024px) {
+            .main-layout {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Editor container */
+        .editor-container {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .editor-wrapper {
+            flex: 1;
+            min-height: 200px;
+        }
+
+        #sql-editor {
+            height: 100%;
+            border-radius: 0.75rem;
+            overflow: hidden;
+        }
+
+        #sql-editor .cm-editor {
+            height: 100%;
+        }
+
+        #sql-editor .cm-scroller {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 13px;
+        }
+
+        /* Results panel */
+        .results-panel {
+            max-height: 200px;
+            overflow: auto;
+        }
+
+        /* Context Assistant Panel */
+        .assistant-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            height: 100%;
+            overflow-y: auto;
+        }
+
+        /* Role selector */
+        .role-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 0.5rem;
+        }
+
+        .role-btn {
+            padding: 0.5rem;
+            border-radius: 0.5rem;
+            font-size: 0.75rem;
+            font-weight: 500;
+            transition: all 0.2s ease;
+            cursor: pointer;
+            border: 1px solid transparent;
+        }
+
+        .role-btn:hover {
+            transform: translateY(-1px);
+        }
+
+        .role-btn.active {
+            transform: scale(1.02);
+        }
+
+        .role-btn.finance { background: rgba(34, 211, 238, 0.1); border-color: rgba(34, 211, 238, 0.3); color: #22d3ee; }
+        .role-btn.finance.active { background: rgba(34, 211, 238, 0.2); border-color: #22d3ee; }
+        .role-btn.sales { background: rgba(167, 139, 250, 0.1); border-color: rgba(167, 139, 250, 0.3); color: #a78bfa; }
+        .role-btn.sales.active { background: rgba(167, 139, 250, 0.2); border-color: #a78bfa; }
+        .role-btn.product { background: rgba(52, 211, 153, 0.1); border-color: rgba(52, 211, 153, 0.3); color: #34d399; }
+        .role-btn.product.active { background: rgba(52, 211, 153, 0.2); border-color: #34d399; }
+        .role-btn.operations { background: rgba(244, 114, 182, 0.1); border-color: rgba(244, 114, 182, 0.3); color: #f472b6; }
+        .role-btn.operations.active { background: rgba(244, 114, 182, 0.2); border-color: #f472b6; }
+
+        /* Table suggestions */
+        .table-suggestion {
+            padding: 0.5rem 0.75rem;
+            border-radius: 0.5rem;
+            background: rgba(255, 255, 255, 0.03);
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+
+        .table-suggestion:hover {
+            background: rgba(255, 255, 255, 0.06);
+        }
+
+        .confidence-bar {
+            height: 4px;
+            border-radius: 2px;
+            background: rgba(255, 255, 255, 0.1);
+            overflow: hidden;
+        }
+
+        .confidence-fill {
+            height: 100%;
+            border-radius: 2px;
+            transition: width 0.3s ease;
+        }
+
+        /* Join paths */
+        .join-path {
+            padding: 0.75rem;
+            border-radius: 0.5rem;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(251, 191, 36, 0.2);
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .join-path:hover {
+            background: rgba(251, 191, 36, 0.1);
+            border-color: rgba(251, 191, 36, 0.4);
+        }
+
+        /* Warnings */
+        .warning-card {
+            padding: 0.75rem;
+            border-radius: 0.5rem;
+            transition: all 0.2s ease;
+        }
+
+        .warning-card.pii {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+        }
+
+        .warning-card.performance {
+            background: rgba(251, 191, 36, 0.1);
+            border: 1px solid rgba(251, 191, 36, 0.3);
+        }
+
+        /* Tour panel */
+        .tour-panel {
+            position: fixed;
+            right: 24px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 360px;
+            max-height: 70vh;
+            z-index: 100;
+        }
+
+        @media (max-width: 1280px) {
+            .tour-panel {
+                width: 320px;
+            }
+        }
+
+        /* Step dots */
+        .step-dots {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 100;
+        }
+
+        .step-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.2);
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+
+        .step-dot:hover {
+            background: rgba(255, 255, 255, 0.4);
+        }
+
+        .step-dot.active {
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+            transform: scale(1.3);
+        }
+
+        .step-dot.completed {
+            background: rgba(34, 197, 94, 0.8);
+        }
+
+        /* Walkthrough highlight */
+        .walkthrough-highlight {
+            position: relative;
+            z-index: 50;
+        }
+
+        /* Disambiguation dialog */
+        .disambiguation-dialog {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 150;
+            width: 400px;
+        }
+
+        .disambiguation-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 140;
+        }
+
+        /* Navigation */
+        .nav-link {
+            position: relative;
+        }
+
+        .nav-link::after {
+            content: '';
+            position: absolute;
+            bottom: -4px;
+            left: 0;
+            width: 0;
+            height: 2px;
+            background: linear-gradient(90deg, var(--gradient-start), var(--gradient-end));
+            transition: width 0.3s ease;
+        }
+
+        .nav-link:hover::after,
+        .nav-link.active::after {
+            width: 100%;
+        }
+
+        /* Loading overlay */
+        .loading-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(10, 10, 18, 0.9);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+        }
+
+        .loading-spinner {
+            width: 48px;
+            height: 48px;
+            border: 3px solid rgba(255, 255, 255, 0.1);
+            border-top-color: var(--gradient-start);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Feature badge */
+        .feature-badge {
+            padding: 2px 8px;
+            border-radius: 9999px;
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            background: rgba(129, 140, 248, 0.2);
+            color: #818cf8;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb {
+            background: linear-gradient(var(--gradient-start), var(--gradient-mid));
+            border-radius: 3px;
+        }
+
+        /* Sample questions */
+        .sample-question {
+            padding: 0.5rem 0.75rem;
+            border-radius: 0.5rem;
+            background: rgba(255, 255, 255, 0.03);
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .sample-question:hover {
+            background: rgba(255, 255, 255, 0.08);
+        }
+    </style>
+</head>
+<body class="font-sans text-white antialiased" x-data="sqlAssistantWalkthroughApp()" x-init="init()">
+
+    <!-- Animated Mesh Background -->
+    <div class="mesh-gradient"></div>
+
+    <!-- Navigation -->
+    <nav class="fixed top-0 left-0 right-0 z-50 glass">
+        <div class="max-w-7xl mx-auto px-6 py-4">
+            <div class="flex items-center justify-between">
+                <a href="index.html" class="flex items-center space-x-3 group">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center animate-glow group-hover:scale-110 transition-transform">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                        </svg>
+                    </div>
+                    <span class="text-xl font-bold gradient-text">Context Engine</span>
+                </a>
+
+                <!-- Desktop Navigation -->
+                <div class="hidden md:flex items-center space-x-8">
+                    <a href="index.html" class="nav-link text-gray-400 hover:text-white transition-colors">Explorer</a>
+                    <a href="demos.html" class="nav-link text-gray-400 hover:text-white transition-colors">Demos</a>
+                    <a href="demo-sql-assistant.html" class="nav-link text-gray-400 hover:text-white transition-colors">SQL Assistant</a>
+                    <div class="h-4 w-px bg-white/20"></div>
+
+                    <!-- Mode Toggle -->
+                    <div class="flex items-center space-x-2 px-3 py-1.5 rounded-full glass text-sm">
+                        <button @click="setMode('guided')"
+                                class="px-3 py-1 rounded-full text-xs font-medium transition-all"
+                                :class="mode === 'guided' ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white' : 'text-gray-400 hover:text-white'">
+                            Guided Tour
+                        </button>
+                        <button @click="setMode('explore')"
+                                class="px-3 py-1 rounded-full text-xs font-medium transition-all"
+                                :class="mode === 'explore' ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white' : 'text-gray-400 hover:text-white'">
+                            Explore
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Mobile Menu Button -->
+                <button @click="mobileMenuOpen = !mobileMenuOpen" class="md:hidden p-2 glass rounded-lg">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path x-show="!mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+                        <path x-show="mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Mobile Menu -->
+        <div x-show="mobileMenuOpen"
+             x-transition
+             class="md:hidden glass-strong border-t border-white/10">
+            <div class="p-6 space-y-4">
+                <a href="index.html" class="block py-2 text-gray-300 hover:text-white">Explorer</a>
+                <a href="demos.html" class="block py-2 text-gray-300 hover:text-white">Demos</a>
+                <a href="demo-sql-assistant.html" class="block py-2 text-gray-300 hover:text-white">SQL Assistant</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="pt-20 px-6 pb-20 relative">
+        <div class="max-w-7xl mx-auto">
+
+            <!-- Loading Overlay -->
+            <div x-show="loading" class="loading-overlay">
+                <div class="text-center">
+                    <div class="loading-spinner mx-auto mb-4"></div>
+                    <p class="text-gray-400 text-sm">Loading SQL Assistant Walkthrough...</p>
+                </div>
+            </div>
+
+            <!-- Main Layout -->
+            <div class="main-layout" :class="mode === 'guided' ? 'pr-96' : ''">
+                <!-- Left Column: Editor + Results -->
+                <div class="editor-container">
+                    <!-- Editor Header -->
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center space-x-3">
+                            <h2 class="text-lg font-semibold">SQL Editor</h2>
+                            <span class="text-xs text-gray-500" x-show="mode === 'guided'">Read-only in guided mode</span>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <button @click="runQuery()"
+                                    id="run-button"
+                                    class="px-4 py-2 rounded-lg text-sm font-medium bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-500 hover:to-emerald-500 transition-all flex items-center space-x-2"
+                                    :class="mode === 'guided' ? 'opacity-50 cursor-not-allowed' : ''">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                </svg>
+                                <span>Run Query</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- SQL Editor -->
+                    <div class="editor-wrapper glass-panel rounded-xl overflow-hidden">
+                        <div id="sql-editor"></div>
+                    </div>
+
+                    <!-- Results Panel -->
+                    <div class="glass-panel rounded-xl p-4" x-show="queryResults">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="text-sm font-medium">Results</h3>
+                            <span class="text-xs text-gray-500" x-show="queryExecutionTime">
+                                <span x-text="queryExecutionTime"></span>ms
+                            </span>
+                        </div>
+                        <div class="results-panel overflow-x-auto">
+                            <table class="w-full text-sm" x-show="queryResults">
+                                <thead>
+                                    <tr class="text-left text-gray-500 border-b border-white/10">
+                                        <template x-for="col in queryResults?.columns || []" :key="col">
+                                            <th class="pb-2 pr-4 font-medium" x-text="col"></th>
+                                        </template>
+                                    </tr>
+                                </thead>
+                                <tbody class="font-mono text-gray-300">
+                                    <template x-for="(row, idx) in queryResults?.rows || []" :key="idx">
+                                        <tr class="border-b border-white/5">
+                                            <template x-for="(cell, cidx) in row" :key="cidx">
+                                                <td class="py-2 pr-4" x-text="cell"
+                                                    :class="cell.startsWith('$') ? 'text-green-400' : ''"></td>
+                                            </template>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Context Assistant -->
+                <div class="assistant-panel glass-panel rounded-xl p-4">
+                    <!-- Role Selector -->
+                    <div id="role-selector">
+                        <h3 class="text-xs text-gray-500 uppercase tracking-wider mb-2">Your Role</h3>
+                        <div class="role-grid">
+                            <button @click="setRole('FINANCE')"
+                                    class="role-btn finance"
+                                    :class="{'active': currentRole === 'FINANCE'}">
+                                <div class="flex items-center space-x-2">
+                                    <div class="w-2 h-2 rounded-full bg-cyan-400"></div>
+                                    <span>Finance</span>
+                                </div>
+                            </button>
+                            <button @click="setRole('SALES')"
+                                    class="role-btn sales"
+                                    :class="{'active': currentRole === 'SALES'}">
+                                <div class="flex items-center space-x-2">
+                                    <div class="w-2 h-2 rounded-full bg-purple-400"></div>
+                                    <span>Sales</span>
+                                </div>
+                            </button>
+                            <button @click="setRole('PRODUCT')"
+                                    class="role-btn product"
+                                    :class="{'active': currentRole === 'PRODUCT'}">
+                                <div class="flex items-center space-x-2">
+                                    <div class="w-2 h-2 rounded-full bg-green-400"></div>
+                                    <span>Product</span>
+                                </div>
+                            </button>
+                            <button @click="setRole('OPERATIONS')"
+                                    class="role-btn operations"
+                                    :class="{'active': currentRole === 'OPERATIONS'}">
+                                <div class="flex items-center space-x-2">
+                                    <div class="w-2 h-2 rounded-full bg-pink-400"></div>
+                                    <span>Operations</span>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Sample Questions -->
+                    <div class="sample-questions" x-show="mode === 'explore'">
+                        <h3 class="text-xs text-gray-500 uppercase tracking-wider mb-2">Quick Start</h3>
+                        <div class="space-y-1">
+                            <template x-for="q in sampleQuestions" :key="q">
+                                <div class="sample-question" @click="setQuestion(q)" x-text="q"></div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- Table Suggestions -->
+                    <div class="table-suggestions" x-show="suggestedTables.length > 0">
+                        <h3 class="text-xs text-gray-500 uppercase tracking-wider mb-2">Suggested Tables</h3>
+                        <div class="space-y-2">
+                            <template x-for="table in suggestedTables" :key="table.name">
+                                <div class="table-suggestion" @click="insertTable(table.name)">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <span class="font-mono text-sm text-cyan-300" x-text="table.name"></span>
+                                        <span class="text-xs" :class="getConfidenceColor(table.confidence)"
+                                              x-text="table.confidence + '%'"></span>
+                                    </div>
+                                    <div class="confidence-bar">
+                                        <div class="confidence-fill bg-gradient-to-r"
+                                             :class="getConfidenceBarColor(table.confidence)"
+                                             :style="`width: ${table.confidence}%`"></div>
+                                    </div>
+                                    <div class="text-xs text-gray-500 mt-1" x-text="table.reason"></div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- Join Paths -->
+                    <div class="join-paths" x-show="joinPaths.length > 0">
+                        <h3 class="text-xs text-gray-500 uppercase tracking-wider mb-2">Join Paths</h3>
+                        <div class="space-y-2">
+                            <template x-for="join in joinPaths" :key="join.from + '-' + join.to">
+                                <div class="join-path" @click="insertJoin(join)">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <div class="font-mono text-xs">
+                                            <span class="text-pink-400" x-text="join.from"></span>
+                                            <span class="text-gray-500 mx-1">→</span>
+                                            <span class="text-cyan-400" x-text="join.to"></span>
+                                        </div>
+                                        <span class="text-xs px-1.5 py-0.5 rounded bg-green-500/20 text-green-400"
+                                              x-text="join.confidence + '%'"></span>
+                                    </div>
+                                    <div class="text-xs text-gray-500 font-mono" x-text="join.condition"></div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- Warnings -->
+                    <div class="warnings-panel" x-show="warnings.length > 0">
+                        <h3 class="text-xs text-gray-500 uppercase tracking-wider mb-2">Warnings</h3>
+                        <div class="space-y-2">
+                            <template x-for="warning in warnings" :key="warning.id">
+                                <div class="warning-card" :class="warning.type">
+                                    <div class="flex items-start space-x-2">
+                                        <div x-html="getWarningIcon(warning.type)"></div>
+                                        <div class="flex-1">
+                                            <div class="text-sm font-medium"
+                                                 :class="warning.type === 'pii' ? 'text-red-400' : 'text-amber-400'"
+                                                 x-text="warning.title"></div>
+                                            <div class="text-xs text-gray-400 mt-0.5" x-text="warning.message"></div>
+                                            <div x-show="warning.suggestion" class="mt-2">
+                                                <div class="text-xs text-gray-500 mb-1">Suggested fix:</div>
+                                                <code class="text-xs text-green-300 bg-black/30 px-2 py-1 rounded block"
+                                                      x-text="warning.suggestion"></code>
+                                                <button @click="applySuggestion(warning)"
+                                                        class="mt-2 text-xs px-2 py-1 rounded bg-green-500/20 text-green-400 hover:bg-green-500/30 transition-colors"
+                                                        :class="mode === 'guided' ? 'opacity-50 cursor-not-allowed' : ''">
+                                                    Apply fix
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tour Panel (Guided Mode) -->
+        <div x-show="mode === 'guided'" x-transition class="tour-panel">
+            <div class="glass-panel rounded-2xl overflow-hidden">
+                <!-- Step Header -->
+                <div class="px-6 py-4 border-b border-white/10">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs text-gray-500 uppercase tracking-wider">
+                            Step <span x-text="currentStep + 1"></span> of <span x-text="steps.length"></span>
+                        </span>
+                        <span class="feature-badge" x-text="getCurrentStep()?.featureLabel || 'Feature'"></span>
+                    </div>
+                    <h3 class="text-xl font-bold" x-text="getCurrentStep()?.title || ''"></h3>
+                </div>
+
+                <!-- Step Content -->
+                <div class="px-6 py-4 max-h-[45vh] overflow-y-auto">
+                    <div x-html="getCurrentStep()?.content || ''"></div>
+                </div>
+
+                <!-- Navigation -->
+                <div class="px-6 py-4 border-t border-white/10 flex items-center justify-between">
+                    <button @click="prevStep()"
+                            :disabled="currentStep === 0"
+                            class="flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-medium transition-all"
+                            :class="currentStep === 0 ? 'text-gray-600 cursor-not-allowed' : 'text-gray-300 hover:text-white hover:bg-white/10'">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+                        </svg>
+                        <span>Previous</span>
+                    </button>
+
+                    <button @click="nextStep()"
+                            class="flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-medium bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 transition-all">
+                        <span x-text="currentStep === steps.length - 1 ? 'Restart' : 'Next'"></span>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step Dots -->
+        <div x-show="mode === 'guided'" class="step-dots">
+            <div class="flex items-center space-x-2 px-4 py-2 glass rounded-full">
+                <template x-for="(step, index) in steps" :key="index">
+                    <button @click="goToStep(index)"
+                            class="step-dot"
+                            :class="{
+                                'active': index === currentStep,
+                                'completed': index < currentStep
+                            }"
+                            :title="step.title">
+                    </button>
+                </template>
+            </div>
+        </div>
+
+        <!-- Disambiguation Dialog -->
+        <template x-if="showDisambiguation">
+            <div>
+                <div class="disambiguation-backdrop" @click="showDisambiguation = false"></div>
+                <div class="disambiguation-dialog glass-panel rounded-2xl p-6">
+                    <div class="flex items-center space-x-3 mb-4">
+                        <div class="w-10 h-10 rounded-lg bg-pink-500/20 flex items-center justify-center">
+                            <svg class="w-5 h-5 text-pink-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-pink-400">Disambiguation Required</h3>
+                            <p class="text-xs text-gray-500">What do you mean by "<span x-text="disambiguationTerm"></span>"?</p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2 mb-4">
+                        <template x-for="option in disambiguationOptions" :key="option.id">
+                            <label class="flex items-center space-x-3 p-3 rounded-lg cursor-pointer transition-colors"
+                                   :class="selectedInterpretation === option.id ? 'bg-purple-500/20 border border-purple-500/40' : 'bg-white/5 hover:bg-white/10'">
+                                <input type="radio" :value="option.id" x-model="selectedInterpretation" class="hidden">
+                                <div class="w-4 h-4 rounded-full border-2 flex items-center justify-center"
+                                     :class="selectedInterpretation === option.id ? 'border-purple-400' : 'border-gray-600'">
+                                    <div x-show="selectedInterpretation === option.id"
+                                         class="w-2 h-2 rounded-full bg-purple-400"></div>
+                                </div>
+                                <div class="flex-1">
+                                    <div class="flex items-center space-x-2">
+                                        <span class="text-sm font-medium" x-text="option.label"></span>
+                                        <span x-show="option.isRoleDefault"
+                                              class="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400">
+                                            Role Default
+                                        </span>
+                                    </div>
+                                    <div class="text-xs text-gray-500" x-text="option.description"></div>
+                                </div>
+                            </label>
+                        </template>
+                    </div>
+
+                    <div class="flex items-center justify-end space-x-3">
+                        <button @click="showDisambiguation = false"
+                                class="px-4 py-2 rounded-lg text-sm text-gray-400 hover:text-white transition-colors">
+                            Cancel
+                        </button>
+                        <button @click="applyInterpretation()"
+                                class="px-4 py-2 rounded-lg text-sm font-medium bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 transition-all">
+                            Apply
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </template>
+    </main>
+
+    <!-- Scripts -->
+    <script src="./sql-assistant-walkthrough/walkthrough-steps.js"></script>
+    <script src="./sql-assistant-walkthrough/walkthrough-controller.js"></script>
+</body>
+</html>
