@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SQL Query Assistant - Context Engine</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+    <!-- CodeMirror 6 -->
+    <script type="module">
+      import {EditorView, basicSetup} from 'https://esm.sh/@codemirror/basic-setup@0.20.0';
+      import {sql, PostgreSQL} from 'https://esm.sh/@codemirror/lang-sql@6.8.0';
+      import {oneDark} from 'https://esm.sh/@codemirror/theme-one-dark@6.1.2';
+      window.CodeMirror = { EditorView, basicSetup, sql, PostgreSQL, oneDark };
+    </script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'gradient': 'gradient 8s ease infinite',
+                        'glow': 'glow 2s ease-in-out infinite alternate',
+                        'pulse-ring': 'pulseRing 2s ease-out infinite',
+                    },
+                    keyframes: {
+                        gradient: {
+                            '0%, 100%': { backgroundPosition: '0% 50%' },
+                            '50%': { backgroundPosition: '100% 50%' },
+                        },
+                        glow: {
+                            '0%': { boxShadow: '0 0 20px rgba(99, 102, 241, 0.3)' },
+                            '100%': { boxShadow: '0 0 60px rgba(99, 102, 241, 0.6)' },
+                        },
+                        pulseRing: {
+                            '0%': { transform: 'scale(0.8)', opacity: '1' },
+                            '100%': { transform: 'scale(2)', opacity: '0' },
+                        },
+                    },
+                },
+            },
+        }
+    </script>
+    <style>
+        :root {
+            --bg-primary: #0f172a;
+            --bg-secondary: #1e293b;
+            --bg-editor: #0d1117;
+            --gradient-start: #667eea;
+            --gradient-mid: #764ba2;
+            --gradient-end: #f093fb;
+        }
+
+        body {
+            background: var(--bg-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* BigQuery-style dark theme */
+        .glass {
+            background: rgba(255, 255, 255, 0.02);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .glass-strong {
+            background: rgba(255, 255, 255, 0.04);
+            backdrop-filter: blur(30px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .glass-panel {
+            background: linear-gradient(135deg, rgba(15, 23, 42, 0.98) 0%, rgba(30, 41, 59, 0.95) 100%);
+            backdrop-filter: blur(40px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .gradient-text {
+            background: linear-gradient(135deg, var(--gradient-start) 0%, var(--gradient-mid) 50%, var(--gradient-end) 100%);
+            background-size: 200% 200%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: gradient 8s ease infinite;
+        }
+
+        /* Navigation */
+        .nav-link {
+            position: relative;
+        }
+
+        .nav-link::after {
+            content: '';
+            position: absolute;
+            bottom: -4px;
+            left: 0;
+            width: 0;
+            height: 2px;
+            background: linear-gradient(90deg, var(--gradient-start), var(--gradient-end));
+            transition: width 0.3s ease;
+        }
+
+        .nav-link:hover::after,
+        .nav-link.active::after {
+            width: 100%;
+        }
+
+        .status-pulse {
+            position: relative;
+        }
+
+        .status-pulse::before {
+            content: '';
+            position: absolute;
+            inset: -3px;
+            border-radius: 50%;
+            background: inherit;
+            animation: pulseRing 2s ease-out infinite;
+        }
+
+        /* Editor Panel */
+        .editor-container {
+            background: var(--bg-editor);
+            border-radius: 0.75rem;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            overflow: hidden;
+        }
+
+        /* CodeMirror overrides */
+        .cm-editor {
+            height: 100%;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 13px;
+        }
+
+        .cm-editor .cm-content {
+            padding: 16px;
+        }
+
+        .cm-editor .cm-gutters {
+            background: rgba(0, 0, 0, 0.2);
+            border-right: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .cm-editor .cm-activeLineGutter {
+            background: rgba(99, 102, 241, 0.15);
+        }
+
+        .cm-editor .cm-activeLine {
+            background: rgba(99, 102, 241, 0.08);
+        }
+
+        /* Results table */
+        .results-table {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+        }
+
+        .results-table th {
+            background: rgba(255, 255, 255, 0.03);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .results-table td {
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .results-table tr:hover td {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        /* Suggestion cards */
+        .suggestion-card {
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+
+        .suggestion-card:hover {
+            background: rgba(255, 255, 255, 0.06);
+            border-color: rgba(255, 255, 255, 0.15);
+        }
+
+        /* Confidence bar */
+        .confidence-bar {
+            height: 4px;
+            border-radius: 2px;
+            background: rgba(255, 255, 255, 0.1);
+            overflow: hidden;
+        }
+
+        .confidence-fill {
+            height: 100%;
+            border-radius: 2px;
+            transition: width 0.3s ease;
+        }
+
+        /* Warning badge */
+        .warning-badge {
+            animation: pulse 2s infinite;
+        }
+
+        /* Disambiguation dialog */
+        .disambiguation-overlay {
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(4px);
+        }
+
+        .disambiguation-card {
+            background: linear-gradient(135deg, rgba(15, 23, 42, 0.98) 0%, rgba(30, 41, 59, 0.98) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .interpretation-option {
+            transition: all 0.2s ease;
+            border: 2px solid transparent;
+        }
+
+        .interpretation-option:hover {
+            background: rgba(255, 255, 255, 0.04);
+            border-color: rgba(99, 102, 241, 0.3);
+        }
+
+        .interpretation-option.selected {
+            background: rgba(99, 102, 241, 0.15);
+            border-color: rgba(99, 102, 241, 0.5);
+        }
+
+        /* Role selector */
+        .role-option {
+            transition: all 0.2s ease;
+        }
+
+        .role-option:hover {
+            background: rgba(255, 255, 255, 0.06);
+        }
+
+        .role-option.active {
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.2), rgba(167, 139, 250, 0.2));
+            border-color: rgba(99, 102, 241, 0.4);
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        /* Sample question chips */
+        .question-chip {
+            transition: all 0.2s ease;
+        }
+
+        .question-chip:hover {
+            background: rgba(99, 102, 241, 0.2);
+            border-color: rgba(99, 102, 241, 0.4);
+            transform: translateY(-1px);
+        }
+    </style>
+</head>
+<body class="font-sans text-white antialiased" x-data="sqlAssistantApp()" x-init="init()">
+
+    <!-- Navigation -->
+    <nav class="fixed top-0 left-0 right-0 z-50 glass">
+        <div class="max-w-[1920px] mx-auto px-6 py-3">
+            <div class="flex items-center justify-between">
+                <a href="index.html" class="flex items-center space-x-3 group">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                        </svg>
+                    </div>
+                    <span class="text-lg font-bold gradient-text">SQL Assistant</span>
+                </a>
+
+                <div class="flex items-center space-x-6">
+                    <!-- Mode Toggle -->
+                    <div class="flex items-center space-x-2 px-3 py-1.5 rounded-lg glass text-xs">
+                        <span class="text-gray-400">Data:</span>
+                        <button @click="useMockData = true"
+                                class="px-2 py-1 rounded transition-all"
+                                :class="useMockData ? 'bg-indigo-600 text-white' : 'text-gray-400 hover:text-white'">
+                            Mock
+                        </button>
+                        <button @click="useMockData = false"
+                                class="px-2 py-1 rounded transition-all"
+                                :class="!useMockData ? 'bg-indigo-600 text-white' : 'text-gray-400 hover:text-white'">
+                            API
+                        </button>
+                    </div>
+
+                    <!-- API Status -->
+                    <div class="flex items-center space-x-2 px-3 py-1.5 rounded-full glass text-xs"
+                         :class="apiConnected ? 'text-green-400' : 'text-yellow-400'">
+                        <span class="w-2 h-2 rounded-full status-pulse" :class="apiConnected ? 'bg-green-400' : 'bg-yellow-400'"></span>
+                        <span x-text="apiConnected ? 'API Connected' : 'Demo Mode'"></span>
+                    </div>
+
+                    <!-- Links -->
+                    <a href="demos.html" class="nav-link text-gray-400 hover:text-white transition-colors text-sm">Demos</a>
+                    <a href="demo-walkthrough.html" class="nav-link text-gray-400 hover:text-white transition-colors text-sm">Walkthrough</a>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="pt-16 h-screen flex">
+        <!-- Left Panel: SQL Editor (60%) -->
+        <div class="w-[60%] h-full flex flex-col border-r border-white/10">
+            <!-- Editor Header -->
+            <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+                <div class="flex items-center space-x-4">
+                    <h2 class="font-semibold">Query Editor</h2>
+                    <div class="flex items-center space-x-1 text-xs text-gray-500">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/>
+                        </svg>
+                        <span>demo_schema</span>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <button @click="formatQuery()" class="px-3 py-1.5 rounded-lg glass text-xs text-gray-400 hover:text-white transition-colors">
+                        Format
+                    </button>
+                    <button @click="clearQuery()" class="px-3 py-1.5 rounded-lg glass text-xs text-gray-400 hover:text-white transition-colors">
+                        Clear
+                    </button>
+                    <button @click="runQuery()"
+                            class="px-4 py-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-xs font-medium flex items-center space-x-2 transition-all">
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"/>
+                        </svg>
+                        <span>Run</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Editor Area -->
+            <div class="flex-1 p-4 overflow-hidden">
+                <div class="editor-container h-[50%]">
+                    <div id="sql-editor" class="h-full"></div>
+                </div>
+
+                <!-- Results Area -->
+                <div class="h-[50%] pt-4">
+                    <div class="glass-panel rounded-xl h-full flex flex-col">
+                        <div class="px-4 py-2 border-b border-white/10 flex items-center justify-between">
+                            <div class="flex items-center space-x-3">
+                                <span class="text-sm font-medium">Results</span>
+                                <template x-if="queryResults">
+                                    <span class="text-xs text-gray-500" x-text="`${queryResults.rows.length} rows`"></span>
+                                </template>
+                            </div>
+                            <template x-if="queryExecutionTime">
+                                <span class="text-xs text-gray-500" x-text="`${queryExecutionTime}ms`"></span>
+                            </template>
+                        </div>
+                        <div class="flex-1 overflow-auto p-2">
+                            <template x-if="queryResults">
+                                <table class="results-table w-full text-left">
+                                    <thead>
+                                        <tr>
+                                            <template x-for="col in queryResults.columns" :key="col">
+                                                <th class="px-3 py-2 text-xs text-gray-400 font-medium" x-text="col"></th>
+                                            </template>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <template x-for="(row, i) in queryResults.rows" :key="i">
+                                            <tr>
+                                                <template x-for="(val, j) in row" :key="j">
+                                                    <td class="px-3 py-2 text-xs text-gray-300" x-text="val"></td>
+                                                </template>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </template>
+                            <template x-if="!queryResults && !queryError">
+                                <div class="h-full flex items-center justify-center text-gray-500 text-sm">
+                                    <div class="text-center">
+                                        <svg class="w-12 h-12 mx-auto mb-3 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                                        </svg>
+                                        <p>Run a query to see results</p>
+                                    </div>
+                                </div>
+                            </template>
+                            <template x-if="queryError">
+                                <div class="h-full flex items-center justify-center">
+                                    <div class="text-center text-red-400">
+                                        <svg class="w-12 h-12 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                        </svg>
+                                        <p class="text-sm" x-text="queryError"></p>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sample Questions -->
+            <div class="px-4 py-3 border-t border-white/10">
+                <div class="flex items-center space-x-2 overflow-x-auto pb-1">
+                    <span class="text-xs text-gray-500 shrink-0">Try:</span>
+                    <template x-for="q in sampleQuestions" :key="q">
+                        <button @click="setQuestion(q)"
+                                class="question-chip px-3 py-1.5 rounded-full glass text-xs text-gray-400 whitespace-nowrap"
+                                x-text="q">
+                        </button>
+                    </template>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Panel: Context Assistant (40%) -->
+        <div class="w-[40%] h-full flex flex-col bg-slate-900/50">
+            <!-- Role Selector -->
+            <div class="px-4 py-3 border-b border-white/10">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs text-gray-500 uppercase tracking-wider">Your Role</span>
+                </div>
+                <div class="grid grid-cols-4 gap-2">
+                    <template x-for="(role, key) in roles" :key="key">
+                        <button @click="currentRole = key"
+                                class="role-option px-3 py-2 rounded-lg glass text-center transition-all"
+                                :class="currentRole === key ? 'active' : ''"
+                                :style="`border: 1px solid ${currentRole === key ? role.color + '60' : 'transparent'}`">
+                            <div class="text-xs font-medium" :style="`color: ${role.color}`" x-text="role.name"></div>
+                        </button>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Assistant Panels -->
+            <div class="flex-1 overflow-y-auto">
+                <!-- Table Suggestions -->
+                <div class="p-4 border-b border-white/10">
+                    <div class="flex items-center space-x-2 mb-3">
+                        <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+                        </svg>
+                        <span class="text-sm font-medium">Suggested Tables</span>
+                    </div>
+                    <div class="space-y-2">
+                        <template x-for="table in suggestedTables" :key="table.id">
+                            <div @click="insertTable(table.name)"
+                                 class="suggestion-card glass rounded-lg p-3 border border-transparent">
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="font-mono text-sm text-cyan-400" x-text="table.name"></span>
+                                    <span class="text-xs px-2 py-0.5 rounded-full"
+                                          :class="table.confidence >= 90 ? 'bg-green-500/20 text-green-400' : table.confidence >= 70 ? 'bg-yellow-500/20 text-yellow-400' : 'bg-gray-500/20 text-gray-400'"
+                                          x-text="`${table.confidence}%`"></span>
+                                </div>
+                                <p class="text-xs text-gray-500 mb-2" x-text="table.description"></p>
+                                <div class="confidence-bar">
+                                    <div class="confidence-fill"
+                                         :class="table.confidence >= 90 ? 'bg-green-500' : table.confidence >= 70 ? 'bg-yellow-500' : 'bg-gray-500'"
+                                         :style="`width: ${table.confidence}%`"></div>
+                                </div>
+                            </div>
+                        </template>
+                        <template x-if="suggestedTables.length === 0">
+                            <p class="text-xs text-gray-500 text-center py-4">Start typing to see suggestions</p>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Join Paths -->
+                <div class="p-4 border-b border-white/10">
+                    <div class="flex items-center space-x-2 mb-3">
+                        <svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/>
+                        </svg>
+                        <span class="text-sm font-medium">Join Paths</span>
+                    </div>
+                    <div class="space-y-2">
+                        <template x-for="join in joinPaths" :key="join.id">
+                            <div @click="insertJoin(join)"
+                                 class="suggestion-card glass rounded-lg p-3 border border-transparent">
+                                <div class="flex items-center space-x-2 mb-1">
+                                    <span class="font-mono text-xs text-cyan-400" x-text="join.from"></span>
+                                    <svg class="w-3 h-3 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                                    </svg>
+                                    <span class="font-mono text-xs text-cyan-400" x-text="join.to"></span>
+                                    <span class="text-xs px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-400" x-text="`${join.confidence}%`"></span>
+                                </div>
+                                <div class="font-mono text-[10px] text-gray-500" x-text="`ON ${join.condition}`"></div>
+                            </div>
+                        </template>
+                        <template x-if="joinPaths.length === 0">
+                            <p class="text-xs text-gray-500 text-center py-4">Add multiple tables to see join paths</p>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Warnings -->
+                <div class="p-4">
+                    <div class="flex items-center space-x-2 mb-3">
+                        <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                        </svg>
+                        <span class="text-sm font-medium">Warnings</span>
+                    </div>
+                    <div class="space-y-2">
+                        <template x-for="warning in warnings" :key="warning.id">
+                            <div class="glass rounded-lg p-3 border-l-2"
+                                 :class="warning.type === 'pii' ? 'border-l-red-500' : warning.type === 'performance' ? 'border-l-yellow-500' : 'border-l-blue-500'">
+                                <div class="flex items-start space-x-2">
+                                    <svg x-show="warning.type === 'pii'" class="w-4 h-4 text-red-400 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                                    </svg>
+                                    <svg x-show="warning.type === 'performance'" class="w-4 h-4 text-yellow-400 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                                    </svg>
+                                    <div class="flex-1">
+                                        <div class="text-xs font-medium" :class="warning.type === 'pii' ? 'text-red-400' : 'text-yellow-400'" x-text="warning.title"></div>
+                                        <div class="text-xs text-gray-500 mt-1" x-text="warning.message"></div>
+                                        <template x-if="warning.suggestion">
+                                            <button @click="applySuggestion(warning)"
+                                                    class="mt-2 text-xs text-indigo-400 hover:text-indigo-300">
+                                                Apply fix
+                                            </button>
+                                        </template>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                        <template x-if="warnings.length === 0">
+                            <div class="flex items-center space-x-2 text-xs text-green-400 py-2">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                                </svg>
+                                <span>No warnings</span>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Disambiguation Dialog -->
+    <div x-show="showDisambiguation"
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         class="fixed inset-0 z-50 flex items-center justify-center disambiguation-overlay">
+        <div class="disambiguation-card rounded-2xl p-6 w-[480px] max-h-[80vh] overflow-y-auto"
+             @click.away="showDisambiguation = false">
+            <div class="flex items-start justify-between mb-4">
+                <div>
+                    <h3 class="text-lg font-semibold mb-1">
+                        "<span class="text-indigo-400" x-text="disambiguationTerm"></span>" can mean different things
+                    </h3>
+                    <p class="text-sm text-gray-500" x-text="disambiguationQuestion"></p>
+                </div>
+                <button @click="showDisambiguation = false" class="text-gray-500 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="space-y-2 mb-4">
+                <template x-for="option in disambiguationOptions" :key="option.id">
+                    <div @click="selectedInterpretation = option.id"
+                         class="interpretation-option rounded-lg p-4 cursor-pointer"
+                         :class="selectedInterpretation === option.id ? 'selected' : ''">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="font-medium" x-text="option.label"></span>
+                            <template x-if="option.isRoleDefault">
+                                <span class="text-xs px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-400">
+                                    Your Default
+                                </span>
+                            </template>
+                        </div>
+                        <p class="text-sm text-gray-400" x-text="option.description"></p>
+                        <template x-if="option.table">
+                            <div class="mt-2 font-mono text-xs text-gray-500">
+                                <span x-text="option.table"></span>.<span x-text="option.column"></span>
+                            </div>
+                        </template>
+                    </div>
+                </template>
+            </div>
+
+            <div class="flex items-center justify-between pt-4 border-t border-white/10">
+                <div class="text-xs text-gray-500">
+                    <span>Your role (<span class="text-indigo-400" x-text="roles[currentRole]?.name"></span>) prefers: </span>
+                    <span class="text-white" x-text="getRoleDefaultLabel()"></span>
+                </div>
+                <button @click="applyInterpretation()"
+                        class="px-4 py-2 rounded-lg bg-gradient-to-r from-indigo-600 to-purple-600 text-sm font-medium">
+                    Apply
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script type="module">
+        import { MOCK_DATA, TABLES, GLOSSARY_TERMS, ROLE_DEFAULTS, FOREIGN_KEYS, getRoleDefault, disambiguateTerm, getPIIColumns } from './shared/mock-data.js';
+
+        window.MOCK_DATA = MOCK_DATA;
+        window.TABLES = TABLES;
+        window.GLOSSARY_TERMS = GLOSSARY_TERMS;
+        window.ROLE_DEFAULTS = ROLE_DEFAULTS;
+        window.FOREIGN_KEYS = FOREIGN_KEYS;
+        window.getRoleDefault = getRoleDefault;
+        window.disambiguateTerm = disambiguateTerm;
+        window.getPIIColumns = getPIIColumns;
+    </script>
+    <script src="./sql-assistant/assistant.js"></script>
+</body>
+</html>
