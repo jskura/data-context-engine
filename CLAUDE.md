@@ -518,6 +518,12 @@ class KnowledgeExtractorPlugin(ABC):
 
 ## Reference Documents
 
+### Demo Data & Test Fixtures
+- **demo_data/README.md**: Consolidated hub for all demo, test, and sample data sets
+- **demo_data/DEMO_DATA_INDEX.md**: Complete inventory of all data files and their locations
+- **demo_data/DEMO_DATA_OPERATIONS_MANUAL.md**: Step-by-step instructions for generating and using demo data
+- **demo_data/BUSINESS_QUESTIONS.md**: 63 ambiguous business questions for testing NL2SQL disambiguation and graph traversal
+
 ### Current Focus Documents
 - **knowledge_extraction_architecture.md**: Complete plugin-based architecture for knowledge extraction
 - **plugin_development_guide.md**: Comprehensive guide for creating custom extraction plugins

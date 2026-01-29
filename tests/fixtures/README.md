@@ -1,5 +1,7 @@
 # Test Fixtures
 
+> **See also:** [demo_data/README.md](../../demo_data/README.md) for the consolidated demo data hub with links to all data sets, and [DEMO_DATA_INDEX.md](../../demo_data/DEMO_DATA_INDEX.md) for a complete inventory of all test data.
+
 This directory contains reusable test data, test projects, and fixtures for ContextEngine tests.
 
 ## Directory Structure

@@ -246,6 +246,8 @@ python browser/serve.py
 
 ### Generate Demo Data (Optional)
 
+> **Complete Demo Data Documentation:** See [demo_data/README.md](demo_data/README.md) for the consolidated hub linking to all demo data sets, [DEMO_DATA_INDEX.md](demo_data/DEMO_DATA_INDEX.md) for a complete inventory, and [DEMO_DATA_OPERATIONS_MANUAL.md](demo_data/DEMO_DATA_OPERATIONS_MANUAL.md) for detailed usage instructions.
+
 To create demo data in BigQuery:
 
 ```bash
