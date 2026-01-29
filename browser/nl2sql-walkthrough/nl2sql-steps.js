@@ -1,6 +1,10 @@
 /**
  * NL2SQL Walkthrough Steps - 12 step narrative for the NL2SQL demo
  *
+ * This demo shows how a complex business question requiring 4+ table joins
+ * is resolved through graph traversal, where the join paths are discovered
+ * from USAGE PATTERNS (query logs), not just foreign key relationships.
+ *
  * Each step defines:
  * - title: Step heading
  * - stageLabel: Which pipeline stage is active
@@ -14,34 +18,44 @@
 
 const NL2SQL_STEPS = [
   // ==========================================================================
-  // Step 1: The Question
+  // Step 1: The Complex Question
   // ==========================================================================
   {
     id: 'question',
-    title: 'A Simple Question',
+    title: 'A "Simple" Business Question',
     stageLabel: 'Question',
     content: `
       <div class="space-y-4">
         <div class="text-center py-4">
-          <div class="text-4xl mb-4">?</div>
-          <p class="text-2xl font-light text-gray-200 mb-2">"What's our revenue?"</p>
-          <p class="text-sm text-gray-500">Seems simple enough...</p>
+          <p class="text-xl font-light text-gray-200 mb-2 leading-relaxed">"Show me revenue by customer segment with engagement and satisfaction"</p>
+          <p class="text-sm text-gray-500">Sounds straightforward...</p>
         </div>
-
-        <p class="text-gray-400">
-          This is one of the most common business questions. But to an NL2SQL system, it's <span class="text-white font-medium">deeply ambiguous</span>.
-        </p>
 
         <div class="glass rounded-lg p-3 border border-amber-500/30">
           <div class="flex items-center space-x-2 text-amber-400 text-sm mb-2">
             <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
               <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>
             </svg>
-            <span class="font-medium">The Challenge</span>
+            <span class="font-medium">The Hidden Complexity</span>
           </div>
           <p class="text-xs text-gray-400">
-            Without context, this question could generate 5 completely different SQL queries - all technically correct!
+            This question requires <span class="text-white">4 different tables</span> - and the joins between them aren't obvious from schema alone.
           </p>
+        </div>
+
+        <div class="space-y-2 text-sm">
+          <div class="flex items-center space-x-2 text-gray-400">
+            <span class="text-amber-400">?</span>
+            <span>"Revenue" - Which table? Which metric?</span>
+          </div>
+          <div class="flex items-center space-x-2 text-gray-400">
+            <span class="text-amber-400">?</span>
+            <span>"Engagement" - How do we measure this?</span>
+          </div>
+          <div class="flex items-center space-x-2 text-gray-400">
+            <span class="text-amber-400">?</span>
+            <span>"Satisfaction" - CSAT? NPS? Where is it?</span>
+          </div>
         </div>
       </div>
     `,
@@ -54,42 +68,46 @@ const NL2SQL_STEPS = [
     },
     showRoleComparison: false,
     showGraphPath: false,
-    example: 'revenue'
+    example: 'revenueBySegment'
   },
 
   // ==========================================================================
-  // Step 2: Parsing
+  // Step 2: Parsing - Extract Multiple Concepts
   // ==========================================================================
   {
     id: 'parse',
-    title: 'Understanding Intent',
+    title: 'Extracting Multiple Concepts',
     stageLabel: 'Parse',
     content: `
       <div class="space-y-4">
         <p class="text-gray-300">
-          The system extracts <span class="text-purple-400 font-medium">business concepts</span> from the natural language question.
+          The parser identifies <span class="text-purple-400 font-medium">three separate metrics</span> and a dimension from the question.
         </p>
 
         <div class="glass rounded-lg p-4">
           <div class="text-xs text-gray-500 mb-3 uppercase tracking-wider">Extracted Concepts</div>
           <div class="space-y-3">
             <div class="flex items-center justify-between">
-              <span class="text-gray-400">Metric:</span>
-              <span class="text-purple-400 font-mono">revenue</span>
+              <span class="text-gray-400">Metrics:</span>
+              <div class="flex space-x-2">
+                <span class="text-purple-400 font-mono text-xs px-2 py-1 bg-purple-500/10 rounded">revenue</span>
+                <span class="text-purple-400 font-mono text-xs px-2 py-1 bg-purple-500/10 rounded">engagement</span>
+                <span class="text-purple-400 font-mono text-xs px-2 py-1 bg-purple-500/10 rounded">satisfaction</span>
+              </div>
             </div>
             <div class="flex items-center justify-between">
-              <span class="text-gray-400">Aggregation:</span>
-              <span class="text-purple-400 font-mono">SUM (implicit)</span>
+              <span class="text-gray-400">Dimension:</span>
+              <span class="text-cyan-400 font-mono text-xs px-2 py-1 bg-cyan-500/10 rounded">customer segment</span>
             </div>
             <div class="flex items-center justify-between">
-              <span class="text-gray-400">Timeframe:</span>
-              <span class="text-purple-400 font-mono">current (implicit)</span>
+              <span class="text-gray-400">Aggregations:</span>
+              <span class="text-purple-400 font-mono">SUM, AVG</span>
             </div>
           </div>
         </div>
 
         <p class="text-sm text-gray-500">
-          The parser identifies that "revenue" is a <span class="text-white">metric</span> that needs to be summed, but the exact definition isn't clear yet.
+          Each metric maps to <span class="text-white">different tables</span> - we'll need to join them intelligently.
         </p>
       </div>
     `,
@@ -102,7 +120,7 @@ const NL2SQL_STEPS = [
     },
     showRoleComparison: false,
     showGraphPath: false,
-    example: 'revenue'
+    example: 'revenueBySegment'
   },
 
   // ==========================================================================
@@ -110,58 +128,46 @@ const NL2SQL_STEPS = [
   // ==========================================================================
   {
     id: 'ambiguity',
-    title: '5 Valid Interpretations',
+    title: 'Multiple Ambiguous Terms',
     stageLabel: 'Disambiguate',
     content: `
       <div class="space-y-4">
         <p class="text-gray-300">
-          The term <span class="text-pink-400 font-medium">"revenue"</span> maps to 5 different interpretations in our data:
+          <span class="text-pink-400 font-medium">Each term</span> has multiple valid interpretations:
         </p>
 
-        <div class="space-y-2">
-          <div class="glass rounded-lg p-3 flex items-center space-x-3">
-            <div class="w-8 h-8 rounded-lg bg-cyan-500/20 flex items-center justify-center text-cyan-400 text-sm">$</div>
-            <div>
-              <div class="font-medium text-sm">Gross Revenue</div>
-              <div class="text-xs text-gray-500">orders.gross_amount</div>
+        <div class="space-y-3">
+          <div class="glass rounded-lg p-3">
+            <div class="text-sm font-medium text-pink-400 mb-2">"Revenue"</div>
+            <div class="flex flex-wrap gap-1">
+              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">Recognized</span>
+              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">ARR</span>
+              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">Gross</span>
+              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">Net</span>
             </div>
           </div>
 
-          <div class="glass rounded-lg p-3 flex items-center space-x-3">
-            <div class="w-8 h-8 rounded-lg bg-green-500/20 flex items-center justify-center text-green-400 text-sm">$</div>
-            <div>
-              <div class="font-medium text-sm">Net Revenue</div>
-              <div class="text-xs text-gray-500">orders.net_amount</div>
+          <div class="glass rounded-lg p-3">
+            <div class="text-sm font-medium text-pink-400 mb-2">"Engagement"</div>
+            <div class="flex flex-wrap gap-1">
+              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">Login frequency</span>
+              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">Feature usage</span>
+              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">Session time</span>
             </div>
           </div>
 
-          <div class="glass rounded-lg p-3 flex items-center space-x-3">
-            <div class="w-8 h-8 rounded-lg bg-purple-500/20 flex items-center justify-center text-purple-400 text-sm">$</div>
-            <div>
-              <div class="font-medium text-sm">Recognized Revenue</div>
-              <div class="text-xs text-gray-500">fct_revenue.recognized_amount</div>
-            </div>
-          </div>
-
-          <div class="glass rounded-lg p-3 flex items-center space-x-3">
-            <div class="w-8 h-8 rounded-lg bg-pink-500/20 flex items-center justify-center text-pink-400 text-sm">$</div>
-            <div>
-              <div class="font-medium text-sm">ARR</div>
-              <div class="text-xs text-gray-500">subscriptions.arr</div>
-            </div>
-          </div>
-
-          <div class="glass rounded-lg p-3 flex items-center space-x-3">
-            <div class="w-8 h-8 rounded-lg bg-amber-500/20 flex items-center justify-center text-amber-400 text-sm">$</div>
-            <div>
-              <div class="font-medium text-sm">MRR</div>
-              <div class="text-xs text-gray-500">subscriptions.mrr</div>
+          <div class="glass rounded-lg p-3">
+            <div class="text-sm font-medium text-pink-400 mb-2">"Satisfaction"</div>
+            <div class="flex flex-wrap gap-1">
+              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">CSAT score</span>
+              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">NPS</span>
+              <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400">Resolution time</span>
             </div>
           </div>
         </div>
 
-        <p class="text-sm text-gray-500 pt-2">
-          Without context, which one should we choose?
+        <p class="text-xs text-gray-500">
+          That's <span class="text-white">4 × 3 × 3 = 36</span> possible query combinations!
         </p>
       </div>
     `,
@@ -174,59 +180,53 @@ const NL2SQL_STEPS = [
     },
     showRoleComparison: false,
     showGraphPath: false,
-    example: 'revenue'
+    example: 'revenueBySegment'
   },
 
   // ==========================================================================
-  // Step 4: Enter User Context
+  // Step 4: Role Context Resolution
   // ==========================================================================
   {
     id: 'context',
-    title: 'Who\'s Asking Matters',
+    title: 'Role-Based Resolution',
     stageLabel: 'Disambiguate',
     content: `
       <div class="space-y-4">
         <p class="text-gray-300">
-          The <span class="text-white font-medium">Context Engine</span> resolves ambiguity using the requester's role and history.
+          The graph resolves each term based on the <span class="text-white font-medium">requester's role</span>:
         </p>
 
         <div class="grid grid-cols-2 gap-3">
           <div class="glass rounded-lg p-3 text-center border border-cyan-500/30">
-            <div class="w-10 h-10 mx-auto mb-2 rounded-lg bg-cyan-500/20 flex items-center justify-center">
-              <svg class="w-5 h-5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-              </svg>
+            <div class="text-sm font-medium text-cyan-400 mb-2">Finance</div>
+            <div class="space-y-1 text-xs text-gray-400">
+              <div>Revenue → <span class="text-cyan-300">Recognized</span></div>
+              <div>Engagement → <span class="text-cyan-300">Feature usage</span></div>
+              <div>Satisfaction → <span class="text-cyan-300">CSAT score</span></div>
             </div>
-            <div class="text-sm font-medium text-cyan-400">Finance</div>
-            <div class="text-xs text-gray-500">GAAP metrics</div>
           </div>
 
           <div class="glass rounded-lg p-3 text-center border border-purple-500/30">
-            <div class="w-10 h-10 mx-auto mb-2 rounded-lg bg-purple-500/20 flex items-center justify-center">
-              <svg class="w-5 h-5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/>
-              </svg>
+            <div class="text-sm font-medium text-purple-400 mb-2">Sales</div>
+            <div class="space-y-1 text-xs text-gray-400">
+              <div>Revenue → <span class="text-purple-300">ARR</span></div>
+              <div>Engagement → <span class="text-purple-300">Activity score</span></div>
+              <div>Satisfaction → <span class="text-purple-300">CSAT + churn risk</span></div>
             </div>
-            <div class="text-sm font-medium text-purple-400">Sales</div>
-            <div class="text-xs text-gray-500">ARR/Pipeline</div>
           </div>
         </div>
 
         <div class="glass rounded-lg p-3 border border-indigo-500/30">
-          <div class="flex items-center space-x-2 text-xs text-indigo-400 mb-2">
+          <div class="flex items-center space-x-2 text-xs text-indigo-400 mb-1">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
             </svg>
             <span class="font-medium">Key Insight</span>
           </div>
           <p class="text-xs text-gray-400">
-            The same question asked by different roles should return fundamentally different SQL - both correct for their context.
+            Sales gets an <span class="text-white">extra column</span> - "at_risk_arr" - because their context includes churn prediction.
           </p>
         </div>
-
-        <p class="text-sm text-gray-500">
-          Let's see how Finance and Sales interpret this differently...
-        </p>
       </div>
     `,
     pipelineState: {
@@ -238,162 +238,58 @@ const NL2SQL_STEPS = [
     },
     showRoleComparison: false,
     showGraphPath: false,
-    example: 'revenue'
+    example: 'revenueBySegment'
   },
 
   // ==========================================================================
-  // Step 5: Finance Perspective
+  // Step 5: The Tables We Need
   // ==========================================================================
   {
-    id: 'finance',
-    title: 'Finance: Recognized Revenue',
-    stageLabel: 'Disambiguate',
-    content: `
-      <div class="space-y-4">
-        <p class="text-gray-300">
-          For Finance, "revenue" means <span class="text-cyan-400 font-medium">Recognized Revenue</span> - the GAAP-compliant measure.
-        </p>
-
-        <div class="glass rounded-lg p-4 border border-cyan-500/30">
-          <div class="text-xs text-gray-500 mb-2">Why this interpretation?</div>
-          <ul class="space-y-2 text-sm text-gray-400">
-            <li class="flex items-start space-x-2">
-              <svg class="w-4 h-4 text-cyan-400 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-              </svg>
-              <span>Finance needs revenue that's been <span class="text-white">earned and can be reported</span></span>
-            </li>
-            <li class="flex items-start space-x-2">
-              <svg class="w-4 h-4 text-cyan-400 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-              </svg>
-              <span>Default timeframe: <span class="text-white">Fiscal quarter</span></span>
-            </li>
-            <li class="flex items-start space-x-2">
-              <svg class="w-4 h-4 text-cyan-400 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-              </svg>
-              <span>Source: <span class="text-cyan-400 font-mono">fct_revenue</span> fact table</span>
-            </li>
-          </ul>
-        </div>
-
-        <p class="text-xs text-gray-500">
-          Look at the <span class="text-cyan-400">Finance column</span> on the left to see the interpretation details.
-        </p>
-      </div>
-    `,
-    pipelineState: {
-      question: 'complete',
-      parse: 'complete',
-      disambiguate: 'active',
-      traverse: 'pending',
-      sql: 'pending'
-    },
-    showRoleComparison: true,
-    showGraphPath: false,
-    example: 'revenue',
-    roleData: {
-      finance: { show: true, showSql: false },
-      sales: { show: false, showSql: false }
-    }
-  },
-
-  // ==========================================================================
-  // Step 6: Sales Perspective
-  // ==========================================================================
-  {
-    id: 'sales',
-    title: 'Sales: ARR',
-    stageLabel: 'Disambiguate',
-    content: `
-      <div class="space-y-4">
-        <p class="text-gray-300">
-          For Sales, "revenue" means <span class="text-purple-400 font-medium">ARR (Annual Recurring Revenue)</span> - the forecasting measure.
-        </p>
-
-        <div class="glass rounded-lg p-4 border border-purple-500/30">
-          <div class="text-xs text-gray-500 mb-2">Why this interpretation?</div>
-          <ul class="space-y-2 text-sm text-gray-400">
-            <li class="flex items-start space-x-2">
-              <svg class="w-4 h-4 text-purple-400 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-              </svg>
-              <span>Sales tracks <span class="text-white">recurring revenue for quotas</span></span>
-            </li>
-            <li class="flex items-start space-x-2">
-              <svg class="w-4 h-4 text-purple-400 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-              </svg>
-              <span>Default filter: <span class="text-white">Active subscriptions</span></span>
-            </li>
-            <li class="flex items-start space-x-2">
-              <svg class="w-4 h-4 text-purple-400 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-              </svg>
-              <span>Source: <span class="text-purple-400 font-mono">fct_arr</span> fact table</span>
-            </li>
-          </ul>
-        </div>
-
-        <p class="text-xs text-gray-500">
-          Notice how the <span class="text-purple-400">Sales column</span> shows a completely different path!
-        </p>
-      </div>
-    `,
-    pipelineState: {
-      question: 'complete',
-      parse: 'complete',
-      disambiguate: 'complete',
-      traverse: 'pending',
-      sql: 'pending'
-    },
-    showRoleComparison: true,
-    showGraphPath: false,
-    example: 'revenue',
-    roleData: {
-      finance: { show: true, showSql: false },
-      sales: { show: true, showSql: false }
-    }
-  },
-
-  // ==========================================================================
-  // Step 7: Graph Traversal
-  // ==========================================================================
-  {
-    id: 'traverse',
-    title: 'Following the Path',
+    id: 'tables',
+    title: 'Four Tables Required',
     stageLabel: 'Traverse',
     content: `
       <div class="space-y-4">
         <p class="text-gray-300">
-          Now the engine traverses the <span class="text-amber-400 font-medium">knowledge graph</span> to find the right tables and joins.
+          To answer this question, we need data from <span class="text-amber-400 font-medium">4 different tables</span>:
         </p>
 
-        <div class="glass rounded-lg p-4">
-          <div class="text-xs text-gray-500 mb-3">Graph Layers Traversed</div>
-          <div class="space-y-2">
-            <div class="flex items-center space-x-3">
-              <span class="layer-badge business">Business</span>
-              <span class="text-sm text-gray-400">→ term_revenue</span>
+        <div class="space-y-2">
+          <div class="glass rounded-lg p-3 flex items-center space-x-3">
+            <div class="w-8 h-8 rounded-lg bg-pink-500/20 flex items-center justify-center text-pink-400 text-xs font-bold">1</div>
+            <div>
+              <div class="font-mono text-sm text-pink-400">fct_revenue / fct_arr</div>
+              <div class="text-xs text-gray-500">Revenue numbers</div>
             </div>
-            <div class="flex items-center space-x-3">
-              <span class="layer-badge semantic">Semantic</span>
-              <span class="text-sm text-gray-400">→ metric definition</span>
+          </div>
+
+          <div class="glass rounded-lg p-3 flex items-center space-x-3">
+            <div class="w-8 h-8 rounded-lg bg-pink-500/20 flex items-center justify-center text-pink-400 text-xs font-bold">2</div>
+            <div>
+              <div class="font-mono text-sm text-pink-400">dim_customers</div>
+              <div class="text-xs text-gray-500">Segment information</div>
             </div>
-            <div class="flex items-center space-x-3">
-              <span class="layer-badge logical">Logical</span>
-              <span class="text-sm text-gray-400">→ fact table</span>
+          </div>
+
+          <div class="glass rounded-lg p-3 flex items-center space-x-3">
+            <div class="w-8 h-8 rounded-lg bg-cyan-500/20 flex items-center justify-center text-cyan-400 text-xs font-bold">3</div>
+            <div>
+              <div class="font-mono text-sm text-cyan-400">user_activity</div>
+              <div class="text-xs text-gray-500">Engagement signals</div>
             </div>
-            <div class="flex items-center space-x-3">
-              <span class="layer-badge physical">Physical</span>
-              <span class="text-sm text-gray-400">→ source tables</span>
+          </div>
+
+          <div class="glass rounded-lg p-3 flex items-center space-x-3">
+            <div class="w-8 h-8 rounded-lg bg-cyan-500/20 flex items-center justify-center text-cyan-400 text-xs font-bold">4</div>
+            <div>
+              <div class="font-mono text-sm text-cyan-400">support_tickets</div>
+              <div class="text-xs text-gray-500">Satisfaction scores</div>
             </div>
           </div>
         </div>
 
-        <p class="text-sm text-gray-500">
-          Watch the path below - each node lights up as the graph is traversed.
+        <p class="text-xs text-gray-500">
+          But here's the problem: tables 3 & 4 have <span class="text-white">no direct FK relationship</span> to the revenue tables!
         </p>
       </div>
     `,
@@ -404,49 +300,114 @@ const NL2SQL_STEPS = [
       traverse: 'active',
       sql: 'pending'
     },
-    showRoleComparison: true,
-    showGraphPath: true,
-    example: 'revenue',
-    roleData: {
-      finance: { show: true, showSql: false },
-      sales: { show: true, showSql: false }
+    showRoleComparison: false,
+    showGraphPath: false,
+    example: 'revenueBySegment'
+  },
+
+  // ==========================================================================
+  // Step 6: Non-Obvious Joins - The Graph's Value
+  // ==========================================================================
+  {
+    id: 'usage-patterns',
+    title: 'Usage-Discovered Joins',
+    stageLabel: 'Traverse',
+    content: `
+      <div class="space-y-4">
+        <p class="text-gray-300">
+          The knowledge graph learned from <span class="text-amber-400 font-medium">query logs</span> that these tables are frequently joined together:
+        </p>
+
+        <div class="space-y-2">
+          <div class="glass rounded-lg p-3">
+            <div class="flex items-center justify-between mb-2">
+              <span class="font-mono text-xs text-pink-400">fct_revenue ↔ user_activity</span>
+              <span class="text-xs px-2 py-0.5 rounded bg-green-500/20 text-green-400">85% confidence</span>
+            </div>
+            <div class="text-xs text-gray-500">"Revenue queries often analyze engagement patterns"</div>
+          </div>
+
+          <div class="glass rounded-lg p-3">
+            <div class="flex items-center justify-between mb-2">
+              <span class="font-mono text-xs text-pink-400">dim_customers ↔ support_tickets</span>
+              <span class="text-xs px-2 py-0.5 rounded bg-green-500/20 text-green-400">78% confidence</span>
+            </div>
+            <div class="text-xs text-gray-500">"Segmentation queries include support metrics"</div>
+          </div>
+
+          <div class="glass rounded-lg p-3">
+            <div class="flex items-center justify-between mb-2">
+              <span class="font-mono text-xs text-pink-400">fct_arr ↔ support_tickets</span>
+              <span class="text-xs px-2 py-0.5 rounded bg-green-500/20 text-green-400">76% confidence</span>
+            </div>
+            <div class="text-xs text-gray-500">"Churn models combine ARR with support history"</div>
+          </div>
+        </div>
+
+        <div class="glass rounded-lg p-3 border border-indigo-500/30">
+          <p class="text-xs text-indigo-400">
+            <span class="font-medium">QUERIED_TOGETHER</span> relationships are learned from thousands of actual queries - not schema design.
+          </p>
+        </div>
+      </div>
+    `,
+    pipelineState: {
+      question: 'complete',
+      parse: 'complete',
+      disambiguate: 'complete',
+      traverse: 'active',
+      sql: 'pending'
     },
+    showRoleComparison: false,
+    showGraphPath: true,
+    example: 'revenueBySegment',
     animatePath: true
   },
 
   // ==========================================================================
-  // Step 8: SQL Generation (Finance)
+  // Step 7: Finance SQL Generation
   // ==========================================================================
   {
     id: 'sql-finance',
-    title: 'Building the Query',
+    title: 'Finance: Complex Query Built',
     stageLabel: 'SQL',
     content: `
       <div class="space-y-4">
         <p class="text-gray-300">
-          The Finance path generates SQL that queries <span class="text-cyan-400 font-medium">recognized revenue</span> with fiscal quarter filtering.
+          The Finance query joins <span class="text-cyan-400 font-medium">4 tables with 2 subqueries</span>:
         </p>
 
-        <div class="glass rounded-lg p-4 border border-cyan-500/30">
+        <div class="glass rounded-lg p-3">
           <div class="text-xs text-gray-500 mb-2">Query Components</div>
-          <ul class="space-y-2 text-sm">
-            <li class="flex items-center space-x-2">
-              <span class="text-cyan-400 font-mono text-xs">SUM()</span>
-              <span class="text-gray-400">Aggregation from metric definition</span>
-            </li>
-            <li class="flex items-center space-x-2">
-              <span class="text-cyan-400 font-mono text-xs">fct_revenue</span>
-              <span class="text-gray-400">Table from graph traversal</span>
-            </li>
-            <li class="flex items-center space-x-2">
-              <span class="text-cyan-400 font-mono text-xs">DATE_TRUNC</span>
-              <span class="text-gray-400">Finance default: fiscal quarter</span>
-            </li>
-          </ul>
+          <div class="space-y-2 text-xs">
+            <div class="flex items-start space-x-2">
+              <span class="text-cyan-400">•</span>
+              <span class="text-gray-400"><span class="text-white">fct_revenue</span> - recognized revenue amounts</span>
+            </div>
+            <div class="flex items-start space-x-2">
+              <span class="text-cyan-400">•</span>
+              <span class="text-gray-400"><span class="text-white">dim_customers</span> - segment & industry</span>
+            </div>
+            <div class="flex items-start space-x-2">
+              <span class="text-cyan-400">•</span>
+              <span class="text-gray-400"><span class="text-white">user_activity</span> subquery - engagement score</span>
+            </div>
+            <div class="flex items-start space-x-2">
+              <span class="text-cyan-400">•</span>
+              <span class="text-gray-400"><span class="text-white">support_tickets</span> subquery - CSAT average</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass rounded-lg p-3 border border-cyan-500/30">
+          <div class="text-xs text-cyan-400 mb-1">Join Strategy</div>
+          <p class="text-xs text-gray-400">
+            LEFT JOINs used for engagement & satisfaction to avoid excluding customers without activity data.
+          </p>
         </div>
 
         <p class="text-xs text-gray-500">
-          See the complete SQL in the <span class="text-cyan-400">Finance column</span>.
+          See the full SQL in the <span class="text-cyan-400">Finance column</span> →
         </p>
       </div>
     `,
@@ -459,7 +420,7 @@ const NL2SQL_STEPS = [
     },
     showRoleComparison: true,
     showGraphPath: true,
-    example: 'revenue',
+    example: 'revenueBySegment',
     roleData: {
       finance: { show: true, showSql: true },
       sales: { show: true, showSql: false }
@@ -467,38 +428,45 @@ const NL2SQL_STEPS = [
   },
 
   // ==========================================================================
-  // Step 9: SQL Generation (Sales)
+  // Step 8: Sales SQL Generation
   // ==========================================================================
   {
     id: 'sql-sales',
-    title: 'Different Path, Different SQL',
+    title: 'Sales: Different Query, Same Tables',
     stageLabel: 'SQL',
     content: `
       <div class="space-y-4">
         <p class="text-gray-300">
-          The Sales path generates completely <span class="text-purple-400 font-medium">different SQL</span> - querying ARR with status filtering.
+          Sales gets a <span class="text-purple-400 font-medium">different query</span> with an extra calculated column:
         </p>
 
-        <div class="glass rounded-lg p-4 border border-purple-500/30">
+        <div class="glass rounded-lg p-3 border border-purple-500/30">
           <div class="text-xs text-gray-500 mb-2">Key Differences</div>
-          <ul class="space-y-2 text-sm">
-            <li class="flex items-center space-x-2">
+          <div class="space-y-2 text-xs">
+            <div class="flex items-center space-x-2">
               <span class="w-2 h-2 rounded-full bg-purple-400"></span>
-              <span class="text-gray-400">Different table: <span class="text-purple-400 font-mono">fct_arr</span></span>
-            </li>
-            <li class="flex items-center space-x-2">
+              <span class="text-gray-400">Uses <span class="text-purple-400 font-mono">fct_arr</span> instead of fct_revenue</span>
+            </div>
+            <div class="flex items-center space-x-2">
               <span class="w-2 h-2 rounded-full bg-purple-400"></span>
-              <span class="text-gray-400">Different column: <span class="text-purple-400 font-mono">arr</span></span>
-            </li>
-            <li class="flex items-center space-x-2">
+              <span class="text-gray-400">Filters on <span class="text-purple-400 font-mono">status = 'active'</span></span>
+            </div>
+            <div class="flex items-center space-x-2">
               <span class="w-2 h-2 rounded-full bg-purple-400"></span>
-              <span class="text-gray-400">Different filter: <span class="text-purple-400 font-mono">status='active'</span></span>
-            </li>
-          </ul>
+              <span class="text-gray-400">Adds <span class="text-purple-400 font-mono">at_risk_arr</span> column</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass rounded-lg p-3">
+          <div class="text-xs text-gray-500 mb-1">The at_risk_arr Column</div>
+          <p class="text-xs text-gray-400">
+            Sales context automatically includes churn risk calculation: low engagement (<30) + poor satisfaction (<3) flags revenue at risk.
+          </p>
         </div>
 
         <p class="text-xs text-gray-500">
-          Compare the two SQL queries side by side!
+          Compare both queries side by side →
         </p>
       </div>
     `,
@@ -511,7 +479,7 @@ const NL2SQL_STEPS = [
     },
     showRoleComparison: true,
     showGraphPath: true,
-    example: 'revenue',
+    example: 'revenueBySegment',
     roleData: {
       finance: { show: true, showSql: true },
       sales: { show: true, showSql: true }
@@ -519,41 +487,50 @@ const NL2SQL_STEPS = [
   },
 
   // ==========================================================================
-  // Step 10: The Comparison
+  // Step 9: Graph Traversal Detail
   // ==========================================================================
   {
-    id: 'comparison',
-    title: 'Same Question, Right Answers',
+    id: 'traversal-detail',
+    title: 'The Graph Traversal',
     stageLabel: 'Complete',
     content: `
       <div class="space-y-4">
         <p class="text-gray-300">
-          <span class="text-white font-medium">Both queries are correct</span> - they just serve different business needs.
+          The graph traversed <span class="text-amber-400 font-medium">5 relationship types</span> to build this query:
         </p>
 
-        <div class="glass rounded-lg p-4">
-          <div class="text-xs text-gray-500 mb-3">What Made the Difference</div>
-          <div class="space-y-3">
-            <div class="flex items-center justify-between text-sm">
-              <span class="text-gray-400">Finance</span>
-              <span class="text-cyan-400">Recognized Revenue</span>
-            </div>
-            <div class="flex items-center justify-between text-sm">
-              <span class="text-gray-400">Sales</span>
-              <span class="text-purple-400">ARR</span>
-            </div>
+        <div class="space-y-2 text-xs">
+          <div class="glass rounded-lg p-2 flex items-center space-x-2">
+            <span class="layer-badge business">Business</span>
+            <span class="text-gray-400">→</span>
+            <span class="layer-badge semantic">Semantic</span>
+            <span class="text-gray-500 ml-auto">MATERIALIZES</span>
+          </div>
+
+          <div class="glass rounded-lg p-2 flex items-center space-x-2">
+            <span class="layer-badge semantic">Semantic</span>
+            <span class="text-gray-400">→</span>
+            <span class="layer-badge logical">Logical</span>
+            <span class="text-gray-500 ml-auto">IMPLEMENTS</span>
+          </div>
+
+          <div class="glass rounded-lg p-2 flex items-center space-x-2 border border-cyan-500/30">
+            <span class="layer-badge logical">Logical</span>
+            <span class="text-gray-400">→</span>
+            <span class="layer-badge physical">Physical</span>
+            <span class="text-cyan-400 ml-auto">QUERIED_TOGETHER</span>
           </div>
         </div>
 
         <div class="glass rounded-lg p-3 border border-green-500/30">
-          <div class="flex items-center space-x-2 text-green-400 text-sm mb-2">
+          <div class="flex items-center space-x-2 text-green-400 text-xs mb-2">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
             </svg>
-            <span class="font-medium">The Power of Context</span>
+            <span class="font-medium">The Magic</span>
           </div>
           <p class="text-xs text-gray-400">
-            No need to ask clarifying questions - the system knew what each user meant based on their role context.
+            The QUERIED_TOGETHER edges (in cyan) are the non-obvious joins discovered from usage patterns - this is what makes the graph valuable!
           </p>
         </div>
       </div>
@@ -567,7 +544,7 @@ const NL2SQL_STEPS = [
     },
     showRoleComparison: true,
     showGraphPath: true,
-    example: 'revenue',
+    example: 'revenueBySegment',
     roleData: {
       finance: { show: true, showSql: true },
       sales: { show: true, showSql: true }
@@ -575,39 +552,104 @@ const NL2SQL_STEPS = [
   },
 
   // ==========================================================================
-  // Step 11: Complex Example Preview
+  // Step 10: What the Graph Provided
   // ==========================================================================
   {
-    id: 'complex',
-    title: 'Beyond Simple Questions',
+    id: 'value',
+    title: 'What the Graph Provided',
+    stageLabel: 'Value',
+    content: `
+      <div class="space-y-4">
+        <p class="text-gray-300">
+          Without the knowledge graph, an LLM would have to <span class="text-white font-medium">guess</span> these decisions:
+        </p>
+
+        <div class="space-y-2">
+          <div class="glass rounded-lg p-3">
+            <div class="flex items-center space-x-2 text-xs mb-1">
+              <svg class="w-4 h-4 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+              <span class="text-gray-400">Without Graph</span>
+            </div>
+            <p class="text-xs text-gray-500">
+              "I'll join user_activity... but is customer_id the right key? What time range? Do I need a subquery?"
+            </p>
+          </div>
+
+          <div class="glass rounded-lg p-3 border border-green-500/30">
+            <div class="flex items-center space-x-2 text-xs mb-1">
+              <svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+              </svg>
+              <span class="text-green-400">With Graph</span>
+            </div>
+            <p class="text-xs text-gray-400">
+              "85% of similar queries join these tables this way - use this proven pattern."
+            </p>
+          </div>
+        </div>
+
+        <div class="glass rounded-lg p-3">
+          <div class="text-xs text-gray-500 mb-2">Graph Provided:</div>
+          <ul class="space-y-1 text-xs text-gray-400">
+            <li>✓ Which 4 tables to join</li>
+            <li>✓ How to calculate engagement (subquery pattern)</li>
+            <li>✓ Role-specific interpretations</li>
+            <li>✓ Confidence in each join path</li>
+            <li>✓ Extra columns for Sales context</li>
+          </ul>
+        </div>
+      </div>
+    `,
+    pipelineState: {
+      question: 'complete',
+      parse: 'complete',
+      disambiguate: 'complete',
+      traverse: 'complete',
+      sql: 'complete'
+    },
+    showRoleComparison: false,
+    showGraphPath: false,
+    example: 'revenueBySegment'
+  },
+
+  // ==========================================================================
+  // Step 11: More Complex Examples
+  // ==========================================================================
+  {
+    id: 'more-examples',
+    title: 'More Complex Patterns',
     stageLabel: 'Advanced',
     content: `
       <div class="space-y-4">
         <p class="text-gray-300">
-          The engine handles <span class="text-white font-medium">multi-term disambiguation</span> too:
+          The graph handles even more complex questions:
         </p>
 
-        <div class="glass rounded-lg p-4">
-          <p class="text-lg font-light text-gray-200 mb-4">"Show me top customers by product category with their churn risk"</p>
-          <div class="space-y-2">
-            <div class="flex items-center space-x-2">
-              <span class="text-xs px-2 py-1 rounded bg-pink-500/20 text-pink-400">top</span>
-              <span class="text-xs text-gray-500">by revenue? orders? growth?</span>
+        <div class="space-y-2">
+          <div class="glass rounded-lg p-3">
+            <p class="text-sm text-gray-200 mb-2">"Which products drive the most support tickets from enterprise customers?"</p>
+            <div class="flex items-center space-x-2 text-xs">
+              <span class="text-amber-400">5 tables:</span>
+              <span class="text-gray-500">products → orders → customers → support_tickets → dim_customers</span>
             </div>
-            <div class="flex items-center space-x-2">
-              <span class="text-xs px-2 py-1 rounded bg-pink-500/20 text-pink-400">customers</span>
-              <span class="text-xs text-gray-500">accounts? organizations? users?</span>
-            </div>
-            <div class="flex items-center space-x-2">
-              <span class="text-xs px-2 py-1 rounded bg-pink-500/20 text-pink-400">churn</span>
-              <span class="text-xs text-gray-500">logo? revenue? gross? net?</span>
+          </div>
+
+          <div class="glass rounded-lg p-3">
+            <p class="text-sm text-gray-200 mb-2">"Show me revenue trend vs engagement trend by cohort"</p>
+            <div class="flex items-center space-x-2 text-xs">
+              <span class="text-amber-400">4 tables + time series:</span>
+              <span class="text-gray-500">Requires temporal joins and cohort logic</span>
             </div>
           </div>
         </div>
 
-        <p class="text-sm text-gray-500">
-          Each ambiguous term is resolved independently based on the same role context.
-        </p>
+        <div class="glass rounded-lg p-3 border border-indigo-500/30">
+          <p class="text-xs text-indigo-400">
+            <span class="font-medium">Key Principle:</span> The graph learns from how people actually query data, building institutional knowledge into the system.
+          </p>
+        </div>
       </div>
     `,
     pipelineState: {
@@ -627,22 +669,29 @@ const NL2SQL_STEPS = [
   // ==========================================================================
   {
     id: 'explore',
-    title: 'Try It Yourself',
+    title: 'Try Different Questions',
     stageLabel: 'Explore',
     content: `
       <div class="space-y-4">
         <p class="text-gray-300">
-          Switch to <span class="text-white font-medium">Explore mode</span> to try different questions and see how context changes the SQL.
+          Switch to <span class="text-white font-medium">Explore mode</span> to see how different questions are resolved.
         </p>
 
         <div class="glass rounded-lg p-4">
-          <div class="text-xs text-gray-500 mb-3">Example Questions</div>
+          <div class="text-xs text-gray-500 mb-3">Compare Complexity</div>
           <div class="space-y-2">
-            <div class="text-sm text-gray-400">"What's our churn rate?"</div>
-            <div class="text-sm text-gray-400">"Show me top customers"</div>
-            <div class="text-sm text-gray-400">"What's our growth this quarter?"</div>
-            <div class="text-sm text-gray-400">"How many active users?"</div>
-            <div class="text-sm text-gray-400">"What's our margin?"</div>
+            <div class="flex items-center justify-between text-sm">
+              <span class="text-gray-400">"What's our revenue?"</span>
+              <span class="text-xs text-gray-500">1 table</span>
+            </div>
+            <div class="flex items-center justify-between text-sm">
+              <span class="text-gray-400">"What's our churn?"</span>
+              <span class="text-xs text-gray-500">2-3 tables</span>
+            </div>
+            <div class="flex items-center justify-between text-sm">
+              <span class="text-amber-400">"Revenue by segment with engagement"</span>
+              <span class="text-xs text-amber-400">4 tables</span>
+            </div>
           </div>
         </div>
 

@@ -728,10 +728,36 @@ export const GRAPH_EDGES = [
   { source: 'metric_arr', target: 'term_revenue', relationshipType: 'MATERIALIZES', edgeType: 'semantic' },
   { source: 'metric_customer_count', target: 'term_customer', relationshipType: 'MATERIALIZES', edgeType: 'semantic' },
 
-  // Usage-based relationships
+  // Usage-based relationships (learned from query logs - these are NOT direct FKs)
+  // Direct table relationships
   { source: 'orders', target: 'customers', relationshipType: 'QUERIED_TOGETHER', edgeType: 'usage', confidence: 0.95 },
   { source: 'orders', target: 'products', relationshipType: 'QUERIED_TOGETHER', edgeType: 'usage', confidence: 0.87 },
-  { source: 'subscriptions', target: 'customers', relationshipType: 'QUERIED_TOGETHER', edgeType: 'usage', confidence: 0.92 }
+  { source: 'subscriptions', target: 'customers', relationshipType: 'QUERIED_TOGETHER', edgeType: 'usage', confidence: 0.92 },
+
+  // Non-obvious relationships discovered from query patterns
+  // Revenue analysts frequently correlate with engagement data
+  { source: 'fct_revenue', target: 'user_activity', relationshipType: 'QUERIED_TOGETHER', edgeType: 'usage', confidence: 0.85,
+    learnedFrom: 'Query logs show 85% of revenue queries also analyze engagement' },
+  { source: 'fct_arr', target: 'user_activity', relationshipType: 'QUERIED_TOGETHER', edgeType: 'usage', confidence: 0.82,
+    learnedFrom: 'ARR analysis often includes product usage patterns' },
+
+  // Customer health analysis patterns
+  { source: 'dim_customers', target: 'support_tickets', relationshipType: 'QUERIED_TOGETHER', edgeType: 'usage', confidence: 0.78,
+    learnedFrom: 'Customer segmentation queries often include support metrics' },
+  { source: 'fct_revenue', target: 'support_tickets', relationshipType: 'QUERIED_TOGETHER', edgeType: 'usage', confidence: 0.72,
+    learnedFrom: 'Revenue analysis correlates with customer satisfaction' },
+  { source: 'fct_arr', target: 'support_tickets', relationshipType: 'QUERIED_TOGETHER', edgeType: 'usage', confidence: 0.76,
+    learnedFrom: 'Churn prediction models combine ARR with support history' },
+
+  // Product analysis patterns
+  { source: 'user_activity', target: 'products', relationshipType: 'QUERIED_TOGETHER', edgeType: 'usage', confidence: 0.81,
+    learnedFrom: 'Feature adoption analysis links activity to product catalog' },
+  { source: 'subscriptions', target: 'user_activity', relationshipType: 'QUERIED_TOGETHER', edgeType: 'usage', confidence: 0.88,
+    learnedFrom: 'Subscription health requires engagement context' },
+
+  // Cross-domain patterns discovered
+  { source: 'dim_customers', target: 'user_activity', relationshipType: 'QUERIED_TOGETHER', edgeType: 'usage', confidence: 0.91,
+    learnedFrom: 'Customer 360 views always include activity data' }
 ];
 
 // =============================================================================
@@ -739,6 +765,134 @@ export const GRAPH_EDGES = [
 // =============================================================================
 
 export const NL2SQL_EXAMPLES = {
+  // Primary walkthrough example - complex multi-table query
+  revenueBySegment: {
+    question: "Show me revenue by customer segment with engagement and satisfaction",
+    parsedConcepts: {
+      metrics: ['revenue', 'engagement', 'satisfaction'],
+      dimensions: ['segment'],
+      aggregation: 'SUM/AVG',
+      timeframe: 'implicit'
+    },
+    ambiguousTerms: [
+      { term: 'revenue', options: ['recognized', 'ARR', 'gross', 'net'] },
+      { term: 'engagement', options: ['login frequency', 'feature usage', 'session duration'] },
+      { term: 'satisfaction', options: ['CSAT score', 'NPS', 'ticket resolution'] }
+    ],
+    interpretations: {
+      FINANCE: {
+        interpretation: 'Recognized Revenue with Customer Health Metrics',
+        interpretationId: 'recognized_with_health',
+        description: 'GAAP revenue correlated with engagement scores and support satisfaction for customer health analysis',
+        tables: ['fct_revenue', 'dim_customers', 'user_activity', 'support_tickets'],
+        joinStrategy: 'Graph-discovered: fct_revenue QUERIED_TOGETHER user_activity (85% confidence)',
+        defaultFilter: 'Fiscal quarter, resolved tickets only',
+        sql: `SELECT
+  c.segment,
+  c.industry,
+  SUM(r.recognized_amount) as total_revenue,
+  COUNT(DISTINCT c.customer_id) as customer_count,
+  AVG(eng.engagement_score) as avg_engagement,
+  AVG(sat.csat_score) as avg_satisfaction
+FROM fct_revenue r
+JOIN dim_customers c
+  ON r.customer_id = c.customer_id
+LEFT JOIN (
+  -- Engagement score from activity patterns
+  SELECT
+    customer_id,
+    (COUNT(*) * 0.3 + COUNT(DISTINCT feature_name) * 0.7) as engagement_score
+  FROM user_activity
+  WHERE event_timestamp >= CURRENT_DATE - INTERVAL '90 days'
+  GROUP BY customer_id
+) eng ON c.customer_id = eng.customer_id
+LEFT JOIN (
+  -- Satisfaction from resolved support tickets
+  SELECT
+    customer_id,
+    AVG(csat_score) as csat_score
+  FROM support_tickets
+  WHERE resolved_at IS NOT NULL
+  GROUP BY customer_id
+) sat ON c.customer_id = sat.customer_id
+WHERE r.recognition_date >= DATE_TRUNC('quarter', CURRENT_DATE)
+GROUP BY c.segment, c.industry
+ORDER BY total_revenue DESC`,
+        path: ['term_revenue', 'metric_total_revenue', 'fct_revenue', 'dim_customers', 'user_activity', 'support_tickets'],
+        graphTraversal: [
+          { from: 'term_revenue', to: 'metric_total_revenue', type: 'MATERIALIZES', layer: 'business→semantic' },
+          { from: 'metric_total_revenue', to: 'fct_revenue', type: 'IMPLEMENTS', layer: 'semantic→logical' },
+          { from: 'fct_revenue', to: 'dim_customers', type: 'QUERIED_TOGETHER', layer: 'usage pattern', confidence: 0.95 },
+          { from: 'fct_revenue', to: 'user_activity', type: 'QUERIED_TOGETHER', layer: 'usage pattern', confidence: 0.85 },
+          { from: 'dim_customers', to: 'support_tickets', type: 'QUERIED_TOGETHER', layer: 'usage pattern', confidence: 0.78 }
+        ]
+      },
+      SALES: {
+        interpretation: 'ARR with Engagement & Churn Risk Signals',
+        interpretationId: 'arr_with_health',
+        description: 'Annual recurring revenue segmented by customer health indicators for retention forecasting',
+        tables: ['fct_arr', 'dim_customers', 'user_activity', 'support_tickets'],
+        joinStrategy: 'Graph-discovered: fct_arr QUERIED_TOGETHER user_activity (82% confidence)',
+        defaultFilter: 'Active subscriptions, last 90 days activity',
+        sql: `SELECT
+  c.segment,
+  c.industry,
+  SUM(a.arr) as total_arr,
+  COUNT(DISTINCT c.customer_id) as customer_count,
+  AVG(eng.engagement_score) as avg_engagement,
+  AVG(sat.csat_score) as avg_satisfaction,
+  -- Churn risk flag based on low engagement + poor satisfaction
+  SUM(CASE WHEN eng.engagement_score < 30 AND sat.csat_score < 3 THEN a.arr ELSE 0 END) as at_risk_arr
+FROM fct_arr a
+JOIN dim_customers c
+  ON a.customer_id = c.customer_id
+LEFT JOIN (
+  -- Engagement score: activity frequency + feature breadth
+  SELECT
+    customer_id,
+    (COUNT(*) * 0.3 + COUNT(DISTINCT feature_name) * 0.7) as engagement_score
+  FROM user_activity
+  WHERE event_timestamp >= CURRENT_DATE - INTERVAL '90 days'
+  GROUP BY customer_id
+) eng ON c.customer_id = eng.customer_id
+LEFT JOIN (
+  -- Recent satisfaction scores
+  SELECT
+    customer_id,
+    AVG(csat_score) as csat_score
+  FROM support_tickets
+  WHERE resolved_at IS NOT NULL
+    AND created_at >= CURRENT_DATE - INTERVAL '180 days'
+  GROUP BY customer_id
+) sat ON c.customer_id = sat.customer_id
+WHERE a.status = 'active'
+GROUP BY c.segment, c.industry
+ORDER BY total_arr DESC`,
+        path: ['term_revenue', 'metric_arr', 'fct_arr', 'dim_customers', 'user_activity', 'support_tickets'],
+        graphTraversal: [
+          { from: 'term_revenue', to: 'metric_arr', type: 'MATERIALIZES', layer: 'business→semantic' },
+          { from: 'metric_arr', to: 'fct_arr', type: 'IMPLEMENTS', layer: 'semantic→logical' },
+          { from: 'fct_arr', to: 'dim_customers', type: 'QUERIED_TOGETHER', layer: 'usage pattern', confidence: 0.92 },
+          { from: 'fct_arr', to: 'user_activity', type: 'QUERIED_TOGETHER', layer: 'usage pattern', confidence: 0.82 },
+          { from: 'fct_arr', to: 'support_tickets', type: 'QUERIED_TOGETHER', layer: 'usage pattern', confidence: 0.76 }
+        ]
+      }
+    },
+    allInterpretations: [
+      { id: 'recognized_revenue', label: 'Recognized Revenue', description: 'GAAP compliant', table: 'fct_revenue' },
+      { id: 'arr', label: 'ARR', description: 'Annual Recurring', table: 'fct_arr' },
+      { id: 'engagement_login', label: 'Login Frequency', description: 'Days active', table: 'user_activity' },
+      { id: 'engagement_features', label: 'Feature Usage', description: 'Features used', table: 'user_activity' },
+      { id: 'csat', label: 'CSAT Score', description: 'Support satisfaction', table: 'support_tickets' }
+    ],
+    complexity: {
+      tablesJoined: 4,
+      nonObviousJoins: 2,
+      subqueries: 2,
+      usagePatternConfidence: 'high'
+    }
+  },
+  // Simpler example for comparison
   revenue: {
     question: "What's our revenue?",
     parsedConcepts: {
