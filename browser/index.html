@@ -64,7 +64,8 @@
     </script>
     <style>
         :root {
-            --bg-primary: #0f0f1a;
+            --bg-primary: #0a0a12;
+            --bg-secondary: #12121f;
             --gradient-start: #667eea;
             --gradient-mid: #764ba2;
             --gradient-end: #f093fb;
@@ -74,18 +75,41 @@
             --entity-glossary: #fbbc04;
         }
         body {
-            background: linear-gradient(135deg, var(--bg-primary) 0%, #1a1a2e 50%, var(--bg-primary) 100%);
+            background: var(--bg-primary);
             min-height: 100vh;
+            overflow-x: hidden;
         }
+
+        /* Animated mesh gradient background */
+        .mesh-gradient {
+            position: fixed;
+            inset: 0;
+            background:
+                radial-gradient(ellipse 80% 50% at 20% 40%, rgba(102, 126, 234, 0.15) 0%, transparent 50%),
+                radial-gradient(ellipse 60% 60% at 80% 20%, rgba(118, 75, 162, 0.12) 0%, transparent 50%),
+                radial-gradient(ellipse 70% 70% at 60% 80%, rgba(240, 147, 251, 0.1) 0%, transparent 50%),
+                radial-gradient(ellipse 50% 80% at 10% 90%, rgba(99, 102, 241, 0.08) 0%, transparent 50%);
+            animation: meshMove 20s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        @keyframes meshMove {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            25% { transform: translate(2%, -2%) scale(1.02); }
+            50% { transform: translate(-1%, 3%) scale(0.98); }
+            75% { transform: translate(-2%, -1%) scale(1.01); }
+        }
+
         .glass {
-            background: rgba(255, 255, 255, 0.03);
+            background: rgba(255, 255, 255, 0.02);
             backdrop-filter: blur(20px);
-            border: 1px solid rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.06);
         }
         .glass-strong {
-            background: rgba(255, 255, 255, 0.06);
+            background: rgba(255, 255, 255, 0.04);
             backdrop-filter: blur(30px);
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.08);
         }
         .gradient-text {
             background: linear-gradient(135deg, var(--gradient-start) 0%, var(--gradient-mid) 50%, var(--gradient-end) 100%);
@@ -240,21 +264,101 @@
         .mobile-menu.active {
             transform: translateX(0);
         }
+
+        /* Navigation active state */
+        .nav-link {
+            position: relative;
+        }
+        .nav-link::after {
+            content: '';
+            position: absolute;
+            bottom: -4px;
+            left: 0;
+            width: 0;
+            height: 2px;
+            background: linear-gradient(90deg, var(--gradient-start), var(--gradient-end));
+            transition: width 0.3s ease;
+        }
+        .nav-link:hover::after,
+        .nav-link.active::after {
+            width: 100%;
+        }
+
+        /* Status indicator pulse */
+        .status-pulse {
+            position: relative;
+        }
+        .status-pulse::before {
+            content: '';
+            position: absolute;
+            inset: -3px;
+            border-radius: 50%;
+            background: inherit;
+            animation: pulseRing 2s ease-out infinite;
+        }
+        @keyframes pulseRing {
+            0% { transform: scale(0.8); opacity: 1; }
+            100% { transform: scale(2); opacity: 0; }
+        }
+
+        /* Floating particle style (consistent with demos) */
+        .particle {
+            position: absolute;
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        /* Walkthrough card styles */
+        .walkthrough-card {
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .walkthrough-card:hover {
+            transform: translateY(-8px) scale(1.02);
+        }
+        .walkthrough-card::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: conic-gradient(from 0deg, transparent, rgba(102, 126, 234, 0.1), transparent 30%);
+            animation: rotate 8s linear infinite;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+        .walkthrough-card:hover::before {
+            opacity: 1;
+        }
+        @keyframes rotate {
+            100% { transform: rotate(360deg); }
+        }
+        .walkthrough-card-content {
+            position: relative;
+            z-index: 1;
+            background: linear-gradient(135deg, rgba(10, 10, 18, 0.95) 0%, rgba(18, 18, 31, 0.95) 100%);
+            border-radius: inherit;
+            height: 100%;
+        }
     </style>
 </head>
 <body class="font-sans text-white antialiased" x-data="landingApp()" x-init="init()">
 
-    <!-- Floating Background Nodes -->
-    <div class="fixed inset-0 overflow-hidden pointer-events-none">
-        <div class="bg-node w-3 h-3 bg-indigo-500 animate-float" style="top: 10%; left: 10%;"></div>
-        <div class="bg-node w-2 h-2 bg-purple-500 animate-float-delayed" style="top: 20%; left: 80%;"></div>
-        <div class="bg-node w-4 h-4 bg-pink-500 animate-float-slow" style="top: 60%; left: 15%;"></div>
-        <div class="bg-node w-2 h-2 bg-blue-500 animate-float" style="top: 70%; left: 85%;"></div>
-        <div class="bg-node w-3 h-3 bg-indigo-400 animate-float-delayed" style="top: 40%; left: 50%;"></div>
-        <div class="bg-node w-2 h-2 bg-purple-400 animate-float-slow" style="top: 85%; left: 40%;"></div>
-        <div class="bg-node w-3 h-3 bg-pink-400 animate-float" style="top: 30%; left: 70%;"></div>
-        <div class="bg-node w-2 h-2 bg-indigo-300 animate-float-delayed" style="top: 50%; left: 25%;"></div>
-        <div class="bg-node w-4 h-4 bg-purple-300 animate-float-slow" style="top: 15%; left: 60%;"></div>
+    <!-- Animated Mesh Background -->
+    <div class="mesh-gradient"></div>
+
+    <!-- Floating Particles -->
+    <div class="fixed inset-0 overflow-hidden pointer-events-none" id="particles">
+        <div class="particle w-2 h-2 bg-indigo-500/40 animate-float" style="top: 10%; left: 15%;"></div>
+        <div class="particle w-3 h-3 bg-purple-500/30 animate-float-delayed" style="top: 20%; left: 85%;"></div>
+        <div class="particle w-2 h-2 bg-pink-500/40 animate-float-slow" style="top: 65%; left: 10%;"></div>
+        <div class="particle w-4 h-4 bg-indigo-400/20 animate-float" style="top: 75%; left: 80%;"></div>
+        <div class="particle w-2 h-2 bg-purple-400/30 animate-float-delayed" style="top: 45%; left: 50%;"></div>
+        <div class="particle w-3 h-3 bg-pink-400/25 animate-float-slow" style="top: 85%; left: 35%;"></div>
+        <div class="particle w-2 h-2 bg-indigo-300/35 animate-float" style="top: 35%; left: 75%;"></div>
+        <div class="particle w-3 h-3 bg-purple-300/20 animate-float-delayed" style="top: 55%; left: 25%;"></div>
     </div>
 
     <!-- Navigation -->
@@ -272,12 +376,12 @@
 
                 <!-- Desktop Navigation -->
                 <div class="hidden md:flex items-center space-x-8">
-                    <a href="#architecture" class="text-gray-400 hover:text-white transition-colors">Architecture</a>
-                    <a href="demos.html" class="text-gray-400 hover:text-white transition-colors">All Demos</a>
-                    <a href="#explore" class="text-gray-400 hover:text-white transition-colors">Explore</a>
-                    <a href="#api" class="text-gray-400 hover:text-white transition-colors">API</a>
+                    <a href="#architecture" class="nav-link text-gray-400 hover:text-white transition-colors">Architecture</a>
+                    <a href="demos.html" class="nav-link text-gray-400 hover:text-white transition-colors">Demos</a>
+                    <a href="#explore" class="nav-link text-gray-400 hover:text-white transition-colors">Explore</a>
+                    <a href="#api" class="nav-link text-gray-400 hover:text-white transition-colors">API</a>
                     <div class="h-4 w-px bg-white/20"></div>
-                    <a href="chat.html" class="text-cyan-400 hover:text-cyan-300 transition-colors font-medium flex items-center space-x-1">
+                    <a href="chat.html" class="nav-link text-cyan-400 hover:text-cyan-300 transition-colors font-medium flex items-center space-x-1">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
                         </svg>
@@ -289,8 +393,8 @@
                     <!-- Connection Status -->
                     <div class="hidden sm:flex items-center space-x-2 px-3 py-1.5 rounded-full glass text-sm"
                          :class="connected ? 'text-green-400' : 'text-yellow-400'">
-                        <span class="w-2 h-2 rounded-full" :class="connected ? 'bg-green-400 animate-pulse' : 'bg-yellow-400'"></span>
-                        <span x-text="connected ? 'Live' : 'Demo Mode'"></span>
+                        <span class="w-2 h-2 rounded-full status-pulse" :class="connected ? 'bg-green-400' : 'bg-yellow-400'"></span>
+                        <span x-text="connected ? 'API Connected' : 'Demo Mode'"></span>
                     </div>
 
                     <!-- Mobile Menu Button -->
@@ -615,119 +719,195 @@
         </div>
     </section>
 
-    <!-- Demo Feature Cards -->
-    <section id="demos" class="relative py-32 bg-gradient-to-b from-transparent via-indigo-950/20 to-transparent">
+    <!-- Featured Walkthroughs Section -->
+    <section id="demos" class="relative py-24">
         <div class="max-w-7xl mx-auto px-6">
-            <div class="text-center mb-16 gsap-reveal">
+            <!-- Section Header -->
+            <div class="text-center mb-12 gsap-reveal">
+                <div class="inline-flex items-center space-x-2 px-4 py-2 rounded-full glass-strong text-sm mb-4">
+                    <span class="w-2 h-2 bg-amber-400 rounded-full animate-pulse"></span>
+                    <span class="text-amber-400 font-medium">GUIDED TOURS</span>
+                </div>
                 <h2 class="text-4xl md:text-5xl font-bold mb-4">
-                    <span class="gradient-text">Interactive Demos</span>
+                    <span class="gradient-text">Interactive Walkthroughs</span>
                 </h2>
                 <p class="text-xl text-gray-400 max-w-2xl mx-auto">
-                    Experience the power of knowledge graphs through our interactive demonstrations.
+                    Step-by-step guided tours to understand each feature. Perfect for getting started.
                 </p>
             </div>
 
+            <!-- 3 Walkthrough Cards -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-16 gsap-reveal">
+                <!-- Walkthrough 1: Data Context Engine -->
+                <a href="demo-walkthrough.html" class="walkthrough-card glass-strong rounded-2xl overflow-hidden group">
+                    <div class="walkthrough-card-content p-6 h-full flex flex-col">
+                        <div class="flex items-start justify-between mb-4">
+                            <div class="demo-card-icon w-16 h-16 rounded-xl bg-gradient-to-br from-indigo-500/30 to-purple-500/20 flex items-center justify-center">
+                                <svg class="w-8 h-8 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/>
+                                </svg>
+                            </div>
+                            <span class="px-2 py-1 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">12 STEPS</span>
+                        </div>
+                        <h3 class="text-xl font-bold mb-2 text-indigo-400 group-hover:text-indigo-300 transition-colors">Data Context Engine</h3>
+                        <p class="text-gray-400 text-sm mb-4 flex-1">Understand the 4-layer graph architecture and how it enables intelligent NL2SQL context generation.</p>
+                        <div class="flex flex-wrap gap-2 mb-4">
+                            <span class="px-3 py-1 rounded-full text-xs bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">Graph Layers</span>
+                            <span class="px-3 py-1 rounded-full text-xs bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">Architecture</span>
+                        </div>
+                        <div class="flex items-center justify-between pt-4 border-t border-white/10">
+                            <span class="text-xs text-gray-500">~5 min</span>
+                            <svg class="w-5 h-5 text-indigo-400 group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                            </svg>
+                        </div>
+                    </div>
+                </a>
+
+                <!-- Walkthrough 2: NL2SQL Pipeline -->
+                <a href="demo-nl2sql-walkthrough.html" class="walkthrough-card glass-strong rounded-2xl overflow-hidden group">
+                    <div class="walkthrough-card-content p-6 h-full flex flex-col">
+                        <div class="flex items-start justify-between mb-4">
+                            <div class="demo-card-icon w-16 h-16 rounded-xl bg-gradient-to-br from-pink-500/30 to-purple-500/20 flex items-center justify-center">
+                                <svg class="w-8 h-8 text-pink-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                                </svg>
+                            </div>
+                            <span class="px-2 py-1 rounded-full text-[10px] font-bold bg-pink-500/20 text-pink-400 border border-pink-500/30">12 STEPS</span>
+                        </div>
+                        <h3 class="text-xl font-bold mb-2 text-pink-400 group-hover:text-pink-300 transition-colors">NL2SQL Pipeline</h3>
+                        <p class="text-gray-400 text-sm mb-4 flex-1">See how natural language questions get disambiguated and transformed into SQL through role-based context.</p>
+                        <div class="flex flex-wrap gap-2 mb-4">
+                            <span class="px-3 py-1 rounded-full text-xs bg-pink-500/15 text-pink-400 border border-pink-500/30">Role Context</span>
+                            <span class="px-3 py-1 rounded-full text-xs bg-pink-500/15 text-pink-400 border border-pink-500/30">Disambiguation</span>
+                        </div>
+                        <div class="flex items-center justify-between pt-4 border-t border-white/10">
+                            <span class="text-xs text-gray-500">~5 min</span>
+                            <svg class="w-5 h-5 text-pink-400 group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                            </svg>
+                        </div>
+                    </div>
+                </a>
+
+                <!-- Walkthrough 3: SQL Assistant -->
+                <a href="demo-sql-assistant-walkthrough.html" class="walkthrough-card glass-strong rounded-2xl overflow-hidden group">
+                    <div class="walkthrough-card-content p-6 h-full flex flex-col">
+                        <div class="flex items-start justify-between mb-4">
+                            <div class="demo-card-icon w-16 h-16 rounded-xl bg-gradient-to-br from-teal-500/30 to-green-500/20 flex items-center justify-center">
+                                <svg class="w-8 h-8 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+                                </svg>
+                            </div>
+                            <span class="px-2 py-1 rounded-full text-[10px] font-bold bg-teal-500/20 text-teal-400 border border-teal-500/30">10 STEPS</span>
+                        </div>
+                        <h3 class="text-xl font-bold mb-2 text-teal-400 group-hover:text-teal-300 transition-colors">SQL Assistant</h3>
+                        <p class="text-gray-400 text-sm mb-4 flex-1">Learn to use the SQL editor with smart suggestions, join paths, PII warnings, and disambiguation dialogs.</p>
+                        <div class="flex flex-wrap gap-2 mb-4">
+                            <span class="px-3 py-1 rounded-full text-xs bg-teal-500/15 text-teal-400 border border-teal-500/30">Editor Features</span>
+                            <span class="px-3 py-1 rounded-full text-xs bg-teal-500/15 text-teal-400 border border-teal-500/30">Warnings</span>
+                        </div>
+                        <div class="flex items-center justify-between pt-4 border-t border-white/10">
+                            <span class="text-xs text-gray-500">~5 min</span>
+                            <svg class="w-5 h-5 text-teal-400 group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                            </svg>
+                        </div>
+                    </div>
+                </a>
+            </div>
+
+            <!-- More Demos Section Header -->
+            <div class="text-center mb-8 gsap-reveal">
+                <h3 class="text-2xl font-bold text-gray-300 mb-2">More Interactive Demos</h3>
+                <p class="text-gray-500">Explore individual features in depth</p>
+            </div>
+
             <!-- Demo Cards Grid -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-8 gsap-reveal">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 gsap-reveal">
                 <!-- NL2SQL Demo Card -->
-                <a href="demo-nl2sql.html" class="demo-card glass-strong rounded-2xl p-8 block group">
-                    <div class="flex items-start space-x-6">
-                        <div class="demo-card-icon w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center flex-shrink-0">
-                            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <a href="demo-nl2sql.html" class="demo-card glass-strong rounded-2xl p-6 block group">
+                    <div class="flex items-start space-x-4">
+                        <div class="demo-card-icon w-14 h-14 rounded-xl bg-gradient-to-br from-purple-500/30 to-pink-500/20 flex items-center justify-center flex-shrink-0">
+                            <svg class="w-7 h-7 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
                             </svg>
                         </div>
                         <div class="flex-1">
-                            <h3 class="text-2xl font-bold mb-2 group-hover:text-indigo-400 transition-colors">NL2SQL Context Generation</h3>
-                            <p class="text-gray-400 mb-4">Transform natural language questions into SQL-ready context packages through intelligent graph traversal.</p>
+                            <h3 class="text-lg font-bold mb-1 text-purple-400 group-hover:text-purple-300 transition-colors">NL2SQL Context Generation</h3>
+                            <p class="text-gray-400 text-sm mb-3">7-step graph traversal for SQL-ready context packages.</p>
                             <div class="flex flex-wrap gap-2">
-                                <span class="px-3 py-1 rounded-full text-xs bg-indigo-500/20 text-indigo-300">7-Step Traversal</span>
-                                <span class="px-3 py-1 rounded-full text-xs bg-purple-500/20 text-purple-300">Context Packages</span>
-                                <span class="px-3 py-1 rounded-full text-xs bg-pink-500/20 text-pink-300">Multi-format Output</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] bg-purple-500/20 text-purple-300">Context Packages</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] bg-pink-500/20 text-pink-300">SQL Generation</span>
                             </div>
                         </div>
-                    </div>
-                    <div class="mt-6 pt-6 border-t border-white/10 flex items-center justify-between">
-                        <span class="text-sm text-gray-500">Click to explore</span>
-                        <svg class="w-5 h-5 text-gray-500 group-hover:text-white group-hover:translate-x-2 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="w-5 h-5 text-gray-500 group-hover:text-white group-hover:translate-x-1 transition-all mt-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
                         </svg>
                     </div>
                 </a>
 
-                <!-- Entity Similarity Demo Card -->
-                <a href="demo-similarity.html" class="demo-card glass-strong rounded-2xl p-8 block group">
-                    <div class="flex items-start space-x-6">
-                        <div class="demo-card-icon w-16 h-16 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-600 flex items-center justify-center flex-shrink-0">
-                            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
+                <!-- Talk to My Data Demo Card -->
+                <a href="chat.html" class="demo-card glass-strong rounded-2xl p-6 block group">
+                    <div class="flex items-start space-x-4">
+                        <div class="demo-card-icon w-14 h-14 rounded-xl bg-gradient-to-br from-cyan-500/30 to-blue-500/20 flex items-center justify-center flex-shrink-0">
+                            <svg class="w-7 h-7 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
                             </svg>
                         </div>
                         <div class="flex-1">
-                            <h3 class="text-2xl font-bold mb-2 group-hover:text-purple-400 transition-colors">Entity Similarity Discovery</h3>
-                            <p class="text-gray-400 mb-4">Find similar entities using name, schema, and lineage-based similarity detection algorithms.</p>
+                            <h3 class="text-lg font-bold mb-1 text-cyan-400 group-hover:text-cyan-300 transition-colors">Talk to My Data</h3>
+                            <p class="text-gray-400 text-sm mb-3">Natural conversations with your data in plain English.</p>
                             <div class="flex flex-wrap gap-2">
-                                <span class="px-3 py-1 rounded-full text-xs bg-purple-500/20 text-purple-300">Multi-signal Scoring</span>
-                                <span class="px-3 py-1 rounded-full text-xs bg-pink-500/20 text-pink-300">Duplicate Detection</span>
-                                <span class="px-3 py-1 rounded-full text-xs bg-indigo-500/20 text-indigo-300">Cross-source</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] bg-cyan-500/20 text-cyan-300">Natural Language</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] bg-blue-500/20 text-blue-300">Streaming</span>
                             </div>
                         </div>
+                        <svg class="w-5 h-5 text-gray-500 group-hover:text-white group-hover:translate-x-1 transition-all mt-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                        </svg>
                     </div>
-                    <div class="mt-6 pt-6 border-t border-white/10 flex items-center justify-between">
-                        <span class="text-sm text-gray-500">Click to explore</span>
-                        <svg class="w-5 h-5 text-gray-500 group-hover:text-white group-hover:translate-x-2 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                </a>
+
+                <!-- SQL Assistant Demo Card -->
+                <a href="demo-sql-assistant.html" class="demo-card glass-strong rounded-2xl p-6 block group">
+                    <div class="flex items-start space-x-4">
+                        <div class="demo-card-icon w-14 h-14 rounded-xl bg-gradient-to-br from-emerald-500/30 to-green-500/20 flex items-center justify-center flex-shrink-0">
+                            <svg class="w-7 h-7 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/>
+                            </svg>
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="text-lg font-bold mb-1 text-emerald-400 group-hover:text-emerald-300 transition-colors">SQL Query Assistant</h3>
+                            <p class="text-gray-400 text-sm mb-3">Schema-aware suggestions and join path recommendations.</p>
+                            <div class="flex flex-wrap gap-2">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/20 text-emerald-300">Autocomplete</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] bg-green-500/20 text-green-300">Join Paths</span>
+                            </div>
+                        </div>
+                        <svg class="w-5 h-5 text-gray-500 group-hover:text-white group-hover:translate-x-1 transition-all mt-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
                         </svg>
                     </div>
                 </a>
 
                 <!-- Lineage Explorer Demo Card -->
-                <a href="demo-lineage.html" class="demo-card glass-strong rounded-2xl p-8 block group">
-                    <div class="flex items-start space-x-6">
-                        <div class="demo-card-icon w-16 h-16 rounded-2xl bg-gradient-to-br from-pink-500 to-red-600 flex items-center justify-center flex-shrink-0">
-                            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <a href="demo-lineage-v2.html" class="demo-card glass-strong rounded-2xl p-6 block group">
+                    <div class="flex items-start space-x-4">
+                        <div class="demo-card-icon w-14 h-14 rounded-xl bg-gradient-to-br from-orange-500/30 to-red-500/20 flex items-center justify-center flex-shrink-0">
+                            <svg class="w-7 h-7 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2"/>
                             </svg>
                         </div>
                         <div class="flex-1">
-                            <h3 class="text-2xl font-bold mb-2 group-hover:text-pink-400 transition-colors">Interactive Lineage Explorer</h3>
-                            <p class="text-gray-400 mb-4">Trace data lineage upstream and downstream with impact analysis and path visualization.</p>
+                            <h3 class="text-lg font-bold mb-1 text-orange-400 group-hover:text-orange-300 transition-colors">Lineage Explorer</h3>
+                            <p class="text-gray-400 text-sm mb-3">Trace data lineage upstream and downstream with impact analysis.</p>
                             <div class="flex flex-wrap gap-2">
-                                <span class="px-3 py-1 rounded-full text-xs bg-pink-500/20 text-pink-300">Bidirectional</span>
-                                <span class="px-3 py-1 rounded-full text-xs bg-red-500/20 text-red-300">Impact Analysis</span>
-                                <span class="px-3 py-1 rounded-full text-xs bg-orange-500/20 text-orange-300">Path Discovery</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] bg-orange-500/20 text-orange-300">Cytoscape.js</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] bg-red-500/20 text-red-300">Impact Analysis</span>
                             </div>
                         </div>
-                    </div>
-                    <div class="mt-6 pt-6 border-t border-white/10 flex items-center justify-between">
-                        <span class="text-sm text-gray-500">Click to explore</span>
-                        <svg class="w-5 h-5 text-gray-500 group-hover:text-white group-hover:translate-x-2 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
-                        </svg>
-                    </div>
-                </a>
-
-                <!-- Layer Dashboard Demo Card -->
-                <a href="demo-layers.html" class="demo-card glass-strong rounded-2xl p-8 block group">
-                    <div class="flex items-start space-x-6">
-                        <div class="demo-card-icon w-16 h-16 rounded-2xl bg-gradient-to-br from-green-500 to-teal-600 flex items-center justify-center flex-shrink-0">
-                            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
-                            </svg>
-                        </div>
-                        <div class="flex-1">
-                            <h3 class="text-2xl font-bold mb-2 group-hover:text-green-400 transition-colors">Layer Overview Dashboard</h3>
-                            <p class="text-gray-400 mb-4">Explore all four semantic layers with entity counts, cross-layer statistics, and relationship insights.</p>
-                            <div class="flex flex-wrap gap-2">
-                                <span class="px-3 py-1 rounded-full text-xs bg-green-500/20 text-green-300">Layer Stats</span>
-                                <span class="px-3 py-1 rounded-full text-xs bg-teal-500/20 text-teal-300">Entity Browser</span>
-                                <span class="px-3 py-1 rounded-full text-xs bg-cyan-500/20 text-cyan-300">Cross-layer Links</span>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="mt-6 pt-6 border-t border-white/10 flex items-center justify-between">
-                        <span class="text-sm text-gray-500">Click to explore</span>
-                        <svg class="w-5 h-5 text-gray-500 group-hover:text-white group-hover:translate-x-2 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="w-5 h-5 text-gray-500 group-hover:text-white group-hover:translate-x-1 transition-all mt-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
                         </svg>
                     </div>
@@ -737,59 +917,13 @@
             <!-- View All Demos CTA -->
             <div class="text-center mt-12 gsap-reveal">
                 <a href="demos.html" class="group inline-flex items-center space-x-3 px-8 py-4 glass-strong rounded-2xl hover:bg-white/10 transition-all gradient-border">
-                    <span class="text-lg font-semibold">View All 8 Interactive Demos</span>
+                    <span class="text-lg font-semibold">View All Interactive Demos</span>
                     <svg class="w-5 h-5 group-hover:translate-x-2 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
                     </svg>
                 </a>
-                <p class="text-gray-500 text-sm mt-4">Including Chat Interface, NL2SQL v2, Lineage v2, and more</p>
+                <p class="text-gray-500 text-sm mt-4">Including Entity Similarity, Layer Dashboard, and more</p>
             </div>
-        </div>
-    </section>
-
-    <!-- Featured Chat Demo -->
-    <section class="relative py-16 bg-gradient-to-b from-transparent via-cyan-950/10 to-transparent">
-        <div class="max-w-7xl mx-auto px-6">
-            <a href="chat.html" class="block demo-card glass-strong rounded-3xl p-8 md:p-12 group gsap-reveal overflow-hidden relative">
-                <!-- Background glow effect -->
-                <div class="absolute inset-0 bg-gradient-to-r from-cyan-500/5 to-purple-500/5 group-hover:from-cyan-500/10 group-hover:to-purple-500/10 transition-all"></div>
-
-                <div class="relative flex flex-col lg:flex-row items-center gap-8">
-                    <!-- Icon -->
-                    <div class="demo-card-icon w-24 h-24 rounded-3xl bg-gradient-to-br from-cyan-500 via-blue-500 to-purple-600 flex items-center justify-center shadow-2xl shadow-cyan-500/30 flex-shrink-0">
-                        <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
-                        </svg>
-                    </div>
-
-                    <!-- Content -->
-                    <div class="flex-1 text-center lg:text-left">
-                        <div class="flex flex-wrap justify-center lg:justify-start gap-2 mb-3">
-                            <span class="px-3 py-1 rounded-full text-xs font-bold bg-gradient-to-r from-amber-500 to-red-500 text-white animate-pulse">FEATURED</span>
-                            <span class="px-3 py-1 rounded-full text-xs bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">NEW</span>
-                        </div>
-                        <h3 class="text-3xl md:text-4xl font-bold mb-3 group-hover:text-cyan-400 transition-colors">Talk to My Data</h3>
-                        <p class="text-gray-400 text-lg mb-4 max-w-2xl">
-                            Have natural conversations with your data. Ask questions in plain English and get intelligent responses with SQL generation, context-aware explanations, and confidence scoring.
-                        </p>
-                        <div class="flex flex-wrap justify-center lg:justify-start gap-2">
-                            <span class="px-3 py-1 rounded-full text-xs bg-cyan-500/20 text-cyan-300">Natural Language</span>
-                            <span class="px-3 py-1 rounded-full text-xs bg-blue-500/20 text-blue-300">SQL Generation</span>
-                            <span class="px-3 py-1 rounded-full text-xs bg-purple-500/20 text-purple-300">Real-time Streaming</span>
-                            <span class="px-3 py-1 rounded-full text-xs bg-indigo-500/20 text-indigo-300">Conversation History</span>
-                        </div>
-                    </div>
-
-                    <!-- Arrow -->
-                    <div class="hidden lg:flex items-center">
-                        <div class="w-16 h-16 rounded-full glass flex items-center justify-center group-hover:bg-white/10 transition-all">
-                            <svg class="w-6 h-6 text-gray-400 group-hover:text-white group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
-                            </svg>
-                        </div>
-                    </div>
-                </div>
-            </a>
         </div>
     </section>
 
@@ -995,10 +1129,10 @@
                 <div>
                     <h4 class="font-semibold mb-4 text-gray-300">Interactive Demos</h4>
                     <ul class="space-y-2">
-                        <li><a href="demo-nl2sql.html" class="text-indigo-400 hover:text-indigo-300 transition-colors">NL2SQL Context</a></li>
-                        <li><a href="demo-similarity.html" class="text-purple-400 hover:text-purple-300 transition-colors">Entity Similarity</a></li>
-                        <li><a href="demo-lineage.html" class="text-pink-400 hover:text-pink-300 transition-colors">Lineage Explorer</a></li>
-                        <li><a href="demo-layers.html" class="text-green-400 hover:text-green-300 transition-colors">Layer Dashboard</a></li>
+                        <li><a href="demo-walkthrough.html" class="text-indigo-400 hover:text-indigo-300 transition-colors">Walkthrough</a></li>
+                        <li><a href="demo-nl2sql.html" class="text-purple-400 hover:text-purple-300 transition-colors">NL2SQL Context</a></li>
+                        <li><a href="chat.html" class="text-cyan-400 hover:text-cyan-300 transition-colors">Talk to My Data</a></li>
+                        <li><a href="demo-sql-assistant.html" class="text-amber-400 hover:text-amber-300 transition-colors">SQL Assistant</a></li>
                     </ul>
                 </div>
             </div>
@@ -1045,10 +1179,22 @@
                     <p class="text-gray-300" x-text="selectedEntity?.description"></p>
                 </div>
 
-                <div>
+                <div x-show="selectedEntity?.properties && Object.keys(selectedEntity.properties).length > 0">
                     <h4 class="text-sm font-medium text-gray-400 mb-2">Properties</h4>
-                    <div class="bg-black/30 rounded-xl p-4 font-mono text-sm">
-                        <pre x-text="JSON.stringify(selectedEntity?.properties || {}, null, 2)"></pre>
+                    <div class="bg-black/30 rounded-xl p-4 space-y-2">
+                        <template x-for="(value, key) in selectedEntity?.properties || {}" :key="key">
+                            <div class="flex justify-between items-start py-1 border-b border-white/5 last:border-0">
+                                <span class="text-gray-400 text-sm" x-text="key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())"></span>
+                                <span class="text-white text-sm font-medium text-right max-w-[60%]"
+                                      x-text="Array.isArray(value) ? value.join(', ') : (typeof value === 'number' && key.includes('bytes') ? (value / 1000000).toFixed(2) + ' MB' : (typeof value === 'number' && key.includes('count') ? value.toLocaleString() : value))"></span>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+                <div x-show="!selectedEntity?.properties || Object.keys(selectedEntity?.properties || {}).length === 0">
+                    <h4 class="text-sm font-medium text-gray-400 mb-2">Properties</h4>
+                    <div class="bg-black/30 rounded-xl p-4 text-gray-500 text-sm italic">
+                        No properties available
                     </div>
                 </div>
 
@@ -1171,15 +1317,15 @@
                 loadDemoData() {
                     this.stats = { entities: 764, relationships: 1247, sources: 4, layers: 4 };
                     this.entities = [
-                        { id: 'bigquery:project.dataset.customers', type: 'BIGQUERY_TABLE', name: 'customers', description: 'Customer master data with demographics and contact information', source_plugin: 'BigQuery' },
-                        { id: 'dbt:analytics.stg_customers', type: 'DBT_MODEL', name: 'stg_customers', description: 'Staged customer data with standardized fields', source_plugin: 'dbt' },
-                        { id: 'bigquery:project.dataset.orders', type: 'BIGQUERY_TABLE', name: 'orders', description: 'Order transactions with line items and totals', source_plugin: 'BigQuery' },
-                        { id: 'dbt:analytics.fct_orders', type: 'DBT_MODEL', name: 'fct_orders', description: 'Order fact table with calculated metrics', source_plugin: 'dbt' },
-                        { id: 'glossary:customer_lifetime_value', type: 'GLOSSARY', name: 'Customer Lifetime Value', description: 'Total revenue expected from a customer over their lifetime', source_plugin: 'Glossary' },
-                        { id: 'dbt:analytics.dim_customers', type: 'DBT_MODEL', name: 'dim_customers', description: 'Customer dimension with enriched attributes', source_plugin: 'dbt' },
-                        { id: 'glossary:revenue', type: 'GLOSSARY', name: 'Revenue', description: 'Total monetary value of sales transactions', source_plugin: 'Glossary' },
-                        { id: 'dataplex:catalog.products', type: 'DATAPLEX_ENTRY', name: 'products', description: 'Product catalog with pricing and categories', source_plugin: 'Dataplex' },
-                        { id: 'dbt:analytics.dim_products', type: 'DBT_MODEL', name: 'dim_products', description: 'Product dimension with hierarchies', source_plugin: 'dbt' },
+                        { id: 'bigquery:project.dataset.customers', type: 'BIGQUERY_TABLE', name: 'customers', description: 'Customer master data with demographics and contact information', source_plugin: 'BigQuery', properties: { row_count: 15420, size_bytes: 2456000, last_updated: '2026-01-29T08:30:00Z', freshness_hours: 4, quality_score: 95, query_count_week: 342, tags: ['master-data', 'customer-360'], owner: 'data-team@company.com' } },
+                        { id: 'dbt:analytics.stg_customers', type: 'DBT_MODEL', name: 'stg_customers', description: 'Staged customer data with standardized fields', source_plugin: 'dbt', properties: { materialization: 'view', schema: 'analytics', database: 'warehouse', tests: ['unique', 'not_null'], freshness_hours: 4, quality_score: 94, dependencies: 1 } },
+                        { id: 'bigquery:project.dataset.orders', type: 'BIGQUERY_TABLE', name: 'orders', description: 'Order transactions with line items and totals', source_plugin: 'BigQuery', properties: { row_count: 128750, size_bytes: 15680000, last_updated: '2026-01-29T09:00:00Z', freshness_hours: 1, quality_score: 98, query_count_week: 891, tags: ['transactional', 'revenue'], owner: 'data-team@company.com' } },
+                        { id: 'dbt:analytics.fct_orders', type: 'DBT_MODEL', name: 'fct_orders', description: 'Order fact table with calculated metrics', source_plugin: 'dbt', properties: { materialization: 'table', schema: 'analytics', database: 'warehouse', tests: ['unique', 'not_null', 'relationships'], freshness_hours: 2, quality_score: 97, dependencies: 3 } },
+                        { id: 'glossary:customer_lifetime_value', type: 'GLOSSARY', name: 'Customer Lifetime Value', description: 'Total revenue expected from a customer over their lifetime', source_plugin: 'Glossary', properties: { abbreviation: 'CLV', formula: 'SUM(order_total) / COUNT(DISTINCT customer_id)', category: 'Financial Metrics', steward: 'finance@company.com', status: 'approved' } },
+                        { id: 'dbt:analytics.dim_customers', type: 'DBT_MODEL', name: 'dim_customers', description: 'Customer dimension with enriched attributes', source_plugin: 'dbt', properties: { materialization: 'table', schema: 'analytics', database: 'warehouse', tests: ['unique', 'not_null'], freshness_hours: 6, quality_score: 96, dependencies: 2 } },
+                        { id: 'glossary:revenue', type: 'GLOSSARY', name: 'Revenue', description: 'Total monetary value of sales transactions', source_plugin: 'Glossary', properties: { abbreviation: 'REV', formula: 'SUM(net_amount)', category: 'Financial Metrics', steward: 'finance@company.com', status: 'approved' } },
+                        { id: 'dataplex:catalog.products', type: 'DATAPLEX_ENTRY', name: 'products', description: 'Product catalog with pricing and categories', source_plugin: 'Dataplex', properties: { row_count: 1250, size_bytes: 256000, last_updated: '2026-01-28T15:00:00Z', freshness_hours: 24, quality_score: 99, query_count_week: 156, tags: ['master-data', 'catalog'] } },
+                        { id: 'dbt:analytics.dim_products', type: 'DBT_MODEL', name: 'dim_products', description: 'Product dimension with hierarchies', source_plugin: 'dbt', properties: { materialization: 'table', schema: 'analytics', database: 'warehouse', tests: ['unique', 'not_null'], freshness_hours: 24, quality_score: 99, dependencies: 1 } },
                     ];
                     this.entityCounts = { 'BIGQUERY_TABLE': 44, 'DBT_MODEL': 720, 'DATAPLEX_ENTRY': 0, 'GLOSSARY': 0, 'DATAFORM_TABLE': 0 };
                     this.loadDemoGraph();
@@ -1425,13 +1571,19 @@
                                         console.log('Could not fetch entity details');
                                     }
                                     if (!entity) {
+                                        // Try to find properties from demo entities list
+                                        const demoEntity = this.entities.find(e =>
+                                            e.name === node.label ||
+                                            e.id.includes(node.label) ||
+                                            node.entityId?.includes(e.name)
+                                        );
                                         entity = {
                                             id: node.entityId,
                                             type: node.nodeType || node.source || 'unknown',
                                             name: node.label,
                                             source_system: node.source || 'unknown',
-                                            description: null,
-                                            properties: {}
+                                            description: demoEntity?.description || null,
+                                            properties: demoEntity?.properties || this.generateDemoProperties(node)
                                         };
                                     }
                                 }
@@ -1591,6 +1743,43 @@
 
                     this.displayLimit = newDisplayLimit;
                     this.loadingMore = false;
+                },
+
+                generateDemoProperties(node) {
+                    // Generate realistic demo properties based on entity type
+                    const source = (node.source || node.group || 'unknown').toLowerCase();
+                    const baseProps = {
+                        last_updated: new Date(Date.now() - Math.random() * 86400000 * 7).toISOString(),
+                        quality_score: Math.floor(85 + Math.random() * 15)
+                    };
+
+                    if (source === 'bigquery' || source === 'dataplex') {
+                        return {
+                            ...baseProps,
+                            row_count: Math.floor(1000 + Math.random() * 100000),
+                            size_bytes: Math.floor(100000 + Math.random() * 10000000),
+                            freshness_hours: Math.floor(1 + Math.random() * 24),
+                            query_count_week: Math.floor(50 + Math.random() * 500),
+                            owner: 'data-team@company.com'
+                        };
+                    } else if (source === 'dbt') {
+                        return {
+                            ...baseProps,
+                            materialization: Math.random() > 0.5 ? 'table' : 'view',
+                            schema: 'analytics',
+                            database: 'warehouse',
+                            tests: ['unique', 'not_null'],
+                            dependencies: Math.floor(1 + Math.random() * 5)
+                        };
+                    } else if (source === 'glossary') {
+                        return {
+                            category: 'Business Metrics',
+                            steward: 'business-team@company.com',
+                            status: 'approved',
+                            created: baseProps.last_updated
+                        };
+                    }
+                    return baseProps;
                 },
 
                 getEntityColor(type) {
