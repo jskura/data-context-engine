@@ -445,14 +445,14 @@
     <section class="relative py-12">
         <div class="max-w-7xl mx-auto px-6">
             <div class="gsap-reveal">
-                <a href="chat.html" class="block demo-card glass-card rounded-3xl overflow-hidden gradient-border group">
+                <a href="demo-walkthrough.html" class="block demo-card glass-card rounded-3xl overflow-hidden gradient-border group">
                     <div class="demo-card-content p-8 md:p-12">
                         <div class="flex flex-col lg:flex-row items-center gap-8">
                             <!-- Icon and Badge -->
                             <div class="relative">
-                                <div class="demo-icon w-24 h-24 md:w-32 md:h-32 rounded-3xl bg-gradient-to-br from-cyan-500 via-blue-500 to-purple-600 flex items-center justify-center shadow-2xl shadow-cyan-500/30">
+                                <div class="demo-icon w-24 h-24 md:w-32 md:h-32 rounded-3xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-600 flex items-center justify-center shadow-2xl shadow-indigo-500/30">
                                     <svg class="w-12 h-12 md:w-16 md:h-16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/>
                                     </svg>
                                 </div>
                                 <div class="absolute -top-2 -right-2 featured-badge px-3 py-1 rounded-full text-xs font-bold text-white">
@@ -463,21 +463,21 @@
                             <!-- Content -->
                             <div class="flex-1 text-center lg:text-left">
                                 <div class="flex flex-wrap justify-center lg:justify-start gap-2 mb-4">
-                                    <span class="px-3 py-1 rounded-full text-xs bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">NEW</span>
-                                    <span class="px-3 py-1 rounded-full text-xs bg-purple-500/20 text-purple-300 border border-purple-500/30">Conversational AI</span>
+                                    <span class="px-3 py-1 rounded-full text-xs bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">INTERACTIVE</span>
+                                    <span class="px-3 py-1 rounded-full text-xs bg-purple-500/20 text-purple-300 border border-purple-500/30">12 Steps</span>
                                 </div>
-                                <h2 class="text-3xl md:text-4xl font-bold mb-4 group-hover:text-cyan-400 transition-colors">
-                                    Talk to My Data
+                                <h2 class="text-3xl md:text-4xl font-bold mb-4 group-hover:text-indigo-400 transition-colors">
+                                    Data Context Engine Walkthrough
                                 </h2>
                                 <p class="text-gray-400 text-lg mb-6 max-w-2xl">
-                                    Have natural conversations with your data. Ask questions in plain English and get intelligent responses
-                                    with SQL generation, context-aware explanations, and confidence scoring.
+                                    Take an interactive guided tour through the knowledge graph architecture. Learn how the four-layer
+                                    system enables intelligent NL2SQL context generation with 12 narrative steps.
                                 </p>
                                 <div class="flex flex-wrap justify-center lg:justify-start gap-3">
-                                    <span class="tech-tag px-4 py-2 rounded-lg text-sm bg-white/5 text-gray-300 border border-white/10">Natural Language</span>
-                                    <span class="tech-tag px-4 py-2 rounded-lg text-sm bg-white/5 text-gray-300 border border-white/10">SQL Generation</span>
-                                    <span class="tech-tag px-4 py-2 rounded-lg text-sm bg-white/5 text-gray-300 border border-white/10">Context Aware</span>
-                                    <span class="tech-tag px-4 py-2 rounded-lg text-sm bg-white/5 text-gray-300 border border-white/10">Real-time</span>
+                                    <span class="tech-tag px-4 py-2 rounded-lg text-sm bg-white/5 text-gray-300 border border-white/10">Guided Tour</span>
+                                    <span class="tech-tag px-4 py-2 rounded-lg text-sm bg-white/5 text-gray-300 border border-white/10">Graph Layers</span>
+                                    <span class="tech-tag px-4 py-2 rounded-lg text-sm bg-white/5 text-gray-300 border border-white/10">NL2SQL Flow</span>
+                                    <span class="tech-tag px-4 py-2 rounded-lg text-sm bg-white/5 text-gray-300 border border-white/10">Interactive</span>
                                 </div>
                             </div>
 
@@ -642,17 +642,17 @@
                         version: 'NEW'
                     },
                     {
-                        id: 'sql-assistant',
-                        title: 'SQL Query Assistant',
-                        description: 'BigQuery-style editor with real-time graph-powered assistance: smart autocomplete, disambiguation, join paths, and warnings.',
-                        url: 'demo-sql-assistant.html',
-                        icon: '<svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>',
-                        color: '#06b6d4',
-                        colorEnd: '#8b5cf6',
+                        id: 'nl2sql-walkthrough',
+                        title: 'NL2SQL Pipeline Walkthrough',
+                        description: 'See how natural language questions get disambiguated and transformed into SQL through role-based context. Finance vs Sales side-by-side comparison.',
+                        url: 'demo-nl2sql-walkthrough.html',
+                        icon: '<svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>',
+                        color: '#f472b6',
+                        colorEnd: '#a78bfa',
                         category: 'intelligence',
                         categoryLabel: 'Intelligence',
                         categoryColor: '#818cf8',
-                        tags: ['SQL Editor', 'Autocomplete', 'Role-Based'],
+                        tags: ['Role Context', 'SQL Generation', 'Disambiguation'],
                         isNew: true,
                         version: 'NEW'
                     },
@@ -670,6 +670,36 @@
                         tags: ['Graph Traversal', 'Context Packages', 'SQL Generation'],
                         isNew: false,
                         version: 'v1'
+                    },
+                    {
+                        id: 'chat',
+                        title: 'Talk to My Data',
+                        description: 'Have natural conversations with your data. Ask questions in plain English and get intelligent responses with SQL generation.',
+                        url: 'chat.html',
+                        icon: '<svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>',
+                        color: '#06b6d4',
+                        colorEnd: '#8b5cf6',
+                        category: 'communication',
+                        categoryLabel: 'Communication',
+                        categoryColor: '#22d3ee',
+                        tags: ['Natural Language', 'Conversational AI', 'Real-time'],
+                        isNew: true,
+                        version: 'NEW'
+                    },
+                    {
+                        id: 'sql-assistant',
+                        title: 'SQL Query Assistant',
+                        description: 'BigQuery-style editor with real-time graph-powered assistance: smart autocomplete, disambiguation, join paths, and warnings.',
+                        url: 'demo-sql-assistant.html',
+                        icon: '<svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>',
+                        color: '#10b981',
+                        colorEnd: '#059669',
+                        category: 'intelligence',
+                        categoryLabel: 'Intelligence',
+                        categoryColor: '#818cf8',
+                        tags: ['SQL Editor', 'Autocomplete', 'Role-Based'],
+                        isNew: true,
+                        version: 'NEW'
                     },
                     {
                         id: 'nl2sql-v2',

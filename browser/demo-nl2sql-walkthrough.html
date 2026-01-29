@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NL2SQL Walkthrough - Context Engine</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- Prism.js for SQL syntax highlighting -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-sql.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    animation: {
+                        'float': 'float 6s ease-in-out infinite',
+                        'float-delayed': 'float 6s ease-in-out 2s infinite',
+                        'float-slow': 'float 8s ease-in-out 1s infinite',
+                        'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'gradient': 'gradient 8s ease infinite',
+                        'glow': 'glow 2s ease-in-out infinite alternate',
+                        'pulse-ring': 'pulseRing 2s ease-out infinite',
+                        'typewriter': 'typewriter 2s steps(40) forwards',
+                        'blink': 'blink 1s step-end infinite',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0px) rotate(0deg)' },
+                            '33%': { transform: 'translateY(-15px) rotate(1deg)' },
+                            '66%': { transform: 'translateY(-8px) rotate(-1deg)' },
+                        },
+                        gradient: {
+                            '0%, 100%': { backgroundPosition: '0% 50%' },
+                            '50%': { backgroundPosition: '100% 50%' },
+                        },
+                        glow: {
+                            '0%': { boxShadow: '0 0 20px rgba(99, 102, 241, 0.3)' },
+                            '100%': { boxShadow: '0 0 60px rgba(99, 102, 241, 0.6)' },
+                        },
+                        pulseRing: {
+                            '0%': { transform: 'scale(0.8)', opacity: '1' },
+                            '100%': { transform: 'scale(2)', opacity: '0' },
+                        },
+                        typewriter: {
+                            'from': { width: '0' },
+                            'to': { width: '100%' },
+                        },
+                        blink: {
+                            '50%': { borderColor: 'transparent' },
+                        },
+                    },
+                },
+            },
+        }
+    </script>
+    <style>
+        :root {
+            --bg-primary: #0a0a12;
+            --bg-secondary: #12121f;
+            --gradient-start: #667eea;
+            --gradient-mid: #764ba2;
+            --gradient-end: #f093fb;
+
+            /* Layer colors */
+            --layer-physical: #22d3ee;
+            --layer-logical: #f472b6;
+            --layer-semantic: #a78bfa;
+            --layer-business: #fbbf24;
+
+            /* Role colors */
+            --role-finance: #22d3ee;
+            --role-sales: #a78bfa;
+            --role-product: #34d399;
+            --role-operations: #f472b6;
+
+            /* Pipeline colors */
+            --pipeline-question: #818cf8;
+            --pipeline-parse: #a78bfa;
+            --pipeline-disambiguate: #f472b6;
+            --pipeline-traverse: #fbbf24;
+            --pipeline-sql: #34d399;
+        }
+
+        body {
+            background: var(--bg-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Animated mesh gradient background */
+        .mesh-gradient {
+            position: fixed;
+            inset: 0;
+            background:
+                radial-gradient(ellipse 80% 50% at 20% 40%, rgba(102, 126, 234, 0.15) 0%, transparent 50%),
+                radial-gradient(ellipse 60% 60% at 80% 20%, rgba(118, 75, 162, 0.12) 0%, transparent 50%),
+                radial-gradient(ellipse 70% 70% at 60% 80%, rgba(240, 147, 251, 0.1) 0%, transparent 50%),
+                radial-gradient(ellipse 50% 80% at 10% 90%, rgba(99, 102, 241, 0.08) 0%, transparent 50%);
+            animation: meshMove 20s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        @keyframes meshMove {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            25% { transform: translate(2%, -2%) scale(1.02); }
+            50% { transform: translate(-1%, 3%) scale(0.98); }
+            75% { transform: translate(-2%, -1%) scale(1.01); }
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.02);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .glass-strong {
+            background: rgba(255, 255, 255, 0.04);
+            backdrop-filter: blur(30px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .glass-panel {
+            background: linear-gradient(135deg, rgba(15, 23, 42, 0.95) 0%, rgba(30, 41, 59, 0.9) 100%);
+            backdrop-filter: blur(40px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .gradient-text {
+            background: linear-gradient(135deg, var(--gradient-start) 0%, var(--gradient-mid) 50%, var(--gradient-end) 100%);
+            background-size: 200% 200%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: gradient 8s ease infinite;
+        }
+
+        /* Main container */
+        #main-container {
+            position: relative;
+            width: 100%;
+            min-height: calc(100vh - 64px);
+            display: grid;
+            grid-template-rows: auto 1fr auto;
+            gap: 1rem;
+            padding: 1rem;
+        }
+
+        /* Pipeline Visualization */
+        .pipeline-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 1.5rem;
+            gap: 0.5rem;
+        }
+
+        .pipeline-stage {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 0.75rem 1rem;
+            border-radius: 0.75rem;
+            transition: all 0.3s ease;
+            min-width: 100px;
+        }
+
+        .pipeline-stage.pending {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .pipeline-stage.active {
+            transform: scale(1.05);
+        }
+
+        .pipeline-stage.complete {
+            border: 1px solid rgba(34, 197, 94, 0.4);
+        }
+
+        .pipeline-arrow {
+            color: rgba(255, 255, 255, 0.2);
+            transition: color 0.3s ease;
+        }
+
+        .pipeline-arrow.active {
+            color: rgba(255, 255, 255, 0.6);
+        }
+
+        /* Role Comparison Columns */
+        .role-column {
+            border-radius: 1rem;
+            padding: 1.5rem;
+            transition: all 0.3s ease;
+        }
+
+        .role-column.finance {
+            border: 1px solid rgba(34, 211, 238, 0.3);
+            background: linear-gradient(135deg, rgba(34, 211, 238, 0.05) 0%, rgba(34, 211, 238, 0.02) 100%);
+        }
+
+        .role-column.sales {
+            border: 1px solid rgba(167, 139, 250, 0.3);
+            background: linear-gradient(135deg, rgba(167, 139, 250, 0.05) 0%, rgba(167, 139, 250, 0.02) 100%);
+        }
+
+        /* SQL Code Block */
+        .sql-code-block {
+            background: rgba(0, 0, 0, 0.4);
+            border-radius: 0.5rem;
+            padding: 1rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            line-height: 1.5;
+            overflow-x: auto;
+        }
+
+        .sql-code-block code {
+            background: transparent !important;
+            padding: 0 !important;
+        }
+
+        /* Tour panel */
+        .tour-panel {
+            position: fixed;
+            right: 24px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 360px;
+            max-height: 70vh;
+            z-index: 100;
+        }
+
+        /* Step dots */
+        .step-dots {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 100;
+        }
+
+        .step-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.2);
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+
+        .step-dot:hover {
+            background: rgba(255, 255, 255, 0.4);
+        }
+
+        .step-dot.active {
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+            transform: scale(1.3);
+        }
+
+        .step-dot.completed {
+            background: rgba(34, 197, 94, 0.8);
+        }
+
+        /* Navigation controls */
+        .nav-link {
+            position: relative;
+        }
+
+        .nav-link::after {
+            content: '';
+            position: absolute;
+            bottom: -4px;
+            left: 0;
+            width: 0;
+            height: 2px;
+            background: linear-gradient(90deg, var(--gradient-start), var(--gradient-end));
+            transition: width 0.3s ease;
+        }
+
+        .nav-link:hover::after,
+        .nav-link.active::after {
+            width: 100%;
+        }
+
+        .status-pulse {
+            position: relative;
+        }
+
+        .status-pulse::before {
+            content: '';
+            position: absolute;
+            inset: -3px;
+            border-radius: 50%;
+            background: inherit;
+            animation: pulseRing 2s ease-out infinite;
+        }
+
+        /* Mode toggle */
+        .mode-toggle {
+            transition: all 0.3s ease;
+        }
+
+        .mode-toggle.active {
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-mid));
+        }
+
+        /* Layer badge */
+        .layer-badge {
+            padding: 2px 8px;
+            border-radius: 9999px;
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .layer-badge.physical { background: rgba(34, 211, 238, 0.2); color: #22d3ee; }
+        .layer-badge.logical { background: rgba(244, 114, 182, 0.2); color: #f472b6; }
+        .layer-badge.semantic { background: rgba(167, 139, 250, 0.2); color: #a78bfa; }
+        .layer-badge.business { background: rgba(251, 191, 36, 0.2); color: #fbbf24; }
+        .layer-badge.pipeline { background: rgba(129, 140, 248, 0.2); color: #818cf8; }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb {
+            background: linear-gradient(var(--gradient-start), var(--gradient-mid));
+            border-radius: 3px;
+        }
+
+        /* Loading overlay */
+        .loading-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(10, 10, 18, 0.9);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+        }
+
+        .loading-spinner {
+            width: 48px;
+            height: 48px;
+            border: 3px solid rgba(255, 255, 255, 0.1);
+            border-top-color: var(--gradient-start);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Graph path visualization */
+        .graph-path {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            padding: 1rem;
+            overflow-x: auto;
+        }
+
+        .graph-node {
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-size: 0.75rem;
+            font-weight: 500;
+            white-space: nowrap;
+            transition: all 0.3s ease;
+        }
+
+        .graph-node.highlighted {
+            transform: scale(1.1);
+            box-shadow: 0 0 20px currentColor;
+        }
+
+        .graph-arrow {
+            color: rgba(255, 255, 255, 0.3);
+        }
+
+        /* Question selector for Explore mode */
+        .question-card {
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+
+        .question-card:hover {
+            transform: translateY(-2px);
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+
+        .question-card.selected {
+            border-color: var(--gradient-start);
+            background: rgba(102, 126, 234, 0.1);
+        }
+
+        /* Prism.js overrides for better integration */
+        pre[class*="language-"] {
+            background: transparent !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+
+        code[class*="language-"] {
+            font-size: 0.75rem !important;
+            line-height: 1.5 !important;
+        }
+    </style>
+</head>
+<body class="font-sans text-white antialiased" x-data="nl2sqlWalkthroughApp()" x-init="init()">
+
+    <!-- Animated Mesh Background -->
+    <div class="mesh-gradient"></div>
+
+    <!-- Navigation -->
+    <nav class="fixed top-0 left-0 right-0 z-50 glass">
+        <div class="max-w-7xl mx-auto px-6 py-4">
+            <div class="flex items-center justify-between">
+                <a href="index.html" class="flex items-center space-x-3 group">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center animate-glow group-hover:scale-110 transition-transform">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                        </svg>
+                    </div>
+                    <span class="text-xl font-bold gradient-text">Context Engine</span>
+                </a>
+
+                <!-- Desktop Navigation -->
+                <div class="hidden md:flex items-center space-x-8">
+                    <a href="index.html" class="nav-link text-gray-400 hover:text-white transition-colors">Explorer</a>
+                    <a href="demos.html" class="nav-link text-gray-400 hover:text-white transition-colors">Demos</a>
+                    <a href="chat.html" class="nav-link text-gray-400 hover:text-white transition-colors">Chat</a>
+                    <div class="h-4 w-px bg-white/20"></div>
+
+                    <!-- Mode Toggle -->
+                    <div class="flex items-center space-x-2 px-3 py-1.5 rounded-full glass text-sm">
+                        <button @click="mode = 'guided'"
+                                class="px-3 py-1 rounded-full text-xs font-medium transition-all"
+                                :class="mode === 'guided' ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white' : 'text-gray-400 hover:text-white'">
+                            Guided Tour
+                        </button>
+                        <button @click="mode = 'explore'"
+                                class="px-3 py-1 rounded-full text-xs font-medium transition-all"
+                                :class="mode === 'explore' ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white' : 'text-gray-400 hover:text-white'">
+                            Explore
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Mobile Menu Button -->
+                <button @click="mobileMenuOpen = !mobileMenuOpen" class="md:hidden p-2 glass rounded-lg">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path x-show="!mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+                        <path x-show="mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Mobile Menu -->
+        <div x-show="mobileMenuOpen"
+             x-transition:enter="transition ease-out duration-200"
+             x-transition:enter-start="opacity-0 -translate-y-4"
+             x-transition:enter-end="opacity-100 translate-y-0"
+             x-transition:leave="transition ease-in duration-150"
+             x-transition:leave-start="opacity-100 translate-y-0"
+             x-transition:leave-end="opacity-0 -translate-y-4"
+             class="md:hidden glass-strong border-t border-white/10">
+            <div class="p-6 space-y-4">
+                <a href="index.html" class="block py-2 text-gray-300 hover:text-white">Explorer</a>
+                <a href="demos.html" class="block py-2 text-gray-300 hover:text-white">Demos</a>
+                <a href="chat.html" class="block py-2 text-gray-300 hover:text-white">Chat</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="pt-16 relative">
+        <div id="main-container" class="max-w-7xl mx-auto">
+
+            <!-- Loading Overlay -->
+            <div x-show="loading" class="loading-overlay">
+                <div class="text-center">
+                    <div class="loading-spinner mx-auto mb-4"></div>
+                    <p class="text-gray-400 text-sm">Loading NL2SQL Walkthrough...</p>
+                </div>
+            </div>
+
+            <!-- Pipeline Visualization (Top Section) -->
+            <div class="glass-panel rounded-2xl" x-show="mode === 'guided'">
+                <div class="pipeline-container flex-wrap">
+                    <!-- Question Stage -->
+                    <div class="pipeline-stage"
+                         :class="getPipelineStageClass('question')">
+                        <div class="w-10 h-10 rounded-lg flex items-center justify-center mb-2"
+                             :style="`background: rgba(129, 140, 248, ${pipelineState.question === 'active' ? '0.3' : '0.1'})`">
+                            <svg class="w-5 h-5" :class="pipelineState.question === 'active' ? 'text-indigo-400' : 'text-gray-500'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                        </div>
+                        <span class="text-xs font-medium" :class="pipelineState.question === 'pending' ? 'text-gray-500' : 'text-white'">Question</span>
+                        <div x-show="pipelineState.question === 'complete'" class="mt-1">
+                            <svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                            </svg>
+                        </div>
+                    </div>
+
+                    <div class="pipeline-arrow" :class="{'active': pipelineState.parse !== 'pending'}">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                        </svg>
+                    </div>
+
+                    <!-- Parse Stage -->
+                    <div class="pipeline-stage"
+                         :class="getPipelineStageClass('parse')">
+                        <div class="w-10 h-10 rounded-lg flex items-center justify-center mb-2"
+                             :style="`background: rgba(167, 139, 250, ${pipelineState.parse === 'active' ? '0.3' : '0.1'})`">
+                            <svg class="w-5 h-5" :class="pipelineState.parse === 'active' ? 'text-purple-400' : 'text-gray-500'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+                            </svg>
+                        </div>
+                        <span class="text-xs font-medium" :class="pipelineState.parse === 'pending' ? 'text-gray-500' : 'text-white'">Parse</span>
+                        <div x-show="pipelineState.parse === 'complete'" class="mt-1">
+                            <svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                            </svg>
+                        </div>
+                    </div>
+
+                    <div class="pipeline-arrow" :class="{'active': pipelineState.disambiguate !== 'pending'}">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                        </svg>
+                    </div>
+
+                    <!-- Disambiguate Stage -->
+                    <div class="pipeline-stage"
+                         :class="getPipelineStageClass('disambiguate')">
+                        <div class="w-10 h-10 rounded-lg flex items-center justify-center mb-2"
+                             :style="`background: rgba(244, 114, 182, ${pipelineState.disambiguate === 'active' ? '0.3' : '0.1'})`">
+                            <svg class="w-5 h-5" :class="pipelineState.disambiguate === 'active' ? 'text-pink-400' : 'text-gray-500'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l4-4 4 4m0 6l-4 4-4-4"/>
+                            </svg>
+                        </div>
+                        <span class="text-xs font-medium" :class="pipelineState.disambiguate === 'pending' ? 'text-gray-500' : 'text-white'">Disambiguate</span>
+                        <div x-show="pipelineState.disambiguate === 'complete'" class="mt-1">
+                            <svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                            </svg>
+                        </div>
+                    </div>
+
+                    <div class="pipeline-arrow" :class="{'active': pipelineState.traverse !== 'pending'}">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                        </svg>
+                    </div>
+
+                    <!-- Traverse Stage -->
+                    <div class="pipeline-stage"
+                         :class="getPipelineStageClass('traverse')">
+                        <div class="w-10 h-10 rounded-lg flex items-center justify-center mb-2"
+                             :style="`background: rgba(251, 191, 36, ${pipelineState.traverse === 'active' ? '0.3' : '0.1'})`">
+                            <svg class="w-5 h-5" :class="pipelineState.traverse === 'active' ? 'text-amber-400' : 'text-gray-500'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                            </svg>
+                        </div>
+                        <span class="text-xs font-medium" :class="pipelineState.traverse === 'pending' ? 'text-gray-500' : 'text-white'">Traverse</span>
+                        <div x-show="pipelineState.traverse === 'complete'" class="mt-1">
+                            <svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                            </svg>
+                        </div>
+                    </div>
+
+                    <div class="pipeline-arrow" :class="{'active': pipelineState.sql !== 'pending'}">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                        </svg>
+                    </div>
+
+                    <!-- SQL Stage -->
+                    <div class="pipeline-stage"
+                         :class="getPipelineStageClass('sql')">
+                        <div class="w-10 h-10 rounded-lg flex items-center justify-center mb-2"
+                             :style="`background: rgba(52, 211, 153, ${pipelineState.sql === 'active' ? '0.3' : '0.1'})`">
+                            <svg class="w-5 h-5" :class="pipelineState.sql === 'active' ? 'text-green-400' : 'text-gray-500'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/>
+                            </svg>
+                        </div>
+                        <span class="text-xs font-medium" :class="pipelineState.sql === 'pending' ? 'text-gray-500' : 'text-white'">SQL</span>
+                        <div x-show="pipelineState.sql === 'complete'" class="mt-1">
+                            <svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Current Question Display -->
+                <div class="text-center pb-4" x-show="currentExample">
+                    <p class="text-2xl font-light text-gray-200" x-text="currentExample?.question || ''"></p>
+                </div>
+            </div>
+
+            <!-- Role Comparison Section (Middle) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6" x-show="mode === 'guided' && showRoleComparison">
+                <!-- Finance Column -->
+                <div class="role-column finance">
+                    <div class="flex items-center space-x-3 mb-4">
+                        <div class="w-10 h-10 rounded-lg bg-cyan-500/20 flex items-center justify-center">
+                            <svg class="w-5 h-5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-cyan-400">Finance</h3>
+                            <p class="text-xs text-gray-500">FP&A, Accounting, Treasury</p>
+                        </div>
+                    </div>
+
+                    <template x-if="financeData">
+                        <div class="space-y-4">
+                            <div class="glass rounded-lg p-3" x-show="financeData.interpretation">
+                                <div class="text-xs text-gray-500 mb-1">Interpretation</div>
+                                <div class="font-medium text-cyan-300" x-text="financeData.interpretation"></div>
+                                <div class="text-xs text-gray-400 mt-1" x-text="financeData.description"></div>
+                            </div>
+                            <div class="glass rounded-lg p-3" x-show="financeData.table">
+                                <div class="text-xs text-gray-500 mb-1">Table Path</div>
+                                <div class="font-mono text-sm text-cyan-300">
+                                    <span x-text="financeData.table"></span>.<span x-text="financeData.column"></span>
+                                </div>
+                            </div>
+                            <div x-show="financeData.sql">
+                                <div class="text-xs text-gray-500 mb-2">Generated SQL</div>
+                                <div class="sql-code-block">
+                                    <pre><code class="language-sql" x-text="financeData.sql"></code></pre>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Sales Column -->
+                <div class="role-column sales">
+                    <div class="flex items-center space-x-3 mb-4">
+                        <div class="w-10 h-10 rounded-lg bg-purple-500/20 flex items-center justify-center">
+                            <svg class="w-5 h-5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-purple-400">Sales</h3>
+                            <p class="text-xs text-gray-500">Revenue, Business Development</p>
+                        </div>
+                    </div>
+
+                    <template x-if="salesData">
+                        <div class="space-y-4">
+                            <div class="glass rounded-lg p-3" x-show="salesData.interpretation">
+                                <div class="text-xs text-gray-500 mb-1">Interpretation</div>
+                                <div class="font-medium text-purple-300" x-text="salesData.interpretation"></div>
+                                <div class="text-xs text-gray-400 mt-1" x-text="salesData.description"></div>
+                            </div>
+                            <div class="glass rounded-lg p-3" x-show="salesData.table">
+                                <div class="text-xs text-gray-500 mb-1">Table Path</div>
+                                <div class="font-mono text-sm text-purple-300">
+                                    <span x-text="salesData.table"></span>.<span x-text="salesData.column"></span>
+                                </div>
+                            </div>
+                            <div x-show="salesData.sql">
+                                <div class="text-xs text-gray-500 mb-2">Generated SQL</div>
+                                <div class="sql-code-block">
+                                    <pre><code class="language-sql" x-text="salesData.sql"></code></pre>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Graph Path Visualization (Bottom) -->
+            <div class="glass-panel rounded-2xl p-4" x-show="mode === 'guided' && showGraphPath">
+                <div class="text-xs text-gray-500 mb-2 text-center">Graph Traversal Path</div>
+                <div class="graph-path">
+                    <template x-for="(node, index) in graphPathNodes" :key="index">
+                        <div class="flex items-center">
+                            <div class="graph-node"
+                                 :class="{'highlighted': highlightedPathIndex >= index}"
+                                 :style="`background: ${getNodeColor(node)}20; color: ${getNodeColor(node)}; border: 1px solid ${getNodeColor(node)}40`">
+                                <span x-text="node"></span>
+                            </div>
+                            <svg x-show="index < graphPathNodes.length - 1" class="w-4 h-4 mx-1 graph-arrow" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                            </svg>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Explore Mode Content -->
+            <div x-show="mode === 'explore'" class="space-y-6">
+                <div class="text-center py-8">
+                    <h2 class="text-3xl font-bold mb-4">Try Different Questions</h2>
+                    <p class="text-gray-400">Select a question to see how role context affects SQL generation</p>
+                </div>
+
+                <!-- Question Cards -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <template x-for="(example, key) in nl2sqlExamples" :key="key">
+                        <div class="question-card glass-panel rounded-xl p-4"
+                             :class="{'selected': selectedExploreQuestion === key}"
+                             @click="selectExploreQuestion(key)">
+                            <p class="font-medium mb-2" x-text="example.question"></p>
+                            <div class="flex flex-wrap gap-2">
+                                <template x-for="interp in example.allInterpretations?.slice(0, 3)" :key="interp.id">
+                                    <span class="text-xs px-2 py-1 rounded bg-white/5 text-gray-400" x-text="interp.label"></span>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Selected Question Details -->
+                <div x-show="selectedExploreQuestion" class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-8">
+                    <!-- Finance View -->
+                    <div class="role-column finance">
+                        <div class="flex items-center space-x-3 mb-4">
+                            <div class="w-10 h-10 rounded-lg bg-cyan-500/20 flex items-center justify-center">
+                                <svg class="w-5 h-5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <h3 class="font-bold text-cyan-400">Finance View</h3>
+                            </div>
+                        </div>
+                        <template x-if="exploreFinanceData">
+                            <div class="space-y-3">
+                                <div class="glass rounded-lg p-3">
+                                    <div class="font-medium text-cyan-300" x-text="exploreFinanceData.interpretation"></div>
+                                    <div class="text-xs text-gray-400 mt-1" x-text="exploreFinanceData.description"></div>
+                                </div>
+                                <div class="sql-code-block">
+                                    <pre><code class="language-sql" x-text="exploreFinanceData.sql"></code></pre>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <!-- Sales View -->
+                    <div class="role-column sales">
+                        <div class="flex items-center space-x-3 mb-4">
+                            <div class="w-10 h-10 rounded-lg bg-purple-500/20 flex items-center justify-center">
+                                <svg class="w-5 h-5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <h3 class="font-bold text-purple-400">Sales View</h3>
+                            </div>
+                        </div>
+                        <template x-if="exploreSalesData">
+                            <div class="space-y-3">
+                                <div class="glass rounded-lg p-3">
+                                    <div class="font-medium text-purple-300" x-text="exploreSalesData.interpretation"></div>
+                                    <div class="text-xs text-gray-400 mt-1" x-text="exploreSalesData.description"></div>
+                                </div>
+                                <div class="sql-code-block">
+                                    <pre><code class="language-sql" x-text="exploreSalesData.sql"></code></pre>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tour Panel (Guided Mode) -->
+        <div x-show="mode === 'guided'" x-transition class="tour-panel">
+            <div class="glass-panel rounded-2xl overflow-hidden">
+                <!-- Step Header -->
+                <div class="px-6 py-4 border-b border-white/10">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs text-gray-500 uppercase tracking-wider">Step <span x-text="currentStep + 1"></span> of <span x-text="steps.length"></span></span>
+                        <span class="layer-badge pipeline" x-text="getCurrentStep()?.stageLabel || 'Pipeline'"></span>
+                    </div>
+                    <h3 class="text-xl font-bold" x-text="getCurrentStep()?.title || ''"></h3>
+                </div>
+
+                <!-- Step Content -->
+                <div class="px-6 py-4 max-h-[45vh] overflow-y-auto">
+                    <div x-html="getCurrentStep()?.content || ''"></div>
+                </div>
+
+                <!-- Navigation -->
+                <div class="px-6 py-4 border-t border-white/10 flex items-center justify-between">
+                    <button @click="prevStep()"
+                            :disabled="currentStep === 0"
+                            class="flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-medium transition-all"
+                            :class="currentStep === 0 ? 'text-gray-600 cursor-not-allowed' : 'text-gray-300 hover:text-white hover:bg-white/10'">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+                        </svg>
+                        <span>Previous</span>
+                    </button>
+
+                    <button @click="nextStep()"
+                            class="flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-medium bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 transition-all">
+                        <span x-text="currentStep === steps.length - 1 ? 'Restart' : 'Next'"></span>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step Dots -->
+        <div x-show="mode === 'guided'" class="step-dots">
+            <div class="flex items-center space-x-2 px-4 py-2 glass rounded-full">
+                <template x-for="(step, index) in steps" :key="index">
+                    <button @click="goToStep(index)"
+                            class="step-dot"
+                            :class="{
+                                'active': index === currentStep,
+                                'completed': index < currentStep
+                            }"
+                            :title="step.title">
+                    </button>
+                </template>
+            </div>
+        </div>
+    </main>
+
+    <!-- Scripts -->
+    <script type="module">
+        import { MOCK_DATA, GRAPH_NODES, GRAPH_EDGES, GLOSSARY_TERMS, ROLE_DEFAULTS, NL2SQL_EXAMPLES } from './shared/mock-data.js';
+
+        // Make data available globally for Alpine
+        window.MOCK_DATA = MOCK_DATA;
+        window.GRAPH_NODES = GRAPH_NODES;
+        window.GRAPH_EDGES = GRAPH_EDGES;
+        window.GLOSSARY_TERMS = GLOSSARY_TERMS;
+        window.ROLE_DEFAULTS = ROLE_DEFAULTS;
+        window.NL2SQL_EXAMPLES = NL2SQL_EXAMPLES;
+
+        // Signal that data is ready
+        window.dispatchEvent(new Event('mock-data-ready'));
+        console.log('[NL2SQL Walkthrough] Mock data loaded');
+    </script>
+    <script src="./nl2sql-walkthrough/nl2sql-steps.js"></script>
+    <script src="./nl2sql-walkthrough/nl2sql-walkthrough.js"></script>
+</body>
+</html>

@@ -735,6 +735,295 @@ export const GRAPH_EDGES = [
 ];
 
 // =============================================================================
+// NL2SQL Examples for Walkthrough Demo
+// =============================================================================
+
+export const NL2SQL_EXAMPLES = {
+  revenue: {
+    question: "What's our revenue?",
+    parsedConcepts: {
+      metric: 'revenue',
+      aggregation: 'SUM',
+      timeframe: 'implicit'
+    },
+    interpretations: {
+      FINANCE: {
+        interpretation: 'Recognized Revenue',
+        interpretationId: 'recognized_revenue',
+        description: 'GAAP-compliant revenue that has been earned and can be reported',
+        table: 'fct_revenue',
+        column: 'recognized_amount',
+        defaultFilter: 'Fiscal quarter',
+        sql: `SELECT
+  SUM(recognized_amount) as revenue
+FROM fct_revenue
+WHERE recognition_date >= DATE_TRUNC('quarter', CURRENT_DATE)`,
+        path: ['term_revenue', 'metric_total_revenue', 'fct_revenue', 'stg_orders', 'orders']
+      },
+      SALES: {
+        interpretation: 'ARR (Annual Recurring Revenue)',
+        interpretationId: 'arr',
+        description: 'Recurring revenue from active subscriptions for forecasting',
+        table: 'fct_arr',
+        column: 'arr',
+        defaultFilter: 'Active status',
+        sql: `SELECT
+  SUM(arr) as revenue
+FROM fct_arr
+WHERE status = 'active'`,
+        path: ['term_revenue', 'metric_arr', 'fct_arr', 'subscriptions']
+      }
+    },
+    allInterpretations: [
+      { id: 'gross_revenue', label: 'Gross Revenue', description: 'Total before deductions', table: 'orders', column: 'gross_amount' },
+      { id: 'net_revenue', label: 'Net Revenue', description: 'After discounts & returns', table: 'orders', column: 'net_amount' },
+      { id: 'recognized_revenue', label: 'Recognized Revenue', description: 'GAAP compliant', table: 'fct_revenue', column: 'recognized_amount' },
+      { id: 'arr', label: 'ARR', description: 'Annual Recurring', table: 'subscriptions', column: 'arr' },
+      { id: 'mrr', label: 'MRR', description: 'Monthly Recurring', table: 'subscriptions', column: 'mrr' }
+    ]
+  },
+  churn: {
+    question: "What's our churn rate?",
+    parsedConcepts: {
+      metric: 'churn',
+      aggregation: 'RATIO',
+      timeframe: 'implicit'
+    },
+    interpretations: {
+      FINANCE: {
+        interpretation: 'Revenue Churn',
+        interpretationId: 'revenue_churn',
+        description: 'Percentage of MRR lost from cancellations and downgrades',
+        table: 'fct_arr',
+        column: 'churned_mrr',
+        defaultFilter: 'Monthly cohort',
+        sql: `SELECT
+  SUM(churned_mrr) / SUM(beginning_mrr) as churn_rate
+FROM fct_arr_monthly
+WHERE month = DATE_TRUNC('month', CURRENT_DATE - INTERVAL '1 month')`,
+        path: ['term_churn', 'metric_revenue_churn', 'fct_arr', 'subscriptions']
+      },
+      SALES: {
+        interpretation: 'Logo Churn',
+        interpretationId: 'logo_churn',
+        description: 'Percentage of customer accounts that cancelled',
+        table: 'dim_customers',
+        column: 'churned_count',
+        defaultFilter: 'Monthly cohort',
+        sql: `SELECT
+  COUNT(CASE WHEN status = 'churned' THEN 1 END) * 100.0 /
+  COUNT(*) as churn_rate
+FROM dim_customers
+WHERE cohort_month = DATE_TRUNC('month', CURRENT_DATE - INTERVAL '1 month')`,
+        path: ['term_churn', 'metric_customer_count', 'dim_customers', 'stg_customers', 'customers']
+      }
+    },
+    allInterpretations: [
+      { id: 'logo_churn', label: 'Logo Churn', description: 'Customer count based', table: 'dim_customers', column: null },
+      { id: 'revenue_churn', label: 'Revenue Churn', description: 'MRR/ARR based', table: 'fct_arr', column: 'churned_mrr' },
+      { id: 'gross_churn', label: 'Gross Churn', description: 'Before expansion', table: 'fct_arr', column: null },
+      { id: 'net_churn', label: 'Net Churn', description: 'After expansion', table: 'fct_arr', column: null }
+    ]
+  },
+  topCustomers: {
+    question: "Show me top customers",
+    parsedConcepts: {
+      entity: 'customers',
+      ranking: 'top',
+      limit: 'implicit (10)'
+    },
+    interpretations: {
+      FINANCE: {
+        interpretation: 'Top by Recognized Revenue',
+        interpretationId: 'top_by_recognized',
+        description: 'Customers ranked by total recognized revenue',
+        table: 'fct_revenue',
+        column: 'recognized_amount',
+        defaultFilter: 'Current fiscal year',
+        sql: `SELECT
+  c.customer_id,
+  c.name,
+  SUM(r.recognized_amount) as total_revenue
+FROM dim_customers c
+JOIN fct_revenue r ON c.customer_id = r.customer_id
+WHERE r.recognition_date >= DATE_TRUNC('year', CURRENT_DATE)
+GROUP BY c.customer_id, c.name
+ORDER BY total_revenue DESC
+LIMIT 10`,
+        path: ['term_customer', 'metric_customer_count', 'dim_customers', 'fct_revenue']
+      },
+      SALES: {
+        interpretation: 'Top by ARR',
+        interpretationId: 'top_by_arr',
+        description: 'Customers ranked by current ARR value',
+        table: 'fct_arr',
+        column: 'arr',
+        defaultFilter: 'Active subscriptions',
+        sql: `SELECT
+  c.customer_id,
+  c.name,
+  SUM(a.arr) as total_arr
+FROM dim_customers c
+JOIN fct_arr a ON c.customer_id = a.customer_id
+WHERE a.status = 'active'
+GROUP BY c.customer_id, c.name
+ORDER BY total_arr DESC
+LIMIT 10`,
+        path: ['term_customer', 'metric_arr', 'fct_arr', 'subscriptions', 'customers']
+      }
+    },
+    allInterpretations: [
+      { id: 'top_by_revenue', label: 'By Revenue', description: 'Total revenue generated', table: 'fct_revenue', column: null },
+      { id: 'top_by_arr', label: 'By ARR', description: 'Annual recurring revenue', table: 'fct_arr', column: 'arr' },
+      { id: 'top_by_orders', label: 'By Order Count', description: 'Number of orders', table: 'orders', column: null },
+      { id: 'top_by_growth', label: 'By Growth Rate', description: 'Fastest growing', table: null, column: null }
+    ]
+  },
+  growth: {
+    question: "What's our growth this quarter?",
+    parsedConcepts: {
+      metric: 'growth',
+      aggregation: 'RATE',
+      timeframe: 'quarter'
+    },
+    interpretations: {
+      FINANCE: {
+        interpretation: 'Revenue Growth',
+        interpretationId: 'revenue_growth',
+        description: 'Quarter-over-quarter revenue growth rate',
+        table: 'fct_revenue',
+        column: 'recognized_amount',
+        defaultFilter: 'QoQ comparison',
+        sql: `WITH quarters AS (
+  SELECT
+    DATE_TRUNC('quarter', recognition_date) as quarter,
+    SUM(recognized_amount) as revenue
+  FROM fct_revenue
+  GROUP BY 1
+)
+SELECT
+  (current_q.revenue - prev_q.revenue) / prev_q.revenue * 100 as growth_rate
+FROM quarters current_q
+JOIN quarters prev_q ON current_q.quarter = prev_q.quarter + INTERVAL '3 months'
+WHERE current_q.quarter = DATE_TRUNC('quarter', CURRENT_DATE)`,
+        path: ['term_revenue', 'metric_total_revenue', 'fct_revenue']
+      },
+      SALES: {
+        interpretation: 'ARR Growth',
+        interpretationId: 'arr_growth',
+        description: 'Quarter-over-quarter ARR growth rate',
+        table: 'fct_arr',
+        column: 'arr',
+        defaultFilter: 'QoQ comparison',
+        sql: `WITH quarters AS (
+  SELECT
+    DATE_TRUNC('quarter', snapshot_date) as quarter,
+    SUM(arr) as total_arr
+  FROM fct_arr
+  WHERE status = 'active'
+  GROUP BY 1
+)
+SELECT
+  (current_q.total_arr - prev_q.total_arr) / prev_q.total_arr * 100 as growth_rate
+FROM quarters current_q
+JOIN quarters prev_q ON current_q.quarter = prev_q.quarter + INTERVAL '3 months'
+WHERE current_q.quarter = DATE_TRUNC('quarter', CURRENT_DATE)`,
+        path: ['term_revenue', 'metric_arr', 'fct_arr', 'subscriptions']
+      }
+    },
+    allInterpretations: [
+      { id: 'revenue_growth', label: 'Revenue Growth', description: 'Total revenue growth', table: 'fct_revenue', column: null },
+      { id: 'arr_growth', label: 'ARR Growth', description: 'Recurring revenue growth', table: 'fct_arr', column: null },
+      { id: 'customer_growth', label: 'Customer Growth', description: 'Customer count growth', table: 'dim_customers', column: null }
+    ]
+  },
+  activeUsers: {
+    question: "How many active users do we have?",
+    parsedConcepts: {
+      entity: 'users',
+      qualifier: 'active',
+      aggregation: 'COUNT'
+    },
+    interpretations: {
+      PRODUCT: {
+        interpretation: 'DAU/MAU Active Users',
+        interpretationId: 'login_active',
+        description: 'Users who logged in within the last 30 days',
+        table: 'user_activity',
+        column: 'user_id',
+        defaultFilter: 'Last 30 days',
+        sql: `SELECT
+  COUNT(DISTINCT user_id) as active_users
+FROM user_activity
+WHERE event_timestamp >= CURRENT_DATE - INTERVAL '30 days'
+  AND event_type = 'login'`,
+        path: ['term_active', 'term_customer', 'user_activity']
+      },
+      SALES: {
+        interpretation: 'Active Subscribers',
+        interpretationId: 'subscription_active',
+        description: 'Customers with active paid subscriptions',
+        table: 'subscriptions',
+        column: 'customer_id',
+        defaultFilter: 'Active status',
+        sql: `SELECT
+  COUNT(DISTINCT customer_id) as active_users
+FROM subscriptions
+WHERE status = 'active'
+  AND plan_name != 'Free'`,
+        path: ['term_active', 'term_customer', 'subscriptions', 'customers']
+      }
+    },
+    allInterpretations: [
+      { id: 'login_active', label: 'Recent Login', description: 'Logged in last 30 days', table: 'user_activity', column: null },
+      { id: 'subscription_active', label: 'Active Subscription', description: 'Has paid subscription', table: 'subscriptions', column: null },
+      { id: 'purchase_active', label: 'Recent Purchase', description: 'Purchased last 90 days', table: 'orders', column: null }
+    ]
+  },
+  margin: {
+    question: "What's our margin?",
+    parsedConcepts: {
+      metric: 'margin',
+      aggregation: 'RATIO',
+      timeframe: 'implicit'
+    },
+    interpretations: {
+      FINANCE: {
+        interpretation: 'Net Margin',
+        interpretationId: 'net_margin',
+        description: 'Net income as percentage of revenue',
+        table: 'fct_revenue',
+        column: null,
+        defaultFilter: 'Current quarter',
+        sql: `SELECT
+  (SUM(net_income) / NULLIF(SUM(revenue), 0)) * 100 as net_margin
+FROM fct_financials
+WHERE period = DATE_TRUNC('quarter', CURRENT_DATE)`,
+        path: ['term_revenue', 'metric_total_revenue', 'fct_revenue']
+      },
+      SALES: {
+        interpretation: 'Gross Margin',
+        interpretationId: 'gross_margin',
+        description: 'Revenue minus COGS as percentage',
+        table: 'products',
+        column: 'margin_percent',
+        defaultFilter: 'By product',
+        sql: `SELECT
+  AVG(margin_percent) as avg_gross_margin
+FROM products
+WHERE is_active = true`,
+        path: ['term_revenue', 'products', 'orders']
+      }
+    },
+    allInterpretations: [
+      { id: 'gross_margin', label: 'Gross Margin', description: 'Revenue - COGS', table: 'products', column: 'margin_percent' },
+      { id: 'net_margin', label: 'Net Margin', description: 'Net income %', table: 'fct_financials', column: null },
+      { id: 'contribution_margin', label: 'Contribution Margin', description: 'Variable cost based', table: null, column: null }
+    ]
+  }
+};
+
+// =============================================================================
 // Sample Business Questions
 // =============================================================================
 
@@ -891,7 +1180,8 @@ export const MOCK_DATA = {
   roleDefaults: ROLE_DEFAULTS,
   graphNodes: GRAPH_NODES,
   graphEdges: GRAPH_EDGES,
-  sampleQuestions: SAMPLE_QUESTIONS
+  sampleQuestions: SAMPLE_QUESTIONS,
+  nl2sqlExamples: NL2SQL_EXAMPLES
 };
 
 export default MOCK_DATA;
