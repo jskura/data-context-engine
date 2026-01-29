@@ -60,6 +60,14 @@ Option 2 - Create a new standalone demo that reuses design patterns from the exi
    - Role interpretations include: interpretation name, description, table, column, SQL, graph path
    - Examples: revenue, churn, topCustomers, growth, activeUsers, margin
 
+5. **Complex Multi-Table Joins via Usage Patterns** (Updated 2026-01-29)
+   - Primary example: "Show me revenue by customer segment with engagement and satisfaction"
+   - Requires traversing 4 physical tables: fct_revenue/fct_arr, dim_customers, user_activity, support_tickets
+   - Uses QUERIED_TOGETHER relationships (not foreign keys) discovered from query log analysis
+   - Demonstrates confidence scores (85%, 78%, 76%) showing relationship strength
+   - Complex SQL output with subqueries for engagement score and CSAT calculations
+   - This showcases the graph's unique value: discovering non-obvious joins that wouldn't be found through schema inspection alone
+
 ### Reused Patterns from Concept Walkthrough
 - Glass morphism styling
 - Mesh gradient background
@@ -81,6 +89,9 @@ Option 2 - Create a new standalone demo that reuses design patterns from the exi
 - Reusable data structure (`NL2SQL_EXAMPLES`) can be used by other components
 - Explore mode encourages experimentation
 - Side-by-side comparison makes role differences immediately obvious
+- Complex multi-table example demonstrates the graph's unique value proposition
+- QUERIED_TOGETHER relationships show how usage patterns inform joins beyond schema
+- Confidence scores make the learning-from-usage concept concrete and believable
 
 ### Negative
 - Some CSS duplication with main walkthrough (acceptable for maintainability)
