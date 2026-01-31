@@ -21,6 +21,18 @@ from ..layers import Layer, LayerClassifier
 from ..pathfinder import PathDiscoveryEngine, Path
 from ..core.storage_adapter import GraphStorageAdapter
 
+# Import new hybrid entry point search
+try:
+    from ..traversal import (
+        HybridEntryPointSearch,
+        HybridSearchRequest,
+        EntryPointConfig,
+        SearchMode,
+    )
+    HAS_HYBRID_SEARCH = True
+except ImportError:
+    HAS_HYBRID_SEARCH = False
+
 from .models import (
     BusinessConcept,
     ColumnInfo,
@@ -93,6 +105,7 @@ class GraphTraverser:
         pathfinder: Optional[PathDiscoveryEngine] = None,
         layer_classifier: Optional[LayerClassifier] = None,
         config: Optional[TraversalConfig] = None,
+        hybrid_search: Optional[Any] = None,
     ):
         """
         Initialize the graph traverser.
@@ -102,11 +115,21 @@ class GraphTraverser:
             pathfinder: Path discovery engine for join paths
             layer_classifier: Classifier for entity layers
             config: Traversal configuration
+            hybrid_search: Optional HybridEntryPointSearch for enhanced search
         """
         self._storage = storage
         self._pathfinder = pathfinder
         self._layer_classifier = layer_classifier or LayerClassifier()
         self._config = config or TraversalConfig()
+
+        # Initialize hybrid search if available and not provided
+        self._hybrid_search = hybrid_search
+        if self._hybrid_search is None and HAS_HYBRID_SEARCH:
+            entry_config = EntryPointConfig(
+                max_results_per_source=self._config.max_results_per_layer,
+                max_merged_results=self._config.max_results_per_layer,
+            )
+            self._hybrid_search = HybridEntryPointSearch(storage, entry_config)
 
     async def traverse(
         self,
@@ -172,6 +195,119 @@ class GraphTraverser:
         result.traversal_time_ms = (time.time() - start_time) * 1000
 
         return result
+
+    async def traverse_with_hybrid_search(
+        self,
+        query: str,
+        user_context: Optional[Dict[str, Any]] = None,
+        mode: str = "deep",
+    ) -> TraversalResult:
+        """
+        Perform graph traversal using hybrid entry point search.
+
+        This method uses the new HybridEntryPointSearch for improved
+        entry point discovery through parallel glossary, table, and
+        history search.
+
+        Args:
+            query: Natural language query
+            user_context: Optional user context for personalization
+            mode: Search mode ("fast" for SQL Assistant, "deep" for NL2SQL)
+
+        Returns:
+            TraversalResult with all discovered context
+        """
+        import time
+        start_time = time.time()
+
+        result = TraversalResult()
+
+        if not HAS_HYBRID_SEARCH or self._hybrid_search is None:
+            # Fall back to standard traversal by extracting concepts
+            concepts = self._extract_concepts_from_query(query)
+            return await self.traverse(concepts, user_context)
+
+        # Use hybrid search for entry point discovery
+        search_mode = SearchMode.DEEP if mode == "deep" else SearchMode.FAST
+        search_request = HybridSearchRequest(
+            query=query,
+            mode=search_mode,
+            user_id=user_context.get("user_id") if user_context else None,
+            user_role=user_context.get("role") if user_context else None,
+            max_results=self._config.max_results_per_layer,
+        )
+
+        search_response = await self._hybrid_search.search(search_request)
+
+        # Convert search results to glossary matches
+        for search_result in search_response.results:
+            if search_result.entity_type in ["glossary_term", "GlossaryTerm"]:
+                result.glossary_matches.append(GlossaryTermMatch(
+                    term_id=search_result.entity_id,
+                    term_name=search_result.name,
+                    definition=search_result.properties.get("definition", ""),
+                    match_type=MatchType.EXACT if search_result.confidence > 0.9 else MatchType.FUZZY,
+                    match_confidence=search_result.confidence,
+                    sql_expression=search_result.properties.get("sql_expression"),
+                ))
+
+        result.layers_traversed.append("business")
+
+        # Extract concepts from search results for further traversal
+        concepts = []
+        for search_result in search_response.results:
+            concepts.append(BusinessConcept(
+                concept=search_result.name,
+                concept_type=ConceptType.ENTITY,
+                confidence=search_result.confidence,
+            ))
+
+        # Continue with semantic, logical, and physical layer traversal
+        semantic_entities = await self._find_semantic_definitions(
+            concepts, result.glossary_matches
+        )
+        result.layers_traversed.append("semantic")
+
+        logical_entities = await self._resolve_logical_models(semantic_entities)
+        result.layers_traversed.append("logical")
+
+        tables, mappings = await self._map_physical_columns(
+            concepts, result.glossary_matches, logical_entities
+        )
+        result.recommended_tables = tables
+        result.semantic_mappings = mappings
+        result.layers_traversed.append("physical")
+
+        if len(tables) > 1:
+            result.join_paths = await self._discover_join_paths(tables)
+
+        result.total_nodes_visited = (
+            len(result.glossary_matches) +
+            len(semantic_entities) +
+            len(logical_entities) +
+            len(tables)
+        )
+        result.traversal_time_ms = (time.time() - start_time) * 1000
+
+        return result
+
+    def _extract_concepts_from_query(self, query: str) -> List[BusinessConcept]:
+        """Extract business concepts from a natural language query."""
+        # Simple extraction - split on whitespace and filter stopwords
+        stopwords = {"show", "me", "the", "a", "an", "for", "by", "in", "of", "to", "and", "or", "with"}
+        words = query.lower().split()
+        concepts = []
+
+        for word in words:
+            word = word.strip(",.?!")
+            if word and word not in stopwords and len(word) > 2:
+                concepts.append(BusinessConcept(
+                    concept=word,
+                    concept_type=ConceptType.ENTITY,
+                    confidence=0.6,
+                ))
+
+        return concepts
 
     async def _match_glossary_terms(
         self,

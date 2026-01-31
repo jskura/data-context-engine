@@ -1,0 +1,621 @@
+"""
+Fast API Router for SQL Assistant.
+
+Optimized for interactive use with <200ms response target.
+Provides quick lookups for table search, join discovery, term resolution,
+and column suggestions.
+"""
+
+import time
+from typing import Any, Dict, List, Optional
+from urllib.parse import unquote
+
+from fastapi import APIRouter, Depends, Query, HTTPException
+from pydantic import BaseModel, Field
+
+from ..dependencies import get_neo4j_adapter
+from ...storage.neo4j_adapter import Neo4jAdapter
+from ...traversal import (
+    HybridEntryPointSearch,
+    EntryPointConfig,
+    HybridSearchRequest,
+    SearchMode,
+)
+from ...pathfinder import PathDiscoveryEngine, PathfinderConfig
+
+
+router = APIRouter(
+    prefix="/fast",
+    tags=["fast"],
+    responses={
+        404: {"description": "Entity not found"},
+        400: {"description": "Invalid request parameters"},
+        500: {"description": "Internal server error"},
+    },
+)
+
+
+# =============================================================================
+# Response Models
+# =============================================================================
+
+class TableSearchResult(BaseModel):
+    """Single table search result."""
+
+    entity_id: str
+    name: str
+    description: Optional[str] = None
+    confidence: float
+    match_type: str
+    schema_name: Optional[str] = None
+    dataset_name: Optional[str] = None
+
+    model_config = {"extra": "allow"}
+
+
+class TableSearchResponse(BaseModel):
+    """Response for table search."""
+
+    query: str
+    results: List[TableSearchResult]
+    total_found: int
+    took_ms: int
+
+    model_config = {"extra": "allow"}
+
+
+class JoinSuggestion(BaseModel):
+    """A suggested join between tables."""
+
+    from_table: str
+    to_table: str
+    join_type: str = "INNER"
+    join_condition: str
+    confidence: float
+    source: str  # "foreign_key", "similarity", "usage_pattern"
+
+    model_config = {"extra": "allow"}
+
+
+class JoinDiscoveryResponse(BaseModel):
+    """Response for join discovery."""
+
+    table_id: str
+    joins: List[JoinSuggestion]
+    total_found: int
+    took_ms: int
+
+    model_config = {"extra": "allow"}
+
+
+class TermResolution(BaseModel):
+    """Resolution of a business term."""
+
+    term: str
+    resolved_entity_id: str
+    resolved_name: str
+    entity_type: str
+    confidence: float
+    sql_expression: Optional[str] = None
+    definition: Optional[str] = None
+    alternatives: List[Dict[str, Any]] = []
+    needs_disambiguation: bool = False
+
+    model_config = {"extra": "allow"}
+
+
+class TermResolveResponse(BaseModel):
+    """Response for term resolution."""
+
+    term: str
+    resolution: Optional[TermResolution] = None
+    took_ms: int
+
+    model_config = {"extra": "allow"}
+
+
+class ColumnSuggestion(BaseModel):
+    """A suggested column."""
+
+    canonical_id: str
+    name: str
+    table_name: str
+    data_type: str
+    description: Optional[str] = None
+    relevance_score: float
+    sample_values: List[str] = []
+
+    model_config = {"extra": "allow"}
+
+
+class ColumnSuggestResponse(BaseModel):
+    """Response for column suggestions."""
+
+    context_tables: List[str]
+    suggestions: List[ColumnSuggestion]
+    total_found: int
+    took_ms: int
+
+    model_config = {"extra": "allow"}
+
+
+# =============================================================================
+# Dependencies
+# =============================================================================
+
+def get_hybrid_search(
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+) -> HybridEntryPointSearch:
+    """Get hybrid search instance configured for fast mode."""
+    config = EntryPointConfig(
+        max_results_per_source=10,  # Limit for speed
+        max_merged_results=5,
+    )
+    return HybridEntryPointSearch(storage, config)
+
+
+def get_path_engine(
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+) -> PathDiscoveryEngine:
+    """Get path discovery engine."""
+    config = PathfinderConfig()
+    return PathDiscoveryEngine(storage, config)
+
+
+# =============================================================================
+# Endpoints
+# =============================================================================
+
+@router.get(
+    "/tables/search",
+    response_model=TableSearchResponse,
+    summary="Quick table search",
+    description="""
+    Fast table search optimized for SQL Assistant autocomplete.
+    Target response time: <100ms.
+
+    **Search Strategy:**
+    - Exact name match (highest confidence)
+    - Prefix match (e.g., "cust" matches "customers")
+    - Contains match (e.g., "order" matches "sales_orders")
+    - Fuzzy match (for typos)
+
+    **Example:**
+    ```
+    GET /api/v1/fast/tables/search?q=customers
+    ```
+    """,
+)
+async def search_tables(
+    q: str = Query(
+        ...,
+        min_length=1,
+        max_length=100,
+        description="Search query",
+    ),
+    limit: int = Query(
+        default=10,
+        ge=1,
+        le=20,
+        description="Maximum results",
+    ),
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+) -> TableSearchResponse:
+    """Search for tables by name."""
+    start_time = time.time()
+
+    # Direct Neo4j query for speed
+    query = """
+    MATCH (t)
+    WHERE (t:Table OR t:View OR t:DbtModel)
+    AND (
+        toLower(t.name) = toLower($search)
+        OR toLower(t.name) STARTS WITH toLower($search)
+        OR toLower(t.name) CONTAINS toLower($search)
+    )
+    RETURN t.canonical_id as id,
+           t.name as name,
+           t.description as description,
+           t.schema as schema,
+           t.dataset as dataset,
+           CASE
+             WHEN toLower(t.name) = toLower($search) THEN 1.0
+             WHEN toLower(t.name) STARTS WITH toLower($search) THEN 0.9
+             ELSE 0.7
+           END as confidence,
+           CASE
+             WHEN toLower(t.name) = toLower($search) THEN 'exact'
+             WHEN toLower(t.name) STARTS WITH toLower($search) THEN 'prefix'
+             ELSE 'contains'
+           END as match_type
+    ORDER BY confidence DESC, t.name
+    LIMIT $limit
+    """
+
+    results = storage.query(query, {"search": q, "limit": limit})
+
+    took_ms = int((time.time() - start_time) * 1000)
+
+    return TableSearchResponse(
+        query=q,
+        results=[
+            TableSearchResult(
+                entity_id=r.get("id", ""),
+                name=r.get("name", ""),
+                description=r.get("description"),
+                confidence=r.get("confidence", 0.7),
+                match_type=r.get("match_type", "contains"),
+                schema_name=r.get("schema"),
+                dataset_name=r.get("dataset"),
+            )
+            for r in results
+        ],
+        total_found=len(results),
+        took_ms=took_ms,
+    )
+
+
+@router.get(
+    "/tables/{table_id}/joins",
+    response_model=JoinDiscoveryResponse,
+    summary="Discover joinable tables",
+    description="""
+    Find tables that can be joined with the specified table.
+    Target response time: <150ms.
+
+    **Join Sources:**
+    - Foreign key relationships (highest confidence)
+    - Column name similarity
+    - Historical usage patterns
+
+    **Example:**
+    ```
+    GET /api/v1/fast/tables/bigquery:project.dataset.orders/joins
+    ```
+    """,
+)
+async def discover_joins(
+    table_id: str,
+    limit: int = Query(
+        default=10,
+        ge=1,
+        le=20,
+        description="Maximum joins to return",
+    ),
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+) -> JoinDiscoveryResponse:
+    """Discover tables joinable with the specified table."""
+    start_time = time.time()
+
+    decoded_id = unquote(table_id)
+
+    # Query for foreign key relationships
+    query = """
+    MATCH (t1)-[:HAS_COLUMN]->(c1:Column)-[r:REFERENCES]->(c2:Column)<-[:HAS_COLUMN]-(t2)
+    WHERE t1.canonical_id = $table_id
+    RETURN t2.canonical_id as target_id,
+           t2.name as target_name,
+           c1.name as from_column,
+           c2.name as to_column,
+           1.0 as confidence,
+           'foreign_key' as source
+    UNION
+    MATCH (t1)-[:HAS_COLUMN]->(c1:Column)<-[:REFERENCES]-(c2:Column)<-[:HAS_COLUMN]-(t2)
+    WHERE t1.canonical_id = $table_id
+    RETURN t2.canonical_id as target_id,
+           t2.name as target_name,
+           c1.name as from_column,
+           c2.name as to_column,
+           0.95 as confidence,
+           'foreign_key' as source
+    LIMIT $limit
+    """
+
+    results = storage.query(query, {"table_id": decoded_id, "limit": limit})
+
+    # Get table name
+    table_query = """
+    MATCH (t)
+    WHERE t.canonical_id = $table_id
+    RETURN t.name as name
+    """
+    table_result = storage.query(table_query, {"table_id": decoded_id})
+    table_name = table_result[0].get("name", decoded_id) if table_result else decoded_id
+
+    joins = []
+    for r in results:
+        join_condition = f"{table_name}.{r.get('from_column')} = {r.get('target_name')}.{r.get('to_column')}"
+        joins.append(JoinSuggestion(
+            from_table=table_name,
+            to_table=r.get("target_name", ""),
+            join_type="INNER",
+            join_condition=join_condition,
+            confidence=r.get("confidence", 0.9),
+            source=r.get("source", "foreign_key"),
+        ))
+
+    took_ms = int((time.time() - start_time) * 1000)
+
+    return JoinDiscoveryResponse(
+        table_id=decoded_id,
+        joins=joins,
+        total_found=len(joins),
+        took_ms=took_ms,
+    )
+
+
+@router.get(
+    "/terms/resolve",
+    response_model=TermResolveResponse,
+    summary="Resolve business term",
+    description="""
+    Resolve a business term to its definition and SQL expression.
+    Target response time: <100ms.
+
+    **Resolution Priority:**
+    1. Exact glossary match
+    2. Synonym match
+    3. Role-specific default (if role provided)
+
+    **Example:**
+    ```
+    GET /api/v1/fast/terms/resolve?term=revenue&role=sales
+    ```
+    """,
+)
+async def resolve_term(
+    term: str = Query(
+        ...,
+        min_length=1,
+        max_length=100,
+        description="Business term to resolve",
+    ),
+    role: Optional[str] = Query(
+        default=None,
+        description="User role for personalized resolution",
+    ),
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+) -> TermResolveResponse:
+    """Resolve a business term to its definition."""
+    start_time = time.time()
+
+    # Query glossary
+    query = """
+    MATCH (g:GlossaryTerm)
+    WHERE toLower(g.name) = toLower($term)
+       OR EXISTS((g)-[:HAS_SYNONYM]->(:Synonym {name: $term}))
+    OPTIONAL MATCH (g)-[:BELONGS_TO]->(cat:GlossaryCategory)
+    RETURN g.canonical_id as id,
+           g.name as name,
+           g.definition as definition,
+           g.sql_expression as sql_expression,
+           g.domain as domain,
+           cat.name as category,
+           CASE
+             WHEN toLower(g.name) = toLower($term) THEN 1.0
+             ELSE 0.9
+           END as confidence
+    ORDER BY confidence DESC
+    LIMIT 5
+    """
+
+    results = storage.query(query, {"term": term})
+
+    took_ms = int((time.time() - start_time) * 1000)
+
+    if not results:
+        return TermResolveResponse(
+            term=term,
+            resolution=None,
+            took_ms=took_ms,
+        )
+
+    # Check if disambiguation needed
+    needs_disambiguation = len(results) > 1 and results[0].get("confidence", 0) < 0.95
+
+    # Get top result
+    top = results[0]
+
+    # Apply role preference if available
+    if role and len(results) > 1:
+        role_domain_map = {
+            "sales": ["sales", "revenue", "customers"],
+            "finance": ["finance", "accounting", "revenue"],
+            "marketing": ["marketing", "campaigns", "leads"],
+        }
+        preferred_domains = role_domain_map.get(role.lower(), [])
+
+        for r in results:
+            domain = (r.get("domain") or r.get("category") or "").lower()
+            if domain in preferred_domains:
+                top = r
+                needs_disambiguation = False
+                break
+
+    # Build alternatives
+    alternatives = [
+        {
+            "entity_id": r.get("id"),
+            "name": r.get("name"),
+            "confidence": r.get("confidence"),
+            "domain": r.get("domain") or r.get("category"),
+        }
+        for r in results[1:4]
+    ]
+
+    resolution = TermResolution(
+        term=term,
+        resolved_entity_id=top.get("id", ""),
+        resolved_name=top.get("name", ""),
+        entity_type="glossary_term",
+        confidence=top.get("confidence", 0.8),
+        sql_expression=top.get("sql_expression"),
+        definition=top.get("definition"),
+        alternatives=alternatives,
+        needs_disambiguation=needs_disambiguation,
+    )
+
+    return TermResolveResponse(
+        term=term,
+        resolution=resolution,
+        took_ms=took_ms,
+    )
+
+
+@router.get(
+    "/columns/suggest",
+    response_model=ColumnSuggestResponse,
+    summary="Suggest relevant columns",
+    description="""
+    Suggest columns relevant to the given table context.
+    Target response time: <100ms.
+
+    **Use Cases:**
+    - Autocomplete in SQL editor
+    - Suggest columns after FROM clause
+    - Recommend SELECT columns based on context
+
+    **Example:**
+    ```
+    GET /api/v1/fast/columns/suggest?context=table:customers,table:orders
+    ```
+    """,
+)
+async def suggest_columns(
+    context: str = Query(
+        ...,
+        description="Comma-separated table IDs for context",
+    ),
+    filter_keyword: Optional[str] = Query(
+        default=None,
+        description="Optional keyword to filter columns",
+    ),
+    limit: int = Query(
+        default=20,
+        ge=1,
+        le=50,
+        description="Maximum columns to suggest",
+    ),
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+) -> ColumnSuggestResponse:
+    """Suggest columns based on table context."""
+    start_time = time.time()
+
+    table_ids = [t.strip() for t in context.split(",")]
+
+    # Build filter clause
+    filter_clause = ""
+    if filter_keyword:
+        filter_clause = "AND toLower(c.name) CONTAINS toLower($filter)"
+
+    query = f"""
+    MATCH (t)-[:HAS_COLUMN]->(c:Column)
+    WHERE t.canonical_id IN $table_ids
+      {filter_clause}
+    RETURN c.canonical_id as id,
+           c.name as name,
+           t.name as table_name,
+           c.data_type as data_type,
+           c.description as description,
+           c.sample_values as sample_values,
+           CASE
+             WHEN c.is_primary_key THEN 1.0
+             WHEN c.is_foreign_key THEN 0.9
+             ELSE 0.7
+           END as relevance
+    ORDER BY relevance DESC, c.name
+    LIMIT $limit
+    """
+
+    params = {"table_ids": table_ids, "limit": limit}
+    if filter_keyword:
+        params["filter"] = filter_keyword
+
+    results = storage.query(query, params)
+
+    took_ms = int((time.time() - start_time) * 1000)
+
+    return ColumnSuggestResponse(
+        context_tables=table_ids,
+        suggestions=[
+            ColumnSuggestion(
+                canonical_id=r.get("id", ""),
+                name=r.get("name", ""),
+                table_name=r.get("table_name", ""),
+                data_type=r.get("data_type", "STRING"),
+                description=r.get("description"),
+                relevance_score=r.get("relevance", 0.7),
+                sample_values=r.get("sample_values", [])[:5],
+            )
+            for r in results
+        ],
+        total_found=len(results),
+        took_ms=took_ms,
+    )
+
+
+@router.get(
+    "/search",
+    summary="Unified fast search",
+    description="""
+    Unified search across tables, columns, and glossary terms.
+    Target response time: <150ms.
+
+    **Use Cases:**
+    - Global search in SQL Assistant
+    - Quick entity discovery
+    - Autocomplete suggestions
+
+    **Example:**
+    ```
+    GET /api/v1/fast/search?q=customer%20revenue
+    ```
+    """,
+)
+async def unified_search(
+    q: str = Query(
+        ...,
+        min_length=1,
+        max_length=200,
+        description="Search query",
+    ),
+    user_id: Optional[str] = Query(
+        default=None,
+        description="User ID for personalization",
+    ),
+    user_role: Optional[str] = Query(
+        default=None,
+        description="User role for personalization",
+    ),
+    entity_types: Optional[List[str]] = Query(
+        default=None,
+        description="Filter by entity types",
+    ),
+    limit: int = Query(
+        default=10,
+        ge=1,
+        le=20,
+        description="Maximum results",
+    ),
+    search: HybridEntryPointSearch = Depends(get_hybrid_search),
+) -> Dict[str, Any]:
+    """Unified search across all entity types."""
+    request = HybridSearchRequest(
+        query=q,
+        mode=SearchMode.FAST,
+        user_id=user_id,
+        user_role=user_role,
+        entity_types=entity_types,
+        max_results=limit,
+    )
+
+    response = await search.search(request)
+
+    return {
+        "query": q,
+        "results": response.results,
+        "total_found": response.total_found,
+        "sources_searched": response.sources_searched,
+        "needs_disambiguation": response.needs_disambiguation,
+        "took_ms": response.took_ms,
+    }

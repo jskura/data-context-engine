@@ -30,6 +30,8 @@ from .routers import (
     layers_router,
     similarity_router,
     context_router,
+    fast_router,
+    deep_router,
 )
 from ..utils.logging import get_logger, setup_logging as configure_logging
 
@@ -236,6 +238,8 @@ app.include_router(usage_router, prefix=API_V1_PREFIX)
 app.include_router(layers_router, prefix=API_V1_PREFIX)
 app.include_router(similarity_router, prefix=API_V1_PREFIX)
 app.include_router(context_router, prefix=API_V1_PREFIX)
+app.include_router(fast_router, prefix=API_V1_PREFIX)
+app.include_router(deep_router, prefix=API_V1_PREFIX)
 
 
 # ============================================================================
@@ -275,6 +279,8 @@ async def root():
             "layers": f"{API_V1_PREFIX}/layers",
             "similarity": f"{API_V1_PREFIX}/similarity",
             "context": f"{API_V1_PREFIX}/context",
+            "fast": f"{API_V1_PREFIX}/fast",
+            "deep": f"{API_V1_PREFIX}/deep",
         },
         "timestamp": datetime.utcnow().isoformat() + "Z",
     }

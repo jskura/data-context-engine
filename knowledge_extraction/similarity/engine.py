@@ -24,6 +24,13 @@ from .models import (
     StatisticalProfile,
 )
 
+# Import dual embedding engine for semantic similarity
+try:
+    from ..embeddings import DualEmbeddingEngine, EmbeddingConfig, EmbeddingMode
+    HAS_EMBEDDINGS = True
+except ImportError:
+    HAS_EMBEDDINGS = False
+
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +69,8 @@ class SimilarityEngine:
         storage: Any,  # Neo4jAdapter or AsyncNeo4jAdapter
         cache: Optional[SimilarityCache] = None,
         weights: Optional[SimilarityWeights] = None,
-        cache_config: Optional[CacheConfig] = None
+        cache_config: Optional[CacheConfig] = None,
+        embedding_engine: Optional[Any] = None,
     ):
         """
         Initialize similarity engine.
@@ -72,10 +80,23 @@ class SimilarityEngine:
             cache: Optional cache for performance (created if not provided)
             weights: Custom weights for similarity components
             cache_config: Cache configuration (used if cache not provided)
+            embedding_engine: Optional DualEmbeddingEngine for semantic similarity
         """
         self.storage = storage
         self.cache = cache or SimilarityCache(config=cache_config)
         self.weights = weights or SimilarityWeights()
+
+        # Initialize embedding engine if available
+        self._embedding_engine = embedding_engine
+        if self._embedding_engine is None and HAS_EMBEDDINGS:
+            try:
+                embedding_config = EmbeddingConfig(
+                    default_mode=EmbeddingMode.HYBRID,
+                )
+                self._embedding_engine = DualEmbeddingEngine(storage, embedding_config)
+            except Exception as e:
+                logger.warning(f"Could not initialize embedding engine: {e}")
+                self._embedding_engine = None
 
     async def find_similar(
         self,
@@ -598,3 +619,124 @@ class SimilarityEngine:
         """Filter scores by criteria."""
         # For now, just filter by min_score since we don't have entity metadata in the score
         return [s for s in scores if s.overall_score >= min_score]
+
+    async def find_similar_by_embedding(
+        self,
+        entity_id: str,
+        min_score: float = 0.5,
+        limit: int = 10,
+        mode: str = "hybrid",
+    ) -> List[SimilarityScore]:
+        """
+        Find similar entities using embedding-based similarity.
+
+        Uses the DualEmbeddingEngine to find semantically similar entities
+        based on structural (graph) and/or semantic (text) embeddings.
+
+        Args:
+            entity_id: Canonical ID of the source entity
+            min_score: Minimum similarity score threshold (0.0-1.0)
+            limit: Maximum results to return
+            mode: Embedding mode ("structural", "semantic", "hybrid")
+
+        Returns:
+            List of SimilarityScore objects, sorted by score descending
+
+        Raises:
+            EntityNotFoundError: If entity_id doesn't exist
+            SimilarityCalculationError: If embedding engine not available
+        """
+        if not HAS_EMBEDDINGS or self._embedding_engine is None:
+            raise SimilarityCalculationError(
+                "Embedding engine not available. Install embeddings module."
+            )
+
+        logger.debug(f"Finding similar entities by embedding for {entity_id}")
+
+        # Convert mode string to EmbeddingMode
+        embedding_mode = EmbeddingMode.HYBRID
+        if mode == "structural":
+            embedding_mode = EmbeddingMode.STRUCTURAL
+        elif mode == "semantic":
+            embedding_mode = EmbeddingMode.SEMANTIC
+
+        # Use the embedding engine to find similar entities
+        try:
+            similar_entities = await self._embedding_engine.find_similar(
+                entity_id=entity_id,
+                mode=embedding_mode,
+                min_score=min_score,
+                limit=limit,
+            )
+        except Exception as e:
+            logger.error(f"Error finding similar entities by embedding: {e}")
+            raise SimilarityCalculationError(f"Embedding search failed: {e}")
+
+        # Convert to SimilarityScore format
+        results = []
+        for match in similar_entities:
+            results.append(SimilarityScore(
+                entity_a_id=entity_id,
+                entity_b_id=match.entity_id,
+                overall_score=match.similarity_score,
+                column_overlap=0.0,  # Not applicable for embedding similarity
+                name_similarity=0.0,
+                schema_structure=match.similarity_score if mode == "structural" else 0.0,
+                statistical=match.similarity_score if mode == "semantic" else 0.0,
+                matching_columns=[],
+            ))
+
+        return sorted(results, key=lambda x: x.overall_score, reverse=True)[:limit]
+
+    async def find_similar_by_text(
+        self,
+        text_query: str,
+        min_score: float = 0.5,
+        limit: int = 10,
+        entity_types: Optional[List[str]] = None,
+    ) -> List[Dict[str, Any]]:
+        """
+        Find entities similar to a text description using semantic embeddings.
+
+        This enables natural language queries like "find tables about customer revenue".
+
+        Args:
+            text_query: Natural language description of what to find
+            min_score: Minimum similarity score threshold
+            limit: Maximum results to return
+            entity_types: Filter by entity types
+
+        Returns:
+            List of matching entities with similarity scores
+
+        Raises:
+            SimilarityCalculationError: If embedding engine not available
+        """
+        if not HAS_EMBEDDINGS or self._embedding_engine is None:
+            raise SimilarityCalculationError(
+                "Embedding engine not available. Install embeddings module."
+            )
+
+        logger.debug(f"Finding entities by text: {text_query[:50]}...")
+
+        try:
+            results = await self._embedding_engine.find_similar_by_text(
+                text=text_query,
+                min_score=min_score,
+                limit=limit,
+                entity_types=entity_types,
+            )
+        except Exception as e:
+            logger.error(f"Error finding entities by text: {e}")
+            raise SimilarityCalculationError(f"Text search failed: {e}")
+
+        return [
+            {
+                "entity_id": match.entity_id,
+                "name": match.name,
+                "entity_type": match.entity_type,
+                "similarity_score": match.similarity_score,
+                "match_reason": match.match_reason,
+            }
+            for match in results
+        ]

@@ -16,6 +16,8 @@ Routers:
     - layers: Four-layer architecture overview and metrics
     - similarity: Entity similarity detection and comparison (Phase 14)
     - context: NL2SQL context generation and LLM integration (Phase 2.2)
+    - fast: Fast API for SQL Assistant (<200ms target)
+    - deep: Deep API for Talk-to-Data (128K+ token context)
 """
 
 from .entities import router as entities_router
@@ -29,6 +31,8 @@ from .usage import router as usage_router
 from .layers import router as layers_router
 from .similarity import router as similarity_router
 from .context import router as context_router
+from .fast import router as fast_router
+from .deep import router as deep_router
 
 __all__ = [
     "entities_router",
@@ -42,4 +46,6 @@ __all__ = [
     "layers_router",
     "similarity_router",
     "context_router",
+    "fast_router",
+    "deep_router",
 ]

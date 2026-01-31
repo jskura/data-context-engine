@@ -31,6 +31,13 @@ from .models import (
 )
 from .scoring import PathScorer
 
+# Import new traversal algorithms for bidirectional search
+try:
+    from ..traversal import BidirectionalSearch, RelevancePruner, AlgorithmConfig
+    HAS_TRAVERSAL = True
+except ImportError:
+    HAS_TRAVERSAL = False
+
 if TYPE_CHECKING:
     from ..storage.neo4j_adapter import Neo4jAdapter
 
@@ -86,6 +93,18 @@ class PathDiscoveryEngine:
         self._all_paths = AllPathsAlgorithm(storage)
         self._weighted = WeightedPathAlgorithm(storage)
         self._reachability = ReachabilityAlgorithm(storage)
+
+        # Initialize bidirectional search if available
+        self._bidirectional = None
+        self._relevance_pruner = None
+        if HAS_TRAVERSAL:
+            algo_config = AlgorithmConfig(
+                max_depth=self._config.max_allowed_hops,
+                min_confidence=0.3,
+                enable_caching=True,
+            )
+            self._bidirectional = BidirectionalSearch(storage, algo_config)
+            self._relevance_pruner = RelevancePruner(storage, algo_config)
 
         # Initialize scorer
         self._scorer = PathScorer(
@@ -386,6 +405,90 @@ class PathDiscoveryEngine:
             True if path exists, False otherwise
         """
         return await check_path_exists(self._storage, source_id, target_id, max_hops)
+
+    async def find_path_bidirectional(
+        self,
+        source_id: str,
+        target_id: str,
+        max_hops: int = 5,
+        min_confidence: float = 0.3,
+    ) -> Optional[Path]:
+        """
+        Find path using bidirectional search algorithm.
+
+        More efficient for longer paths as it searches from both ends
+        simultaneously, reducing search space from O(b^d) to O(b^(d/2)).
+
+        Args:
+            source_id: Source entity canonical ID
+            target_id: Target entity canonical ID
+            max_hops: Maximum path length
+            min_confidence: Minimum confidence threshold for pruning
+
+        Returns:
+            Path object if found, None otherwise
+        """
+        if not HAS_TRAVERSAL or self._bidirectional is None:
+            self._logger.warning(
+                "Bidirectional search not available, falling back to standard search"
+            )
+            return await self.find_shortest_path(source_id, target_id, max_hops)
+
+        self._logger.info(
+            f"Finding path using bidirectional search: {source_id} -> {target_id}"
+        )
+
+        bidirectional_path = await self._bidirectional.find_path(
+            source_id=source_id,
+            target_id=target_id,
+            max_depth=max_hops,
+        )
+
+        if not bidirectional_path:
+            return None
+
+        # Convert bidirectional path to standard Path format
+        path = self._convert_bidirectional_path(bidirectional_path)
+
+        if path:
+            path.scores = self._scorer.score_path(path, self._config.default_weights)
+
+        return path
+
+    def _convert_bidirectional_path(self, bidirectional_path: Any) -> Optional[Path]:
+        """Convert BidirectionalPath to standard Path format."""
+        if not bidirectional_path or not bidirectional_path.nodes:
+            return None
+
+        nodes = []
+        relationships = []
+
+        for node in bidirectional_path.nodes:
+            nodes.append(PathNode(
+                canonical_id=node.entity_id,
+                entity_type=node.entity_type,
+                name=node.name,
+                source_system=node.properties.get("source_system", ""),
+                properties=node.properties,
+            ))
+
+        # Create relationships from consecutive nodes
+        for i in range(len(nodes) - 1):
+            relationships.append(PathRelationship(
+                source_id=nodes[i].canonical_id,
+                target_id=nodes[i + 1].canonical_id,
+                relationship_type="CONNECTS_TO",
+                properties={},
+            ))
+
+        return Path(
+            path_id=f"bidir_{bidirectional_path.source_id}_{bidirectional_path.target_id}",
+            source_id=bidirectional_path.source_id,
+            target_id=bidirectional_path.target_id,
+            nodes=nodes,
+            relationships=relationships,
+            hop_count=len(nodes) - 1,
+        )
 
     def _build_recommendations(
         self,
