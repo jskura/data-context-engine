@@ -99,7 +99,10 @@ def neo4j_driver_traversal(traversal_test_config):
         yield driver
         driver.close()
     except Exception as e:
-        pytest.skip(f"Neo4j not available: {e}")
+        pytest.skip(
+            f"Neo4j not available: {e}. "
+            "Start Neo4j Desktop and ensure your database is running."
+        )
 
 
 @pytest.fixture(scope="function")

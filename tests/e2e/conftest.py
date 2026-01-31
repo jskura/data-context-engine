@@ -98,7 +98,7 @@ def neo4j_driver(test_config):
     except Exception as e:
         pytest.fail(
             f"[ERROR] Could not connect to Neo4j at {test_config['neo4j_uri']}. "
-            f"Error: {e}. Make sure Neo4j is running: docker compose up -d neo4j"
+            f"Error: {e}. Make sure Neo4j Desktop is running and the database is started."
         )
     
     yield driver

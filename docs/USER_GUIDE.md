@@ -85,11 +85,21 @@ source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install -e ".[dev]"
 ```
 
-### Start Neo4j with Docker
+### Start Neo4j
+
+**Option A: Neo4j Desktop (Recommended for local development)**
+
+1. Download and install Neo4j Desktop from https://neo4j.com/download/
+2. Create a new database project
+3. Set your password and remember it for `.env` configuration
+4. Click "Start" to run the database
+5. Access Neo4j Browser by clicking "Open Browser" (or go to http://localhost:7474)
+
+**Option B: Docker Compose**
 
 ```bash
 # Start Neo4j using Docker Compose
-docker-compose up -d
+docker-compose up -d neo4j
 
 # Verify Neo4j is running
 docker-compose ps
@@ -97,6 +107,8 @@ docker-compose ps
 # Access Neo4j Browser
 open http://localhost:7474
 ```
+
+**Note**: This project uses Neo4j Desktop as the primary method for local development.
 
 ### Configure Environment
 

@@ -13,7 +13,8 @@ These tests verify the complete API stack works correctly with real data:
 ## Prerequisites
 
 1. **Neo4j Database Running**
-   - Start Neo4j Desktop or Docker: `docker compose up -d neo4j`
+   - **Option A (Recommended):** Start Neo4j Desktop and run your database
+   - **Option B:** Docker: `docker compose up -d neo4j`
    - Default connection: `bolt://localhost:7687`
 
 2. **Environment Configuration**

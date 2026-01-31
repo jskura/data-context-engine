@@ -15,9 +15,12 @@ This guide provides a 15-minute demonstration script for showcasing the Knowledg
    ```
 
 2. **Start Neo4j:**
+
+   **Option A: Neo4j Desktop (Recommended)**
+   - Open Neo4j Desktop and start your database
+
+   **Option B: Docker**
    ```bash
-   # Option A: Neo4j Desktop - just start it
-   # Option B: Docker
    docker-compose up -d neo4j
    ```
 

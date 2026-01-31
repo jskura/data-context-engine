@@ -574,13 +574,16 @@ echo $NEO4J_URI  # Should be bolt://localhost:7687
 ### Tests Leave Data in Neo4j
 
 ```bash
-# Solution: Manually clear test database
-cypher-shell -u neo4j -p your_password -d test_kg \
-  "MATCH ()-[r]->() DELETE r; MATCH (n) DELETE n;"
+# Solution: Manually clear test database via Neo4j Browser
+# 1. Open Neo4j Desktop and click "Open Browser" for your database
+# 2. Run this Cypher query to clear all data:
+MATCH ()-[r]->() DELETE r;
+MATCH (n) DELETE n;
 
-# Or restart with fresh database
-docker stop neo4j && docker rm neo4j
-# Then start fresh Neo4j container
+# Or restart with fresh database:
+# 1. Stop the database in Neo4j Desktop
+# 2. Delete and recreate the database
+# 3. Start the database again
 ```
 
 ### dbt Tests Fail with "Project not found"

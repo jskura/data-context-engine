@@ -1,5 +1,17 @@
 version: '3.8'
 
+# =============================================================================
+# NOTE: For local development, this project uses Neo4j Desktop (not Docker)
+# =============================================================================
+# Neo4j Desktop is the recommended approach for local development:
+#   1. Download from https://neo4j.com/download/
+#   2. Create and start a database manually
+#   3. Configure .env with your connection details
+#
+# Docker Compose is primarily for CI/CD, production deployments, or when
+# you specifically need a containerized environment.
+# =============================================================================
+
 services:
   # =============================================================================
   # Knowledge Graph API Service
