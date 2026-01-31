@@ -1,6 +1,6 @@
 # End-to-End Tests for ContextEngine
 
-This directory contains comprehensive end-to-end tests that validate the complete extraction pipeline using real BigQuery, dbt, and Neo4j instances.
+This directory contains comprehensive end-to-end tests that validate the complete extraction pipeline and graph traversal strategy using real BigQuery, dbt, and Neo4j instances.
 
 ## Overview
 
@@ -11,6 +11,45 @@ The E2E test suite validates:
 - **Cross-extractor linkage**: Entity resolution and SAME_AS relationships
 - **Error handling**: Graceful failure handling
 - **Performance**: Extraction speed benchmarks
+- **Graph Traversal Strategy**: Entry points, algorithms, context generation
+
+## Graph Traversal Tests
+
+The traversal test suite (`test_*_e2e.py` files) validates:
+
+| File | Purpose |
+|------|---------|
+| `conftest_traversal.py` | Fixtures and demo data loading |
+| `test_traversal_e2e.py` | Entry points, algorithms, paths |
+| `test_fast_api_e2e.py` | Fast API endpoints + performance (<200ms) |
+| `test_deep_api_e2e.py` | Deep API context generation (<5s) |
+| `test_embedding_e2e.py` | Embedding similarity search |
+| `test_learning_e2e.py` | Adaptive learning system |
+| `test_explainability_e2e.py` | Explanation quality |
+| `test_business_questions_e2e.py` | 63 business questions validation |
+
+### Running Traversal Tests
+
+```bash
+# All traversal tests
+pytest tests/e2e/test_*_e2e.py -v -m e2e
+
+# Fast API performance
+pytest tests/e2e/test_fast_api_e2e.py -v -m performance
+
+# Business questions
+pytest tests/e2e/test_business_questions_e2e.py -v
+```
+
+### Traversal Test Success Criteria
+
+| Category | Metric | Target |
+|----------|--------|--------|
+| Disambiguation | Correct ambiguity detection | >85% |
+| Path Discovery | Correct multi-hop paths | >80% |
+| Role Context | Correct role-based defaults | >90% |
+| Fast API Latency | p99 response time | <200ms |
+| Deep API Latency | p99 response time | <5s |
 
 ## Prerequisites
 
