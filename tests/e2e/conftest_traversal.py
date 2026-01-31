@@ -34,6 +34,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from knowledge_extraction.storage.neo4j_adapter import Neo4jAdapter
+from knowledge_extraction.core.storage_adapter import StorageConfig
 from knowledge_extraction.traversal import (
     AlgorithmConfig,
     BidirectionalSearch,
@@ -108,12 +109,14 @@ def neo4j_driver_traversal(traversal_test_config):
 @pytest.fixture(scope="function")
 def neo4j_storage_traversal(traversal_test_config, neo4j_driver_traversal):
     """Create Neo4j storage adapter for traversal tests."""
-    storage = Neo4jAdapter(
+    config = StorageConfig(
         uri=traversal_test_config["neo4j_uri"],
-        user=traversal_test_config["neo4j_user"],
+        username=traversal_test_config["neo4j_user"],
         password=traversal_test_config["neo4j_password"],
-        database=traversal_test_config["neo4j_database"]
+        database=traversal_test_config["neo4j_database"],
+        encrypted=False  # Neo4j Desktop typically doesn't use SSL locally
     )
+    storage = Neo4jAdapter(config)
 
     # Clear before test
     _clear_traversal_test_data(storage)
@@ -132,12 +135,14 @@ def neo4j_with_demo_data(traversal_test_config, neo4j_driver_traversal):
 
     Module-scoped to avoid reloading for every test.
     """
-    storage = Neo4jAdapter(
+    config = StorageConfig(
         uri=traversal_test_config["neo4j_uri"],
-        user=traversal_test_config["neo4j_user"],
+        username=traversal_test_config["neo4j_user"],
         password=traversal_test_config["neo4j_password"],
-        database=traversal_test_config["neo4j_database"]
+        database=traversal_test_config["neo4j_database"],
+        encrypted=False  # Neo4j Desktop typically doesn't use SSL locally
     )
+    storage = Neo4jAdapter(config)
 
     # Clear and load demo data
     _clear_traversal_test_data(storage)
@@ -155,7 +160,9 @@ def neo4j_with_demo_data(traversal_test_config, neo4j_driver_traversal):
 
 def _clear_traversal_test_data(storage: Neo4jAdapter):
     """Clear all nodes and relationships from test database."""
-    with storage.driver.session(database=storage.database) as session:
+    if not storage.is_connected():
+        storage.connect()
+    with storage._driver.session(database=storage.config.database) as session:
         # Delete all relationships
         session.run("MATCH ()-[r]->() DELETE r")
         # Delete all nodes
@@ -273,7 +280,7 @@ def _load_demo_schema(storage: Neo4jAdapter):
         },
     ]
 
-    with storage.driver.session(database=storage.database) as session:
+    with storage._driver.session(database=storage.config.database) as session:
         for table in tables:
             # Create table node
             session.run("""
@@ -577,7 +584,7 @@ def _load_glossary_terms(storage: Neo4jAdapter):
         },
     ]
 
-    with storage.driver.session(database=storage.database) as session:
+    with storage._driver.session(database=storage.config.database) as session:
         for term in glossary_terms:
             # Create glossary term
             session.run("""
@@ -675,7 +682,7 @@ def _load_role_configurations(storage: Neo4jAdapter):
         },
     ]
 
-    with storage.driver.session(database=storage.database) as session:
+    with storage._driver.session(database=storage.config.database) as session:
         for role in roles:
             session.run("""
                 CREATE (r:Role {
@@ -739,7 +746,7 @@ def _load_user_history(storage: Neo4jAdapter):
         {"user_id": "user:marketing_analyst_1", "table": "bigquery:ecommerce.orders", "count": 32},
     ]
 
-    with storage.driver.session(database=storage.database) as session:
+    with storage._driver.session(database=storage.config.database) as session:
         # Create users
         for user in users:
             session.run("""
@@ -793,10 +800,10 @@ def entry_point_config() -> EntryPointConfig:
 def algorithm_config() -> AlgorithmConfig:
     """Default algorithm configuration for tests."""
     return AlgorithmConfig(
-        max_depth=5,
-        min_confidence=0.3,
+        max_forward_depth=5,
+        max_backward_depth=5,
+        min_confidence_threshold=0.3,
         enable_bidirectional=True,
-        enable_caching=True,
         timeout_ms=5000,
     )
 

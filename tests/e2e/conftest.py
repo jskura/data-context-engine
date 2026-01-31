@@ -4,10 +4,13 @@ pytest Fixtures for End-to-End Tests.
 This module provides comprehensive fixtures for E2E testing including:
 - Neo4j database setup and teardown
 - BigQuery test data management
-- dbt project configuration  
+- dbt project configuration
 - Plugin manager setup
 - Test data validation helpers
 """
+
+# Register additional fixtures from conftest_traversal.py
+pytest_plugins = ["tests.e2e.conftest_traversal"]
 
 import os
 import time

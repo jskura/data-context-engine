@@ -32,6 +32,11 @@ from .models import (
     SearchMode,
     PruningStrategy,
     DisambiguationAction,
+    # API Request/Response
+    HybridSearchRequest,
+    HybridSearchResponse,
+    PathSearchRequest,
+    PathSearchResponse,
 )
 
 from .entry_points import (
@@ -67,6 +72,11 @@ __all__ = [
     "SearchMode",
     "PruningStrategy",
     "DisambiguationAction",
+    # API Request/Response
+    "HybridSearchRequest",
+    "HybridSearchResponse",
+    "PathSearchRequest",
+    "PathSearchResponse",
     # Entry Points
     "GlossarySearcher",
     "DirectMatcher",
