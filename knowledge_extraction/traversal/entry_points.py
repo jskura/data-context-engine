@@ -153,11 +153,13 @@ class GlossarySearcher(BaseSearcher):
         return terms
 
     async def _search_exact(self, term: str) -> List[GlossarySearchResult]:
-        """Search for exact glossary term match."""
+        """Search for exact glossary term match and related terms containing the search term."""
         query = """
         MATCH (g:GlossaryTerm)
         WHERE toLower(g.name) = toLower($term)
            OR toLower(g.display_name) = toLower($term)
+           OR toLower(g.name) CONTAINS toLower($term)
+           OR toLower(g.definition) CONTAINS toLower($term)
         OPTIONAL MATCH (g)-[:HAS_SYNONYM]->(s:Synonym)
         OPTIONAL MATCH (g)-[:RELATED_TO]->(r:GlossaryTerm)
         OPTIONAL MATCH (g)-[:BELONGS_TO]->(cat:GlossaryCategory)
@@ -168,7 +170,13 @@ class GlossarySearcher(BaseSearcher):
                g.domain as domain,
                collect(DISTINCT s.name) as synonyms,
                collect(DISTINCT r.name) as related_terms,
-               cat.name as category
+               cat.name as category,
+               CASE
+                 WHEN toLower(g.name) = toLower($term) THEN 1.0
+                 WHEN toLower(g.name) CONTAINS toLower($term) THEN 0.9
+                 ELSE 0.8
+               END as match_quality
+        ORDER BY match_quality DESC
         LIMIT $limit
         """
         records = self._storage.query(query, {
@@ -181,7 +189,7 @@ class GlossarySearcher(BaseSearcher):
                 entity_id=r.get("id", ""),
                 entity_type="glossary_term",
                 name=r.get("name", ""),
-                confidence=self._config.glossary_exact_weight,
+                confidence=self._config.glossary_exact_weight * r.get("match_quality", 1.0),
                 source="glossary",
                 matched_on=term,
                 term_definition=r.get("definition"),

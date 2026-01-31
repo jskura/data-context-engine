@@ -266,17 +266,17 @@ class BidirectionalSearch:
         frontier_ids = [n.entity_id for n in state.frontier]
         state.frontier = []  # Clear frontier, will repopulate with next level
 
-        # Build relationship filter
-        rel_filter = ""
+        # Build relationship filter - always include 'r' variable for accessing properties
         if relationship_types:
             rel_types = "|".join(relationship_types)
-            rel_filter = f"[:{rel_types}]"
-
-        # Build direction pattern
-        if direction == "forward":
-            pattern = f"-{rel_filter or '[r]'}->"
+            rel_pattern = f"[r:{rel_types}]"
         else:
-            pattern = f"<-{rel_filter or '[r]'}-"
+            rel_pattern = "[r]"
+
+        # Build direction pattern - traverse edges in both directions to find paths
+        # For FK relationships, we need to traverse regardless of edge direction
+        # since we're looking for connectivity, not following a specific direction
+        pattern = f"-{rel_pattern}-"
 
         # Build entity type filter
         type_filter = ""
@@ -464,9 +464,11 @@ class RelevancePruner:
         visited: Set[str] = set()
         result_nodes: List[TraversalNode] = []
 
-        # Priority queue: (negative_confidence, depth, node)
+        # Priority queue: (negative_confidence, depth, counter, node)
         # Negative because heapq is min-heap but we want max confidence first
-        queue: List[Tuple[float, int, TraversalNode]] = []
+        # Counter ensures stable ordering and avoids comparing TraversalNode objects
+        queue: List[Tuple[float, int, int, TraversalNode]] = []
+        counter = 0  # Tiebreaker for heap comparison
 
         # Get start node
         start_node = await self._get_node(start_id)
@@ -477,11 +479,12 @@ class RelevancePruner:
                 pruning_threshold_used=min_confidence,
             )
 
-        heapq.heappush(queue, (-1.0, 0, start_node))
+        heapq.heappush(queue, (-1.0, 0, counter, start_node))
+        counter += 1
         visited.add(start_id)
 
         while queue:
-            neg_conf, depth, node = heapq.heappop(queue)
+            neg_conf, depth, _, node = heapq.heappop(queue)
             confidence = -neg_conf
 
             # Check pruning conditions
@@ -520,7 +523,8 @@ class RelevancePruner:
                     path_from_start=node.path_from_start + [node.entity_id],
                 )
 
-                heapq.heappush(queue, (-new_conf, depth + 1, neighbor_node))
+                heapq.heappush(queue, (-new_conf, depth + 1, counter, neighbor_node))
+                counter += 1
 
         # Calculate path confidence
         path_confidence = lowest_confidence if result_nodes else 0.0
