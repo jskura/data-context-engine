@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from ..dependencies import get_neo4j_adapter
 from ...storage.neo4j_adapter import Neo4jAdapter
-from ...context import ContextGenerator, ContextConfig, NL2SQLContextPackage
+from ...context import ContextGenerator, ContextGeneratorConfig
 from ...traversal import (
     HybridEntryPointSearch,
     EntryPointConfig,
@@ -189,13 +189,8 @@ def get_context_generator(
     storage: Neo4jAdapter = Depends(get_neo4j_adapter),
 ) -> ContextGenerator:
     """Get context generator for NL2SQL."""
-    config = ContextConfig(
-        max_context_tokens=128000,
-        include_example_queries=True,
-        include_lineage=True,
-        include_quality_scores=True,
-    )
-    return ContextGenerator(storage, config)
+    config = ContextGeneratorConfig()
+    return ContextGenerator(storage, config=config)
 
 
 def get_traversal_components(
@@ -270,6 +265,7 @@ async def generate_context(
     request: ContextGenerationRequest = Body(...),
     generator: ContextGenerator = Depends(get_context_generator),
     explainer: ExplainabilityEngine = Depends(get_explainability_engine),
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
 ) -> ContextGenerationResponse:
     """Generate comprehensive NL2SQL context."""
     start_time = time.time()
@@ -287,17 +283,14 @@ async def generate_context(
     context_package = await generator.generate(
         question=request.question,
         user_context=user_context if user_context else None,
-        max_tokens=request.max_tokens,
-        include_examples=request.include_examples,
-        include_lineage=request.include_lineage,
-        include_quality_info=request.include_quality_info,
+        max_examples=5 if request.include_examples else 0,
     )
 
     # Generate explanation if requested
     explanation = None
     if request.explanation_level != ExplainabilityLevel.PATH_ONLY:
         # Extract entities from context for explanation
-        table_ids = [t.get("canonical_id") for t in context_package.tables]
+        table_ids = [t.canonical_id for t in context_package.recommended_tables]
 
         if table_ids:
             explanation = await explainer.explain_path(
@@ -314,12 +307,11 @@ async def generate_context(
     # Track user interaction for preference learning
     if request.user_id and request.user_role:
         try:
-            neo4j = generator._storage
-            pref_store = UserPreferenceStore(neo4j)
+            pref_store = UserPreferenceStore(storage)
             pref_store.get_or_create_user(
                 request.user_id, role=request.user_role
             )
-            table_ids = [t.get("canonical_id") for t in context_package.tables if t.get("canonical_id")]
+            table_ids = [t.canonical_id for t in context_package.recommended_tables if t.canonical_id]
             if table_ids:
                 pref_store.record_interaction(request.user_id, table_ids[:10])
         except Exception:
@@ -330,10 +322,10 @@ async def generate_context(
     return ContextGenerationResponse(
         question=request.question,
         context_package=context_package.to_dict(),
-        tables_included=len(context_package.tables),
-        columns_included=sum(len(t.get("columns", [])) for t in context_package.tables),
+        tables_included=len(context_package.recommended_tables),
+        columns_included=sum(len(t.columns) for t in context_package.recommended_tables),
         examples_included=len(context_package.example_queries),
-        token_estimate=context_package.estimated_tokens,
+        token_estimate=len(context_package.prompt_context) // 4,
         explanation=explanation,
         took_ms=took_ms,
     )
@@ -635,8 +627,8 @@ async def health_check(
 
     # Check context generator (just initialization)
     try:
-        config = ContextConfig()
-        generator = ContextGenerator(storage, config)
+        config = ContextGeneratorConfig()
+        generator = ContextGenerator(storage, config=config)
         components["context_generator"] = True
     except Exception:
         pass

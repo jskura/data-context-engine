@@ -599,6 +599,7 @@ async def unified_search(
         description="Maximum results",
     ),
     search: HybridEntryPointSearch = Depends(get_hybrid_search),
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
 ) -> Dict[str, Any]:
     """Unified search across all entity types."""
     request = HybridSearchRequest(
@@ -618,7 +619,7 @@ async def unified_search(
     if user_role and results:
         role = RoleType.from_string(user_role)
         if role:
-            scorer = RoleScorer(search._storage)
+            scorer = RoleScorer(storage)
             entity_ids = [
                 r.get("entity_id") or r.get("id", "")
                 for r in results
@@ -645,7 +646,7 @@ async def unified_search(
     # Track user interaction if user_id provided
     if user_id and user_role and results:
         try:
-            pref_store = UserPreferenceStore(search._storage)
+            pref_store = UserPreferenceStore(storage)
             pref_store.get_or_create_user(user_id, role=user_role)
             top_ids = [
                 r.get("entity_id") or r.get("id", "")
