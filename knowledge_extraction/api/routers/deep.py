@@ -24,6 +24,7 @@ from ...traversal import (
 )
 from ...embeddings import DualEmbeddingEngine, EmbeddingConfig, EmbeddingMode
 from ...explainability import ExplainabilityEngine, ExplainabilityConfig, ExplainabilityLevel
+from ...personalization import UserPreferenceStore
 
 
 router = APIRouter(
@@ -309,6 +310,20 @@ async def generate_context(
                 user_context=user_context,
             )
             explanation = explanation.to_dict()
+
+    # Track user interaction for preference learning
+    if request.user_id and request.user_role:
+        try:
+            neo4j = generator._storage
+            pref_store = UserPreferenceStore(neo4j)
+            pref_store.get_or_create_user(
+                request.user_id, role=request.user_role
+            )
+            table_ids = [t.get("canonical_id") for t in context_package.tables if t.get("canonical_id")]
+            if table_ids:
+                pref_store.record_interaction(request.user_id, table_ids[:10])
+        except Exception:
+            pass  # Non-critical
 
     took_ms = int((time.time() - start_time) * 1000)
 

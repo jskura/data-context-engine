@@ -1,0 +1,201 @@
+"""
+Role-Based Entity Scorer.
+
+Scores entities based on their relevance to a specific user role
+using name patterns, domain matching, and user preference history.
+"""
+
+import re
+from typing import Any, Dict, List, Optional, TYPE_CHECKING
+
+from .models import RoleType, RoleRelevanceScore
+from ..utils.logging import get_logger
+
+if TYPE_CHECKING:
+    from ..storage.neo4j_adapter import Neo4jAdapter
+
+logger = get_logger(__name__)
+
+
+# Role -> name patterns (compiled regex for performance)
+ROLE_NAME_PATTERNS: Dict[RoleType, List[re.Pattern]] = {
+    RoleType.SALES: [
+        re.compile(
+            r"(?i)(revenue|sales|orders|customer|deal|pipeline|quota|booking|arr|mrr)"
+        ),
+    ],
+    RoleType.MARKETING: [
+        re.compile(
+            r"(?i)(campaign|lead|attribution|engagement|channel|conversion|funnel|cac|ltv)"
+        ),
+    ],
+    RoleType.FINANCE: [
+        re.compile(
+            r"(?i)(revenue|cost|budget|forecast|p[&_]?l|balance|journal|invoice|expense|margin)"
+        ),
+    ],
+    RoleType.ENGINEERING: [
+        re.compile(
+            r"(?i)(log|event|metric|error|deploy|build|pipeline|service|latency|uptime)"
+        ),
+    ],
+}
+
+ROLE_DOMAIN_PATTERNS: Dict[RoleType, List[str]] = {
+    RoleType.SALES: ["sales", "revenue", "crm", "customer"],
+    RoleType.MARKETING: ["marketing", "campaigns", "growth", "acquisition"],
+    RoleType.FINANCE: ["finance", "accounting", "treasury", "billing"],
+    RoleType.ENGINEERING: [
+        "engineering",
+        "platform",
+        "infrastructure",
+        "observability",
+    ],
+}
+
+
+class RoleScorer:
+    """
+    Scores entities by role relevance.
+
+    Uses three signals:
+    1. Name pattern matching (weight: 0.4)
+    2. Domain/ownership matching (weight: 0.3)
+    3. User preference history (weight: 0.3)
+
+    Example:
+        >>> scorer = RoleScorer(storage)
+        >>> scores = scorer.score_entities(
+        ...     entity_ids=["bigquery:p.d.orders", "bigquery:p.d.logs"],
+        ...     role=RoleType.SALES,
+        ...     user_id="alice@example.com",
+        ... )
+        >>> for score in scores:
+        ...     print(f"{score.entity_id}: {score.total_score:.2f}")
+    """
+
+    # Boost factor: role scoring can boost relevance by up to 50%
+    BOOST_FACTOR = 0.5
+
+    def __init__(self, storage: "Neo4jAdapter"):
+        self._storage = storage
+
+    def score_entities(
+        self,
+        entity_ids: List[str],
+        role: RoleType,
+        user_id: Optional[str] = None,
+    ) -> List[RoleRelevanceScore]:
+        """
+        Score a list of entities by role relevance.
+
+        Args:
+            entity_ids: Entity IDs to score
+            role: User role to score against
+            user_id: Optional user ID for preference lookup
+
+        Returns:
+            List of RoleRelevanceScore, one per entity
+        """
+        if not entity_ids:
+            return []
+
+        scores = []
+        entity_data = self._fetch_entity_data(entity_ids)
+        preferences = self._fetch_user_preferences(user_id) if user_id else {}
+
+        for entity_id in entity_ids:
+            data = entity_data.get(entity_id, {})
+            score = RoleRelevanceScore(entity_id=entity_id, role=role)
+
+            score.name_pattern_score = self._score_name_patterns(
+                data.get("name", ""), role
+            )
+            score.domain_match_score = self._score_domain_match(data, role)
+            score.user_preference_score = preferences.get(entity_id, 0.0)
+
+            score.calculate_total()
+            scores.append(score)
+
+        return scores
+
+    def adjust_relevance(
+        self,
+        entity_id: str,
+        original_relevance: float,
+        role_score: float,
+    ) -> float:
+        """
+        Adjust an entity's relevance score based on role scoring.
+
+        Formula: adjusted = original * (1.0 + BOOST_FACTOR * role_score)
+
+        The role score can boost relevance by up to 50%, but never reduces it.
+        """
+        return original_relevance * (1.0 + self.BOOST_FACTOR * role_score)
+
+    def _score_name_patterns(self, name: str, role: RoleType) -> float:
+        """
+        Score entity name against role-specific patterns.
+
+        Returns 1.0 if any pattern matches, 0.0 otherwise.
+        """
+        patterns = ROLE_NAME_PATTERNS.get(role, [])
+        for pattern in patterns:
+            if pattern.search(name):
+                return 1.0
+        return 0.0
+
+    def _score_domain_match(
+        self, entity_data: Dict[str, Any], role: RoleType
+    ) -> float:
+        """
+        Score entity domain/dataset against role-specific domains.
+
+        Checks entity properties: dataset, domain, schema, description.
+        """
+        domains = ROLE_DOMAIN_PATTERNS.get(role, [])
+        searchable = " ".join(
+            [
+                str(entity_data.get("dataset_id", "")),
+                str(entity_data.get("domain", "")),
+                str(entity_data.get("schema", "")),
+                str(entity_data.get("description", "")),
+            ]
+        ).lower()
+
+        for domain in domains:
+            if domain in searchable:
+                return 1.0
+        return 0.0
+
+    def _fetch_entity_data(
+        self, entity_ids: List[str]
+    ) -> Dict[str, Dict[str, Any]]:
+        """Fetch entity properties from Neo4j in a single query."""
+        query = """
+        MATCH (e:Entity)
+        WHERE e.id IN $entity_ids OR e.canonical_id IN $entity_ids
+        RETURN coalesce(e.id, e.canonical_id) AS id,
+               e.name AS name,
+               e.dataset_id AS dataset_id,
+               e.domain AS domain,
+               e.schema AS schema,
+               e.description AS description
+        """
+        results = self._storage.query(query, {"entity_ids": entity_ids})
+        return {r["id"]: r for r in results if r.get("id")}
+
+    def _fetch_user_preferences(self, user_id: str) -> Dict[str, float]:
+        """
+        Fetch user preference scores from Neo4j.
+
+        Returns dict mapping entity_id -> preference_score.
+        """
+        query = """
+        MATCH (u:Entity {id: $user_id})-[r:PREFERS]->(e:Entity)
+        RETURN coalesce(e.id, e.canonical_id) AS entity_id,
+               r.preference_score AS score
+        """
+        results = self._storage.query(query, {"user_id": f"user:{user_id}"})
+        return {r["entity_id"]: r.get("score", 0.5) for r in results if r.get("entity_id")}

@@ -26,6 +26,7 @@ from typing import Any, Dict, List, Optional, Type
 from ..core.storage_adapter import GraphStorageAdapter
 from ..pathfinder import PathDiscoveryEngine
 from ..layers import LayerClassifier
+from ..personalization import RoleScorer, RoleType
 
 from .models import (
     ContextPackage,
@@ -113,6 +114,13 @@ class ContextGenerator:
         )
         self._packager = ContextPackager(config=self._config.packaging_config)
 
+        # Role scorer for personalization (Step 6.5)
+        self._role_scorer: Optional[RoleScorer] = None
+        try:
+            self._role_scorer = RoleScorer(storage)
+        except Exception:
+            pass  # Graceful degradation if storage doesn't support it
+
         # Formatter registry
         self._formatters: Dict[str, PromptFormatter] = {
             "standard": PromptFormatter(),
@@ -184,6 +192,36 @@ class ContextGenerator:
             concepts=concepts,
             user_context=user_context,
         )
+
+        # Step 6.5: Apply role-based personalization
+        if (
+            self._role_scorer
+            and user_context
+            and user_context.get("role")
+        ):
+            role = RoleType.from_string(user_context["role"])
+            if role and traversal_result.recommended_tables:
+                table_ids_for_scoring = [
+                    t.canonical_id for t in traversal_result.recommended_tables
+                ]
+                role_scores = self._role_scorer.score_entities(
+                    entity_ids=table_ids_for_scoring,
+                    role=role,
+                    user_id=user_context.get("user_id"),
+                )
+                score_map = {s.entity_id: s.total_score for s in role_scores}
+                for table in traversal_result.recommended_tables:
+                    rs = score_map.get(table.canonical_id, 0.0)
+                    if rs > 0:
+                        table.relevance_score = self._role_scorer.adjust_relevance(
+                            table.canonical_id,
+                            table.relevance_score,
+                            rs,
+                        )
+                # Re-sort by adjusted relevance
+                traversal_result.recommended_tables.sort(
+                    key=lambda t: t.relevance_score, reverse=True
+                )
 
         # Find similar example queries
         table_ids = [t.canonical_id for t in traversal_result.recommended_tables]

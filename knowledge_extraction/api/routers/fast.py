@@ -22,6 +22,7 @@ from ...traversal import (
     SearchMode,
 )
 from ...pathfinder import PathDiscoveryEngine, PathfinderConfig
+from ...personalization import RoleScorer, RoleType, UserPreferenceStore
 
 
 router = APIRouter(
@@ -611,9 +612,54 @@ async def unified_search(
 
     response = await search.search(request)
 
+    results = response.results
+
+    # Apply role-based personalization if user_role provided
+    if user_role and results:
+        role = RoleType.from_string(user_role)
+        if role:
+            scorer = RoleScorer(search._storage)
+            entity_ids = [
+                r.get("entity_id") or r.get("id", "")
+                for r in results
+                if r.get("entity_id") or r.get("id")
+            ]
+            if entity_ids:
+                role_scores = scorer.score_entities(
+                    entity_ids=entity_ids,
+                    role=role,
+                    user_id=user_id,
+                )
+                score_map = {s.entity_id: s.total_score for s in role_scores}
+                for r in results:
+                    eid = r.get("entity_id") or r.get("id", "")
+                    rs = score_map.get(eid, 0.0)
+                    if rs > 0:
+                        orig = r.get("confidence", r.get("relevance_score", 0.7))
+                        r["relevance_score"] = scorer.adjust_relevance(eid, orig, rs)
+                        r["role_boost"] = rs
+                results.sort(
+                    key=lambda r: r.get("relevance_score", 0), reverse=True
+                )
+
+    # Track user interaction if user_id provided
+    if user_id and user_role and results:
+        try:
+            pref_store = UserPreferenceStore(search._storage)
+            pref_store.get_or_create_user(user_id, role=user_role)
+            top_ids = [
+                r.get("entity_id") or r.get("id", "")
+                for r in results[:5]
+                if r.get("entity_id") or r.get("id")
+            ]
+            if top_ids:
+                pref_store.record_interaction(user_id, top_ids)
+        except Exception:
+            pass  # Non-critical - don't fail the search
+
     return {
         "query": q,
-        "results": response.results,
+        "results": results,
         "total_found": response.total_found,
         "sources_searched": response.sources_searched,
         "needs_disambiguation": response.needs_disambiguation,

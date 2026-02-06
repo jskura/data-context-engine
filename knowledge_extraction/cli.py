@@ -488,6 +488,76 @@ def health(ctx: click.Context, output_json: bool) -> None:
         sys.exit(1)
 
 
+@cli.command()
+@click.pass_context
+@click.option(
+    "--json",
+    "output_json",
+    is_flag=True,
+    help="Output snapshot as JSON",
+)
+def snapshot(ctx: click.Context, output_json: bool) -> None:
+    """
+    Take a graph health snapshot.
+
+    Calculates current metrics, computes quality score,
+    and stores a METRIC_SNAPSHOT node in Neo4j.
+
+    Suitable for cron: `0 2 * * * knowledge-extract snapshot`
+    """
+    config_path = ctx.obj["config_path"]
+
+    try:
+        with console.status("[bold green]Initializing...", spinner="dots"):
+            manager = PluginManager.from_yaml(config_path)
+            manager.initialize()
+
+        # Get the storage adapter from the manager
+        storage = manager._storage
+
+        with console.status("[bold green]Calculating metrics...", spinner="dots"):
+            from knowledge_extraction.metrics import SnapshotManager
+            snapshot_mgr = SnapshotManager(storage)
+            result = snapshot_mgr.take_snapshot()
+
+        if output_json:
+            console.print(json.dumps(result, indent=2, default=str))
+        else:
+            quality = result.get("quality_score", 0)
+            quality_color = "green" if quality >= 70 else "yellow" if quality >= 40 else "red"
+
+            console.print(
+                Panel(
+                    f"[bold {quality_color}]Quality Score: {quality}/100[/bold {quality_color}]",
+                    title="Graph Health Snapshot",
+                    box=box.DOUBLE,
+                )
+            )
+
+            table = Table(title="Metrics", box=box.ROUNDED)
+            table.add_column("Metric", style="cyan")
+            table.add_column("Value", justify="right", style="green")
+
+            table.add_row("Total Entities", str(result.get("total_entities", 0)))
+            table.add_row("Total Relationships", str(result.get("total_relationships", 0)))
+            table.add_row("Edge Density", f"{result.get('edge_density', 0):.4f}")
+            table.add_row("Orphan Count", str(result.get("orphan_count", 0)))
+            table.add_row("Confidence Avg", f"{result.get('confidence_avg', 0):.4f}")
+            table.add_row("Cross-Layer %", f"{result.get('cross_layer_percentage', 0):.2f}%")
+            table.add_row("Tag Coverage %", f"{result.get('tag_coverage_percentage', 0):.2f}%")
+            table.add_row("Freshness %", f"{result.get('freshness_percentage', 0):.2f}%")
+            table.add_row("Date", result.get("date", ""))
+
+            console.print(table)
+            console.print(f"\n[green]✓ Snapshot saved to Neo4j[/green]")
+
+        manager.close()
+
+    except Exception as e:
+        handle_error(e, "taking snapshot")
+        sys.exit(1)
+
+
 def main() -> None:
     """Main entry point for the CLI."""
     cli(obj={})

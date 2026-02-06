@@ -33,6 +33,7 @@ from .similarity import router as similarity_router
 from .context import router as context_router
 from .fast import router as fast_router
 from .deep import router as deep_router
+from .graph_health import router as graph_health_router
 
 __all__ = [
     "entities_router",
@@ -48,4 +49,5 @@ __all__ = [
     "context_router",
     "fast_router",
     "deep_router",
+    "graph_health_router",
 ]

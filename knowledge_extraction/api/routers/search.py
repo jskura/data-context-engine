@@ -68,6 +68,10 @@ async def search_entities(
         default=False,
         description="Enable fuzzy matching (slower, more lenient)"
     ),
+    user_role: Optional[str] = Query(
+        default=None,
+        description="User role for personalization (sales, marketing, finance, engineering)"
+    ),
     search_service: SearchService = Depends(get_search_service)
 ) -> SearchResponse:
     """Perform full-text search."""
