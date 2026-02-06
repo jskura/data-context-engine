@@ -1,0 +1,257 @@
+"""
+Export API Router.
+
+Endpoints for exporting graph data in visualization-friendly formats:
+- Cytoscape.js JSON
+- GraphML XML
+- D3.js force graph JSON
+
+Part of Phase 21.8: API Enrichment.
+"""
+
+import time
+import xml.etree.ElementTree as ET
+from datetime import datetime
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, Query, HTTPException, Response, status
+
+from ..dependencies import get_neo4j_adapter
+from ...storage.neo4j_adapter import Neo4jAdapter
+
+
+router = APIRouter(
+    prefix="/export",
+    tags=["export"],
+    responses={
+        400: {"description": "Invalid request"},
+        500: {"description": "Internal server error"},
+    },
+)
+
+
+def _fetch_graph_data(
+    storage: Neo4jAdapter,
+    entity_ids: Optional[List[str]],
+    max_nodes: int,
+    include_relationships: bool,
+) -> tuple:
+    """
+    Fetch nodes and relationships from the graph.
+
+    If entity_ids provided, fetch those + their relationships.
+    Otherwise, fetch top N entities by degree (most connected).
+
+    Returns (nodes_list, edges_list).
+    """
+    if entity_ids:
+        # Fetch specific entities
+        node_query = """
+        MATCH (e:Entity)
+        WHERE e.id IN $entity_ids
+        RETURN e.id AS id, e.entity_type AS entity_type, e.name AS name,
+               e.source_system AS source_system
+        LIMIT $max_nodes
+        """
+        nodes = storage.query(node_query, {
+            "entity_ids": entity_ids,
+            "max_nodes": max_nodes,
+        })
+    else:
+        # Fetch top N by degree
+        node_query = """
+        MATCH (e:Entity)
+        OPTIONAL MATCH (e)-[r]-()
+        WITH e, count(r) AS degree
+        ORDER BY degree DESC
+        LIMIT $max_nodes
+        RETURN e.id AS id, e.entity_type AS entity_type, e.name AS name,
+               e.source_system AS source_system, degree
+        """
+        nodes = storage.query(node_query, {"max_nodes": max_nodes})
+
+    edges = []
+    if include_relationships and nodes:
+        node_ids = [n.get("id") for n in nodes if n.get("id")]
+        if node_ids:
+            edge_query = """
+            MATCH (src:Entity)-[r]->(tgt:Entity)
+            WHERE src.id IN $node_ids AND tgt.id IN $node_ids
+            RETURN src.id AS source, tgt.id AS target, type(r) AS rel_type,
+                   coalesce(r.confidence, 1.0) AS confidence
+            """
+            edges = storage.query(edge_query, {"node_ids": node_ids})
+
+    return nodes, edges
+
+
+@router.get(
+    "/cytoscape",
+    summary="Export as Cytoscape.js JSON",
+    description="Export graph data in Cytoscape.js JSON format for visualization.",
+)
+async def export_cytoscape(
+    entity_ids: Optional[List[str]] = Query(
+        default=None, description="Entity IDs to export (if empty, exports top entities by degree)"
+    ),
+    max_nodes: int = Query(default=200, ge=1, le=1000, description="Maximum nodes"),
+    include_relationships: bool = Query(default=True, description="Include relationships"),
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+):
+    """Export graph as Cytoscape.js JSON."""
+    start = time.time()
+    nodes, edges = _fetch_graph_data(storage, entity_ids, max_nodes, include_relationships)
+    took_ms = int((time.time() - start) * 1000)
+
+    cy_nodes = []
+    for node in nodes:
+        cy_nodes.append({
+            "data": {
+                "id": node.get("id", ""),
+                "label": node.get("name", node.get("id", "")),
+                "entity_type": node.get("entity_type", ""),
+                "source_system": node.get("source_system", ""),
+            }
+        })
+
+    cy_edges = []
+    for edge in edges:
+        cy_edges.append({
+            "data": {
+                "source": edge.get("source", ""),
+                "target": edge.get("target", ""),
+                "relationship_type": edge.get("rel_type", ""),
+                "confidence": edge.get("confidence", 1.0),
+            }
+        })
+
+    return {
+        "elements": {
+            "nodes": cy_nodes,
+            "edges": cy_edges,
+        },
+        "metadata": {
+            "node_count": len(cy_nodes),
+            "edge_count": len(cy_edges),
+            "exported_at": datetime.utcnow().isoformat() + "Z",
+            "took_ms": took_ms,
+        },
+    }
+
+
+@router.get(
+    "/graphml",
+    summary="Export as GraphML XML",
+    description="Export graph data in GraphML XML format.",
+    response_class=Response,
+)
+async def export_graphml(
+    entity_ids: Optional[List[str]] = Query(
+        default=None, description="Entity IDs to export"
+    ),
+    max_nodes: int = Query(default=200, ge=1, le=1000, description="Maximum nodes"),
+    include_relationships: bool = Query(default=True, description="Include relationships"),
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+):
+    """Export graph as GraphML XML."""
+    nodes, edges = _fetch_graph_data(storage, entity_ids, max_nodes, include_relationships)
+
+    # Build GraphML XML
+    graphml = ET.Element("graphml", xmlns="http://graphml.graphstruct.org/xmlns")
+
+    # Define keys for node attributes
+    ET.SubElement(graphml, "key", id="d0", attrib={
+        "for": "node", "attr.name": "label", "attr.type": "string",
+    })
+    ET.SubElement(graphml, "key", id="d1", attrib={
+        "for": "node", "attr.name": "entity_type", "attr.type": "string",
+    })
+    ET.SubElement(graphml, "key", id="d2", attrib={
+        "for": "node", "attr.name": "source_system", "attr.type": "string",
+    })
+    # Keys for edge attributes
+    ET.SubElement(graphml, "key", id="d3", attrib={
+        "for": "edge", "attr.name": "relationship_type", "attr.type": "string",
+    })
+    ET.SubElement(graphml, "key", id="d4", attrib={
+        "for": "edge", "attr.name": "confidence", "attr.type": "double",
+    })
+
+    graph = ET.SubElement(graphml, "graph", id="G", edgedefault="directed")
+
+    for node in nodes:
+        node_elem = ET.SubElement(graph, "node", id=node.get("id", ""))
+        d0 = ET.SubElement(node_elem, "data", key="d0")
+        d0.text = node.get("name", "")
+        d1 = ET.SubElement(node_elem, "data", key="d1")
+        d1.text = node.get("entity_type", "")
+        d2 = ET.SubElement(node_elem, "data", key="d2")
+        d2.text = node.get("source_system", "")
+
+    for i, edge in enumerate(edges):
+        edge_elem = ET.SubElement(
+            graph, "edge",
+            id=f"e{i}",
+            source=edge.get("source", ""),
+            target=edge.get("target", ""),
+        )
+        d3 = ET.SubElement(edge_elem, "data", key="d3")
+        d3.text = edge.get("rel_type", "")
+        d4 = ET.SubElement(edge_elem, "data", key="d4")
+        d4.text = str(edge.get("confidence", 1.0))
+
+    xml_str = ET.tostring(graphml, encoding="unicode", xml_declaration=True)
+
+    return Response(
+        content=xml_str,
+        media_type="application/xml",
+        headers={"Content-Disposition": "attachment; filename=graph.graphml"},
+    )
+
+
+@router.get(
+    "/d3",
+    summary="Export as D3.js force graph JSON",
+    description="Export graph data in D3.js force-directed graph JSON format.",
+)
+async def export_d3(
+    entity_ids: Optional[List[str]] = Query(
+        default=None, description="Entity IDs to export"
+    ),
+    max_nodes: int = Query(default=200, ge=1, le=1000, description="Maximum nodes"),
+    include_relationships: bool = Query(default=True, description="Include relationships"),
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+):
+    """Export graph as D3.js force graph JSON."""
+    start = time.time()
+    nodes, edges = _fetch_graph_data(storage, entity_ids, max_nodes, include_relationships)
+    took_ms = int((time.time() - start) * 1000)
+
+    d3_nodes = []
+    for node in nodes:
+        d3_nodes.append({
+            "id": node.get("id", ""),
+            "name": node.get("name", ""),
+            "group": node.get("entity_type", "unknown"),
+            "source_system": node.get("source_system", ""),
+        })
+
+    d3_links = []
+    for edge in edges:
+        d3_links.append({
+            "source": edge.get("source", ""),
+            "target": edge.get("target", ""),
+            "relationship_type": edge.get("rel_type", ""),
+            "confidence": edge.get("confidence", 1.0),
+        })
+
+    return {
+        "nodes": d3_nodes,
+        "links": d3_links,
+        "metadata": {
+            "node_count": len(d3_nodes),
+            "link_count": len(d3_links),
+            "exported_at": datetime.utcnow().isoformat() + "Z",
+            "took_ms": took_ms,
+        },
+    }

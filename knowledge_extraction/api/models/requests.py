@@ -137,6 +137,78 @@ class LineageRequest(BaseModel):
     )
 
 
+class FeedbackRelationshipRef(BaseModel):
+    """Reference to a specific relationship for feedback."""
+    source_id: str = Field(
+        description="Source entity ID"
+    )
+    target_id: str = Field(
+        description="Target entity ID"
+    )
+    relationship_type: str = Field(
+        description="Relationship type"
+    )
+
+
+class FeedbackRequest(BaseModel):
+    """
+    Submit feedback about graph entities or relationships.
+
+    Used by API consumers (NL2SQL, chat agents) to provide signals
+    that improve the graph's confidence scores and discover patterns.
+    """
+    feedback_type: str = Field(
+        description="Type of feedback (e.g., 'query_result', 'entity_selection', 'path_preference')"
+    )
+    entity_ids: List[str] = Field(
+        default_factory=list,
+        description="Entity IDs this feedback is about"
+    )
+    signal: str = Field(
+        default="positive",
+        description="Feedback signal: 'positive', 'negative', or 'correction'"
+    )
+    user_id: Optional[str] = Field(
+        default=None,
+        description="User who provided the feedback"
+    )
+    source_service: Optional[str] = Field(
+        default=None,
+        description="Service that generated this feedback (e.g., 'nl2sql', 'chat')"
+    )
+    session_id: Optional[str] = Field(
+        default=None,
+        description="Session ID for grouping related feedback"
+    )
+    context: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Additional context (filter_expression, query text, etc.)"
+    )
+    relationship: Optional[FeedbackRelationshipRef] = Field(
+        default=None,
+        description="Optional reference to a specific relationship"
+    )
+
+
+class PatternExecutionRequest(BaseModel):
+    """
+    Execute a pattern template with parameters.
+    """
+    template_id: str = Field(
+        description="ID of the pattern template to execute"
+    )
+    parameters: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="Template parameter values"
+    )
+    limit: int = Field(
+        default=100,
+        ge=1,
+        le=1000,
+        description="Maximum number of results to return"
+    )
+
+
 class AdvancedSearchRequest(BaseModel):
     """
     Advanced search with multiple filter criteria.

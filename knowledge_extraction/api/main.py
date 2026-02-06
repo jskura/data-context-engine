@@ -34,6 +34,10 @@ from .routers import (
     deep_router,
     graph_health_router,
     tags_router,
+    feedback_router,
+    patterns_router,
+    impact_router,
+    export_router,
 )
 from ..utils.logging import get_logger, setup_logging as configure_logging
 
@@ -244,6 +248,10 @@ app.include_router(fast_router, prefix=API_V1_PREFIX)
 app.include_router(deep_router, prefix=API_V1_PREFIX)
 app.include_router(graph_health_router, prefix=API_V1_PREFIX)
 app.include_router(tags_router, prefix=API_V1_PREFIX)
+app.include_router(feedback_router, prefix=API_V1_PREFIX)
+app.include_router(patterns_router, prefix=API_V1_PREFIX)
+app.include_router(impact_router, prefix=API_V1_PREFIX)
+app.include_router(export_router, prefix=API_V1_PREFIX)
 
 
 # ============================================================================
@@ -287,6 +295,10 @@ async def root():
             "deep": f"{API_V1_PREFIX}/deep",
             "graph_health": f"{API_V1_PREFIX}/graph/health",
             "tags": f"{API_V1_PREFIX}/tags",
+            "feedback": f"{API_V1_PREFIX}/feedback",
+            "patterns": f"{API_V1_PREFIX}/patterns",
+            "impact": f"{API_V1_PREFIX}/impact",
+            "export": f"{API_V1_PREFIX}/export",
         },
         "timestamp": datetime.utcnow().isoformat() + "Z",
     }

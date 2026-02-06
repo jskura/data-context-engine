@@ -7,6 +7,7 @@ This module processes user feedback to improve path selection:
 3. Explicit feedback - Direct ratings and preferences
 """
 
+import json
 import logging
 import uuid
 from collections import defaultdict
@@ -636,7 +637,6 @@ class FeedbackProcessor:
         })
         """
         try:
-            import json
             self._storage.query(query, {
                 "feedback_id": record.feedback_id,
                 "feedback_type": record.feedback_type.value,
@@ -647,3 +647,234 @@ class FeedbackProcessor:
             })
         except Exception as e:
             logger.warning(f"Failed to persist feedback record: {e}")
+
+    # =========================================================================
+    # Phase 21.6: API Feedback Methods
+    # =========================================================================
+
+    async def record_api_feedback(self, feedback_event: dict) -> str:
+        """
+        Record feedback from API consumers (NL2SQL, chat agents).
+
+        Creates a :Feedback node via MERGE with UUID, links to entities via :ABOUT.
+
+        Args:
+            feedback_event: Dict with keys: feedback_type, signal, entity_ids,
+                user_id, source_service, session_id, context, relationship
+
+        Returns:
+            feedback_id (UUID string)
+        """
+        feedback_id = str(uuid.uuid4())
+        now = datetime.utcnow()
+
+        entity_ids = feedback_event.get("entity_ids", [])
+        context_data = feedback_event.get("context", {})
+        relationship = feedback_event.get("relationship")
+
+        # Create the Feedback node
+        query = """
+        MERGE (f:Feedback {feedback_id: $feedback_id})
+        ON CREATE SET
+            f.feedback_type = $feedback_type,
+            f.signal = $signal,
+            f.user_id = $user_id,
+            f.source_service = $source_service,
+            f.session_id = $session_id,
+            f.context = $context,
+            f.created_at = datetime($created_at),
+            f.processed = false
+        """
+        try:
+            self._storage.query(query, {
+                "feedback_id": feedback_id,
+                "feedback_type": feedback_event.get("feedback_type", "general"),
+                "signal": feedback_event.get("signal", "positive"),
+                "user_id": feedback_event.get("user_id"),
+                "source_service": feedback_event.get("source_service"),
+                "session_id": feedback_event.get("session_id"),
+                "context": json.dumps(context_data) if context_data else None,
+                "created_at": now.isoformat(),
+            })
+        except Exception as e:
+            logger.warning(f"Failed to create Feedback node: {e}")
+            raise
+
+        # Link to entities via :ABOUT
+        if entity_ids:
+            about_query = """
+            MATCH (f:Feedback {feedback_id: $feedback_id})
+            UNWIND $entity_ids AS eid
+            MATCH (e:Entity {id: eid})
+            MERGE (f)-[:ABOUT]->(e)
+            """
+            try:
+                self._storage.query(about_query, {
+                    "feedback_id": feedback_id,
+                    "entity_ids": entity_ids,
+                })
+            except Exception as e:
+                logger.warning(f"Failed to link Feedback to entities: {e}")
+
+        # Link to relationship if provided
+        if relationship:
+            rel_query = """
+            MATCH (f:Feedback {feedback_id: $feedback_id})
+            MATCH (src:Entity {id: $source_id})-[r]->(tgt:Entity {id: $target_id})
+            WHERE type(r) = $rel_type
+            MERGE (f)-[:ABOUT_RELATIONSHIP]->(src)
+            SET f.about_source_id = $source_id,
+                f.about_target_id = $target_id,
+                f.about_rel_type = $rel_type
+            """
+            try:
+                self._storage.query(rel_query, {
+                    "feedback_id": feedback_id,
+                    "source_id": relationship.get("source_id"),
+                    "target_id": relationship.get("target_id"),
+                    "rel_type": relationship.get("relationship_type"),
+                })
+            except Exception as e:
+                logger.warning(f"Failed to link Feedback to relationship: {e}")
+
+        return feedback_id
+
+    async def get_feedback_stats(self, days: int = 30) -> Dict[str, Any]:
+        """
+        Get aggregated feedback statistics.
+
+        Args:
+            days: Number of days to look back (default 30)
+
+        Returns:
+            Dict with counts by type, signal, source_service, and distinct users
+        """
+        query = """
+        MATCH (f:Feedback)
+        WHERE f.created_at > datetime() - duration({days: $days})
+        WITH f
+        RETURN
+            count(f) AS total,
+            collect(DISTINCT f.feedback_type) AS types,
+            collect(DISTINCT f.signal) AS signals,
+            collect(DISTINCT f.source_service) AS sources,
+            count(DISTINCT f.user_id) AS unique_users
+        """
+        try:
+            results = self._storage.query(query, {"days": days})
+            if not results:
+                return {
+                    "total": 0,
+                    "by_type": {},
+                    "by_signal": {},
+                    "by_source": {},
+                    "unique_users": 0,
+                }
+
+            row = results[0]
+
+            # Get detailed breakdowns
+            breakdown_query = """
+            MATCH (f:Feedback)
+            WHERE f.created_at > datetime() - duration({days: $days})
+            RETURN
+                f.feedback_type AS feedback_type,
+                f.signal AS signal,
+                f.source_service AS source_service,
+                count(*) AS cnt
+            """
+            breakdown = self._storage.query(breakdown_query, {"days": days})
+
+            by_type: Dict[str, int] = {}
+            by_signal: Dict[str, int] = {}
+            by_source: Dict[str, int] = {}
+
+            for b in breakdown:
+                ft = b.get("feedback_type", "unknown")
+                sig = b.get("signal", "unknown")
+                src = b.get("source_service", "unknown")
+                cnt = b.get("cnt", 0)
+
+                by_type[ft] = by_type.get(ft, 0) + cnt
+                by_signal[sig] = by_signal.get(sig, 0) + cnt
+                by_source[src] = by_source.get(src, 0) + cnt
+
+            return {
+                "total": row.get("total", 0),
+                "by_type": by_type,
+                "by_signal": by_signal,
+                "by_source": by_source,
+                "unique_users": row.get("unique_users", 0),
+            }
+        except Exception as e:
+            logger.warning(f"Failed to get feedback stats: {e}")
+            return {
+                "total": 0,
+                "by_type": {},
+                "by_signal": {},
+                "by_source": {},
+                "unique_users": 0,
+            }
+
+    async def get_unprocessed_feedback(self, limit: int = 100) -> List[Dict]:
+        """
+        Get unprocessed feedback events.
+
+        Args:
+            limit: Maximum number of events to return
+
+        Returns:
+            List of feedback event dicts
+        """
+        query = """
+        MATCH (f:Feedback)
+        WHERE f.processed = false
+        RETURN f.feedback_id AS feedback_id,
+               f.feedback_type AS feedback_type,
+               f.signal AS signal,
+               f.user_id AS user_id,
+               f.source_service AS source_service,
+               f.session_id AS session_id,
+               f.context AS context,
+               f.about_source_id AS about_source_id,
+               f.about_target_id AS about_target_id,
+               f.about_rel_type AS about_rel_type,
+               f.created_at AS created_at
+        ORDER BY f.created_at
+        LIMIT $limit
+        """
+        try:
+            results = self._storage.query(query, {"limit": limit})
+            return results
+        except Exception as e:
+            logger.warning(f"Failed to get unprocessed feedback: {e}")
+            return []
+
+    async def mark_processed(self, feedback_ids: List[str]) -> int:
+        """
+        Mark feedback events as processed.
+
+        Args:
+            feedback_ids: List of feedback IDs to mark
+
+        Returns:
+            Number of feedback events marked
+        """
+        if not feedback_ids:
+            return 0
+
+        query = """
+        MATCH (f:Feedback)
+        WHERE f.feedback_id IN $ids
+        SET f.processed = true,
+            f.processed_at = datetime()
+        RETURN count(f) AS updated
+        """
+        try:
+            results = self._storage.query(query, {"ids": feedback_ids})
+            if results:
+                return results[0].get("updated", 0)
+            return 0
+        except Exception as e:
+            logger.warning(f"Failed to mark feedback as processed: {e}")
+            return 0

@@ -197,6 +197,10 @@ class RelationshipType(str, Enum):
     ASKED_BY = "ASKED_BY"  # NL2SQLQuery → User
     IN_SESSION = "IN_SESSION"  # NL2SQLQuery → NL2SQLSession
 
+    # Learning: Usage-based discovered relationships (Phase 21.6)
+    FOLLOWED_BY = "FOLLOWED_BY"  # Entity → Entity (sequential access pattern)
+    IMPLICIT_FILTER = "IMPLICIT_FILTER"  # Entity → FilterExpression (recurring filter)
+
 
 @dataclass
 class ExtractedEntity:

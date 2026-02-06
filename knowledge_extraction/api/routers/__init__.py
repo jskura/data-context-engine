@@ -19,6 +19,10 @@ Routers:
     - fast: Fast API for SQL Assistant (<200ms target)
     - deep: Deep API for Talk-to-Data (128K+ token context)
     - tags: Tag propagation and ingestion (Phase 21.3)
+    - feedback: Usage-based learning feedback (Phase 21.6)
+    - patterns: Pattern template execution (Phase 21.8)
+    - impact: Impact analysis (Phase 21.8)
+    - export: Graph export in multiple formats (Phase 21.8)
 """
 
 from .entities import router as entities_router
@@ -36,6 +40,10 @@ from .fast import router as fast_router
 from .deep import router as deep_router
 from .graph_health import router as graph_health_router
 from .tags import router as tags_router
+from .feedback import router as feedback_router
+from .patterns import router as patterns_router
+from .impact import router as impact_router
+from .export import router as export_router
 
 __all__ = [
     "entities_router",
@@ -53,4 +61,8 @@ __all__ = [
     "deep_router",
     "graph_health_router",
     "tags_router",
+    "feedback_router",
+    "patterns_router",
+    "impact_router",
+    "export_router",
 ]

@@ -27,6 +27,7 @@ from ..core.storage_adapter import StorageConfig
 from ..utils.logging import get_logger
 from ..similarity import SimilarityEngine, SimilarityCache, CacheConfig
 from ..context import ContextGenerator, ContextGeneratorConfig
+from .services.feedback_service import FeedbackService
 
 
 logger = get_logger(__name__)
@@ -209,6 +210,13 @@ def get_similarity_engine(
         logger.info("Similarity engine created")
 
     return _similarity_engine
+
+
+def get_feedback_service(
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+) -> FeedbackService:
+    """Get feedback service instance."""
+    return FeedbackService(storage)
 
 
 def get_context_generator(

@@ -496,6 +496,97 @@ class HealthStatus(BaseModel):
     )
 
 
+# ============================================================================
+# Feedback Response Models (Phase 21.6)
+# ============================================================================
+
+class FeedbackResponse(BaseModel):
+    """Response after submitting feedback."""
+    feedback_id: str = Field(description="Unique ID of the feedback event")
+    status: str = Field(description="Status of the feedback submission")
+    timestamp: str = Field(description="ISO 8601 timestamp")
+
+
+class FeedbackStatsResponse(BaseModel):
+    """Aggregated feedback statistics."""
+    total_feedback: int = Field(description="Total feedback events in period")
+    by_type: Dict[str, int] = Field(description="Feedback count by type")
+    by_signal: Dict[str, int] = Field(description="Feedback count by signal")
+    by_source: Dict[str, int] = Field(description="Feedback count by source service")
+    unique_users: int = Field(description="Distinct users who provided feedback")
+    unprocessed_count: int = Field(default=0, description="Unprocessed feedback events")
+    relationships_adjusted: int = Field(default=0, description="Relationships with adjusted confidence")
+    patterns_created: int = Field(default=0, description="Patterns discovered from feedback")
+    period_days: int = Field(description="Period in days for these stats")
+
+
+# ============================================================================
+# Pattern Template Response Models (Phase 21.8)
+# ============================================================================
+
+class PatternParameter(BaseModel):
+    """Parameter definition for a pattern template."""
+    name: str = Field(description="Parameter name")
+    type: str = Field(description="Parameter type (string, integer, float)")
+    description: str = Field(description="Parameter description")
+    required: bool = Field(default=False, description="Whether parameter is required")
+    default: Optional[Any] = Field(default=None, description="Default value")
+
+
+class PatternTemplate(BaseModel):
+    """Definition of a reusable pattern template."""
+    id: str = Field(description="Template ID")
+    name: str = Field(description="Human-readable name")
+    description: str = Field(description="Description of what this pattern finds")
+    category: str = Field(description="Category (governance, quality, discovery)")
+    parameters: List[PatternParameter] = Field(description="Template parameters")
+
+
+class PatternTemplateListResponse(BaseModel):
+    """List of available pattern templates."""
+    templates: List[PatternTemplate] = Field(description="Available templates")
+    total: int = Field(description="Total number of templates")
+
+
+class PatternMatch(BaseModel):
+    """A single match from pattern execution."""
+    entity_id: Optional[str] = Field(default=None, description="Entity ID")
+    entity_type: Optional[str] = Field(default=None, description="Entity type")
+    name: Optional[str] = Field(default=None, description="Entity name")
+    properties: Dict[str, Any] = Field(default_factory=dict, description="Match properties")
+
+
+class PatternExecutionResponse(BaseModel):
+    """Result of executing a pattern template."""
+    template_id: str = Field(description="Template that was executed")
+    matches: List[PatternMatch] = Field(description="Pattern matches")
+    total: int = Field(description="Total number of matches")
+    took_ms: int = Field(description="Execution time in milliseconds")
+
+
+# ============================================================================
+# Impact Analysis Response Models (Phase 21.8)
+# ============================================================================
+
+class ImpactedEntity(BaseModel):
+    """An entity affected by changes to a root entity."""
+    entity_id: str = Field(description="Affected entity ID")
+    entity_type: Optional[str] = Field(default=None, description="Entity type")
+    name: Optional[str] = Field(default=None, description="Entity name")
+    depth: int = Field(description="Distance from root entity")
+    path_confidence: float = Field(description="Cumulative path confidence")
+    tags: List[str] = Field(default_factory=list, description="Tag categories on this entity")
+
+
+class ImpactAnalysisResponse(BaseModel):
+    """Result of impact analysis for an entity."""
+    root_entity_id: str = Field(description="Entity changes originate from")
+    affected_entities: List[ImpactedEntity] = Field(description="Downstream affected entities")
+    total_affected: int = Field(description="Total affected entities")
+    max_depth: int = Field(description="Maximum depth searched")
+    took_ms: int = Field(description="Execution time in milliseconds")
+
+
 class ErrorResponse(BaseModel):
     """
     Standard error response.
