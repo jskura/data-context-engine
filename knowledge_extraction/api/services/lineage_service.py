@@ -37,7 +37,8 @@ class LineageService:
         self,
         entity_id: str,
         direction: LineageDirection,
-        request: LineageRequest
+        request: LineageRequest,
+        min_confidence: float = 0.0
     ) -> LineageResponse:
         """
         Get lineage for an entity in specified direction.
@@ -46,6 +47,7 @@ class LineageService:
             entity_id: Root entity canonical ID
             direction: Lineage direction (upstream/downstream)
             request: Lineage request parameters
+            min_confidence: Minimum confidence threshold for traversal edges
 
         Returns:
             Lineage response with nodes and relationships
@@ -66,7 +68,8 @@ class LineageService:
                     max_depth=request.max_depth,
                     max_nodes=request.max_nodes,
                     relationship_types=relationship_types,
-                    include_properties=request.include_properties
+                    include_properties=request.include_properties,
+                    min_confidence=min_confidence
                 )
             elif direction == LineageDirection.DOWNSTREAM:
                 nodes, relationships, truncated = await self._repository.get_downstream_lineage(
@@ -74,7 +77,8 @@ class LineageService:
                     max_depth=request.max_depth,
                     max_nodes=request.max_nodes,
                     relationship_types=relationship_types,
-                    include_properties=request.include_properties
+                    include_properties=request.include_properties,
+                    min_confidence=min_confidence
                 )
             else:
                 raise HTTPException(

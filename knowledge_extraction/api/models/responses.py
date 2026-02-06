@@ -72,6 +72,16 @@ class RelationshipResponse(BaseModel):
     relationship_type: str = Field(
         description="Type of relationship (HAS_COLUMN, DERIVED_FROM, etc.)"
     )
+    confidence: float = Field(
+        default=1.0,
+        ge=0.0,
+        le=1.0,
+        description="Confidence score for this relationship (0.0 = lowest, 1.0 = highest)"
+    )
+    last_verified: Optional[str] = Field(
+        default=None,
+        description="ISO 8601 timestamp of when this relationship was last verified"
+    )
     properties: Dict[str, Any] = Field(
         default_factory=dict,
         description="Custom properties for this relationship"
@@ -83,6 +93,8 @@ class RelationshipResponse(BaseModel):
                 "source_id": "bigquery:project.dataset.table",
                 "target_id": "bigquery:project.dataset.table.column",
                 "relationship_type": "HAS_COLUMN",
+                "confidence": 0.95,
+                "last_verified": "2025-01-21T10:00:00Z",
                 "properties": {
                     "position": 0,
                     "created_at": "2025-01-21T10:00:00Z"
@@ -375,6 +387,22 @@ class GraphStatistics(BaseModel):
         default=None,
         description="ISO 8601 timestamp of most recent extraction"
     )
+    avg_edges_per_node: Optional[float] = Field(
+        default=None,
+        description="Average number of edges per node (graph density)"
+    )
+    cross_system_links: Optional[int] = Field(
+        default=None,
+        description="Number of SAME_AS relationships across source systems"
+    )
+    isolated_nodes: Optional[int] = Field(
+        default=None,
+        description="Number of nodes with zero relationships"
+    )
+    relationship_confidence: Optional[Dict[str, float]] = Field(
+        default=None,
+        description="Average confidence per relationship type"
+    )
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -397,7 +425,15 @@ class GraphStatistics(BaseModel):
                     "dbt": 450,
                     "dataform": 200
                 },
-                "last_extraction": "2025-01-21T14:30:00Z"
+                "last_extraction": "2025-01-21T14:30:00Z",
+                "avg_edges_per_node": 3.66,
+                "cross_system_links": 42,
+                "isolated_nodes": 150,
+                "relationship_confidence": {
+                    "HAS_COLUMN": 1.0,
+                    "DERIVED_FROM": 0.85,
+                    "DEPENDS_ON": 0.72
+                }
             }
         }
     )

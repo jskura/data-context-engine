@@ -218,6 +218,8 @@ class EntityRepository:
         entity_id: str,
         direction: str = "both",
         relationship_types: Optional[List[str]] = None,
+        min_confidence: float = 0.0,
+        sort_by: str = "relationship_type",
         offset: int = 0,
         limit: int = 100
     ) -> tuple[List[RelationshipResponse], int]:
@@ -230,6 +232,8 @@ class EntityRepository:
             entity_id: Canonical entity ID
             direction: "outgoing", "incoming", or "both"
             relationship_types: Optional filter for relationship types
+            min_confidence: Minimum confidence threshold (0.0-1.0)
+            sort_by: Field to sort by (relationship_type, confidence)
             offset: Pagination offset
             limit: Max relationships to return
 
@@ -248,13 +252,27 @@ class EntityRepository:
         else:  # both - n is on either side of the relationship
             pattern = "(n)-[r]-(other:Entity)"
 
-        # Build WHERE clause for relationship type filter
+        # Build WHERE clause for relationship type and confidence filters
         rel_filter = ""
-        params: Dict[str, Any] = {"entity_id": entity_id, "offset": offset, "limit": limit}
+        params: Dict[str, Any] = {
+            "entity_id": entity_id,
+            "offset": offset,
+            "limit": limit,
+            "min_confidence": min_confidence,
+        }
 
         if relationship_types:
             rel_filter = "AND type(r) IN $relationship_types"
             params["relationship_types"] = relationship_types
+
+        # Confidence filter: treat missing confidence as 1.0 (full confidence)
+        confidence_filter = "AND coalesce(r.confidence, 1.0) >= $min_confidence"
+
+        # Build ORDER BY clause based on sort_by parameter
+        if sort_by == "confidence":
+            order_clause = "ORDER BY coalesce(r.confidence, 1.0) DESC, source_id, target_id"
+        else:
+            order_clause = "ORDER BY relationship_type, source_id, target_id"
 
         # Query for total count
         # NOTE: Check both 'id' and 'canonical_id' for compatibility
@@ -262,7 +280,7 @@ class EntityRepository:
             MATCH (n:Entity)
             WHERE n.id = $entity_id OR n.canonical_id = $entity_id
             MATCH {pattern}
-            WHERE 1=1 {rel_filter}
+            WHERE 1=1 {rel_filter} {confidence_filter}
             RETURN count(r) as total
         """
 
@@ -271,20 +289,27 @@ class EntityRepository:
             MATCH (n:Entity)
             WHERE n.id = $entity_id OR n.canonical_id = $entity_id
             MATCH {pattern}
-            WHERE 1=1 {rel_filter}
+            WHERE 1=1 {rel_filter} {confidence_filter}
             RETURN
                 coalesce(startNode(r).canonical_id, startNode(r).id) as source_id,
                 coalesce(endNode(r).canonical_id, endNode(r).id) as target_id,
                 type(r) as relationship_type,
+                coalesce(r.confidence, 1.0) as confidence,
+                r.last_verified as last_verified,
                 properties(r) as properties
-            ORDER BY relationship_type, source_id, target_id
+            {order_clause}
             SKIP $offset
             LIMIT $limit
         """
 
         self._logger.debug(
             f"Getting relationships for entity: {entity_id}",
-            extra={"direction": direction, "rel_types": relationship_types}
+            extra={
+                "direction": direction,
+                "rel_types": relationship_types,
+                "min_confidence": min_confidence,
+                "sort_by": sort_by,
+            }
         )
 
         # Execute both queries
@@ -299,12 +324,20 @@ class EntityRepository:
             # Serialize properties to handle Neo4j types
             raw_props = record.get("properties", {}) or {}
             props = {k: self._serialize_value(v) for k, v in raw_props.items()} if raw_props else {}
+
+            # Serialize last_verified timestamp
+            last_verified = record.get("last_verified")
+            if last_verified is not None:
+                last_verified = self._serialize_value(last_verified)
+
             relationships.append(
                 RelationshipResponse(
                     source_id=record["source_id"],
                     target_id=record["target_id"],
                     relationship_type=record["relationship_type"],
-                    properties=props
+                    confidence=record.get("confidence", 1.0),
+                    last_verified=last_verified,
+                    properties=props,
                 )
             )
 

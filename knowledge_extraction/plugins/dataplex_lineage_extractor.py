@@ -133,6 +133,7 @@ from knowledge_extraction.core.exceptions import (
 from knowledge_extraction.core.canonical_identifiers import (
     CanonicalIdentifierRegistry,
 )
+from knowledge_extraction.core.confidence import SourceConfidence, RelationshipConfidence
 from knowledge_extraction.utils.logging import get_logger
 from knowledge_extraction.utils.retry import with_retry
 from knowledge_extraction.utils.rate_limiter import MultiMethodRateLimiter
@@ -894,6 +895,7 @@ class DataplexLineageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     "run": run_name,
                     "extraction_timestamp": datetime.utcnow().isoformat(),
                 },
+                confidence=SourceConfidence.DATAPLEX_LINEAGE,
             )
 
             relationships.append(relationship)
@@ -964,6 +966,7 @@ class DataplexLineageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                         "fully_qualified_name": fully_qualified_name,
                         "extraction_timestamp": datetime.utcnow().isoformat(),
                     },
+                    confidence=RelationshipConfidence.CROSS_SYSTEM_LINK,
                 )
                 relationships.append(relationship)
 
@@ -982,6 +985,7 @@ class DataplexLineageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     "fully_qualified_name": fully_qualified_name,
                     "extraction_timestamp": datetime.utcnow().isoformat(),
                 },
+                confidence=RelationshipConfidence.CROSS_SYSTEM_LINK,
             )
             relationships.append(relationship)
 
@@ -1109,6 +1113,7 @@ class DataplexLineageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                                     "run": run.name,
                                     "extraction_timestamp": datetime.utcnow().isoformat(),
                                 },
+                                confidence=SourceConfidence.DATAPLEX_LINEAGE,
                             )
                         )
 
@@ -1132,6 +1137,7 @@ class DataplexLineageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                                         "event": event.name,
                                         "extraction_timestamp": datetime.utcnow().isoformat(),
                                     },
+                                    confidence=SourceConfidence.DATAPLEX_LINEAGE,
                                 )
                             )
 

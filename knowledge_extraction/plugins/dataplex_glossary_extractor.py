@@ -88,6 +88,7 @@ from knowledge_extraction.core.exceptions import (
 from knowledge_extraction.core.canonical_identifiers import (
     CanonicalIdentifierRegistry,
 )
+from knowledge_extraction.core.confidence import SourceConfidence, RelationshipConfidence
 from knowledge_extraction.utils.logging import get_logger
 
 
@@ -647,13 +648,13 @@ class DataplexGlossaryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     self._extracted_categories[category.name] = entity
                     self._stats["categories_extracted"] += 1
 
-                    # Create CONTAINS relationship (Glossary → Category)
+                    # Create CONTAINS relationship (Glossary -> Category)
                     relationships.append(ExtractedRelationship(
                         source_id=glossary_entity.id,
                         target_id=entity.id,
                         type=RelationshipType.CONTAINS,
                         properties={"relationship_type": "glossary_category_containment"},
-                        confidence=1.0,
+                        confidence=RelationshipConfidence.STRUCTURAL,
                     ))
 
                     # Handle nested categories (parent_category)
@@ -666,7 +667,7 @@ class DataplexGlossaryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                                 target_id=entity.id,
                                 type=RelationshipType.CONTAINS,
                                 properties={"relationship_type": "category_subcategory_containment"},
-                                confidence=1.0,
+                                confidence=RelationshipConfidence.STRUCTURAL,
                             ))
 
                     if len(entities) >= self.config.batch_size:
@@ -768,7 +769,7 @@ class DataplexGlossaryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                                 target_id=category_entity.id,
                                 type=RelationshipType.CATEGORIZED_IN,
                                 properties={},
-                                confidence=1.0,
+                                confidence=SourceConfidence.DATAPLEX_GLOSSARY,
                             ))
                         else:
                             # Category might not have been extracted yet
@@ -875,7 +876,7 @@ class DataplexGlossaryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                                 "link_type": "synonym",
                                 "bidirectional": True,
                             },
-                            confidence=1.0,
+                            confidence=SourceConfidence.DATAPLEX_GLOSSARY,
                         ))
                         self._stats["synonym_links_extracted"] += 1
                     else:
@@ -927,7 +928,7 @@ class DataplexGlossaryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                                 "link_type": "related",
                                 "bidirectional": True,
                             },
-                            confidence=1.0,
+                            confidence=SourceConfidence.DATAPLEX_GLOSSARY,
                         ))
                         self._stats["related_term_links_extracted"] += 1
                     else:
@@ -976,7 +977,7 @@ class DataplexGlossaryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                                 "link_type": "definition",
                                 "original_reference": entry_ref,
                             },
-                            confidence=1.0,
+                            confidence=SourceConfidence.DATAPLEX_GLOSSARY,
                         ))
                         self._stats["definition_links_extracted"] += 1
 

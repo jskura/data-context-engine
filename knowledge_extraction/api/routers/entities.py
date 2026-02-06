@@ -183,6 +183,16 @@ async def get_entity_relationships(
         default=None,
         description="Filter by relationship types"
     ),
+    min_confidence: float = Query(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="Minimum confidence threshold for returned relationships"
+    ),
+    sort_by: str = Query(
+        default="relationship_type",
+        description="Field to sort by (relationship_type, confidence)"
+    ),
     offset: int = Query(
         default=0,
         ge=0,
@@ -205,6 +215,8 @@ async def get_entity_relationships(
         entity_id=decoded_id,
         direction=direction,
         relationship_types=relationship_type,
+        min_confidence=min_confidence,
+        sort_by=sort_by,
         offset=offset,
         limit=limit
     )

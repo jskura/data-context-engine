@@ -13,6 +13,7 @@ from ..blocking.project_dataset import ProjectDatasetBlocking
 from ..blocking.source_system import SourceSystemBlocking
 from ..matching.base import Matcher
 from ..matching.exact_id import ExactIdMatcher
+from ..matching.linked_resource_matcher import LinkedResourceMatcher
 from ..matching.name_similarity import NameSimilarityMatcher
 from ..matching.property_matcher import PropertyMatcher, case_insensitive_equal
 from .factory import ResolutionRule
@@ -36,9 +37,10 @@ class BigQueryDataplexRule(ResolutionRule):
     - SourceSystemBlocking: Ensures bigquery-dataplex pairing
 
     Matchers (in priority order):
-    1. ExactIdMatcher: Matches on FQN extracted from resource paths
-    2. NameSimilarityMatcher: Matches on table names
-    3. PropertyMatcher: Matches on resource identifiers
+    1. LinkedResourceMatcher: Parses linked_resource URL and matches BigQuery FQN
+    2. ExactIdMatcher: Matches on FQN extracted from resource paths
+    3. NameSimilarityMatcher: Matches on table names
+    4. PropertyMatcher: Matches on resource identifiers
 
     Example:
         ```python
@@ -92,7 +94,14 @@ class BigQueryDataplexRule(ResolutionRule):
         we use stricter matching with higher thresholds.
         """
         return [
-            # Highest confidence: exact FQN/resource name match
+            # Highest confidence: linked_resource URL match
+            LinkedResourceMatcher(
+                resource_property="linked_resource",
+                bigquery_properties=["project", "dataset", "table_id"],
+                confidence_on_match=0.99,
+            ),
+
+            # Second: exact FQN/resource name match
             ExactIdMatcher(
                 confidence_on_match=0.99,
                 id_properties=[

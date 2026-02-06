@@ -120,11 +120,78 @@ class StatisticsService:
                     else:
                         last_extraction = str(extracted_at)
 
+            # Density metrics: average edges per node and isolated nodes
+            density_query = """
+                MATCH (n:Entity)
+                OPTIONAL MATCH (n)-[r]-()
+                WITH n, count(r) as degree
+                RETURN
+                    avg(degree) as avg_edges_per_node,
+                    count(CASE WHEN degree = 0 THEN 1 END) as isolated_nodes
+            """
+
+            # Relationship confidence: average confidence per relationship type
+            relationship_confidence_query = """
+                MATCH ()-[r]->()
+                WITH type(r) as rel_type, avg(r.confidence) as avg_confidence
+                WHERE avg_confidence IS NOT NULL
+                RETURN rel_type, avg_confidence
+                ORDER BY avg_confidence DESC
+            """
+
+            # Cross-system links: SAME_AS relationships between different source systems
+            cross_system_query = """
+                MATCH (a:Entity)-[r:SAME_AS]-(b:Entity)
+                WHERE a.source_plugin <> b.source_plugin
+                RETURN count(r) as cross_system_links
+            """
+
+            density_results = await self._storage.execute_query(density_query, {})
+            confidence_results = await self._storage.execute_query(
+                relationship_confidence_query, {}
+            )
+            cross_system_results = await self._storage.execute_query(
+                cross_system_query, {}
+            )
+
+            # Process density results
+            avg_edges_per_node: Optional[float] = None
+            isolated_nodes: Optional[int] = None
+            if density_results:
+                raw_avg = density_results[0].get("avg_edges_per_node")
+                if raw_avg is not None:
+                    avg_edges_per_node = round(float(raw_avg), 2)
+                raw_isolated = density_results[0].get("isolated_nodes")
+                if raw_isolated is not None:
+                    isolated_nodes = int(raw_isolated)
+
+            # Process relationship confidence results
+            relationship_confidence: Optional[Dict[str, float]] = None
+            if confidence_results:
+                relationship_confidence = {}
+                for record in confidence_results:
+                    rel_type = record.get("rel_type")
+                    avg_conf = record.get("avg_confidence")
+                    if rel_type is not None and avg_conf is not None:
+                        relationship_confidence[rel_type] = round(float(avg_conf), 4)
+                if not relationship_confidence:
+                    relationship_confidence = None
+
+            # Process cross-system links results
+            cross_system_links: Optional[int] = None
+            if cross_system_results:
+                raw_links = cross_system_results[0].get("cross_system_links")
+                if raw_links is not None:
+                    cross_system_links = int(raw_links)
+
             self._logger.info(
-                f"Retrieved graph statistics",
+                "Retrieved graph statistics",
                 extra={
                     "total_entities": total_entities,
-                    "total_relationships": total_relationships
+                    "total_relationships": total_relationships,
+                    "avg_edges_per_node": avg_edges_per_node,
+                    "isolated_nodes": isolated_nodes,
+                    "cross_system_links": cross_system_links,
                 }
             )
 
@@ -134,7 +201,11 @@ class StatisticsService:
                 entity_counts=entity_counts,
                 relationship_counts=relationship_counts,
                 source_system_counts=source_system_counts,
-                last_extraction=last_extraction
+                last_extraction=last_extraction,
+                avg_edges_per_node=avg_edges_per_node,
+                cross_system_links=cross_system_links,
+                isolated_nodes=isolated_nodes,
+                relationship_confidence=relationship_confidence,
             )
 
         except Exception as e:

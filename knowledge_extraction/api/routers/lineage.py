@@ -63,6 +63,12 @@ async def get_upstream_lineage(
         default=None,
         description="Only traverse these relationship types"
     ),
+    min_confidence: float = Query(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="Minimum confidence threshold for traversal edges"
+    ),
     include_properties: bool = Query(
         default=True,
         description="Include full entity properties in response"
@@ -85,7 +91,8 @@ async def get_upstream_lineage(
     return await lineage_service.get_lineage(
         entity_id=decoded_id,
         direction=LineageDirection.UPSTREAM,
-        request=request
+        request=request,
+        min_confidence=min_confidence
     )
 
 
@@ -126,6 +133,12 @@ async def get_downstream_lineage(
         default=None,
         description="Only traverse these relationship types"
     ),
+    min_confidence: float = Query(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="Minimum confidence threshold for traversal edges"
+    ),
     include_properties: bool = Query(
         default=True,
         description="Include full entity properties in response"
@@ -148,5 +161,6 @@ async def get_downstream_lineage(
     return await lineage_service.get_lineage(
         entity_id=decoded_id,
         direction=LineageDirection.DOWNSTREAM,
-        request=request
+        request=request,
+        min_confidence=min_confidence
     )

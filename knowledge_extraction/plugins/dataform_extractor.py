@@ -69,6 +69,7 @@ from knowledge_extraction.core.exceptions import (
     ValidationException,
     ConnectionException,
 )
+from knowledge_extraction.core.confidence import SourceConfidence, RelationshipConfidence
 from knowledge_extraction.utils.logging import get_logger
 
 
@@ -1514,7 +1515,7 @@ class DataformExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     target_id=target_id,
                     type=RelationshipType.DEPENDS_ON,
                     properties={},
-                    confidence=1.0,
+                    confidence=SourceConfidence.DATAFORM_SQLX,
                 )
 
         # Extract dependencies from assertions
@@ -1535,7 +1536,7 @@ class DataformExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     target_id=target_id,
                     type=RelationshipType.DEPENDS_ON,
                     properties={},
-                    confidence=1.0,
+                    confidence=SourceConfidence.DATAFORM_SQLX,
                 )
 
         # Extract dependencies from operations
@@ -1556,7 +1557,7 @@ class DataformExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     target_id=target_id,
                     type=RelationshipType.DEPENDS_ON,
                     properties={},
-                    confidence=1.0,
+                    confidence=SourceConfidence.DATAFORM_SQLX,
                 )
 
     def _extract_test_relationships(self) -> Iterator[ExtractedRelationship]:
@@ -1590,7 +1591,7 @@ class DataformExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     target_id=assertion_id,
                     type=RelationshipType.HAS_ASSERTION,
                     properties={},
-                    confidence=1.0,
+                    confidence=RelationshipConfidence.STRUCTURAL,
                 )
 
     def _extract_containment_relationships(self) -> Iterator[ExtractedRelationship]:

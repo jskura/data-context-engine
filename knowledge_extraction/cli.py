@@ -558,6 +558,319 @@ def snapshot(ctx: click.Context, output_json: bool) -> None:
         sys.exit(1)
 
 
+@cli.command()
+@click.pass_context
+@click.option(
+    "--rule",
+    "-r",
+    type=click.Choice(["bigquery-dbt", "bigquery-dataplex", "all"]),
+    default="all",
+    help="Resolution rule to run",
+)
+@click.option(
+    "--dry-run",
+    is_flag=True,
+    help="Find matches but do not create SAME_AS relationships",
+)
+@click.option(
+    "--output",
+    "-o",
+    type=click.Path(),
+    help="Output results to JSON file",
+)
+def resolve(ctx: click.Context, rule: str, dry_run: bool, output: str) -> None:
+    """Run entity resolution to create SAME_AS relationships."""
+    import asyncio
+
+    config_path = ctx.obj["config_path"]
+
+    try:
+        with console.status("[bold green]Initializing...", spinner="dots"):
+            manager = PluginManager.from_yaml(config_path)
+            manager.initialize()
+
+        storage = manager._storage
+
+        from knowledge_extraction.resolution.rules.factory import create_default_engine
+        from knowledge_extraction.resolution.rules.bigquery_dbt import BigQueryDbtRule
+        from knowledge_extraction.resolution.rules.bigquery_dataplex import BigQueryDataplexRule
+
+        if rule == "all":
+            engine = create_default_engine(storage)
+        elif rule == "bigquery-dbt":
+            engine = BigQueryDbtRule().create_engine(storage)
+        elif rule == "bigquery-dataplex":
+            engine = BigQueryDataplexRule().create_engine(storage)
+
+        console.print(
+            f"[bold]Running entity resolution[/bold] (rule={rule}, dry_run={dry_run})"
+        )
+
+        result = asyncio.run(engine.resolve(dry_run=dry_run))
+
+        # Display results
+        result_table = Table(title="Resolution Results", box=box.ROUNDED)
+        result_table.add_column("Metric", style="cyan")
+        result_table.add_column("Value", justify="right", style="green")
+        result_table.add_row("Entities processed", str(result.entities_processed))
+        result_table.add_row("Pairs compared", str(result.pairs_compared))
+        result_table.add_row("Matches found", str(result.matches_found))
+        result_table.add_row("Auto-merged", str(result.auto_merged))
+        result_table.add_row("Queued for review", str(result.queued_for_review))
+        result_table.add_row("Dry run", str(dry_run))
+        console.print(result_table)
+
+        if result.errors:
+            console.print(f"\n[yellow]Warnings: {len(result.errors)} errors during resolution[/yellow]")
+            for error in result.errors:
+                console.print(f"  [dim]{error}[/dim]")
+
+        if output:
+            result_dict = result.to_dict()
+            result_dict["rule"] = rule
+            result_dict["dry_run"] = dry_run
+
+            with open(output, "w") as f:
+                json.dump(result_dict, f, indent=2, default=str)
+
+            console.print(f"\n[dim]Results saved to: {output}[/dim]")
+
+        manager.close()
+
+    except Exception as e:
+        handle_error(e, "running entity resolution")
+        sys.exit(1)
+
+
+@cli.command()
+@click.pass_context
+@click.option(
+    "--strategy",
+    "-s",
+    type=click.Choice(["structural_similarity", "co_occurrence", "pattern_matching", "all"]),
+    default="all",
+    help="Discovery strategy to run",
+)
+@click.option(
+    "--min-confidence",
+    type=float,
+    default=0.5,
+    help="Minimum confidence threshold",
+)
+@click.option(
+    "--dry-run",
+    is_flag=True,
+    help="Discover relationships but do not persist them",
+)
+@click.option(
+    "--output",
+    "-o",
+    type=click.Path(),
+    help="Output results to JSON file",
+)
+def discover(ctx: click.Context, strategy: str, min_confidence: float, dry_run: bool, output: str) -> None:
+    """Run relationship discovery to find implicit connections."""
+    import asyncio
+
+    config_path = ctx.obj["config_path"]
+
+    try:
+        with console.status("[bold green]Initializing...", spinner="dots"):
+            manager = PluginManager.from_yaml(config_path)
+            manager.initialize()
+
+        storage = manager._storage
+
+        from knowledge_extraction.discovery.engine import RelationshipDiscoveryEngine
+        from knowledge_extraction.discovery.config import DiscoveryConfig
+        from knowledge_extraction.discovery.strategies import (
+            StructuralSimilarityStrategy,
+            CoOccurrenceStrategy,
+            PatternMatchingStrategy,
+        )
+        from knowledge_extraction.discovery.collectors import SchemaCollector
+
+        # Build enabled strategies list based on selection
+        if strategy == "all":
+            enabled_strategies = ["structural_similarity", "co_occurrence", "pattern_matching"]
+        else:
+            enabled_strategies = [strategy]
+
+        config = DiscoveryConfig(
+            min_confidence=min_confidence,
+            enabled_strategies=enabled_strategies,
+            dry_run=dry_run,
+        )
+
+        engine = RelationshipDiscoveryEngine(storage=storage, config=config)
+
+        # Add the schema collector for entity data
+        engine.add_collector(SchemaCollector(storage))
+
+        # Add selected strategies
+        strategy_map = {
+            "structural_similarity": StructuralSimilarityStrategy,
+            "co_occurrence": CoOccurrenceStrategy,
+            "pattern_matching": PatternMatchingStrategy,
+        }
+        for name in enabled_strategies:
+            engine.add_strategy(strategy_map[name]())
+
+        console.print(
+            f"[bold]Running relationship discovery[/bold] "
+            f"(strategy={strategy}, min_confidence={min_confidence}, dry_run={dry_run})"
+        )
+
+        result = asyncio.run(engine.discover(dry_run=dry_run))
+
+        # Display results
+        result_table = Table(title="Discovery Results", box=box.ROUNDED)
+        result_table.add_column("Metric", style="cyan")
+        result_table.add_column("Value", justify="right", style="green")
+        result_table.add_row("Entities analyzed", str(result.entities_analyzed))
+        result_table.add_row("Events processed", str(result.events_processed))
+        result_table.add_row("Relationships discovered", str(result.relationships_discovered))
+        result_table.add_row("Relationships created", str(result.relationships_created))
+        result_table.add_row("Relationships updated", str(result.relationships_updated))
+        result_table.add_row("Relationships skipped", str(result.relationships_skipped))
+        result_table.add_row("Dry run", str(dry_run))
+        console.print(result_table)
+
+        if result.discoveries_by_strategy:
+            strategy_table = Table(title="By Strategy", box=box.SIMPLE)
+            strategy_table.add_column("Strategy", style="cyan")
+            strategy_table.add_column("Count", justify="right", style="green")
+            for strat_name, count in result.discoveries_by_strategy.items():
+                strategy_table.add_row(strat_name, str(count))
+            console.print(strategy_table)
+
+        if result.errors:
+            console.print(f"\n[yellow]Warnings: {len(result.errors)} errors during discovery[/yellow]")
+            for error in result.errors:
+                console.print(f"  [dim]{error}[/dim]")
+
+        if output:
+            result_dict = result.to_dict()
+            result_dict["strategy"] = strategy
+            result_dict["min_confidence"] = min_confidence
+            result_dict["dry_run"] = dry_run
+
+            with open(output, "w") as f:
+                json.dump(result_dict, f, indent=2, default=str)
+
+            console.print(f"\n[dim]Results saved to: {output}[/dim]")
+
+        manager.close()
+
+    except Exception as e:
+        handle_error(e, "running relationship discovery")
+        sys.exit(1)
+
+
+@cli.command("migrate-confidence")
+@click.pass_context
+@click.option(
+    "--dry-run",
+    is_flag=True,
+    help="Show counts without making changes",
+)
+def migrate_confidence(ctx: click.Context, dry_run: bool) -> None:
+    """Backfill confidence and last_verified on existing relationships."""
+    config_path = ctx.obj["config_path"]
+
+    try:
+        with console.status("[bold green]Initializing...", spinner="dots"):
+            manager = PluginManager.from_yaml(config_path)
+            manager.initialize()
+
+        storage = manager._storage
+
+        migrations = [
+            {
+                "name": "Structural relationships (CONTAINS, HAS_COLUMN, PART_OF)",
+                "query": """
+                    MATCH ()-[r]->()
+                    WHERE r.confidence IS NULL
+                      AND type(r) IN ['CONTAINS', 'HAS_COLUMN', 'PART_OF']
+                    SET r.confidence = 1.0,
+                        r.last_verified = datetime()
+                    RETURN count(r) as updated
+                """,
+                "dry_query": """
+                    MATCH ()-[r]->()
+                    WHERE r.confidence IS NULL
+                      AND type(r) IN ['CONTAINS', 'HAS_COLUMN', 'PART_OF']
+                    RETURN count(r) as count
+                """,
+            },
+            {
+                "name": "dbt lineage relationships",
+                "query": """
+                    MATCH (source:Entity)-[r]->()
+                    WHERE r.confidence IS NULL
+                      AND source.source_plugin = 'DbtExtractor'
+                      AND type(r) IN ['DEPENDS_ON', 'SOURCES_FROM', 'DERIVED_FROM']
+                    SET r.confidence = 0.95,
+                        r.last_verified = datetime()
+                    RETURN count(r) as updated
+                """,
+                "dry_query": """
+                    MATCH (source:Entity)-[r]->()
+                    WHERE r.confidence IS NULL
+                      AND source.source_plugin = 'DbtExtractor'
+                      AND type(r) IN ['DEPENDS_ON', 'SOURCES_FROM', 'DERIVED_FROM']
+                    RETURN count(r) as count
+                """,
+            },
+            {
+                "name": "All remaining relationships (default 0.80)",
+                "query": """
+                    MATCH ()-[r]->()
+                    WHERE r.confidence IS NULL
+                    SET r.confidence = 0.80,
+                        r.last_verified = datetime()
+                    RETURN count(r) as updated
+                """,
+                "dry_query": """
+                    MATCH ()-[r]->()
+                    WHERE r.confidence IS NULL
+                    RETURN count(r) as count
+                """,
+            },
+        ]
+
+        title = "Confidence Migration" + (" (DRY RUN)" if dry_run else "")
+        result_table = Table(title=title, box=box.ROUNDED)
+        result_table.add_column("Migration Step", style="cyan")
+        result_table.add_column("Affected", justify="right", style="green")
+
+        total = 0
+        for migration in migrations:
+            if dry_run:
+                records = storage.query(migration["dry_query"], {})
+                count = records[0]["count"] if records else 0
+                result_table.add_row(migration["name"], f"{count} relationships")
+                total += count
+            else:
+                records = storage.query(migration["query"], {})
+                updated = records[0]["updated"] if records else 0
+                result_table.add_row(migration["name"], f"{updated} updated")
+                total += updated
+
+        console.print(result_table)
+
+        if dry_run:
+            console.print(f"\n[yellow]Dry run complete. {total} relationships would be updated. No changes made.[/yellow]")
+        else:
+            console.print(f"\n[green]Migration complete. {total} relationships updated.[/green]")
+
+        manager.close()
+
+    except Exception as e:
+        handle_error(e, "migrating confidence scores")
+        sys.exit(1)
+
+
 def main() -> None:
     """Main entry point for the CLI."""
     cli(obj={})

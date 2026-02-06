@@ -129,6 +129,8 @@ class EntityService:
         entity_id: str,
         direction: str = "both",
         relationship_types: Optional[list[str]] = None,
+        min_confidence: float = 0.0,
+        sort_by: str = "relationship_type",
         offset: int = 0,
         limit: int = 100
     ) -> EntityWithRelationshipsResponse:
@@ -139,6 +141,8 @@ class EntityService:
             entity_id: Canonical entity ID
             direction: "outgoing", "incoming", or "both"
             relationship_types: Optional filter for relationship types
+            min_confidence: Minimum confidence threshold (0.0-1.0)
+            sort_by: Field to sort by (relationship_type, confidence)
             offset: Pagination offset
             limit: Max relationships per page
 
@@ -170,6 +174,8 @@ class EntityService:
                 entity_id=entity_id,
                 direction=direction,
                 relationship_types=relationship_types,
+                min_confidence=min_confidence,
+                sort_by=sort_by,
                 offset=offset,
                 limit=limit
             )

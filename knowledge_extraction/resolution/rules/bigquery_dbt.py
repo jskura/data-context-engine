@@ -14,6 +14,7 @@ from ..blocking.name_prefix import NamePrefixBlocking
 from ..blocking.source_system import SourceSystemBlocking
 from ..matching.base import Matcher
 from ..matching.exact_id import ExactIdMatcher
+from ..matching.fqn_matcher import FQNMatcher
 from ..matching.name_similarity import NameSimilarityMatcher
 from ..matching.column_overlap import ColumnOverlapMatcher
 from ..matching.composite import CompositeMatcher
@@ -35,9 +36,10 @@ class BigQueryDbtRule(ResolutionRule):
     - SourceSystemBlocking: Ensures cross-system pairing
 
     Matchers (in priority order):
-    1. ExactIdMatcher: Perfect FQN match (highest confidence)
-    2. NameSimilarityMatcher: Fuzzy name matching with prefix stripping
-    3. ColumnOverlapMatcher: Schema-based matching
+    1. FQNMatcher: Property-based FQN match across systems (highest confidence)
+    2. ExactIdMatcher: Perfect canonical ID match
+    3. NameSimilarityMatcher: Fuzzy name matching with prefix stripping
+    4. ColumnOverlapMatcher: Schema-based matching
 
     Example:
         ```python
@@ -106,11 +108,20 @@ class BigQueryDbtRule(ResolutionRule):
         Return matchers for BigQuery-dbt resolution.
 
         Priority order:
-        1. Exact ID match (0.99 confidence)
-        2. Composite of name similarity + column overlap
+        1. FQN property match across systems (0.99 confidence)
+        2. Exact canonical ID match (0.99 confidence)
+        3. Composite of name similarity + column overlap
         """
         return [
-            # Highest confidence: exact FQN match
+            # Highest confidence: property-based FQN match
+            FQNMatcher(
+                source_properties=["project", "dataset", "table_id"],
+                target_properties=["database", "schema", "identifier"],
+                confidence_on_match=0.99,
+                case_insensitive=True,
+            ),
+
+            # Second: exact FQN match from canonical IDs
             ExactIdMatcher(confidence_on_match=0.99),
 
             # Composite matcher combining name and columns

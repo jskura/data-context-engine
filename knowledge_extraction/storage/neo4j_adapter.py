@@ -354,7 +354,8 @@ class Neo4jAdapter(GraphStorageAdapter):
                 MATCH (target:Entity {{id: $target_id}})
                 MERGE (source)-[r:`{relationship_type}`]->(target)
                 SET r += $properties,
-                    r.last_updated = datetime()
+                    r.last_updated = datetime(),
+                    r.last_verified = datetime()
                 RETURN id(r) as rel_id
             """
 
@@ -598,7 +599,11 @@ class Neo4jAdapter(GraphStorageAdapter):
                             "source_id": rel.source_id,
                             "target_id": rel.target_id,
                             "properties": self._sanitize_properties(
-                                {**rel.properties, "confidence": rel.confidence}
+                                {
+                                    **rel.properties,
+                                    "confidence": rel.confidence,
+                                    "last_verified": datetime.utcnow().isoformat(),
+                                }
                             ),
                         }
                         for rel in rels
@@ -825,6 +830,7 @@ class Neo4jAdapter(GraphStorageAdapter):
         indexes = [
             "CREATE INDEX entity_type_idx IF NOT EXISTS FOR (n:Entity) ON (n.type)",
             "CREATE INDEX entity_source_plugin_idx IF NOT EXISTS FOR (n:Entity) ON (n.source_plugin)",
+            "CREATE INDEX rel_same_as_confidence_idx IF NOT EXISTS FOR ()-[r:SAME_AS]-() ON (r.confidence)",
         ]
 
         with self._driver.session(database=self.config.database) as session:

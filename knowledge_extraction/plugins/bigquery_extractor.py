@@ -50,6 +50,7 @@ from knowledge_extraction.core.exceptions import (
     ConnectionException,
     ExtractionException,
 )
+from knowledge_extraction.core.confidence import SourceConfidence, RelationshipConfidence
 from knowledge_extraction.utils.logging import get_logger
 from knowledge_extraction.utils.retry import with_retry
 
@@ -702,7 +703,7 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                 target_id=column_id,
                 type=RelationshipType.HAS_COLUMN,
                 properties={"ordinal_position": ordinal_position},
-                confidence=1.0,
+                confidence=RelationshipConfidence.STRUCTURAL,
             )
         )
 
@@ -798,7 +799,7 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                         target_id=source_table_id,
                         type=RelationshipType.DERIVED_FROM,
                         properties={"derivation_type": "view", "parser": "sqlglot"},
-                        confidence=0.95,  # Higher confidence with proper SQL parser
+                        confidence=RelationshipConfidence.INFERRED_LINEAGE,
                     )
                 )
 
@@ -916,7 +917,7 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     target_id=entity_id,
                     type=RelationshipType.CONTAINS,
                     properties={"ordinal_position": 0},
-                    confidence=1.0,
+                    confidence=RelationshipConfidence.STRUCTURAL,
                 )
             )
 

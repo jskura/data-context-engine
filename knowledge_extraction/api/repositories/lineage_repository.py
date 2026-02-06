@@ -50,7 +50,8 @@ class LineageRepository:
         max_depth: int = 5,
         max_nodes: int = 1000,
         relationship_types: Optional[List[str]] = None,
-        include_properties: bool = True
+        include_properties: bool = True,
+        min_confidence: float = 0.0
     ) -> Tuple[List[LineageNode], List[RelationshipResponse], bool]:
         """
         Get upstream lineage (entities this entity depends on).
@@ -61,6 +62,7 @@ class LineageRepository:
             max_nodes: Maximum nodes to return (CRITICAL safety limit)
             relationship_types: Optional filter for relationship types
             include_properties: Include full entity properties
+            min_confidence: Minimum confidence threshold for traversal edges
 
         Returns:
             Tuple of (nodes, relationships, truncated)
@@ -82,7 +84,8 @@ class LineageRepository:
             max_depth=max_depth,
             max_nodes=max_nodes,
             relationship_types=relationship_types,
-            include_properties=include_properties
+            include_properties=include_properties,
+            min_confidence=min_confidence
         )
 
     async def get_downstream_lineage(
@@ -91,7 +94,8 @@ class LineageRepository:
         max_depth: int = 5,
         max_nodes: int = 1000,
         relationship_types: Optional[List[str]] = None,
-        include_properties: bool = True
+        include_properties: bool = True,
+        min_confidence: float = 0.0
     ) -> Tuple[List[LineageNode], List[RelationshipResponse], bool]:
         """
         Get downstream lineage (entities that depend on this entity).
@@ -102,6 +106,7 @@ class LineageRepository:
             max_nodes: Maximum nodes to return (CRITICAL safety limit)
             relationship_types: Optional filter for relationship types
             include_properties: Include full entity properties
+            min_confidence: Minimum confidence threshold for traversal edges
 
         Returns:
             Tuple of (nodes, relationships, truncated)
@@ -118,7 +123,8 @@ class LineageRepository:
             max_depth=max_depth,
             max_nodes=max_nodes,
             relationship_types=relationship_types,
-            include_properties=include_properties
+            include_properties=include_properties,
+            min_confidence=min_confidence
         )
 
     async def _get_lineage(
@@ -128,7 +134,8 @@ class LineageRepository:
         max_depth: int,
         max_nodes: int,
         relationship_types: Optional[List[str]],
-        include_properties: bool
+        include_properties: bool,
+        min_confidence: float = 0.0
     ) -> Tuple[List[LineageNode], List[RelationshipResponse], bool]:
         """
         Internal method to get lineage in specified direction.
@@ -142,6 +149,7 @@ class LineageRepository:
             max_nodes: Maximum nodes to return (safety limit)
             relationship_types: Optional filter for relationship types
             include_properties: Include full entity properties
+            min_confidence: Minimum confidence threshold for traversal edges
 
         Returns:
             Tuple of (nodes, relationships, truncated)
@@ -160,7 +168,8 @@ class LineageRepository:
         rel_type_filter = ""
         params: Dict[str, Any] = {
             "entity_id": entity_id,
-            "max_nodes": max_nodes + 1  # Fetch one extra to detect truncation
+            "max_nodes": max_nodes + 1,  # Fetch one extra to detect truncation
+            "min_confidence": min_confidence,
         }
 
         if relationship_types:
@@ -170,6 +179,12 @@ class LineageRepository:
             """
             params["relationship_types"] = relationship_types
 
+        # Confidence filter: treat missing confidence as 1.0 (full confidence)
+        confidence_filter = """
+                AND ALL(rel IN relationships(path)
+                    WHERE coalesce(rel.confidence, 1.0) >= $min_confidence)
+        """
+
         # CRITICAL: Single query that fetches everything
         # Uses LIMIT to cap memory usage
         # NOTE: Handles both 'id' and 'canonical_id' property names for compatibility
@@ -177,7 +192,7 @@ class LineageRepository:
             MATCH (root:Entity)
             WHERE root.id = $entity_id OR root.canonical_id = $entity_id
             MATCH path = (root){rel_pattern}(related:Entity)
-            WHERE 1=1 {rel_type_filter}
+            WHERE 1=1 {rel_type_filter} {confidence_filter}
             WITH DISTINCT path,
                  related,
                  length(path) as depth,
@@ -193,6 +208,8 @@ class LineageRepository:
                     source: coalesce(startNode(rel).canonical_id, startNode(rel).id),
                     target: coalesce(endNode(rel).canonical_id, endNode(rel).id),
                     type: type(rel),
+                    confidence: coalesce(rel.confidence, 1.0),
+                    last_verified: rel.last_verified,
                     properties: properties(rel)
                 }}] as rel_details
         """
@@ -250,11 +267,19 @@ class LineageRepository:
                     serialized_props = {
                         k: self._serialize_value(v) for k, v in rel_props.items()
                     } if rel_props else {}
+
+                    # Serialize last_verified timestamp
+                    last_verified = rel.get("last_verified")
+                    if last_verified is not None:
+                        last_verified = self._serialize_value(last_verified)
+
                     relationships_dict[rel_key] = RelationshipResponse(
                         source_id=rel["source"],
                         target_id=rel["target"],
                         relationship_type=rel["type"],
-                        properties=serialized_props
+                        confidence=rel.get("confidence", 1.0),
+                        last_verified=last_verified,
+                        properties=serialized_props,
                     )
 
         relationships = list(relationships_dict.values())

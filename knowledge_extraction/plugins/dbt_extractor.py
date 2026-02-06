@@ -64,6 +64,7 @@ from knowledge_extraction.core.exceptions import (
     ValidationException,
     ParsingException,
 )
+from knowledge_extraction.core.confidence import SourceConfidence, RelationshipConfidence
 from knowledge_extraction.utils.logging import get_logger
 
 
@@ -1827,7 +1828,7 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     properties={
                         "dependency_type": dep_resource_type,
                     },
-                    confidence=1.0,  # Explicit from manifest
+                    confidence=SourceConfidence.DBT_MANIFEST,
                 )
 
     def _extract_test_relationships(self) -> Iterator[ExtractedRelationship]:
@@ -1866,7 +1867,7 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     target_id=target_entity_id,
                     type=RelationshipType.TESTS,
                     properties={},
-                    confidence=1.0,
+                    confidence=RelationshipConfidence.STRUCTURAL,
                 )
 
                 # Model/Source HAS_TEST Test
@@ -1875,7 +1876,7 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     target_id=test_entity_id,
                     type=RelationshipType.HAS_TEST,
                     properties={},
-                    confidence=1.0,
+                    confidence=RelationshipConfidence.STRUCTURAL,
                 )
 
     def _extract_macro_usage(self) -> Iterator[ExtractedRelationship]:
@@ -1980,5 +1981,5 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                             "lineage_type": "column",
                             "transformation": node.get("raw_sql", "")[:500],  # Truncate
                         },
-                        confidence=0.95,  # High confidence from dbt metadata
+                        confidence=SourceConfidence.DBT_MANIFEST,
                     )

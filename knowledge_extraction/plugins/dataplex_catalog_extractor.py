@@ -66,6 +66,7 @@ from knowledge_extraction.core.aspect_parsers import (
 from knowledge_extraction.core.canonical_identifiers import (
     CanonicalIdentifierRegistry,
 )
+from knowledge_extraction.core.confidence import SourceConfidence, RelationshipConfidence
 from knowledge_extraction.utils.logging import get_logger
 from knowledge_extraction.utils.retry import with_retry
 from knowledge_extraction.utils.rate_limiter import MultiMethodRateLimiter
@@ -654,7 +655,7 @@ class DataplexCatalogExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     target_id=aspect_id,
                     type=RelationshipType.HAS_ASPECT,
                     properties={"aspect_key": aspect_key},
-                    confidence=1.0,
+                    confidence=RelationshipConfidence.STRUCTURAL,
                 )
             )
 
@@ -734,7 +735,7 @@ class DataplexCatalogExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                         target_id=column_id,
                         type=RelationshipType.HAS_COLUMN,
                         properties={"ordinal_position": properties["ordinal_position"]},
-                        confidence=1.0,
+                        confidence=RelationshipConfidence.STRUCTURAL,
                     )
                 )
 
@@ -808,7 +809,7 @@ class DataplexCatalogExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                         "canonical_id": canonical_id,
                         "source_system": entry.entry_source.system if hasattr(entry.entry_source, 'system') else None,
                     },
-                    confidence=1.0,  # Explicit from Dataplex metadata
+                    confidence=SourceConfidence.DATAPLEX_CATALOG,
                 )
             )
 
@@ -858,7 +859,7 @@ class DataplexCatalogExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     target_id=parent_id,
                     type=RelationshipType.PART_OF,
                     properties={"link_type": "parent"},
-                    confidence=1.0,
+                    confidence=RelationshipConfidence.STRUCTURAL,
                 )
             )
 
@@ -913,7 +914,7 @@ class DataplexCatalogExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                                     "lineage_type": "aspect",
                                     "aspect_key": aspect_key,
                                 },
-                                confidence=0.9,
+                                confidence=SourceConfidence.DATAPLEX_CATALOG,
                             )
                         )
 
@@ -1042,7 +1043,7 @@ class DataplexCatalogExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     target_id=entry_id,
                     type=RelationshipType.CONTAINS,
                     properties={},
-                    confidence=1.0,
+                    confidence=RelationshipConfidence.STRUCTURAL,
                 )
             )
 
