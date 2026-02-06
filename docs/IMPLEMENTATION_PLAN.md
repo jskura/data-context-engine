@@ -1,23 +1,43 @@
-# Knowledge Extraction Platform - Implementation Plan
+# Graph Context Engine - Implementation Plan
 
-**Last Updated**: 2026-01-15
-**Status**: Phase 17 & 19 Complete | Talk to My Data Operational
+**Last Updated**: 2026-02-06
+**Status**: Strategic Refocus | Graph Intelligence MVP
+**Audit Reference**: `docs/AUDIT.md`
 
 ---
 
 ## Executive Summary
 
-The Knowledge Extraction Platform is a modular, plugin-based system for extracting knowledge from multiple data sources, building a comprehensive knowledge graph, and providing rich APIs for exploration.
+The Graph Context Engine is a modular, plugin-based system for extracting knowledge from multiple data sources, building a **smart knowledge graph**, and providing rich APIs for graph exploration. The graph itself is the core product -- use cases like NL2SQL, Chat, and SQL Assistant are example consumers.
+
+### Strategic Refocus (2026-02-06)
+
+A codebase audit revealed that development drifted toward use-case applications (NL2SQL, Chat, demos) before the core graph intelligence was complete. The graph infrastructure (extraction, storage, traversal, resolution, discovery) is production-quality, but the **intelligence layer** that makes the graph smart is missing: confidence scoring, tag propagation, dense graph construction, personalization, and usage-based learning.
+
+**Correction**: Freeze use-case development. Build the graph intelligence layer. See `docs/AUDIT.md` for full findings.
 
 ### Current State
 
 | Component | Status | Notes |
 |-----------|--------|-------|
-| Core Platform (Phases 1-14) | ✅ Complete | 6 extractors, Neo4j storage, REST API, Browser UI |
-| NL2SQL Pipeline (Phase 16) | ✅ Complete | 5-stage pipeline, confidence scoring, Gemini integration |
-| Talk to My Data (Phase 17) | ✅ Complete | Conversational interface, memory, learning, collaboration |
-| Extractors Security | ⚠️ Needs Work | Phase 18 planned for security fixes |
-| Talk to My Data Model | ✅ Complete | Phase 19 complete - Metadata exploration operational |
+| Core Platform (Phases 1-14) | ✅ Complete | 6 extractors, Neo4j storage, REST API, 13 routers |
+| NL2SQL Pipeline (Phase 16) | ✅ Complete | 5-stage pipeline, Gemini integration |
+| Talk to My Data (Phase 17) | ✅ Complete | Conversational interface (USE CASE - frozen) |
+| Talk to My Data Model (Phase 19) | ✅ Complete | Metadata exploration (USE CASE - frozen) |
+| Extractors Security (Phase 18) | ⚠️ Planned | Security fixes needed |
+| **Graph Intelligence (Phase 21)** | **🔴 NOT STARTED** | **Core value proposition - TOP PRIORITY** |
+
+### Graph Health Snapshot
+
+| Metric | Current | MVP Target | Notes |
+|--------|---------|------------|-------|
+| Entities | 1,158 | 1,000+ | Met |
+| Relationships | 191 | 5,000+ | 0.16 edges/node vs 5+ target |
+| SAME_AS links | 0 | 200+ | Entity resolution not running |
+| SIMILAR_TO links | 0 | 500+ | Relationship discovery not running |
+| USED_WITH links | 0 | 100+ | No usage data ingested |
+| Confidence scores | 0% | 100% | Not implemented |
+| Tag propagation rules | 0 | 5+ | Not implemented |
 
 ### Quick Start
 
@@ -28,13 +48,13 @@ cp .env.example .env && docker-compose up -d
 # 2. Run extraction
 knowledge-extract run --all
 
-# 3. Launch Browser UI
-python demo/demo/browser/serve.py  # Opens http://localhost:3000
+# 3. Launch Graph API
+python -m knowledge_extraction.api.main  # http://localhost:8000
 
-# 4. Try NL2SQL
-curl -X POST http://localhost:8001/api/v1/nl2sql/pipeline \
-  -H "Content-Type: application/json" \
-  -d '{"question": "Top customers by revenue"}'
+# 4. Explore the graph
+curl http://localhost:8000/api/v1/statistics/graph
+curl http://localhost:8000/api/v1/layers/overview
+curl "http://localhost:8000/api/v1/search/?q=customers"
 ```
 
 ---
@@ -77,113 +97,515 @@ curl -X POST http://localhost:8001/api/v1/nl2sql/pipeline \
 
 ---
 
-## Remaining Phases
+## Active Development: Graph Intelligence MVP
 
-### Phase 15: Graph Analytics & Optimization (Optional)
-
-**Status**: Partially started, lower priority
-**Effort**: ~40 hours
-
-Advanced graph features:
-- [ ] Graph centrality metrics (identify key tables)
-- [ ] Community detection (table clusters)
-- [ ] Path analysis optimization
-- [ ] Caching and performance tuning
+> **Strategic priority as of 2026-02-06**: All development focuses on the graph intelligence layer.
+> Use-case applications (NL2SQL, Chat, SQL Assistant) are frozen -- bug fixes only.
+> See `docs/AUDIT.md` for the full audit that motivated this refocus.
 
 ---
 
-### Phase 17: Talk to My Data - Conversational Interface ✅
+### Phase 21: Graph Intelligence Layer 🔴 TOP PRIORITY
 
-**Status**: Complete
-**Priority**: High (flagship feature)
-**Effort**: 80-100 hours (5 sub-phases)
-**Reference**: `docs/tdd/TALK_TO_MY_DATA_TDD.md`
+**Status**: Not started
+**Priority**: CRITICAL -- this is the core value proposition
+**Effort**: ~160-200 hours (8 sub-phases)
+**Goal**: Transform the graph from a structured metadata catalog into a smart context engine
 
-#### Requirements Interview Completed (2026-01-15)
+#### Why This Matters
 
-| Decision | Choice |
-|----------|--------|
-| Uncertainty | Ask clarifying question first (don't show uncertain answers) |
-| User vs Org conflict | User preference wins |
-| Failure mode | Admit failure directly ("I can't because X") |
-| Proactivity | End of response only (never interrupt) |
-| Learning scope | Learn for similar roles |
-| SQL visibility | Always visible (trust/debugging) |
-| Memory | Full history (resume any conversation) |
-| Collaboration | Fork and continue |
-| Boundaries | No write operations (read-only safe) |
-| Latency | Stream partial results |
-| Response format | Text-first (charts only when essential) |
-| Vague questions | Role-based defaults |
-| Voice | Text + voice input, text output |
-| LLM | Google Gemini |
+The graph today has 1,158 entities and 191 relationships (0.16 edges/node). It stores metadata but doesn't reason about it. The features below are what differentiate a **smart graph context engine** from a basic catalog:
 
-#### Implementation Phases
+- Confidence scoring makes every API response actionable
+- Tag propagation automates governance at scale
+- Dense graph construction enables multi-path discovery
+- Personalization makes context role-aware
+- Usage-based learning creates a network effect
 
-| Phase | Focus | Hours | Status |
-|-------|-------|-------|--------|
-| 17.1 | Foundation - Chat UI + NL2SQL | 20h | ✅ Complete |
-| 17.2 | Conversation Memory + Context | 25h | ✅ Complete |
-| 17.3 | Learning & Personalization | 20h | ✅ Complete |
-| 17.4 | Collaboration & Voice | 15h | ✅ Complete |
-| 17.5 | Polish & Integration | 10h | ✅ Complete |
+#### Dependency Chain
 
-**Phase 17.1 Deliverables:**
-- Chat module (`nl2sql_service/chat/`)
-- REST + WebSocket API endpoints
-- Chat UI (`browser/chat.html`)
-- 33 tests passing
-- Neo4j persistence for conversations
+```
+21.1 (Confidence) ───→ 21.2 (Resolution Activation) ───→ 21.4 (Dense Graph)
+                                    │                           │
+                                    └───→ 21.3 (Tag Propagation)│
+                                                                │
+21.5 (Personalization) ───→ 21.6 (Usage Learning) ◄────────────┘
+                                    │
+                                    └───→ 21.7 (Graph Metrics)
+                                                │
+                                                └───→ 21.8 (API Enrichment)
+```
 
-**Phase 17.2 Deliverables:**
-- 3-layer memory architecture (Session, User, Organization)
-- Implicit filter carry-over between messages
-- Temporal context detection (this quarter, last month, etc.)
-- Role-based defaults (sales, finance, marketing, etc.)
-- Term preference learning from clarifications
-- Conversation summarization for long contexts
-- 60 new tests (28 memory + 32 context)
+---
 
-**Phase 17.3 Deliverables:**
-- LearningManager (`nl2sql_service/chat/learning.py`)
-- Role-based learning (corrections apply to similar roles)
-- Token budget tracking with soft warnings
-- Feedback integration (thumbs up/down)
-- Personalized defaults from learning history
+#### Phase 21.1: Confidence Scoring Infrastructure
 
-**Phase 17.4 Deliverables:**
-- CollaborationManager (`nl2sql_service/chat/collaboration.py`)
-- ShareLink system with secure tokens and expiration
-- Fork conversation feature
-- Voice input via Web Speech API
-- Share/Fork buttons in Chat UI
+**Status**: Not started
+**Effort**: ~16 hours
+**Blocks**: 21.2, 21.3, 21.8
+**Location**: `knowledge_extraction/core/`, `knowledge_extraction/storage/`, `knowledge_extraction/api/`
 
-**Phase 17.5 Deliverables:**
-- Feedback buttons in UI (thumbs up/down)
-- Error handling with honest failure messages
-- WebSocket reconnection logic
-- Code cleanup via code-simplifier (role_defaults.py consolidation)
+**Objective**: Every relationship, search result, and path recommendation carries a confidence score (0.0-1.0).
 
-#### Design Principles
+**Tasks**:
 
-1. **Honesty over polish**: Admit uncertainty, show SQL, cite sources
-2. **User sovereignty**: Personal preferences win, full history retained
-3. **Non-intrusive intelligence**: Insights after answers, never interrupt
-4. **Role-aware defaults**: Adapt without asking
-5. **Collaborative**: Fork conversations, learn across similar roles
-6. **Read-only safety**: Never modify data
+- [ ] **21.1.1**: Add `confidence` property to all relationship creation in Neo4j adapter
+  - Update `create_relationship()` and `batch_create_relationships()` to persist confidence
+  - Default confidence: 1.0 for explicit (e.g., HAS_COLUMN), 0.8 for inferred (e.g., SIMILAR_TO)
+  - File: `knowledge_extraction/storage/neo4j_adapter.py`
+
+- [ ] **21.1.2**: Populate confidence during extraction (plugin-level)
+  - Each plugin sets confidence based on source reliability:
+    - BigQuery schema introspection: 0.99 (authoritative)
+    - dbt manifest lineage: 0.95 (declared, may be stale)
+    - Dataplex catalog tags: 0.90 (curated)
+    - Dataplex lineage API: 0.85 (inferred by GCP)
+    - Relationship discovery (SIMILAR_TO): 0.5-0.9 (algorithm score)
+  - Files: `knowledge_extraction/plugins/*.py`
+
+- [ ] **21.1.3**: Return confidence in API responses
+  - Add `confidence` field to relationship objects in entity, lineage, search, and path responses
+  - Add `min_confidence` query parameter to filter low-confidence results
+  - Add `sort_by=confidence` option to search and path endpoints
+  - Files: `knowledge_extraction/api/routers/*.py`, `knowledge_extraction/api/models/*.py`
+
+- [ ] **21.1.4**: Confidence decay over time
+  - Relationships lose confidence as `last_verified` ages (configurable decay rate)
+  - Stale relationships (>30 days unverified) flagged in API responses
+  - File: new `knowledge_extraction/core/confidence.py`
+
+- [ ] **21.1.5**: Tests for confidence scoring
+  - Unit tests for confidence assignment, decay, filtering
+  - Integration tests for confidence in API responses
+  - File: `tests/unit/test_confidence_scoring.py`
+
+**Success criteria**:
+- [ ] 100% of relationships in Neo4j have a `confidence` property
+- [ ] All API responses include confidence scores
+- [ ] `min_confidence` filter works on all relevant endpoints
+- [ ] Confidence decay reduces scores for stale relationships
+
+---
+
+#### Phase 21.2: Entity Resolution Activation & Cross-System Links
+
+**Status**: Not started (addresses Known Gaps 1 and 3)
+**Effort**: ~20 hours
+**Depends on**: 21.1
+**Blocks**: 21.3, 21.4
+**Location**: `knowledge_extraction/resolution/`, `knowledge_extraction/discovery/`
+
+**Objective**: Connect the fragmented graph. BigQuery tables, dbt models, and Dataplex entries that represent the same entity get linked. Relationship discovery runs to find implicit connections.
+
+**Tasks**:
+
+- [ ] **21.2.1**: Fix BigQuery↔dbt entity resolution rules
+  - Add resolution rule: BigQuery `project.dataset.table` matches dbt source `database.schema.identifier`
+  - Handle case normalization, prefix stripping
+  - Create SAME_AS relationships with confidence 0.95+
+  - File: `knowledge_extraction/resolution/rules/bigquery_dbt.py` (extend existing)
+
+- [ ] **21.2.2**: Fix BigQuery↔Dataplex entity resolution rules
+  - Match BigQuery table FQN to Dataplex entry linked resource
+  - Create SAME_AS relationships with confidence 0.90+
+  - File: `knowledge_extraction/resolution/rules/bigquery_dataplex.py` (extend existing)
+
+- [ ] **21.2.3**: Run entity resolution on existing graph
+  - Create CLI command or API endpoint to trigger resolution
+  - Add `--dry-run` flag to preview matches
+  - Log all created SAME_AS links with confidence scores
+  - File: `knowledge_extraction/cli.py` (add `resolve` subcommand)
+
+- [ ] **21.2.4**: Run relationship discovery on existing graph
+  - Execute structural similarity strategy (column overlap → SIMILAR_TO)
+  - Execute pattern matching strategy (naming conventions → FOLLOWS_PATTERN)
+  - All discovered relationships include confidence scores (from 21.1)
+  - File: `knowledge_extraction/cli.py` (add `discover` subcommand)
+
+- [ ] **21.2.5**: Graph density measurement
+  - Add `edges_per_node` metric to statistics endpoint
+  - Add `relationship_type_distribution` to statistics
+  - Track density changes over time
+  - File: `knowledge_extraction/api/services/statistics_service.py`
+
+- [ ] **21.2.6**: Tests and validation
+  - Verify SAME_AS links created between known matching entities
+  - Verify SIMILAR_TO discovered between structurally similar entities
+  - Verify edges_per_node increases after resolution + discovery
+  - Files: `tests/e2e/test_resolution_activation.py`, `tests/unit/test_resolution_rules.py`
+
+**Success criteria**:
+- [ ] SAME_AS links connect BigQuery↔dbt and BigQuery↔Dataplex entities
+- [ ] SIMILAR_TO relationships discovered from column overlap
+- [ ] Edges per node increases from 0.16 to 2+
+- [ ] Statistics endpoint reports density metrics
+- [ ] Dry-run mode previews all changes before committing
+
+---
+
+#### Phase 21.3: Tag Propagation Engine
+
+**Status**: Not started
+**Effort**: ~30 hours
+**Depends on**: 21.2
+**Location**: New `knowledge_extraction/tags/`
+
+**Objective**: Implement transformation-aware tag inheritance. When data flows through the lineage graph, tags propagate according to rules specific to the transformation type.
+
+**Tasks**:
+
+- [ ] **21.3.1**: Define tag propagation model
+  - Tag types: SECURITY (PII, GDPR, SOX), QUALITY (VALIDATED, STALE), DOMAIN (FINANCE, SALES), SENSITIVITY (PUBLIC, INTERNAL, RESTRICTED)
+  - Propagation modes: INHERIT, TRANSFORM, REMOVE, MOST_RESTRICTIVE
+  - File: new `knowledge_extraction/tags/models.py`
+
+- [ ] **21.3.2**: Implement propagation rules engine
+  - Rule interface: `(source_tags, transformation_type) → target_tags`
+  - Built-in rules:
+    - **EXACT_COPY**: Inherit 100% of all tags
+    - **HASH/ENCRYPT**: PII → PII_ANONYMIZED, GDPR → GDPR_PROCESSED
+    - **AGGREGATE**: PII → removed (individual identity lost), FINANCIAL → FINANCIAL_SUMMARY
+    - **FILTER**: COMPLETE → PARTIAL, quality tags preserved
+    - **JOIN**: Security tags = most restrictive wins, domain tags = union of all
+  - Configurable rule registry (add custom rules without code changes)
+  - File: new `knowledge_extraction/tags/rules.py`
+
+- [ ] **21.3.3**: Implement propagation executor
+  - Walk lineage edges (DERIVES_FROM, DEPENDS_ON, SOURCES_FROM)
+  - Apply rules at each edge based on transformation type
+  - Handle cycles (detect and break)
+  - Batch processing for full graph propagation
+  - Incremental mode for single-entity propagation
+  - File: new `knowledge_extraction/tags/propagation.py`
+
+- [ ] **21.3.4**: Store tags in Neo4j
+  - Tag nodes with properties: name, category, confidence, source (manual/propagated)
+  - HAS_TAG relationships with properties: propagation_path, rule_applied, confidence
+  - Index on tag name for fast lookup
+  - File: update `knowledge_extraction/storage/neo4j_adapter.py`
+
+- [ ] **21.3.5**: Tag query API
+  - `GET /api/v1/tags/{entity_id}` -- tags on an entity
+  - `GET /api/v1/tags/{entity_id}/propagation` -- how tags were inherited
+  - `GET /api/v1/tags/search?tag=PII` -- entities with a given tag
+  - `POST /api/v1/tags/{entity_id}` -- manually apply tag
+  - `GET /api/v1/tags/audit` -- propagation audit trail
+  - File: new `knowledge_extraction/api/routers/tags.py`
+
+- [ ] **21.3.6**: Tests
+  - Unit tests for each propagation rule
+  - Integration tests for full lineage propagation
+  - Edge cases: cycles, missing transformation type, conflicting rules
+  - File: `tests/unit/test_tag_propagation.py`, `tests/integration/test_tag_propagation.py`
+
+**Success criteria**:
+- [ ] 5 core propagation rules working (copy, hash, aggregate, filter, join)
+- [ ] Tags propagate automatically along lineage edges
+- [ ] API exposes tag queries and audit trails
+- [ ] Propagation is incremental (single-entity update in <1s)
+- [ ] Rule registry supports custom rules via configuration
+
+---
+
+#### Phase 21.4: Dense Graph Construction
+
+**Status**: Not started
+**Effort**: ~25 hours
+**Depends on**: 21.2
+**Location**: `knowledge_extraction/discovery/`, `knowledge_extraction/learning/`
+
+**Objective**: Increase graph density from 0.16 edges/node toward 5+ through usage-based and statistical relationship discovery.
+
+**Tasks**:
+
+- [ ] **21.4.1**: Usage event ingestion pipeline
+  - Define usage event schema: `{user_id, query, tables_accessed, timestamp, duration, success}`
+  - Ingest from BigQuery INFORMATION_SCHEMA.JOBS (if available)
+  - Ingest from API query logs (track what context was assembled)
+  - Store as USAGE_EVENT nodes in Neo4j
+  - File: new `knowledge_extraction/usage/ingestion.py`
+
+- [ ] **21.4.2**: Co-occurrence relationship creation
+  - Tables queried together in the same SQL → USED_WITH relationship
+  - Confidence = frequency * recency_weight
+  - Minimum threshold: 3 co-occurrences before creating edge
+  - Time decay: recent co-occurrences weighted higher
+  - File: update `knowledge_extraction/discovery/strategies/co_occurrence.py`
+
+- [ ] **21.4.3**: Substitution pattern detection
+  - When users consistently pick table A over table B for similar queries → PREFERRED_OVER
+  - When users switch from table A to table B → SUPERSEDES
+  - Requires usage history analysis
+  - File: new `knowledge_extraction/discovery/strategies/substitution.py`
+
+- [ ] **21.4.4**: Column-level semantic similarity
+  - Columns with similar names across tables → SEMANTICALLY_SIMILAR
+  - Use embedding similarity (existing `embeddings/` module)
+  - Threshold: 0.85 cosine similarity
+  - File: update `knowledge_extraction/discovery/strategies/structural_similarity.py`
+
+- [ ] **21.4.5**: Periodic enrichment job
+  - CLI command: `knowledge-extract enrich` -- runs all discovery strategies
+  - Configurable schedule (daily recommended)
+  - Reports: new relationships discovered, graph density delta
+  - File: `knowledge_extraction/cli.py` (add `enrich` subcommand)
+
+- [ ] **21.4.6**: Graph density monitoring
+  - Dashboard endpoint: edges/node histogram, density by layer, density over time
+  - Alert when density drops (entity added without relationships)
+  - File: update `knowledge_extraction/api/services/statistics_service.py`
+
+- [ ] **21.4.7**: Tests
+  - Unit tests for co-occurrence calculation
+  - Integration tests for end-to-end enrichment
+  - Performance tests for enrichment on 1000+ entity graph
+  - Files: `tests/unit/test_dense_graph.py`, `tests/e2e/test_enrichment.py`
+
+**Success criteria**:
+- [ ] Usage events can be ingested from BigQuery or API logs
+- [ ] USED_WITH relationships created from co-occurrence patterns
+- [ ] Graph density measurably increases after enrichment
+- [ ] Enrichment job runs in <60s on a 1,000 entity graph
+- [ ] Density monitoring available via API
+
+---
+
+#### Phase 21.5: Personalization Engine
+
+**Status**: Not started
+**Effort**: ~25 hours
+**Depends on**: 21.1
+**Location**: `knowledge_extraction/context/`, `knowledge_extraction/api/`
+
+**Objective**: The same query returns different graph context depending on who is asking. The API already accepts `user_role` and `user_id` parameters but ignores them. Wire them up.
+
+**Tasks**:
+
+- [ ] **21.5.1**: User context model
+  - Define user profile: `{user_id, role, department, preferences, query_history}`
+  - Store in Neo4j as USER nodes with QUERIES relationship to entities
+  - Role taxonomy: Sales, Marketing, Finance, Engineering, Data, Executive
+  - File: new `knowledge_extraction/personalization/models.py`
+
+- [ ] **21.5.2**: Role-based entity prioritization
+  - Each entity gets a role relevance score based on:
+    - Entity name patterns (fct_revenue → Finance, dim_campaign → Marketing)
+    - Department ownership tags
+    - Historical access patterns per role
+  - Search and traversal results sorted by role relevance
+  - File: new `knowledge_extraction/personalization/role_scorer.py`
+
+- [ ] **21.5.3**: Wire personalization into context assembly
+  - `ContextGenerator` uses user profile to:
+    - Prioritize entities relevant to user's role
+    - Apply role-specific default filters
+    - Include role-specific semantic mappings (e.g., "revenue" means different things)
+  - File: update `knowledge_extraction/context/generator.py`
+
+- [ ] **21.5.4**: Wire personalization into API endpoints
+  - `user_role` parameter on `/search`, `/context/generate`, `/fast/*`, `/deep/*`
+  - Results re-ranked by role relevance
+  - Response includes `personalization_applied: true` flag
+  - Files: update relevant routers in `knowledge_extraction/api/routers/`
+
+- [ ] **21.5.5**: User preference storage
+  - Track per-user: preferred tables, preferred join paths, term disambiguation choices
+  - Persist in Neo4j via USER→PREFERS→Entity relationships
+  - File: new `knowledge_extraction/personalization/preferences.py`
+
+- [ ] **21.5.6**: Tests
+  - Same query returns different top results for different roles
+  - Role-based filtering reduces noise (Marketing user doesn't see SOX tables)
+  - User preferences persist and influence results
+  - Files: `tests/unit/test_personalization.py`, `tests/e2e/test_role_context.py`
+
+**Success criteria**:
+- [ ] Same search query returns different top-5 results for Sales vs Finance roles
+- [ ] Context generation includes role-appropriate entities first
+- [ ] User preferences persist and influence future queries
+- [ ] 4 roles supported: Sales, Marketing, Finance, Engineering
+
+---
+
+#### Phase 21.6: Usage-Based Learning Loop
+
+**Status**: Not started
+**Effort**: ~20 hours
+**Depends on**: 21.4, 21.5
+**Location**: `knowledge_extraction/learning/`
+
+**Objective**: Close the feedback loop. Every interaction with the graph makes it smarter. Query patterns, user corrections, and feedback flow back into the graph as updated confidence scores and new relationships.
+
+**Tasks**:
+
+- [ ] **21.6.1**: Feedback capture API
+  - `POST /api/v1/feedback` -- record user feedback on results
+  - Feedback types: result_helpful, result_wrong, missing_result, wrong_confidence
+  - Store as FEEDBACK nodes linked to the query and entities
+  - File: new `knowledge_extraction/api/routers/feedback.py`
+
+- [ ] **21.6.2**: Confidence adjustment from feedback
+  - Positive feedback on a relationship → increase confidence by 0.05 (cap at 0.99)
+  - Negative feedback → decrease confidence by 0.1 (floor at 0.1)
+  - Democratic weighting: multiple users confirming has more weight
+  - File: new `knowledge_extraction/learning/confidence_adjuster.py`
+
+- [ ] **21.6.3**: Relationship creation from patterns
+  - If users consistently query A then B → create FOLLOWED_BY relationship
+  - If users always add the same filter → create IMPLICIT_FILTER relationship
+  - Minimum threshold: 5 occurrences across 2+ users before creating edge
+  - File: new `knowledge_extraction/learning/pattern_detector.py`
+
+- [ ] **21.6.4**: Learning metrics
+  - Track: relationships created from learning, confidence adjustments made, patterns detected
+  - Endpoint: `GET /api/v1/learning/stats`
+  - File: update `knowledge_extraction/api/services/statistics_service.py`
+
+- [ ] **21.6.5**: Tests
+  - Feedback increases/decreases confidence correctly
+  - New relationships created from repeated patterns
+  - Learning doesn't create spam edges (threshold enforcement)
+  - File: `tests/unit/test_learning_loop.py`
+
+**Success criteria**:
+- [ ] Feedback API captures and persists user signals
+- [ ] Confidence scores adjust based on feedback (positive and negative)
+- [ ] New relationships created from usage patterns (min 5 occurrences)
+- [ ] Learning stats available via API
+
+---
+
+#### Phase 21.7: Graph Health & Density Metrics
+
+**Status**: Not started
+**Effort**: ~12 hours
+**Depends on**: 21.4
+**Location**: `knowledge_extraction/api/`
+
+**Objective**: Comprehensive observability for graph health. Know exactly how dense, fresh, and well-connected the graph is.
+
+**Tasks**:
+
+- [ ] **21.7.1**: Graph health dashboard endpoint
+  - `GET /api/v1/graph/health` returns:
+    - Total entities, relationships, edges_per_node
+    - Relationship type distribution
+    - Layer connectivity (% of entities with cross-layer edges)
+    - Orphan entities (0 relationships)
+    - Stale entities (not updated in 30+ days)
+    - Confidence distribution (histogram)
+    - Tag coverage (% of entities with tags)
+  - File: new `knowledge_extraction/api/routers/graph_health.py`
+
+- [ ] **21.7.2**: Density trend tracking
+  - Store daily snapshots of key metrics in Neo4j
+  - `GET /api/v1/graph/health/trends?days=30` returns density over time
+  - Detect regressions (density decreased after extraction)
+  - File: new `knowledge_extraction/metrics/density_tracker.py`
+
+- [ ] **21.7.3**: Graph quality score
+  - Composite score (0-100) based on:
+    - Edge density (weight: 25%)
+    - Confidence coverage (weight: 25%)
+    - Cross-layer connectivity (weight: 20%)
+    - Tag coverage (weight: 15%)
+    - Freshness (weight: 15%)
+  - File: new `knowledge_extraction/metrics/quality_score.py`
+
+- [ ] **21.7.4**: Tests
+  - Health endpoint returns complete metrics
+  - Quality score calculation is correct
+  - Trend tracking captures daily snapshots
+  - File: `tests/unit/test_graph_health.py`
+
+**Success criteria**:
+- [ ] Single endpoint provides full graph health picture
+- [ ] Density trends tracked over time
+- [ ] Quality score provides actionable composite metric
+- [ ] Orphan entities identified and reported
+
+---
+
+#### Phase 21.8: API Enrichment & Polish
+
+**Status**: Not started
+**Effort**: ~15 hours
+**Depends on**: 21.1, 21.3, 21.5
+**Location**: `knowledge_extraction/api/`
+
+**Objective**: Ensure all graph intelligence features are properly exposed through the API. Fill gaps identified in the audit.
+
+**Tasks**:
+
+- [ ] **21.8.1**: Confidence in all responses
+  - Verify every API endpoint that returns relationships includes `confidence`
+  - Add `confidence` to search result ranking
+  - Add `confidence_range` filter parameter
+  - Files: all routers in `knowledge_extraction/api/routers/`
+
+- [ ] **21.8.2**: Graph pattern matching API
+  - `POST /api/v1/patterns/match` -- find subgraph patterns
+  - Example: "Find all tables that have PII tags and are joined to untagged tables"
+  - Pattern DSL: entity type filters, relationship type filters, property conditions
+  - File: new `knowledge_extraction/api/routers/patterns.py`
+
+- [ ] **21.8.3**: Impact analysis endpoint
+  - `GET /api/v1/impact/{entity_id}` -- what downstream entities are affected
+  - Include tag propagation impact (tag changes cascade)
+  - Include confidence impact (low-confidence upstream affects downstream)
+  - File: new `knowledge_extraction/api/routers/impact.py`
+
+- [ ] **21.8.4**: Export formats
+  - `GET /api/v1/export/cytoscape` -- graph in Cytoscape.js format
+  - `GET /api/v1/export/graphml` -- GraphML format
+  - `GET /api/v1/export/d3` -- D3.js force graph format
+  - File: new `knowledge_extraction/api/routers/export.py`
+
+- [ ] **21.8.5**: API documentation
+  - OpenAPI schema is auto-generated by FastAPI
+  - Add detailed descriptions and examples for all new endpoints
+  - Update `docs/architecture/graph_exploration_api.md` to match implementation
+  - Files: all new routers (docstrings and response_model examples)
+
+- [ ] **21.8.6**: Tests
+  - Integration tests for pattern matching
+  - Integration tests for impact analysis
+  - Export format validation
+  - File: `tests/integration/test_api_enrichment.py`
+
+**Success criteria**:
+- [ ] All API responses include confidence where relevant
+- [ ] Pattern matching API supports basic subgraph queries
+- [ ] Impact analysis traces downstream effects
+- [ ] 3 export formats supported (Cytoscape, GraphML, D3)
+
+---
+
+#### Phase 21 Summary
+
+| Sub-Phase | Focus | Hours | Depends On | Priority |
+|-----------|-------|-------|------------|----------|
+| 21.1 | Confidence Scoring | 16h | -- | P0 (start here) |
+| 21.2 | Entity Resolution + Discovery | 20h | 21.1 | P0 |
+| 21.3 | Tag Propagation | 30h | 21.2 | P1 |
+| 21.4 | Dense Graph Construction | 25h | 21.2 | P1 |
+| 21.5 | Personalization Engine | 25h | 21.1 | P1 |
+| 21.6 | Usage-Based Learning | 20h | 21.4, 21.5 | P2 |
+| 21.7 | Graph Health Metrics | 12h | 21.4 | P2 |
+| 21.8 | API Enrichment | 15h | 21.1, 21.3, 21.5 | P2 |
+| **Total** | | **~163h** | | |
 
 ---
 
 ### Phase 18: Security & Quality Improvements
 
 **Status**: Specification complete, ready for implementation
-**Priority**: HIGH (blocks production deployment)
+**Priority**: HIGH (blocks production deployment, can run parallel to Phase 21)
 **Effort**: 95-120 hours (12-15 days)
 **Reference**: `docs/REMEDIATION_PLAN.md`
 
 #### Context
-Security audit identified 6 CRITICAL vulnerabilities and test coverage gaps in BigQuery, dbt, and Dataform extractors.
+Security audit identified 6 CRITICAL vulnerabilities and test coverage gaps in BigQuery, dbt, and Dataform extractors. This phase can proceed in parallel with Phase 21 as it touches different code paths (extractors vs. graph intelligence).
 
 #### Sub-Phase 18.1: CRITICAL Security Fixes (Days 1-3, 24 hours)
 
@@ -231,426 +653,67 @@ Security audit identified 6 CRITICAL vulnerabilities and test coverage gaps in B
 
 #### Success Criteria
 
-**Phase 1 (CRITICAL)**:
 - [ ] All 6 CRITICAL security issues fixed
 - [ ] 20+ security tests passing
-- [ ] No high-severity vulnerabilities (bandit verified)
-- [ ] Security documentation updated
-
-**Phase 2 (HIGH)**:
 - [ ] Test coverage >80% for all extractors
-- [ ] Integration tests passing
-- [ ] Performance tests meet TDD targets
-- [ ] Missing TDD features implemented
-
-**Phase 3 (MEDIUM)**:
-- [ ] Code quality score >85%
-- [ ] mypy strict mode passing
-- [ ] Observability features working
+- [ ] No high-severity vulnerabilities (bandit verified)
 
 ---
 
-### Phase 19: Talk to My Data Model - Metadata Exploration
+## Frozen Phases (Use Cases -- Maintenance Only)
 
-**Status**: ✅ Complete - All 5 Sub-Phases Delivered
-**Priority**: Medium (complements Phase 17)
-**Effort**: 50-70 hours (5 sub-phases)
-**Reference**: `docs/tdd/TALK_TO_MY_DATA_MODEL_TDD.md`
-**Origin**: Promoted from Task 15.8 in `docs/DEMO_ISSUES.md`
+> These phases are complete and frozen. They receive bug fixes and security patches only.
+> They will automatically benefit from graph intelligence improvements (Phase 21).
 
-#### Purpose
+### Phase 16: NL2SQL Pipeline ✅ FROZEN
 
-Conversational interface for exploring the **data model itself** (metadata, schemas, relationships, lineage) - distinct from Phase 17 which queries **actual data**.
+Use case built on the graph. 5-stage pipeline: parse → traverse → context → generate → validate. Coupled to graph via HTTP API only (clean boundary). See `docs/IMPLEMENTATION_ARCHIVE.md` for details.
 
-#### Key Differentiator
+### Phase 17: Talk to My Data ✅ FROZEN
 
-| Feature | Phase 17: Talk to My Data | Phase 19: Talk to My Data Model |
-|---------|---------------------------|----------------------------------|
-| **Purpose** | Query actual data | Explore metadata/schema |
-| **Output** | SQL + results | Explanations + visualizations |
-| **Example** | "Top customers by revenue?" | "What tables contain customer data?" |
-| **Complexity** | High (SQL generation) | Medium (graph traversal) |
+Conversational interface for querying actual data. 5 sub-phases complete. See `docs/tdd/TALK_TO_MY_DATA_TDD.md`.
 
-#### Use Cases
+### Phase 19: Talk to My Data Model ✅ FROZEN
 
-1. **Schema Discovery**
-   - "What tables contain customer data?"
-   - "What columns track revenue?"
-   - "Show me all fact tables in the analytics dataset"
+Conversational interface for exploring metadata/schema. 5 sub-phases complete. See `docs/tdd/TALK_TO_MY_DATA_MODEL_TDD.md`.
 
-2. **Lineage Exploration**
-   - "How does fct_orders get populated?"
-   - "What upstream sources feed into this dashboard?"
-   - "Show me the data flow from raw to analytics"
+### Phase 20: Context Showcase Demo -- DEFERRED
 
-3. **Relationship Understanding**
-   - "What joins to dim_customers?"
-   - "How are orders and products related?"
-   - "What tables share the same grain?"
-
-4. **Business Term Clarification**
-   - "What does 'active customer' mean in our data?"
-   - "Where is 'revenue' calculated?"
-   - "What's the difference between gross and net revenue?"
-
-5. **Impact Analysis**
-   - "What would break if I change this column?"
-   - "What dashboards use this table?"
-   - "Who owns this data?"
-
-#### Requirements Interview Completed (2026-01-15)
-
-| Decision | Choice |
-|----------|--------|
-| Handoff to Phase 17 | Explicit prompt before switching |
-| Stale metadata | Admit gaps + show confidence scores |
-| Lineage depth | Full path to source |
-| Visualizations | AUTO for all graph types |
-| History sharing | Unified with Phase 17 |
-| Memory | Full context across conversation |
-| Feedback | Learn from corrections |
-
-#### Technical Approach
-
-- **No SQL generation** - Pure graph traversal and explanation
-- **AUTO graph visualization** - Always render graphs with vis.js
-- **Full lineage by default** - Trace to source, max 10 hops
-- **Citations always** - Every fact cites source (dbt), (glossary)
-- **Unified with Phase 17** - Shared conversation history, embedded panel
-
-#### Implementation Phases
-
-| Phase | Focus | Hours | Status |
-|-------|-------|-------|--------|
-| 19.1 | Foundation - Parser, traverser, service, API | 15h | ✅ Complete |
-| 19.2 | Lineage & Visualization - Full DAG, cycles, vis.js | 15h | ✅ Complete |
-| 19.3 | Advanced Queries - Comparison, negation, stats | 10h | ✅ Complete |
-| 19.4 | Memory & Learning - Context, feedback, popular Qs | 15h | ✅ Complete |
-| 19.5 | Polish & Integration - Handoff, streaming, onboarding | 10h | ✅ Complete |
-
-#### Phase 19.1 Completed (2026-01-15)
-
-- ✅ `nl2sql_service/model/models.py` - Data models (ModelIntent, ParsedIntent, GraphResult, etc.)
-- ✅ `nl2sql_service/model/parser.py` - Question parser with intent patterns
-- ✅ `nl2sql_service/model/traverser.py` - Graph traverser (async Neo4j queries)
-- ✅ `nl2sql_service/model/formatter.py` - Response formatter (concise bullets, citations)
-- ✅ `nl2sql_service/model/service.py` - ModelChatService orchestration
-- ✅ `nl2sql_service/model/__init__.py` - Module exports
-- ✅ `nl2sql_service/api/routers/model_chat.py` - REST/WebSocket endpoints
-- ✅ Tests in `nl2sql_service/tests/model/` - 85 tests passing
-
-#### Phase 19.2-19.5 Completed (2026-01-15)
-
-**Phase 19.2 - Lineage & Visualization (Cytoscape.js Upgrade):**
-- ✅ TDD: `docs/tdd/PHASE_19_2_LINEAGE_VISUALIZATION_TDD.md`
-- ✅ Backend: `nl2sql_service/model/visualizer.py` - Pre-computed styles for Cytoscape.js
-  - `LineageVisualizer` class with node type inference and clustering
-  - `format_lineage_for_visualization()` helper for JSON serialization
-  - Path cache pre-computation for O(1) highlight lookup
-  - Cycle detection and disconnected component counting
-- ✅ Frontend: `browser/lineage/` module
-  - `lineage-graph.js` - Cytoscape.js with WebGL, dagre layout, batched highlighting
-  - `lineage-panel.js` - Side panel component (Overview, Columns, Lineage tabs)
-  - `lineage-styles.css` - Dark glass/neon theme with CSS variables
-  - `index.js` - Public API entry point
-- ✅ Demo: `browser/demo-lineage-v2.html` - Full lineage explorer
-- ✅ Tests: `tests/unit/test_lineage_visualizer.py` - 45+ tests for visualizer
-- ✅ Performance: WebGL for 50+ nodes, haystack curves for 100+ edges, instance recycling
-- ✅ Accessibility: Keyboard navigation (arrows, Enter, Escape), ARIA roles, skip links
-
-**Phase 19.3 - Advanced Queries:**
-- ✅ Column-level entity comparison in `traverser.py`
-- ✅ `compare_entities_detailed()` method with structural similarity
-- ✅ Enhanced `GraphStatsResult` with `source_breakdown` field
-- ✅ Statistics include source system distribution and freshness tracking
-
-**Phase 19.4 - Memory & Learning:**
-- ✅ `nl2sql_service/model/learning.py` - Learning manager module
-- ✅ `FeedbackType` enum (thumbs_up, thumbs_down, suggestion_clicked)
-- ✅ `QuestionPattern` - Popular question tracking by entity type
-- ✅ `EntityLearning` - Per-entity learning history
-- ✅ `ModelLearningManager` - Feedback recording and question tracking
-- ✅ Default popular questions for tables, columns, models, glossary terms
-- ✅ Related entity discovery through co-occurrence
-
-**Phase 19.5 - Polish & Integration:**
-- ✅ Enhanced Phase 17 handoff with rich context:
-  - Data query keyword detection
-  - Table-type-specific suggestions (dim_, fct_ patterns)
-  - Query type hints (exploration, analysis, preview)
-  - Strong handoff flagging for data-intent questions
-- ✅ Service integration with learning manager
-- ✅ Feedback methods (`record_feedback`, `track_suggestion_click`, `get_feedback_stats`)
-
-**Tests:**
-- ✅ `test_model_learning.py` - 23 tests for learning module
-- ✅ `test_model_traverser.py` - 31 tests for traverser enhancements
-- ✅ **Total: 139 tests passing** for Phase 19
-
-#### Design Principles
-
-1. **Graph is truth**: All information comes from the knowledge graph
-2. **Visual by default**: AUTO render graph visualizations
-3. **Full transparency**: Always cite sources, show confidence
-4. **Unified experience**: Seamless with Phase 17
-5. **Learning system**: Remember corrections, show popular questions
-
-#### Dependencies
-
-- Phase 17.2 (conversation memory architecture)
-- Existing Graph API endpoints
-- vis.js visualization library
-- Neo4j conversation storage
-
-#### Operational Limits
-
-| Limit | Value |
-|-------|-------|
-| Max visualization nodes | 30 (larger opens full view) |
-| Max lineage depth | 10 hops |
-| Pagination | 20 items |
-| Rate limit | 10/min, 100/hour |
-| Popular question threshold | 3 unique users |
-
----
-
-### Phase 20: Context Showcase - Graph Value Demonstration
-
-**Status**: Planned - Needs Requirements Interview
-**Priority**: Medium (demo/education feature)
-**Effort**: 20-30 hours (estimate)
-**Dependencies**: Phase 16 (NL2SQL), Phase 19 (metadata exploration)
-
-#### Purpose
-
-Interactive demo showcasing how the knowledge graph enables rich context building for NL2SQL. Demonstrates the value of graph-based metadata that would be impossible with traditional catalogs.
-
-**Key question answered**: "Why do we need a knowledge graph? What does it give us?"
-
-#### Core Demonstrations
-
-| What to Show | Graph Capability | Without Graph |
-|--------------|------------------|---------------|
-| **Semantic resolution** | "revenue" → `fct_revenue.net_revenue` via glossary | Would need exact column name |
-| **Join path discovery** | Recommended joins from lineage + co-occurrence | Manual join specification |
-| **Disambiguation** | Multiple "customer" tables ranked by confidence | User must specify exact table |
-| **Role-based context** | Sales user sees sales tables first | Same results for everyone |
-| **Related tables** | USED_WITH relationships from query patterns | No recommendations |
-| **Quality awareness** | Warn about stale/low-quality sources | No quality signals |
-
-#### Use Cases
-
-1. **"How would you answer this question?"**
-   - User enters NL question
-   - System shows step-by-step context assembly
-   - Visualize graph traversal that found each context piece
-   - Highlight what came from which relationship type
-
-2. **"Why did you include X in the context?"**
-   - Click on any context element
-   - See the graph path that led to its inclusion
-   - Show confidence score and source
-
-3. **"What would be missing without the graph?"**
-   - Side-by-side comparison: Graph context vs Basic context
-   - Basic = just schema (tables, columns, types)
-   - Graph = schema + lineage + semantics + usage + quality
-
-4. **"Show me the context for different roles"**
-   - Same question, different user roles
-   - Visualize how context differs
-   - Explain role-based prioritization
-
-#### Example Interaction
-
-```
-User: "Show me how you'd answer: What's our revenue by region?"
-
-System: Context Assembly for "What's our revenue by region?"
-
-        Step 1: Term Resolution (Glossary)
-        ┌─────────────────────────────────────────────────┐
-        │ "revenue" → fct_revenue.net_revenue (0.92)      │
-        │            via: Glossary term "Revenue"         │
-        │                                                 │
-        │ "region"  → dim_geography.region_name (0.88)    │
-        │            via: Glossary term "Region"          │
-        └─────────────────────────────────────────────────┘
-
-        Step 2: Join Path Discovery (Lineage + Co-occurrence)
-        ┌─────────────────────────────────────────────────┐
-        │ fct_revenue ──[JOINS_TO]──> dim_geography       │
-        │   via: region_id (from dbt model definition)    │
-        │   confidence: 0.95                              │
-        │   also: queried together 847 times              │
-        └─────────────────────────────────────────────────┘
-
-        Step 3: Context Enrichment (Graph Relationships)
-        ┌─────────────────────────────────────────────────┐
-        │ Added to context:                               │
-        │ • dim_date (USED_WITH fct_revenue, 0.91)        │
-        │ • Column descriptions from dbt docs             │
-        │ • Sample values for region_name                 │
-        │ • Note: fct_revenue refreshed 2 hours ago       │
-        └─────────────────────────────────────────────────┘
-
-        [GRAPH: Visual showing all relationships traversed]
-
-        WITHOUT the graph, we would only have:
-        • Table names matching "revenue" (3 tables, no ranking)
-        • No join path - user must specify
-        • No related tables suggested
-        • No freshness information
-```
-
-#### Technical Approach
-
-- **Reuse existing NL2SQL pipeline** - Hook into context generation stage
-- **Add "explain" mode** - Return context assembly trace, not just final context
-- **Visualization** - Show graph traversal as animated or step-by-step
-- **Comparison view** - Render "with graph" vs "without graph" side-by-side
-
-#### Implementation Phases (Tentative)
-
-| Phase | Focus | Hours |
-|-------|-------|-------|
-| 20.1 | Context trace capture - instrument NL2SQL pipeline | 8h |
-| 20.2 | Explain API - endpoint returning assembly steps | 6h |
-| 20.3 | Visualization UI - step-by-step + graph animation | 10h |
-| 20.4 | Comparison mode - with/without graph side-by-side | 6h |
-
-#### Success Metrics
-
-| Metric | Target |
-|--------|--------|
-| Demo completion rate | >80% of viewers finish |
-| "Aha moment" feedback | Qualitative - stakeholder buy-in |
-| Feature understanding | Users can explain graph value |
-
-#### Notes
-
-- This is primarily a **demonstration/education** feature
-- Target audience: stakeholders, new users, skeptics
-- Can be used in sales demos, onboarding, documentation
-- Low risk - read-only, uses existing capabilities
+Demo feature to showcase graph value. Deferred until Phase 21 delivers real graph intelligence to showcase. The demo will be more compelling when confidence scoring, personalization, and tag propagation actually work.
 
 ---
 
 ## Known Gaps & Technical Debt
 
-> **Added**: 2026-01-15 | Based on testing with populated Neo4j database
+> **Original**: 2026-01-15 | **Updated**: 2026-02-06 (mapped to Phase 21 sub-phases)
 
 ### Gap 1: Cross-System Entity Resolution NOT Working 🔴
 
-**Severity**: HIGH | **Blocks**: Dense graph, intelligent recommendations
+**Severity**: HIGH | **Addressed by**: Phase 21.2
 
-**Issue**: BigQuery tables and dbt sources that reference the same data are NOT linked.
-
-| BigQuery Entity | dbt Source Entity | Status |
-|-----------------|-------------------|--------|
-| `bigquery:context-engine-demo.demo_raw.customers` | `dbt:source.demo_analytics.demo_raw.customers` | ❌ NOT LINKED |
-
-**Root Cause**: Entity Resolution (Phase 12) was implemented but matching rules don't cover BigQuery↔dbt source mapping.
-
-**Impact**:
-- Cannot traverse from physical table to dbt model
-- Lineage is fragmented by source system
-- No unified view of data assets
-
-**Fix Required**:
-- Add entity resolution rule: BigQuery table identifier matches dbt source `database.schema.identifier`
-- Create SAME_AS relationships between matched entities
-- Update confidence scoring for cross-system matches
-
-**Effort**: ~8 hours
-
----
+BigQuery tables and dbt sources that reference the same data are NOT linked. Entity Resolution (Phase 12) was built but matching rules don't cover BigQuery↔dbt source mapping. Zero SAME_AS links exist.
 
 ### Gap 2: Missing Semantic/Logical Entities 🟡
 
-**Severity**: MEDIUM | **Blocks**: Business-friendly navigation
+**Severity**: MEDIUM | **Addressed by**: Future extractor enhancements
 
-**Issue**: No metrics, dimensions, or business concepts extracted.
-
-| Entity Type | Count | Status |
-|-------------|-------|--------|
-| `metric` | 0 | Not in API schema |
-| `dimension` | 0 | Not in API schema |
-| `glossary_term` | 0 | Exists in schema but none extracted |
-
-**Root Cause**:
-- dbt metrics/semantic layer not extracted
-- No Looker/Cube.js extractors
-- Glossary terms from Dataplex not populated in test data
-
-**Fix Required**:
-- Add dbt semantic layer extraction (metrics.yml, semantic_models.yml)
-- Add `metric` and `dimension` to entity type enum
-- Extract glossary terms from modern_saas_analytics project
-
-**Effort**: ~16 hours
-
----
+No metrics, dimensions, or glossary terms extracted. Requires dbt semantic layer extraction and Dataplex glossary population.
 
 ### Gap 3: Sparse Relationships 🟡
 
-**Severity**: MEDIUM | **Blocks**: Rich context assembly
+**Severity**: MEDIUM | **Addressed by**: Phase 21.2 + 21.4
 
-**Issue**: Only **191 relationships** for **1,158 entities** (0.16 per entity). Goal was 15+ per entity.
-
-| Relationship Type | Count | Notes |
-|-------------------|-------|-------|
-| HAS_COLUMN | 33 | BigQuery only |
-| DEPENDS_ON | 105 | dbt lineage |
-| SOURCES_FROM | 27 | dbt sources |
-| CONTAINS | 6 | Dataset→Table |
-| HAS_TEST | 14 | dbt tests |
-| **SAME_AS** | **0** | ❌ Cross-system links missing |
-| **SIMILAR_TO** | **0** | ❌ Similarity not computed |
-| **USED_WITH** | **0** | ❌ Co-occurrence not computed |
-
-**Root Cause**:
-- Entity Resolution not creating SAME_AS links
-- Relationship Discovery (Phase 13) not running
-- No usage patterns (query logs) ingested
-
-**Fix Required**:
-- Run entity resolution to create SAME_AS
-- Run relationship discovery for SIMILAR_TO
-- Ingest sample query patterns for USED_WITH
-
-**Effort**: ~12 hours
-
----
+Only 191 relationships for 1,158 entities (0.16/node). SAME_AS, SIMILAR_TO, USED_WITH all at zero. Resolution and discovery engines exist but haven't been run on the populated graph.
 
 ### Gap 4: Graph Explorer Shows 0 Edges 🔴
 
-**Severity**: HIGH | **Blocks**: Graph visualization
+**Severity**: HIGH | **Quick fix needed**
 
-**Issue**: Live Graph Visualization shows 150 nodes but 0 edges.
-
-**Root Cause**: TBD - likely API/visualization issue
-
-**Fix Required**: Debug and fix edge rendering
-
-**Effort**: ~4 hours
+Live visualization shows 150 nodes but 0 edges. Likely API/visualization bug. ~4 hours to fix.
 
 ---
 
-### Gap Remediation Priority
-
-| Priority | Gap | Effort | Impact |
-|----------|-----|--------|--------|
-| 1 | Gap 4: Graph Explorer Edges | 4h | Unblocks visualization |
-| 2 | Gap 1: Entity Resolution | 8h | Enables cross-system navigation |
-| 3 | Gap 3: Relationship Discovery | 12h | Enriches graph density |
-| 4 | Gap 2: Semantic Entities | 16h | Business-friendly metadata |
-
-**Total**: ~40 hours to address all gaps
-
----
-
-## Future Enhancements (Post-MVP)
+## Future Enhancements (Post Graph Intelligence MVP)
 
 ### Additional Extractors
 - Looker (LookML)
@@ -659,19 +722,23 @@ System: Context Assembly for "What's our revenue by region?"
 - AWS Glue
 - Apache Airflow (DAGs)
 
+### Advanced Interfaces
+- GraphQL endpoint
+- Python SDK for exploration
+- CLI interface for graph queries
+- KQL (Knowledge Query Language) DSL
+
 ### Advanced Features
 - Incremental extraction with change detection
 - Real-time lineage updates
-- Data quality score propagation
-- GraphQL endpoint
-- Python SDK for exploration
+- Data quality score propagation through lineage
+- Graph partitioning and federation
 
-### Browser Extensions
-- **BigQuery Query Assistant Chrome Plugin**
-  - Works in BigQuery console query editor
-  - Suggests related tables based on current query context
-  - Uses co-occurrence patterns
-  - Shows table metadata, columns, and quality scores inline
+### Use-Case Enhancements (after graph intelligence is complete)
+- NL2SQL accuracy improvements (leveraging confidence scores)
+- Chat personalization (leveraging user profiles)
+- Context showcase demo (leveraging tag propagation + personalization)
+- BigQuery Query Assistant Chrome Plugin
 
 ---
 
@@ -680,24 +747,52 @@ System: Context Assembly for "What's our revenue by region?"
 ### Project Structure
 
 ```
-ContextEngine/
-├── knowledge_extraction/           # Main package (~29,000 lines)
-│   ├── core/                      # Core abstractions
-│   ├── plugins/                   # 6 extractors
+data-context-engine/
+├── knowledge_extraction/           # CORE: Graph platform (~183 files)
+│   ├── core/                      # Models, plugin base, storage abstraction
+│   ├── plugins/                   # 6 extraction plugins
 │   ├── storage/                   # Neo4j adapter
-│   ├── api/                       # REST API (FastAPI)
+│   ├── api/                       # REST API (13 routers, services, repos)
 │   ├── resolution/                # Entity Resolution Engine
 │   ├── discovery/                 # Relationship Discovery Engine
+│   ├── traversal/                 # Graph traversal algorithms
+│   ├── pathfinder/                # Path finding & scoring
+│   ├── context/                   # Context assembly (7-step)
+│   ├── ontology/                  # Ontology CRUD + exporters
+│   ├── layers/                    # 4-layer architecture
+│   ├── similarity/                # Similarity algorithms
+│   ├── embeddings/                # Embedding models
+│   ├── learning/                  # Usage learning
+│   ├── llm/                       # LLM provider integration
+│   ├── tags/                      # Tag propagation (Phase 21.3 - NEW)
+│   ├── personalization/           # Personalization (Phase 21.5 - NEW)
+│   ├── usage/                     # Usage ingestion (Phase 21.4 - NEW)
+│   ├── metrics/                   # Graph health metrics (Phase 21.7 - NEW)
 │   └── cli.py                     # Command-line interface
-├── nl2sql_service/                # NL2SQL microservice
-│   ├── api/routers/               # 6 endpoints
-│   ├── core/                      # Parser, traverser, generator
-│   └── memory/                    # Behavioral store
-├── browser/                       # UI demos
-│   ├── index.html                 # Knowledge Graph Browser
-│   └── demo-nl2sql-v2.html        # NL2SQL Demo
-├── tests/                         # 821+ tests
-└── docs/                          # Documentation
+│
+├── nl2sql_service/                # USE CASE: NL2SQL + Chat (77 files, FROZEN)
+│   ├── api/routers/               # 11 endpoints
+│   ├── chat/                      # Talk to My Data
+│   ├── model/                     # Talk to My Data Model
+│   ├── memory/                    # Behavioral store
+│   └── core/                      # Pipeline components
+│
+├── demo/                          # PRESENTATION: Browser UIs (FROZEN)
+│   ├── browser/                   # HTML demos and walkthroughs
+│   ├── data/                      # Demo datasets
+│   ├── dbt_projects/              # Sample dbt projects
+│   └── scripts/                   # Data generation
+│
+├── tests/                         # 2,220+ tests
+│   ├── unit/                      # 1,679 unit tests
+│   ├── integration/               # 180 integration tests
+│   ├── e2e/                       # 314 E2E tests
+│   └── fixtures/                  # Test data
+│
+└── docs/                          # Documentation (50+ files)
+    ├── AUDIT.md                   # Codebase audit (2026-02-06)
+    ├── IMPLEMENTATION_PLAN.md     # This file
+    └── ...
 ```
 
 ### Key Technologies
@@ -705,10 +800,44 @@ ContextEngine/
 | Component | Technology |
 |-----------|------------|
 | Graph Database | Neo4j 5.x |
-| API Framework | FastAPI |
-| LLM | Google Gemini (GCP ADC) |
-| Frontend | Alpine.js, Tailwind CSS, vis.js |
-| Testing | pytest, 821+ tests |
+| API Framework | FastAPI (async) |
+| LLM Providers | Anthropic, OpenAI, Google Gemini |
+| Search | Full-text search via Neo4j |
+| Embeddings | Sentence transformers |
+| Testing | pytest (2,220+ tests) |
+| Frontend | Alpine.js, Tailwind CSS, Cytoscape.js |
+
+---
+
+## Priority Recommendations (Updated 2026-02-06)
+
+| Priority | Phase | Rationale |
+|----------|-------|-----------|
+| 1 | **Phase 21.1-21.2** (Confidence + Resolution) | Foundation for all graph intelligence. Immediately makes graph useful. |
+| 2 | **Phase 18** (Security) | Blocks production deployment. Can run in parallel with 21.1-21.2. |
+| 3 | **Phase 21.3-21.4** (Tags + Dense Graph) | Core differentiation. Tags enable governance; density enables discovery. |
+| 4 | **Phase 21.5-21.6** (Personalization + Learning) | Network effect. Makes the graph smarter with every interaction. |
+| 5 | **Phase 21.7-21.8** (Metrics + API Polish) | Observability and completeness. |
+| DEFERRED | **Phase 20** (Demo) | Wait until graph intelligence is real, then demo it. |
+
+### Recommended Execution Order
+
+**Sprint 1** (Weeks 1-2): Phase 21.1 + 21.2 in parallel with Phase 18.1
+- Confidence scoring infrastructure
+- Entity resolution activation (fix SAME_AS)
+- Critical security fixes
+
+**Sprint 2** (Weeks 3-4): Phase 21.3 + 21.4
+- Tag propagation engine
+- Dense graph construction (usage ingestion, co-occurrence)
+
+**Sprint 3** (Weeks 5-6): Phase 21.5 + 21.6
+- Personalization engine
+- Usage-based learning loop
+
+**Sprint 4** (Week 7): Phase 21.7 + 21.8
+- Graph health metrics
+- API enrichment and polish
 
 ---
 
@@ -716,35 +845,19 @@ ContextEngine/
 
 | Document | Description |
 |----------|-------------|
+| `docs/AUDIT.md` | Full codebase audit (2026-02-06) |
 | `docs/IMPLEMENTATION_ARCHIVE.md` | Detailed history of completed phases |
-| `docs/REMEDIATION_PLAN.md` | Security remediation plan (2,000+ lines) |
+| `docs/REMEDIATION_PLAN.md` | Security remediation plan |
 | `docs/tdd/TALK_TO_MY_DATA_TDD.md` | Phase 17 technical design |
 | `docs/tdd/TALK_TO_MY_DATA_MODEL_TDD.md` | Phase 19 technical design |
-| `docs/PHASE_16.6_*.md` | Confidence scoring documentation |
-| `docs/PHASE_16.8_16.10_README.md` | Full pipeline documentation |
-| `knowledge_extraction_architecture.md` | Architecture overview |
-| `plugin_development_guide.md` | Plugin development guide |
-| `graph_exploration_api.md` | API specification |
-
----
-
-## Priority Recommendations
-
-| Priority | Phase | Rationale |
-|----------|-------|-----------|
-| 1 | **Phase 18** | Security fixes block production deployment |
-| 2 | **Phase 17** | Flagship feature - conversational data querying |
-| 3 | **Phase 19** | Complements Phase 17 - metadata exploration |
-| 4 | **Phase 20** | Demo/education - showcases graph value for stakeholders |
-| 5 | **Phase 15** | Nice-to-have optimizations |
-
-**Notes**:
-- Phase 19 could be implemented before or after Phase 17. It's simpler (no SQL generation) and could serve as a quick win or be integrated as a "metadata mode" within Phase 17's UI.
-- Phase 20 is ideal for stakeholder demos and user onboarding - shows WHY the graph matters.
+| `docs/architecture/knowledge_extraction_architecture.md` | Architecture overview |
+| `docs/guides/plugin_development_guide.md` | Plugin development guide |
+| `docs/architecture/graph_exploration_api.md` | API specification |
+| `docs/architecture/technical_design.md` | Core algorithms |
+| `docs/design/challenges.md` | Risk analysis |
 
 ---
 
 *Created: 2026-01-07*
 *Reorganized: 2026-01-15*
-*Phase 19 Added: 2026-01-15*
-*Phase 20 Added: 2026-01-15*
+*Strategic refocus: 2026-02-06 (Phase 21 added, use cases frozen, see docs/AUDIT.md)*

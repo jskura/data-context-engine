@@ -13,19 +13,53 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Architecture Principle:** Modularity and pluggability are paramount. Every knowledge source is a plugin, allowing the system to grow incrementally without modifying core components.
 
-**Current Status:** Architecture and API design phase. The repository contains:
-- Original vision documents (docs/design/vision.md, docs/design/use_cases.md, docs/design/delta.md)
-- Risk analysis and realistic roadmap (docs/design/challenges.md, docs/design/mvp_spec.md)
-- **Active development focus:** Knowledge extraction architecture with plugin system
-- Technical specifications for core algorithms (docs/architecture/technical_design.md)
+**Current Status:** Core platform complete (Phases 1-19). Graph intelligence layer is next priority.
+- **183 production files** in `knowledge_extraction/`, **77 files** in `nl2sql_service/`, **2,220 tests**
+- 6 extraction plugins (BigQuery, dbt, Dataform, Dataplex x3) -- all production quality
+- 13 REST API routers, Neo4j storage, entity resolution, relationship discovery, traversal algorithms
+- NL2SQL, Chat, Model Chat, SQL Assistant -- complete but **frozen** (use cases, not core product)
+- **Active development focus:** Phase 21 -- Graph Intelligence Layer (see `docs/IMPLEMENTATION_PLAN.md`)
+- **Codebase audit:** See `docs/AUDIT.md` for full assessment (2026-02-06)
+
+### Strategic Guardrail (2026-02-06)
+- **DO NOT** add features to `nl2sql_service/`, `demo/browser/`, or chat interfaces
+- **DO** focus on `knowledge_extraction/` -- graph intelligence is the core product
+- NL2SQL, Chat, SQL Assistant are example consumers, not the product
+- Use cases benefit automatically from graph improvements (they consume via HTTP API)
 
 ### Primary Development Priorities
 
-1. **Plugin Architecture** - Create a robust plugin interface for knowledge extraction
-2. **Entity Resolution** - Build systems to merge entities from different sources
-3. **Relationship Discovery** - Implement strategies for finding implicit relationships
-4. **Graph Storage Abstraction** - Support multiple graph databases (Neo4j, ArangoDB, PostgreSQL)
-5. **Exploration APIs** - Provide REST, GraphQL, Python SDK, and CLI interfaces
+1. **Confidence Scoring** - Every relationship, path, and search result carries a confidence score
+2. **Tag Propagation** - Transformation-aware tag inheritance along lineage edges
+3. **Dense Graph Construction** - Usage-based relationships, co-occurrence, substitution patterns
+4. **Personalization Engine** - Role-aware context assembly (same question, different answers)
+5. **Usage-Based Learning** - Feedback loops that make the graph smarter over time
+
+## Architecture Quick Reference
+
+### Two-Service Architecture
+- **Graph API** (`knowledge_extraction/api/main.py`) -- port 8000, 13 REST routers
+- **NL2SQL Service** (`nl2sql_service/main.py`) -- port 8001, 11 REST routers
+- NL2SQL connects to Graph API via HTTP (`GraphAPIClient`), not direct imports
+- Only 5 direct imports from `knowledge_extraction` (behavioral storage) -- see `docs/AUDIT.md`
+
+### Core Packages (knowledge_extraction/)
+- `core/` -- Models (31 entity types, 40+ relationship types), plugin base, storage abstraction
+- `storage/` -- Neo4j adapter (929 lines, batch ops, retries, transactions)
+- `plugins/` -- 6 extractors (BigQuery, dbt, Dataform, Dataplex catalog/lineage/glossary)
+- `resolution/` -- Entity resolution (blocking → matching → merging pipeline)
+- `discovery/` -- Relationship discovery (structural, pattern, co-occurrence strategies)
+- `traversal/` -- Bidirectional search, relevance pruning, indexed entry points
+- `pathfinder/` -- Path algorithms (shortest, all, optimal) with multi-factor scoring
+- `context/` -- 7-step context assembly (concept extraction → graph traversal → packaging)
+- `ontology/` -- Ontology CRUD + exporters (YAML, SKOS, Dataplex)
+- `layers/` -- 4-layer architecture (Business, Semantic, Logical, Physical)
+- `api/` -- FastAPI routers, services, repositories (full CRUD + traversal + search)
+
+### Graph Health (as of 2026-02-06)
+- 1,158 entities, 191 relationships (0.16 edges/node -- target is 5+)
+- Zero SAME_AS, SIMILAR_TO, USED_WITH links (resolution/discovery not yet run on live graph)
+- Confidence scores not populated, tag propagation not implemented, personalization scaffolded but not wired
 
 ## Core Concepts
 
@@ -524,6 +558,10 @@ class KnowledgeExtractorPlugin(ABC):
 - **demo/data/DEMO_DATA_OPERATIONS_MANUAL.md**: Step-by-step instructions for generating and using demo data
 - **demo/data/BUSINESS_QUESTIONS.md**: 63 ambiguous business questions for testing NL2SQL disambiguation and graph traversal
 
+### Strategic Documents
+- **docs/AUDIT.md**: Full codebase audit with findings and recommendations (2026-02-06)
+- **docs/IMPLEMENTATION_PLAN.md**: Updated plan with Phase 21 graph intelligence tasks
+
 ### Current Focus Documents
 - **docs/architecture/knowledge_extraction_architecture.md**: Complete plugin-based architecture for knowledge extraction
 - **docs/guides/plugin_development_guide.md**: Comprehensive guide for creating custom extraction plugins
@@ -541,29 +579,25 @@ class KnowledgeExtractorPlugin(ABC):
 
 ## Development Phases
 
-### Phase 1: Core Infrastructure (Current)
-- Plugin interface definition ✅
-- Basic entity/relationship extraction ✅
-- Graph storage abstraction ✅
-- Simple exploration API ✅
+### Completed (Phases 1-19)
+- Core platform, 6 extractors, Neo4j, REST API, entity resolution, relationship discovery
+- NL2SQL pipeline, Chat, Model Chat, SQL Assistant (use cases -- now frozen)
+- See `docs/IMPLEMENTATION_ARCHIVE.md` for full history
 
-### Phase 2: Essential Plugins (Next)
-- SQL Database extractor
-- dbt model extractor
-- Git repository extractor
-- Basic entity resolution
+### Active: Phase 21 -- Graph Intelligence Layer
+- 21.1: Confidence scoring infrastructure
+- 21.2: Entity resolution activation + cross-system links
+- 21.3: Tag propagation engine
+- 21.4: Dense graph construction
+- 21.5: Personalization engine
+- 21.6: Usage-based learning loop
+- 21.7: Graph health metrics
+- 21.8: API enrichment
+- See `docs/IMPLEMENTATION_PLAN.md` for full task breakdowns
 
-### Phase 3: Intelligence Layer
-- Relationship discovery strategies
-- Pattern-based entity matching
-- Confidence scoring
-- Graph analytics
-
-### Phase 4: Production Features
-- Incremental extraction
-- Change detection
-- Performance optimization
-- Monitoring and operations
+### Parallel: Phase 18 -- Security Fixes
+- 6 CRITICAL vulnerabilities in extractors (path traversal, SQL injection)
+- See `docs/REMEDIATION_PLAN.md`
 
 ## The Revised Goal
 

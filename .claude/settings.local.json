@@ -63,7 +63,9 @@
       "Bash(tree:*)",
       "Bash(find:*)",
       "Bash(pytest:*)",
-      "Bash(powershell -command:*)"
+      "Bash(powershell -command:*)",
+      "Bash(for dir in /home/admin_jskuratowicz_altostrat_com/data-context-engine/knowledge_extraction/*/)",
+      "Bash(for dir in /home/admin_jskuratowicz_altostrat_com/data-context-engine/nl2sql_service/*/)"
     ],
     "deny": [],
     "ask": []
