@@ -49,7 +49,21 @@
       "WebFetch(domain:docs.getdbt.com)",
       "Bash(dir:*)",
       "Bash(git push:*)",
-      "Bash(git pull:*)"
+      "Bash(git pull:*)",
+      "Bash(tasklist /FI \"IMAGENAME eq python.exe\" /V)",
+      "Bash(findstr:*)",
+      "Bash(netstat:*)",
+      "Bash(taskkill:*)",
+      "Bash(timeout /t 5 /nobreak)",
+      "Bash(git status:*)",
+      "Bash(node:*)",
+      "Bash(C:ProjectsContextEnginevenvScriptspython.exe -m uvicorn knowledge_extraction.api.main:app --host 0.0.0.0 --port 8000)",
+      "Bash(C:\\\\Projects\\\\ContextEngine\\\\venv\\\\Scripts\\\\python.exe -m uvicorn:*)",
+      "Bash(ping:*)",
+      "Bash(tree:*)",
+      "Bash(find:*)",
+      "Bash(pytest:*)",
+      "Bash(powershell -command:*)"
     ],
     "deny": [],
     "ask": []

@@ -93,6 +93,23 @@ Each ADR follows this structure:
 - **Status**: Accepted
 - **Impact**: Test organization, fixture dependencies
 
+### Phase 20: SQL Assistant API
+
+**ADR-012**: [SQL Assistant API Architecture](./ADR-012-sql-assistant-api-architecture.md)
+- **Decision**: Multiple architectural decisions for SQL Assistant API
+- **Rationale**: Document deployment location, API design, parsing strategy, LLM usage, role management
+- **Status**: Proposed
+- **Impact**: NL2SQL service extension, new API endpoints
+
+Key decisions documented:
+1. Extend NL2SQL Service (not new microservice)
+2. Both individual + unified endpoints
+3. sqlglot for SQL parsing with regex fallback
+4. Hybrid LLM strategy (rules default, LLM opt-in)
+5. Session-scoped role management
+6. 200-500ms response time target
+7. Assume data exists + validation warnings
+
 ### Earlier Phases
 
 **ADR-002**: Dataplex Catalog Extractor Architecture
@@ -295,10 +312,12 @@ If a new ADR replaces an old one:
 
 - **Testing**: ADR-006 through ADR-010
 - **Data Sources**: ADR-002 through ADR-005
+- **SQL Assistant**: ADR-012
 - **Architecture**: All ADRs
 
 ### By Phase
 
+- **Phase 20 (SQL Assistant)**: ADR-012
 - **Phase 10 (E2E Testing)**: ADR-006 through ADR-010
 - **Earlier Phases**: ADR-001 through ADR-005
 
@@ -358,5 +377,5 @@ done
 
 ---
 
-**Last Updated**: 2024-01-23
-**Total ADRs**: 10 (ADR-001 through ADR-010)
+**Last Updated**: 2026-01-29
+**Total ADRs**: 12 (ADR-001 through ADR-012)

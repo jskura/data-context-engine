@@ -1,80 +1,70 @@
 /**
- * SQL Assistant Walkthrough Steps - 10 step narrative for the SQL Assistant demo
+ * SQL Assistant Walkthrough Steps - Building a Query Step by Step
  *
- * This walkthrough teaches users how to use the SQL Assistant features:
- * - Role selection and its effects
- * - Smart table suggestions with confidence scores
- * - Join path discovery from the knowledge graph
- * - Disambiguation of ambiguous business terms
- * - PII and performance warnings
+ * This walkthrough demonstrates how the Context Engine helps build SQL queries
+ * by showing the EVOLUTION of a query as decisions are made.
  *
- * Each step defines:
- * - title: Step heading
- * - featureLabel: Which feature is being demonstrated
- * - content: HTML content for the tour panel
- * - editorState: SQL to inject and editor settings
- * - assistantState: Mock data for the assistant panels
- * - highlights: CSS selectors for elements to highlight
- * - showDisambiguation: Whether to show the disambiguation dialog
- * - mockResults: Query results to display
+ * Each step shows:
+ * 1. What decision/action is being taken
+ * 2. How the SQL changes as a result
+ * 3. What the assistant contributes
  */
 
 const SQL_ASSISTANT_WALKTHROUGH_STEPS = [
   // ==========================================================================
-  // Step 1: Welcome
+  // Step 1: The Business Question - Starting Point
   // ==========================================================================
   {
-    id: 'welcome',
-    title: 'Welcome to the SQL Assistant',
-    featureLabel: 'Overview',
+    id: 'start',
+    title: 'The Business Question',
+    featureLabel: 'Starting Point',
     content: `
       <div class="space-y-4">
-        <p class="text-gray-300">
-          The SQL Assistant helps you write queries by providing <span class="text-indigo-400 font-medium">context-aware suggestions</span> powered by the knowledge graph.
-        </p>
-
-        <div class="glass rounded-lg p-4">
-          <div class="text-xs text-gray-500 mb-3 uppercase tracking-wider">Layout Overview</div>
-          <div class="space-y-2 text-sm">
-            <div class="flex items-start space-x-3">
-              <div class="w-8 h-8 rounded-lg bg-indigo-500/20 flex items-center justify-center text-indigo-400 text-xs font-bold shrink-0">1</div>
-              <div>
-                <div class="font-medium text-white">SQL Editor</div>
-                <div class="text-xs text-gray-500">Write and edit your queries with syntax highlighting</div>
-              </div>
-            </div>
-            <div class="flex items-start space-x-3">
-              <div class="w-8 h-8 rounded-lg bg-purple-500/20 flex items-center justify-center text-purple-400 text-xs font-bold shrink-0">2</div>
-              <div>
-                <div class="font-medium text-white">Context Assistant</div>
-                <div class="text-xs text-gray-500">Role selector, table suggestions, join paths, and warnings</div>
-              </div>
-            </div>
-            <div class="flex items-start space-x-3">
-              <div class="w-8 h-8 rounded-lg bg-green-500/20 flex items-center justify-center text-green-400 text-xs font-bold shrink-0">3</div>
-              <div>
-                <div class="font-medium text-white">Results Panel</div>
-                <div class="text-xs text-gray-500">View query results in a formatted table</div>
-              </div>
-            </div>
-          </div>
+        <div class="p-4 rounded-xl bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border border-cyan-500/40">
+          <div class="text-xs text-cyan-400 uppercase tracking-wider mb-2">Business Question</div>
+          <div class="text-lg font-semibold text-white">"What's our revenue by customer segment?"</div>
         </div>
 
-        <div class="glass rounded-lg p-3 border border-indigo-500/30">
-          <div class="flex items-center space-x-2 text-indigo-400 text-xs mb-1">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-            </svg>
-            <span class="font-medium">Knowledge Graph Integration</span>
-          </div>
-          <p class="text-xs text-gray-400">
-            All suggestions come from the knowledge graph - learned from your data, schemas, and query patterns.
-          </p>
+        <p class="text-gray-300 text-sm">
+          We start with an empty query template. The assistant will help us build this step by step.
+        </p>
+
+        <div class="p-3 rounded-lg bg-white/5 border border-white/10">
+          <div class="text-xs text-gray-500 mb-2">What we need to find:</div>
+          <ul class="space-y-1 text-sm">
+            <li class="flex items-center gap-2">
+              <span class="w-5 h-5 rounded bg-indigo-500/20 flex items-center justify-center text-indigo-400 text-xs">1</span>
+              <span class="text-gray-300">Revenue data</span>
+            </li>
+            <li class="flex items-center gap-2">
+              <span class="w-5 h-5 rounded bg-indigo-500/20 flex items-center justify-center text-indigo-400 text-xs">2</span>
+              <span class="text-gray-300">Customer segments</span>
+            </li>
+            <li class="flex items-center gap-2">
+              <span class="w-5 h-5 rounded bg-indigo-500/20 flex items-center justify-center text-indigo-400 text-xs">3</span>
+              <span class="text-gray-300">How to connect them</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="flex items-center gap-2 p-3 rounded-lg bg-indigo-500/10 border border-indigo-500/30">
+          <svg class="w-5 h-5 text-indigo-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+          </svg>
+          <span class="text-sm text-indigo-300">Watch the SQL editor on the left as we build the query!</span>
         </div>
       </div>
     `,
     editorState: {
-      sql: '-- Welcome to the SQL Assistant!\n-- This walkthrough will show you how to use each feature.\n\nSELECT \n  *\nFROM \n  ',
+      sql: `-- Business Question: "What's our revenue by customer segment?"
+--
+-- Let's build this query step by step...
+
+SELECT
+  -- We'll add columns here
+FROM
+  -- We'll add tables here
+`,
       readOnly: true
     },
     assistantState: {
@@ -89,73 +79,67 @@ const SQL_ASSISTANT_WALKTHROUGH_STEPS = [
   },
 
   // ==========================================================================
-  // Step 2: Setting Your Role
+  // Step 2: Select Role - Context Matters
   // ==========================================================================
   {
-    id: 'role-selection',
-    title: 'Setting Your Role',
-    featureLabel: 'Role Selector',
+    id: 'select-role',
+    title: 'Your Role Affects the Query',
+    featureLabel: 'Role Selection',
     content: `
       <div class="space-y-4">
-        <p class="text-gray-300">
-          Your <span class="text-purple-400 font-medium">role</span> affects how the assistant interprets your queries and what suggestions it provides.
+        <p class="text-gray-300 text-sm">
+          First, we select our role. This changes how ambiguous terms are interpreted.
         </p>
 
-        <div class="glass rounded-lg p-4">
-          <div class="text-xs text-gray-500 mb-3 uppercase tracking-wider">Available Roles</div>
-          <div class="grid grid-cols-2 gap-2">
-            <div class="flex items-center space-x-2 p-2 rounded-lg bg-cyan-500/10 border border-cyan-500/30">
-              <div class="w-3 h-3 rounded-full bg-cyan-400"></div>
-              <span class="text-xs text-cyan-400">Finance</span>
+        <div class="p-4 rounded-xl bg-purple-500/20 border border-purple-500/40">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs text-purple-400 uppercase tracking-wider">Role Selected</span>
+            <span class="px-2 py-1 rounded-full bg-purple-500/30 text-purple-300 text-xs font-medium">Sales</span>
+          </div>
+          <div class="text-sm text-gray-300">
+            As a <span class="text-purple-400 font-medium">Sales</span> user, "revenue" will default to <span class="text-white font-medium">ARR</span> (Annual Recurring Revenue).
+          </div>
+        </div>
+
+        <div class="p-3 rounded-lg bg-white/5">
+          <div class="text-xs text-gray-500 mb-2">Role-based interpretations:</div>
+          <div class="space-y-2 text-xs">
+            <div class="flex justify-between">
+              <span class="text-purple-400">Sales:</span>
+              <span class="text-gray-400">revenue = ARR</span>
             </div>
-            <div class="flex items-center space-x-2 p-2 rounded-lg bg-purple-500/10 border border-purple-500/30">
-              <div class="w-3 h-3 rounded-full bg-purple-400"></div>
-              <span class="text-xs text-purple-400">Sales</span>
+            <div class="flex justify-between">
+              <span class="text-cyan-400">Finance:</span>
+              <span class="text-gray-400">revenue = GAAP recognized</span>
             </div>
-            <div class="flex items-center space-x-2 p-2 rounded-lg bg-green-500/10 border border-green-500/30">
-              <div class="w-3 h-3 rounded-full bg-green-400"></div>
-              <span class="text-xs text-green-400">Product</span>
-            </div>
-            <div class="flex items-center space-x-2 p-2 rounded-lg bg-pink-500/10 border border-pink-500/30">
-              <div class="w-3 h-3 rounded-full bg-pink-400"></div>
-              <span class="text-xs text-pink-400">Operations</span>
+            <div class="flex justify-between">
+              <span class="text-green-400">Product:</span>
+              <span class="text-gray-400">revenue = feature revenue</span>
             </div>
           </div>
         </div>
 
-        <div class="glass rounded-lg p-3">
-          <div class="text-xs text-gray-500 mb-2">Role Effects</div>
-          <ul class="space-y-1 text-xs text-gray-400">
-            <li class="flex items-start space-x-2">
-              <span class="text-purple-400">•</span>
-              <span>Default interpretations for ambiguous terms</span>
-            </li>
-            <li class="flex items-start space-x-2">
-              <span class="text-purple-400">•</span>
-              <span>Preferred tables boosted in suggestions</span>
-            </li>
-            <li class="flex items-start space-x-2">
-              <span class="text-purple-400">•</span>
-              <span>Common filters pre-selected</span>
-            </li>
-          </ul>
-        </div>
-
-        <div class="glass rounded-lg p-3 border border-amber-500/30">
-          <div class="flex items-center space-x-2 text-amber-400 text-xs mb-1">
-            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-              <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"/>
+        <div class="p-3 rounded-lg border border-green-500/30 bg-green-500/10">
+          <div class="flex items-center gap-2 text-green-400 text-xs font-medium mb-1">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4"/>
             </svg>
-            <span class="font-medium">Try It</span>
+            Query Updated
           </div>
-          <p class="text-xs text-gray-400">
-            Click on different roles in the Context Assistant panel to see how the interface adapts.
-          </p>
+          <div class="text-xs text-gray-400">Added role context comment to query</div>
         </div>
       </div>
     `,
     editorState: {
-      sql: '-- Select your role to personalize suggestions\n\nSELECT \n  *\nFROM \n  ',
+      sql: `-- Business Question: "What's our revenue by customer segment?"
+-- Role: SALES (revenue = ARR)
+
+SELECT
+  segment,
+  revenue
+FROM
+  -- Need to find the right tables...
+`,
       readOnly: true
     },
     assistantState: {
@@ -170,130 +154,77 @@ const SQL_ASSISTANT_WALKTHROUGH_STEPS = [
   },
 
   // ==========================================================================
-  // Step 3: Starting a Query
-  // ==========================================================================
-  {
-    id: 'sample-questions',
-    title: 'Starting a Query',
-    featureLabel: 'Sample Questions',
-    content: `
-      <div class="space-y-4">
-        <p class="text-gray-300">
-          Don't know where to start? Use <span class="text-green-400 font-medium">sample questions</span> as templates for common queries.
-        </p>
-
-        <div class="glass rounded-lg p-4">
-          <div class="text-xs text-gray-500 mb-3 uppercase tracking-wider">Quick Start Options</div>
-          <div class="space-y-2">
-            <div class="p-2 rounded-lg bg-white/5 border border-white/10 text-sm text-gray-300 cursor-pointer hover:bg-white/10 transition-colors">
-              "What's our revenue?"
-            </div>
-            <div class="p-2 rounded-lg bg-white/5 border border-white/10 text-sm text-gray-300 cursor-pointer hover:bg-white/10 transition-colors">
-              "Top customers by segment"
-            </div>
-            <div class="p-2 rounded-lg bg-white/5 border border-white/10 text-sm text-gray-300 cursor-pointer hover:bg-white/10 transition-colors">
-              "Show active subscriptions"
-            </div>
-          </div>
-        </div>
-
-        <div class="glass rounded-lg p-3 border border-green-500/30">
-          <div class="flex items-center space-x-2 text-green-400 text-xs mb-1">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-            </svg>
-            <span class="font-medium">Instant SQL</span>
-          </div>
-          <p class="text-xs text-gray-400">
-            Clicking a sample question automatically generates a SQL template based on your role context.
-          </p>
-        </div>
-      </div>
-    `,
-    editorState: {
-      sql: '-- Click a sample question below to get started\n-- Or start typing your own query\n\nSELECT \n  *\nFROM \n  ',
-      readOnly: true
-    },
-    assistantState: {
-      role: 'SALES',
-      suggestedTables: [],
-      joinPaths: [],
-      warnings: []
-    },
-    highlights: ['.sample-questions'],
-    showDisambiguation: false,
-    mockResults: null
-  },
-
-  // ==========================================================================
-  // Step 4: Smart Table Suggestions
+  // Step 3: Table Suggestions
   // ==========================================================================
   {
     id: 'table-suggestions',
-    title: 'Smart Table Suggestions',
-    featureLabel: 'Table Suggestions',
+    title: 'Finding the Right Tables',
+    featureLabel: 'Table Discovery',
     content: `
       <div class="space-y-4">
-        <p class="text-gray-300">
-          As you type, the assistant suggests <span class="text-cyan-400 font-medium">relevant tables</span> from the knowledge graph.
+        <p class="text-gray-300 text-sm">
+          The assistant analyzes the knowledge graph to find tables containing revenue and segment data.
         </p>
 
-        <div class="glass rounded-lg p-4">
-          <div class="text-xs text-gray-500 mb-3 uppercase tracking-wider">Suggested Tables</div>
-          <div class="space-y-2">
-            <div class="flex items-center justify-between p-2 rounded-lg bg-white/5">
-              <span class="font-mono text-sm text-cyan-300">orders</span>
-              <div class="flex items-center space-x-2">
-                <div class="w-20 h-1.5 rounded-full bg-gray-700 overflow-hidden">
-                  <div class="h-full bg-gradient-to-r from-green-400 to-cyan-400" style="width: 95%"></div>
-                </div>
-                <span class="text-xs text-green-400">95%</span>
+        <div class="p-4 rounded-xl bg-white/5 border border-white/10">
+          <div class="text-xs text-gray-500 uppercase tracking-wider mb-3">Suggested Tables</div>
+          <div class="space-y-3">
+            <div class="flex items-center justify-between p-2 rounded-lg bg-cyan-500/10 border border-cyan-500/30">
+              <div>
+                <div class="font-mono text-sm text-cyan-300">subscriptions</div>
+                <div class="text-xs text-gray-500">Has ARR column (Sales preference)</div>
               </div>
+              <span class="text-green-400 font-bold text-sm">95%</span>
             </div>
             <div class="flex items-center justify-between p-2 rounded-lg bg-white/5">
-              <span class="font-mono text-sm text-cyan-300">customers</span>
-              <div class="flex items-center space-x-2">
-                <div class="w-20 h-1.5 rounded-full bg-gray-700 overflow-hidden">
-                  <div class="h-full bg-gradient-to-r from-green-400 to-cyan-400" style="width: 88%"></div>
-                </div>
-                <span class="text-xs text-green-400">88%</span>
+              <div>
+                <div class="font-mono text-sm text-gray-300">customers</div>
+                <div class="text-xs text-gray-500">Has segment column</div>
               </div>
+              <span class="text-cyan-400 font-bold text-sm">92%</span>
             </div>
             <div class="flex items-center justify-between p-2 rounded-lg bg-white/5">
-              <span class="font-mono text-sm text-cyan-300">subscriptions</span>
-              <div class="flex items-center space-x-2">
-                <div class="w-20 h-1.5 rounded-full bg-gray-700 overflow-hidden">
-                  <div class="h-full bg-gradient-to-r from-yellow-400 to-amber-400" style="width: 72%"></div>
-                </div>
-                <span class="text-xs text-amber-400">72%</span>
+              <div>
+                <div class="font-mono text-sm text-gray-400">orders</div>
+                <div class="text-xs text-gray-500">Transaction revenue</div>
               </div>
+              <span class="text-amber-400 font-bold text-sm">78%</span>
             </div>
           </div>
         </div>
 
-        <div class="glass rounded-lg p-3 border border-cyan-500/30">
-          <div class="flex items-center space-x-2 text-cyan-400 text-xs mb-1">
+        <div class="p-3 rounded-lg border border-green-500/30 bg-green-500/10">
+          <div class="flex items-center gap-2 text-green-400 text-xs font-medium mb-1">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
             </svg>
-            <span class="font-medium">Click to Insert</span>
+            Query Updated
           </div>
-          <p class="text-xs text-gray-400">
-            Click any table to insert it at your cursor position in the editor.
-          </p>
+          <div class="text-xs text-gray-400">
+            Added <code class="text-cyan-300">subscriptions</code> table with <code class="text-cyan-300">arr</code> column
+          </div>
         </div>
       </div>
     `,
     editorState: {
-      sql: '-- Table suggestions appear as you type\n\nSELECT \n  *\nFROM \n  ',
+      sql: `-- Business Question: "What's our revenue by customer segment?"
+-- Role: SALES (revenue = ARR)
+
+SELECT
+  segment,
+  SUM(arr) AS total_revenue
+FROM
+  subscriptions s
+-- But wait... where is 'segment'?
+`,
       readOnly: true
     },
     assistantState: {
       role: 'SALES',
       suggestedTables: [
-        { name: 'orders', confidence: 95, reason: 'High query frequency for Sales role' },
-        { name: 'customers', confidence: 88, reason: 'Common join target' },
-        { name: 'subscriptions', confidence: 72, reason: 'Role preference' }
+        { name: 'subscriptions', confidence: 95, reason: 'Contains ARR data' },
+        { name: 'customers', confidence: 92, reason: 'Has segment column' },
+        { name: 'orders', confidence: 78, reason: 'Transaction revenue' }
       ],
       joinPaths: [],
       warnings: []
@@ -304,165 +235,158 @@ const SQL_ASSISTANT_WALKTHROUGH_STEPS = [
   },
 
   // ==========================================================================
-  // Step 5: Understanding Confidence Scores
+  // Step 4: Missing Column - Need Another Table
   // ==========================================================================
   {
-    id: 'confidence-scores',
-    title: 'Understanding Confidence',
-    featureLabel: 'Confidence Scoring',
+    id: 'missing-column',
+    title: 'Problem: Missing Column',
+    featureLabel: 'Schema Analysis',
     content: `
       <div class="space-y-4">
-        <p class="text-gray-300">
-          Each suggestion includes a <span class="text-green-400 font-medium">confidence score</span> showing how relevant it is to your query.
-        </p>
-
-        <div class="glass rounded-lg p-4">
-          <div class="text-xs text-gray-500 mb-3 uppercase tracking-wider">What Affects Confidence</div>
-          <div class="space-y-3">
-            <div class="flex items-start space-x-3">
-              <div class="w-6 h-6 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-400 text-xs font-bold shrink-0">1</div>
-              <div>
-                <div class="text-sm font-medium text-white">Query Patterns</div>
-                <div class="text-xs text-gray-500">Tables frequently queried together get boosted</div>
-              </div>
-            </div>
-            <div class="flex items-start space-x-3">
-              <div class="w-6 h-6 rounded-full bg-cyan-500/20 flex items-center justify-center text-cyan-400 text-xs font-bold shrink-0">2</div>
-              <div>
-                <div class="text-sm font-medium text-white">Role Preferences</div>
-                <div class="text-xs text-gray-500">Tables your role commonly uses rank higher</div>
-              </div>
-            </div>
-            <div class="flex items-start space-x-3">
-              <div class="w-6 h-6 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-xs font-bold shrink-0">3</div>
-              <div>
-                <div class="text-sm font-medium text-white">Column Matches</div>
-                <div class="text-xs text-gray-500">Tables with columns matching your SELECT get priority</div>
-              </div>
-            </div>
-            <div class="flex items-start space-x-3">
-              <div class="w-6 h-6 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-400 text-xs font-bold shrink-0">4</div>
-              <div>
-                <div class="text-sm font-medium text-white">Data Quality</div>
-                <div class="text-xs text-gray-500">Well-documented, tested tables rank higher</div>
-              </div>
-            </div>
+        <div class="p-4 rounded-xl bg-amber-500/20 border border-amber-500/40">
+          <div class="flex items-center gap-2 mb-2">
+            <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+            </svg>
+            <span class="font-medium text-amber-400">Column Not Found</span>
+          </div>
+          <div class="text-sm text-gray-300">
+            <code class="text-amber-300">segment</code> doesn't exist in <code class="text-cyan-300">subscriptions</code>
           </div>
         </div>
 
-        <div class="glass rounded-lg p-3">
-          <div class="text-xs text-gray-500 mb-2">Confidence Thresholds</div>
-          <div class="space-y-1 text-xs">
-            <div class="flex items-center justify-between">
-              <span class="text-green-400">90%+</span>
-              <span class="text-gray-400">Highly recommended</span>
-            </div>
-            <div class="flex items-center justify-between">
-              <span class="text-cyan-400">70-89%</span>
-              <span class="text-gray-400">Good match</span>
-            </div>
-            <div class="flex items-center justify-between">
-              <span class="text-amber-400">50-69%</span>
-              <span class="text-gray-400">Possible match</span>
-            </div>
+        <p class="text-gray-300 text-sm">
+          The assistant checks the graph and finds that <span class="text-cyan-400">segment</span> is in the <span class="text-cyan-400">customers</span> table.
+        </p>
+
+        <div class="p-3 rounded-lg bg-white/5">
+          <div class="text-xs text-gray-500 mb-2">Graph Discovery:</div>
+          <div class="flex items-center gap-2 font-mono text-xs">
+            <span class="px-2 py-1 rounded bg-cyan-500/20 text-cyan-300">customers.segment</span>
+            <span class="text-gray-500">=</span>
+            <span class="text-gray-400">'Enterprise' | 'SMB' | 'Startup'</span>
+          </div>
+        </div>
+
+        <div class="p-3 rounded-lg border border-green-500/30 bg-green-500/10">
+          <div class="flex items-center gap-2 text-green-400 text-xs font-medium mb-1">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+            </svg>
+            Query Updated
+          </div>
+          <div class="text-xs text-gray-400">
+            Added <code class="text-cyan-300">customers</code> table to access segment
           </div>
         </div>
       </div>
     `,
     editorState: {
-      sql: '-- Confidence scores help you choose the right table\n\nSELECT \n  customer_id,\n  segment,\n  lifetime_value\nFROM \n  ',
+      sql: `-- Business Question: "What's our revenue by customer segment?"
+-- Role: SALES (revenue = ARR)
+
+SELECT
+  c.segment,           -- From customers table
+  SUM(s.arr) AS total_revenue
+FROM
+  subscriptions s,
+  customers c          -- Added to get segment!
+-- But how do we connect these tables?
+`,
       readOnly: true
     },
     assistantState: {
       role: 'SALES',
       suggestedTables: [
-        { name: 'customers', confidence: 98, reason: 'Columns match: customer_id, segment, lifetime_value' },
-        { name: 'orders', confidence: 76, reason: 'Frequently joined with customers' },
-        { name: 'subscriptions', confidence: 65, reason: 'Contains customer metrics' }
+        { name: 'subscriptions', confidence: 95, reason: 'In query' },
+        { name: 'customers', confidence: 92, reason: 'In query' }
       ],
       joinPaths: [],
       warnings: []
     },
-    highlights: ['.confidence-bar'],
+    highlights: [],
     showDisambiguation: false,
     mockResults: null
   },
 
   // ==========================================================================
-  // Step 6: Discovering Join Paths
+  // Step 5: Join Path Discovery
   // ==========================================================================
   {
-    id: 'join-paths',
-    title: 'Discovering Join Paths',
-    featureLabel: 'Join Paths',
+    id: 'join-discovery',
+    title: 'Join Path Discovered',
+    featureLabel: 'Join Discovery',
     content: `
       <div class="space-y-4">
-        <p class="text-gray-300">
-          When your query involves multiple tables, the assistant shows <span class="text-amber-400 font-medium">optimal join paths</span> discovered from the knowledge graph.
+        <p class="text-gray-300 text-sm">
+          The knowledge graph knows how tables relate. It found the optimal join path.
         </p>
 
-        <div class="glass rounded-lg p-4">
-          <div class="text-xs text-gray-500 mb-3 uppercase tracking-wider">Discovered Joins</div>
-          <div class="space-y-2">
-            <div class="p-3 rounded-lg bg-white/5 border border-amber-500/30">
-              <div class="flex items-center justify-between mb-2">
-                <div class="font-mono text-xs">
-                  <span class="text-pink-400">orders</span>
-                  <span class="text-gray-500 mx-1">→</span>
-                  <span class="text-cyan-400">customers</span>
-                </div>
-                <span class="text-xs px-2 py-0.5 rounded bg-green-500/20 text-green-400">99%</span>
-              </div>
-              <div class="text-xs text-gray-500 font-mono">
-                orders.customer_id = customers.customer_id
-              </div>
-            </div>
+        <div class="p-4 rounded-xl bg-amber-500/10 border border-amber-500/40">
+          <div class="text-xs text-amber-400 uppercase tracking-wider mb-3">Discovered Join</div>
+          <div class="flex items-center gap-3 mb-2">
+            <span class="font-mono text-pink-400">subscriptions</span>
+            <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+            </svg>
+            <span class="font-mono text-cyan-400">customers</span>
+            <span class="ml-auto px-2 py-1 rounded bg-green-500/20 text-green-400 text-xs font-bold">99%</span>
           </div>
+          <code class="text-xs text-gray-400 block bg-black/30 p-2 rounded">
+            ON s.customer_id = c.customer_id
+          </code>
         </div>
 
-        <div class="glass rounded-lg p-3">
-          <div class="text-xs text-gray-500 mb-2">Join Discovery Sources</div>
+        <div class="p-3 rounded-lg bg-white/5">
+          <div class="text-xs text-gray-500 mb-2">How the graph found this:</div>
           <ul class="space-y-1 text-xs text-gray-400">
-            <li class="flex items-start space-x-2">
-              <span class="text-amber-400">•</span>
-              <span><span class="text-white">Foreign Keys</span> - Schema relationships</span>
+            <li class="flex items-center gap-2">
+              <span class="text-amber-400">1.</span>
+              Foreign key relationship in schema
             </li>
-            <li class="flex items-start space-x-2">
-              <span class="text-amber-400">•</span>
-              <span><span class="text-white">Query Logs</span> - How users join tables</span>
+            <li class="flex items-center gap-2">
+              <span class="text-amber-400">2.</span>
+              99% of queries use this join
             </li>
-            <li class="flex items-start space-x-2">
-              <span class="text-amber-400">•</span>
-              <span><span class="text-white">Column Names</span> - Matching identifiers</span>
+            <li class="flex items-center gap-2">
+              <span class="text-amber-400">3.</span>
+              Column names match exactly
             </li>
           </ul>
         </div>
 
-        <div class="glass rounded-lg p-3 border border-amber-500/30">
-          <div class="flex items-center space-x-2 text-amber-400 text-xs mb-1">
+        <div class="p-3 rounded-lg border border-green-500/30 bg-green-500/10">
+          <div class="flex items-center gap-2 text-green-400 text-xs font-medium mb-1">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
             </svg>
-            <span class="font-medium">Click to Insert</span>
+            Query Updated
           </div>
-          <p class="text-xs text-gray-400">
-            Click a join path to insert the complete JOIN clause into your query.
-          </p>
+          <div class="text-xs text-gray-400">
+            Added <code class="text-green-300">INNER JOIN</code> with discovered condition
+          </div>
         </div>
       </div>
     `,
     editorState: {
-      sql: '-- Join paths appear when multiple tables are detected\n\nSELECT \n  o.order_id,\n  c.name,\n  c.segment,\n  o.net_amount\nFROM \n  orders o,\n  customers c',
+      sql: `-- Business Question: "What's our revenue by customer segment?"
+-- Role: SALES (revenue = ARR)
+
+SELECT
+  c.segment,
+  SUM(s.arr) AS total_revenue
+FROM
+  subscriptions s
+  INNER JOIN customers c           -- JOIN added!
+    ON s.customer_id = c.customer_id
+`,
       readOnly: true
     },
     assistantState: {
       role: 'SALES',
-      suggestedTables: [
-        { name: 'orders', confidence: 95, reason: 'Already in query' },
-        { name: 'customers', confidence: 95, reason: 'Already in query' }
-      ],
+      suggestedTables: [],
       joinPaths: [
-        { from: 'orders', to: 'customers', condition: 'orders.customer_id = customers.customer_id', confidence: 99, joinType: 'INNER' }
+        { from: 'subscriptions', to: 'customers', condition: 's.customer_id = c.customer_id', confidence: 99, joinType: 'INNER' }
       ],
       warnings: []
     },
@@ -472,222 +396,245 @@ const SQL_ASSISTANT_WALKTHROUGH_STEPS = [
   },
 
   // ==========================================================================
-  // Step 7: Handling Ambiguous Terms
+  // Step 6: Disambiguation - What is Revenue?
   // ==========================================================================
   {
     id: 'disambiguation',
-    title: 'Handling Ambiguous Terms',
+    title: 'Clarifying "Revenue"',
     featureLabel: 'Disambiguation',
     content: `
       <div class="space-y-4">
-        <p class="text-gray-300">
-          When your query contains <span class="text-pink-400 font-medium">ambiguous business terms</span>, the assistant asks you to clarify.
-        </p>
-
-        <div class="glass rounded-lg p-4">
-          <div class="text-xs text-gray-500 mb-3 uppercase tracking-wider">Example: "Revenue"</div>
-          <div class="space-y-2">
-            <div class="p-2 rounded-lg bg-white/5 border border-pink-500/30">
-              <div class="flex items-center justify-between">
-                <span class="text-sm text-pink-300">Recognized Revenue</span>
-                <span class="text-xs text-gray-500">GAAP-compliant</span>
-              </div>
-            </div>
-            <div class="p-2 rounded-lg bg-white/5 border border-purple-500/30">
-              <div class="flex items-center justify-between">
-                <span class="text-sm text-purple-300">ARR (Annual Recurring)</span>
-                <span class="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400">Sales Default</span>
-              </div>
-            </div>
-            <div class="p-2 rounded-lg bg-white/5">
-              <div class="flex items-center justify-between">
-                <span class="text-sm text-gray-300">Gross Revenue</span>
-                <span class="text-xs text-gray-500">Before discounts</span>
-              </div>
-            </div>
+        <div class="p-4 rounded-xl bg-pink-500/20 border border-pink-500/40">
+          <div class="flex items-center gap-2 mb-2">
+            <svg class="w-5 h-5 text-pink-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            <span class="font-medium text-pink-400">Ambiguous Term Detected</span>
+          </div>
+          <div class="text-sm text-gray-300">
+            "Revenue" can mean different things. Which do you mean?
           </div>
         </div>
 
-        <div class="glass rounded-lg p-3 border border-purple-500/30">
-          <div class="flex items-center space-x-2 text-purple-400 text-xs mb-1">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-            </svg>
-            <span class="font-medium">Role Defaults</span>
+        <div class="space-y-2">
+          <div class="p-3 rounded-lg bg-purple-500/20 border border-purple-500/40">
+            <div class="flex items-center justify-between">
+              <span class="text-sm text-purple-300 font-medium">ARR (Annual Recurring Revenue)</span>
+              <span class="text-[10px] px-2 py-0.5 rounded bg-purple-500/30 text-purple-400">SALES DEFAULT</span>
+            </div>
+            <div class="text-xs text-gray-500 mt-1">Uses SUM(arr) from subscriptions</div>
           </div>
-          <p class="text-xs text-gray-400">
-            Your role provides a default interpretation, but you can always choose a different one.
-          </p>
+          <div class="p-3 rounded-lg bg-white/5">
+            <span class="text-sm text-gray-400">Recognized Revenue (GAAP)</span>
+            <div class="text-xs text-gray-500 mt-1">Uses revenue_recognized from finance tables</div>
+          </div>
+          <div class="p-3 rounded-lg bg-white/5">
+            <span class="text-sm text-gray-400">Gross Revenue</span>
+            <div class="text-xs text-gray-500 mt-1">Before discounts and refunds</div>
+          </div>
+        </div>
+
+        <div class="p-3 rounded-lg border border-green-500/30 bg-green-500/10">
+          <div class="flex items-center gap-2 text-green-400 text-xs font-medium mb-1">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+            </svg>
+            Query Updated
+          </div>
+          <div class="text-xs text-gray-400">
+            Using ARR (Sales default) + added <code class="text-green-300">WHERE status = 'active'</code>
+          </div>
         </div>
       </div>
     `,
     editorState: {
-      sql: '-- "Revenue" is ambiguous - which definition?\n\nSELECT \n  segment,\n  SUM(revenue) as total_revenue\nFROM \n  customers c\nGROUP BY \n  segment',
+      sql: `-- Business Question: "What's our revenue by customer segment?"
+-- Role: SALES (revenue = ARR)
+-- Disambiguation: "revenue" = ARR (Sales default)
+
+SELECT
+  c.segment,
+  SUM(s.arr) AS total_arr          -- Explicit: using ARR
+FROM
+  subscriptions s
+  INNER JOIN customers c
+    ON s.customer_id = c.customer_id
+WHERE
+  s.status = 'active'              -- Only active subscriptions
+`,
       readOnly: true
     },
     assistantState: {
       role: 'SALES',
-      suggestedTables: [
-        { name: 'fct_arr', confidence: 92, reason: 'Sales default for revenue' },
-        { name: 'fct_revenue', confidence: 85, reason: 'Recognized revenue' },
-        { name: 'orders', confidence: 78, reason: 'Gross revenue source' }
-      ],
+      suggestedTables: [],
       joinPaths: [],
       warnings: []
     },
-    highlights: ['.disambiguation-dialog'],
+    highlights: [],
     showDisambiguation: true,
     mockResults: null
   },
 
   // ==========================================================================
-  // Step 8: Security Warnings - PII Detection
+  // Step 7: Adding GROUP BY
   // ==========================================================================
   {
-    id: 'pii-warnings',
-    title: 'PII Detection',
-    featureLabel: 'Warnings',
+    id: 'group-by',
+    title: 'Completing the Aggregation',
+    featureLabel: 'Query Building',
     content: `
       <div class="space-y-4">
-        <p class="text-gray-300">
-          The assistant automatically detects <span class="text-red-400 font-medium">personally identifiable information (PII)</span> in your queries.
+        <p class="text-gray-300 text-sm">
+          Since we're using <code class="text-cyan-300">SUM()</code>, we need to group by segment. The assistant adds this automatically.
         </p>
 
-        <div class="glass rounded-lg p-4 border border-red-500/30">
-          <div class="flex items-center space-x-2 mb-3">
+        <div class="p-4 rounded-xl bg-cyan-500/10 border border-cyan-500/30">
+          <div class="text-xs text-cyan-400 uppercase tracking-wider mb-2">Auto-detected</div>
+          <div class="text-sm text-gray-300">
+            Non-aggregated column <code class="text-cyan-300">segment</code> in SELECT requires GROUP BY
+          </div>
+        </div>
+
+        <div class="p-3 rounded-lg bg-white/5">
+          <div class="text-xs text-gray-500 mb-2">Query Progress:</div>
+          <div class="space-y-1">
+            <div class="flex items-center gap-2 text-xs">
+              <span class="w-4 h-4 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-[10px]">&#10003;</span>
+              <span class="text-gray-400">SELECT columns defined</span>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <span class="w-4 h-4 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-[10px]">&#10003;</span>
+              <span class="text-gray-400">FROM tables + JOIN</span>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <span class="w-4 h-4 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-[10px]">&#10003;</span>
+              <span class="text-gray-400">WHERE filter added</span>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <span class="w-4 h-4 rounded-full bg-cyan-500/20 flex items-center justify-center text-cyan-400 text-[10px]">+</span>
+              <span class="text-white font-medium">GROUP BY added</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-3 rounded-lg border border-green-500/30 bg-green-500/10">
+          <div class="flex items-center gap-2 text-green-400 text-xs font-medium mb-1">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+            </svg>
+            Query Updated
+          </div>
+          <div class="text-xs text-gray-400">
+            Added <code class="text-green-300">GROUP BY c.segment</code> and customer count
+          </div>
+        </div>
+      </div>
+    `,
+    editorState: {
+      sql: `-- Business Question: "What's our revenue by customer segment?"
+-- Role: SALES | Disambiguation: revenue = ARR
+
+SELECT
+  c.segment,
+  SUM(s.arr) AS total_arr,
+  COUNT(DISTINCT s.customer_id) AS customer_count
+FROM
+  subscriptions s
+  INNER JOIN customers c
+    ON s.customer_id = c.customer_id
+WHERE
+  s.status = 'active'
+GROUP BY
+  c.segment                        -- Added for aggregation
+`,
+      readOnly: true
+    },
+    assistantState: {
+      role: 'SALES',
+      suggestedTables: [],
+      joinPaths: [],
+      warnings: []
+    },
+    highlights: [],
+    showDisambiguation: false,
+    mockResults: null
+  },
+
+  // ==========================================================================
+  // Step 8: PII Warning
+  // ==========================================================================
+  {
+    id: 'pii-warning',
+    title: 'Security Alert: PII Detected',
+    featureLabel: 'Security Check',
+    content: `
+      <div class="space-y-4">
+        <p class="text-gray-300 text-sm">
+          Let's say we added <code class="text-red-300">email</code> for more detail. The assistant flags this as PII.
+        </p>
+
+        <div class="p-4 rounded-xl bg-red-500/20 border border-red-500/40">
+          <div class="flex items-center gap-2 mb-2">
             <svg class="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
             </svg>
             <span class="font-medium text-red-400">PII Column Detected</span>
           </div>
-          <div class="space-y-2">
-            <div class="text-sm text-gray-300">
-              Column <span class="font-mono text-red-300">email</span> contains personally identifiable information.
-            </div>
-            <div class="text-xs text-gray-500">
-              Consider masking or excluding this column from your query.
-            </div>
+          <div class="text-sm text-gray-300">
+            Column <code class="text-red-300">c.email</code> contains personally identifiable information.
           </div>
         </div>
 
-        <div class="glass rounded-lg p-3">
-          <div class="text-xs text-gray-500 mb-2">Suggested Fix</div>
-          <div class="font-mono text-xs text-green-300 bg-black/30 p-2 rounded">
-            HASH(email) AS email_masked
-          </div>
-        </div>
-
-        <div class="glass rounded-lg p-3 border border-green-500/30">
-          <div class="flex items-center space-x-2 text-green-400 text-xs mb-1">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-            </svg>
-            <span class="font-medium">One-Click Fix</span>
-          </div>
-          <p class="text-xs text-gray-400">
-            Click "Apply fix" to automatically update your query with the safe alternative.
-          </p>
-        </div>
-      </div>
-    `,
-    editorState: {
-      sql: '-- This query contains PII columns\n\nSELECT \n  customer_id,\n  email,\n  name,\n  segment\nFROM \n  customers\nWHERE \n  segment = \'Enterprise\'',
-      readOnly: true
-    },
-    assistantState: {
-      role: 'SALES',
-      suggestedTables: [
-        { name: 'customers', confidence: 95, reason: 'Already in query' }
-      ],
-      joinPaths: [],
-      warnings: [
-        { id: 'pii-email', type: 'pii', title: 'PII Column: email', message: 'The column "email" contains personally identifiable information.', suggestion: 'HASH(email) AS email_masked' },
-        { id: 'pii-name', type: 'pii', title: 'PII Column: name', message: 'The column "name" contains personally identifiable information.', suggestion: 'INITCAP(SUBSTRING(name, 1, 1)) || \'***\' AS name_masked' }
-      ]
-    },
-    highlights: ['.warnings-panel'],
-    showDisambiguation: false,
-    mockResults: null
-  },
-
-  // ==========================================================================
-  // Step 9: Performance Warnings
-  // ==========================================================================
-  {
-    id: 'performance-warnings',
-    title: 'Performance Warnings',
-    featureLabel: 'Warnings',
-    content: `
-      <div class="space-y-4">
-        <p class="text-gray-300">
-          Get alerts about <span class="text-amber-400 font-medium">potential performance issues</span> before running expensive queries.
-        </p>
-
-        <div class="glass rounded-lg p-4 border border-amber-500/30">
-          <div class="flex items-center space-x-2 mb-3">
-            <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
-            </svg>
-            <span class="font-medium text-amber-400">Large Table Scan</span>
-          </div>
-          <div class="space-y-2">
-            <div class="text-sm text-gray-300">
-              Table <span class="font-mono text-amber-300">user_activity</span> has <span class="text-white font-medium">2.4M rows</span>.
-            </div>
-            <div class="text-xs text-gray-500">
-              Consider adding a WHERE clause to filter results.
-            </div>
-          </div>
-        </div>
-
-        <div class="glass rounded-lg p-3">
-          <div class="text-xs text-gray-500 mb-2">Common Performance Issues</div>
+        <div class="p-3 rounded-lg bg-white/5">
+          <div class="text-xs text-gray-500 mb-2">Why this matters:</div>
           <ul class="space-y-1 text-xs text-gray-400">
-            <li class="flex items-start space-x-2">
-              <span class="text-amber-400">•</span>
-              <span>Full table scans on large tables</span>
+            <li class="flex items-center gap-2">
+              <span class="text-red-400">&#8226;</span>
+              Email is PII under GDPR/CCPA
             </li>
-            <li class="flex items-start space-x-2">
-              <span class="text-amber-400">•</span>
-              <span>Missing date range filters</span>
+            <li class="flex items-center gap-2">
+              <span class="text-red-400">&#8226;</span>
+              Analytics shouldn't expose raw PII
             </li>
-            <li class="flex items-start space-x-2">
-              <span class="text-amber-400">•</span>
-              <span>SELECT * without LIMIT</span>
-            </li>
-            <li class="flex items-start space-x-2">
-              <span class="text-amber-400">•</span>
-              <span>Cross joins without conditions</span>
+            <li class="flex items-center gap-2">
+              <span class="text-red-400">&#8226;</span>
+              Hash preserves uniqueness safely
             </li>
           </ul>
         </div>
 
-        <div class="glass rounded-lg p-3 border border-cyan-500/30">
-          <div class="flex items-center space-x-2 text-cyan-400 text-xs mb-1">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-            </svg>
-            <span class="font-medium">Tip</span>
-          </div>
-          <p class="text-xs text-gray-400">
-            Tables containing date/timestamp columns will suggest adding a date filter for better performance.
-          </p>
+        <div class="p-3 rounded-lg bg-green-500/10 border border-green-500/30">
+          <div class="text-xs text-gray-500 mb-1">Suggested fix:</div>
+          <code class="text-sm text-green-300">Remove email column (not needed for this analysis)</code>
         </div>
       </div>
     `,
     editorState: {
-      sql: '-- This query scans a large table without filters\n\nSELECT \n  *\nFROM \n  user_activity',
+      sql: `-- Business Question: "What's our revenue by customer segment?"
+-- Role: SALES | Disambiguation: revenue = ARR
+
+SELECT
+  c.segment,
+  c.email,                         -- WARNING: PII!
+  SUM(s.arr) AS total_arr,
+  COUNT(DISTINCT s.customer_id) AS customer_count
+FROM
+  subscriptions s
+  INNER JOIN customers c
+    ON s.customer_id = c.customer_id
+WHERE
+  s.status = 'active'
+GROUP BY
+  c.segment, c.email
+`,
       readOnly: true
     },
     assistantState: {
       role: 'SALES',
-      suggestedTables: [
-        { name: 'user_activity', confidence: 95, reason: 'Already in query' }
-      ],
+      suggestedTables: [],
       joinPaths: [],
       warnings: [
-        { id: 'perf-scan', type: 'performance', title: 'Large Table Scan', message: 'Table "user_activity" has 2,400,000 rows. Consider adding a WHERE clause.', suggestion: null },
-        { id: 'perf-date', type: 'performance', title: 'Consider Date Filter', message: 'This table contains date columns. Adding a date filter can improve performance.', suggestion: null }
+        { id: 'pii-email', type: 'pii', title: 'PII: email column', message: 'Contains personally identifiable information', suggestion: 'Remove or hash this column' }
       ]
     },
     highlights: ['.warnings-panel'],
@@ -696,102 +643,184 @@ const SQL_ASSISTANT_WALKTHROUGH_STEPS = [
   },
 
   // ==========================================================================
-  // Step 10: Running and Viewing Results
+  // Step 9: Final Query
   // ==========================================================================
   {
-    id: 'run-query',
-    title: 'Running Your Query',
-    featureLabel: 'Execution',
+    id: 'final-query',
+    title: 'Query Complete!',
+    featureLabel: 'Final Query',
     content: `
       <div class="space-y-4">
-        <p class="text-gray-300">
-          Click <span class="text-green-400 font-medium">Run Query</span> to execute and see results in the formatted table below.
-        </p>
-
-        <div class="glass rounded-lg p-4">
-          <div class="text-xs text-gray-500 mb-3 uppercase tracking-wider">Sample Results</div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-xs">
-              <thead>
-                <tr class="text-left text-gray-500">
-                  <th class="pb-2 pr-4">segment</th>
-                  <th class="pb-2 pr-4">total_arr</th>
-                  <th class="pb-2">customer_count</th>
-                </tr>
-              </thead>
-              <tbody class="font-mono text-gray-300">
-                <tr class="border-t border-white/10">
-                  <td class="py-2 pr-4">Enterprise</td>
-                  <td class="py-2 pr-4 text-green-400">$2,450,000</td>
-                  <td class="py-2">124</td>
-                </tr>
-                <tr class="border-t border-white/10">
-                  <td class="py-2 pr-4">SMB</td>
-                  <td class="py-2 pr-4 text-green-400">$890,000</td>
-                  <td class="py-2">456</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="glass rounded-lg p-3 border border-green-500/30">
-          <div class="flex items-center space-x-2 text-green-400 text-xs mb-1">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+        <div class="p-4 rounded-xl bg-gradient-to-r from-green-500/20 to-cyan-500/20 border border-green-500/40">
+          <div class="flex items-center gap-2 mb-2">
+            <svg class="w-5 h-5 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
             </svg>
-            <span class="font-medium">Execution Time</span>
+            <span class="font-medium text-green-400">Query Ready to Run</span>
           </div>
-          <p class="text-xs text-gray-400">
-            Query execution time is displayed after results load, helping you identify slow queries.
-          </p>
+          <div class="text-sm text-gray-300">
+            PII removed, all columns valid, query optimized!
+          </div>
         </div>
 
-        <div class="glass rounded-lg p-4 bg-gradient-to-br from-indigo-500/10 to-purple-500/10 border border-indigo-500/30">
-          <div class="flex items-center space-x-3 mb-3">
-            <div class="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
-              </svg>
+        <div class="p-3 rounded-lg bg-white/5">
+          <div class="text-xs text-gray-500 mb-2">Query journey:</div>
+          <div class="space-y-1">
+            <div class="flex items-center gap-2 text-xs">
+              <span class="w-4 h-4 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-[10px]">&#10003;</span>
+              <span class="text-gray-400">Role-based context applied</span>
             </div>
-            <div>
-              <div class="font-medium">Ready to Explore?</div>
-              <div class="text-xs text-gray-400">Switch to Explore mode to try all features freely.</div>
+            <div class="flex items-center gap-2 text-xs">
+              <span class="w-4 h-4 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-[10px]">&#10003;</span>
+              <span class="text-gray-400">Tables discovered from graph</span>
             </div>
+            <div class="flex items-center gap-2 text-xs">
+              <span class="w-4 h-4 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-[10px]">&#10003;</span>
+              <span class="text-gray-400">Join path auto-detected</span>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <span class="w-4 h-4 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-[10px]">&#10003;</span>
+              <span class="text-gray-400">"Revenue" disambiguated</span>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <span class="w-4 h-4 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-[10px]">&#10003;</span>
+              <span class="text-gray-400">PII warning resolved</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-3 rounded-lg border border-indigo-500/30 bg-indigo-500/10">
+          <div class="flex items-center gap-2 text-indigo-400 text-xs">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+            </svg>
+            <span>Click Next to see the results!</span>
           </div>
         </div>
       </div>
     `,
     editorState: {
-      sql: `-- Complete query ready to run
+      sql: `-- Business Question: "What's our revenue by customer segment?"
+-- Role: SALES | Revenue = ARR | PII: Removed
 
 SELECT
   c.segment,
-  SUM(s.arr) as total_arr,
-  COUNT(DISTINCT c.customer_id) as customer_count
+  SUM(s.arr) AS total_arr,
+  COUNT(DISTINCT s.customer_id) AS customer_count
 FROM
   subscriptions s
-  INNER JOIN customers c ON s.customer_id = c.customer_id
+  INNER JOIN customers c
+    ON s.customer_id = c.customer_id
 WHERE
   s.status = 'active'
 GROUP BY
   c.segment
 ORDER BY
-  total_arr DESC`,
+  total_arr DESC
+`,
       readOnly: true
     },
     assistantState: {
       role: 'SALES',
-      suggestedTables: [
-        { name: 'subscriptions', confidence: 95, reason: 'Already in query' },
-        { name: 'customers', confidence: 95, reason: 'Already in query' }
-      ],
-      joinPaths: [
-        { from: 'subscriptions', to: 'customers', condition: 'subscriptions.customer_id = customers.customer_id', confidence: 99, joinType: 'INNER' }
-      ],
+      suggestedTables: [],
+      joinPaths: [],
       warnings: []
     },
-    highlights: ['#run-button'],
+    highlights: [],
+    showDisambiguation: false,
+    mockResults: null
+  },
+
+  // ==========================================================================
+  // Step 10: Results
+  // ==========================================================================
+  {
+    id: 'results',
+    title: 'Query Results',
+    featureLabel: 'Success!',
+    content: `
+      <div class="space-y-4">
+        <div class="p-4 rounded-xl bg-gradient-to-r from-indigo-500/20 to-purple-500/20 border border-indigo-500/40">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+              </svg>
+            </div>
+            <div>
+              <div class="font-medium text-white">Query Executed Successfully!</div>
+              <div class="text-xs text-gray-400">187ms execution time</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-xl bg-white/5 border border-white/10">
+          <div class="text-xs text-gray-500 uppercase tracking-wider mb-3">Results</div>
+          <table class="w-full text-xs">
+            <thead>
+              <tr class="text-left text-gray-500 border-b border-white/10">
+                <th class="pb-2">segment</th>
+                <th class="pb-2">total_arr</th>
+                <th class="pb-2">customers</th>
+              </tr>
+            </thead>
+            <tbody class="font-mono">
+              <tr class="border-b border-white/5">
+                <td class="py-2 text-indigo-300">Enterprise</td>
+                <td class="py-2 text-green-400">$2,450,000</td>
+                <td class="py-2 text-white">124</td>
+              </tr>
+              <tr class="border-b border-white/5">
+                <td class="py-2 text-purple-300">SMB</td>
+                <td class="py-2 text-green-400">$890,000</td>
+                <td class="py-2 text-white">456</td>
+              </tr>
+              <tr>
+                <td class="py-2 text-pink-300">Startup</td>
+                <td class="py-2 text-green-400">$340,000</td>
+                <td class="py-2 text-white">892</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="p-3 rounded-lg bg-cyan-500/10 border border-cyan-500/30">
+          <p class="text-xs text-gray-400">
+            Switch to <span class="text-cyan-400 font-medium">Explore mode</span> to build your own queries with assistant support!
+          </p>
+        </div>
+      </div>
+    `,
+    editorState: {
+      sql: `-- FINAL QUERY: Revenue by Customer Segment
+-- Built with Context Engine assistance
+
+SELECT
+  c.segment,
+  SUM(s.arr) AS total_arr,
+  COUNT(DISTINCT s.customer_id) AS customer_count
+FROM
+  subscriptions s
+  INNER JOIN customers c
+    ON s.customer_id = c.customer_id
+WHERE
+  s.status = 'active'
+GROUP BY
+  c.segment
+ORDER BY
+  total_arr DESC
+
+-- Results: 3 rows returned in 187ms
+`,
+      readOnly: true
+    },
+    assistantState: {
+      role: 'SALES',
+      suggestedTables: [],
+      joinPaths: [],
+      warnings: []
+    },
+    highlights: [],
     showDisambiguation: false,
     mockResults: {
       columns: ['segment', 'total_arr', 'customer_count'],

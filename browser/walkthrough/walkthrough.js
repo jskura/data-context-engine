@@ -22,77 +22,109 @@ function walkthroughApp() {
     // Initialization
     // ==========================================================================
     async init() {
-      // Wait for dependencies to load
-      await this.waitForDependencies();
+      console.log('[Walkthrough] Starting initialization...');
 
-      // Load step definitions
-      this.steps = window.WALKTHROUGH_STEPS || [];
+      try {
+        // Wait for dependencies to load
+        await this.waitForDependencies();
 
-      // Initialize the graph
-      await this.initGraph();
+        // Verify data is available
+        if (!window.GRAPH_NODES || !window.GRAPH_EDGES) {
+          console.error('[Walkthrough] Graph data not available after waiting!');
+          this.loading = false;
+          return;
+        }
 
-      // Set up event handlers
-      this.setupEventHandlers();
+        // Load step definitions
+        this.steps = window.WALKTHROUGH_STEPS || [];
+        console.log('[Walkthrough] Loaded', this.steps.length, 'steps');
 
-      // Apply initial state
-      if (this.steps.length > 0) {
-        await this.goToStep(0);
+        // Initialize the graph
+        await this.initGraph();
+
+        // Set up event handlers
+        this.setupEventHandlers();
+
+        // Apply initial state
+        if (this.steps.length > 0) {
+          console.log('[Walkthrough] Applying initial step (step 0)');
+          await this.goToStep(0);
+        }
+
+        // Done loading
+        this.loading = false;
+        console.log('[Walkthrough] Initialization complete!');
+      } catch (error) {
+        console.error('[Walkthrough] Initialization error:', error);
+        this.loading = false;
       }
-
-      // Done loading
-      this.loading = false;
-
-      // Log for debugging
-      console.log('Walkthrough initialized with', this.steps.length, 'steps');
     },
 
     async waitForDependencies() {
-      // Wait for GSAP
-      while (typeof gsap === 'undefined') {
-        await new Promise(resolve => setTimeout(resolve, 50));
-      }
+      console.log('[Walkthrough] Waiting for dependencies...');
 
-      // Wait for graph data
-      while (!window.GRAPH_NODES || !window.GRAPH_EDGES) {
+      // Wait for GSAP
+      let attempts = 0;
+      while (typeof gsap === 'undefined' && attempts < 100) {
         await new Promise(resolve => setTimeout(resolve, 50));
+        attempts++;
       }
+      console.log('[Walkthrough] GSAP ready');
+
+      // Wait for graph data (with timeout)
+      attempts = 0;
+      while ((!window.GRAPH_NODES || !window.GRAPH_EDGES) && attempts < 100) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        attempts++;
+      }
+      if (!window.GRAPH_NODES || !window.GRAPH_EDGES) {
+        console.error('[Walkthrough] Timeout waiting for GRAPH_NODES/GRAPH_EDGES');
+        return;
+      }
+      console.log('[Walkthrough] Graph data ready:', window.GRAPH_NODES?.length, 'nodes');
 
       // Wait for step definitions
-      while (!window.WALKTHROUGH_STEPS) {
+      attempts = 0;
+      while (!window.WALKTHROUGH_STEPS && attempts < 100) {
         await new Promise(resolve => setTimeout(resolve, 50));
+        attempts++;
       }
+      console.log('[Walkthrough] Steps ready:', window.WALKTHROUGH_STEPS?.length, 'steps');
 
       // Wait for graph module
-      while (!window.WalkthroughGraph) {
+      attempts = 0;
+      while (!window.WalkthroughGraph && attempts < 100) {
         await new Promise(resolve => setTimeout(resolve, 50));
+        attempts++;
       }
+      console.log('[Walkthrough] Graph module ready');
     },
 
     async initGraph() {
       const container = document.getElementById('cy');
       if (!container) {
-        console.error('Graph container not found');
+        console.error('[Walkthrough] Graph container #cy not found!');
         return;
       }
+      console.log('[Walkthrough] Found graph container:', container.clientWidth, 'x', container.clientHeight);
 
       try {
+        console.log('[Walkthrough] Initializing graph with', window.GRAPH_NODES?.length, 'nodes,', window.GRAPH_EDGES?.length, 'edges');
         this.cytoscape = await window.WalkthroughGraph.init(
           container,
           window.GRAPH_NODES,
           window.GRAPH_EDGES
         );
-        console.log('Graph initialized successfully');
+        console.log('[Walkthrough] Graph initialized successfully');
       } catch (error) {
-        console.error('Failed to initialize graph:', error);
+        console.error('[Walkthrough] Failed to initialize graph:', error);
       }
     },
 
     setupEventHandlers() {
-      // Node click handler for explore mode
+      // Node click handler - works in both guided and explore modes
       window.WalkthroughGraph.onNodeClick((nodeData) => {
-        if (this.mode === 'explore') {
-          this.selectedNode = this.enrichNodeData(nodeData);
-        }
+        this.selectedNode = this.enrichNodeData(nodeData);
       });
 
       // Background click to deselect

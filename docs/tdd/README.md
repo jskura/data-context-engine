@@ -829,6 +829,40 @@ From this project:
 
 ---
 
-**Last Updated**: 2026-01-11
-**Total TDDs**: 22 documents (10 implemented, 4 ready for implementation, 3 design phase, 5 Phase 2 new)
-**Next**: Phase 2 parallel tasks (2.1, 2.2, 2.3 can run in parallel)
+### Phase 20: SQL Assistant API (Intelligence Layer)
+
+**SQL_ASSISTANT_API_TDD.md** (NEW)
+- **Purpose**: Real-time SQL assistance with intelligent suggestions, warnings, and disambiguation
+- **Scope**: 7 API gaps identified in demo analysis - SQL parsing, table suggestions, join suggestions, PII warnings, performance warnings, role-aware disambiguation, unified endpoint
+- **Status**: Draft
+- **Phase**: 20
+- **Created**: 2026-01-29
+- **Estimated Effort**: 15 days (~120 hours)
+
+**Key Features**:
+- Real-time SQL parsing with sqlglot
+- Context-aware table suggestions with scoring
+- Intelligent join path discovery
+- PII/security warning generation with auto-fix SQL
+- Performance warning with cost estimation
+- Role-aware business term disambiguation
+- Unified `/api/v1/sql-assistant/analyze` endpoint
+- 200-500ms response time target
+
+**SQL_ASSISTANT_API_CRITICAL_ANALYSIS.md** (NEW)
+- **Purpose**: Risk analysis and mitigation strategies for SQL Assistant API
+- **Status**: Complete
+- **Created**: 2026-01-29
+
+**Key Findings**:
+- 3 high-risk issues identified (data dependencies, N+1 queries, incomplete SQL handling)
+- Recommended mitigations: data readiness validation, batched graph queries, cursor context specification
+- Overall risk: MEDIUM (manageable with mitigations)
+
+**Related ADR**: ADR-012-sql-assistant-api-architecture.md
+
+---
+
+**Last Updated**: 2026-01-29
+**Total TDDs**: 24 documents (10 implemented, 4 ready for implementation, 4 design phase, 6 Phase 2+ new)
+**Next**: SQL Assistant API implementation or Phase 2 parallel tasks

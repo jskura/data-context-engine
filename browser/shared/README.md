@@ -245,3 +245,8 @@ import MOCK_DATA from './shared/mock-data.js';
 - `lineage` - Data transformation flow
 - `semantic` - IMPLEMENTS/MATERIALIZES
 - `usage` - QUERIED_TOGETHER patterns
+
+## Related Documentation
+
+- [../DEMO_INDEX.md](../DEMO_INDEX.md) - Complete demo inventory
+- [../ASSUMPTIONS.md](../ASSUMPTIONS.md) - Detailed data model assumptions

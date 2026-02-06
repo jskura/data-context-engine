@@ -405,9 +405,10 @@
                 </div>
             </div>
 
-            <!-- Explore Mode Info Panel -->
-            <div x-show="mode === 'explore' && selectedNode" x-transition
-                 class="absolute right-6 top-24 w-80 glass-panel rounded-xl p-4 z-50">
+            <!-- Node Info Panel (shows in both guided and explore modes) -->
+            <div x-show="selectedNode" x-transition
+                 class="absolute right-6 top-24 w-80 glass-panel rounded-xl p-4 z-50"
+                 :class="mode === 'guided' ? 'mt-[320px]' : ''">
                 <div class="flex items-start justify-between mb-3">
                     <div>
                         <span class="layer-badge mb-2 inline-block" :class="selectedNode?.layer" x-text="selectedNode?.layerLabel"></span>
@@ -506,7 +507,7 @@
         </div>
     </main>
 
-    <!-- Scripts -->
+    <!-- Scripts - Load data first, then walkthrough modules -->
     <script type="module">
         import { MOCK_DATA, GRAPH_NODES, GRAPH_EDGES, GLOSSARY_TERMS, ROLE_DEFAULTS } from './shared/mock-data.js';
 
@@ -516,6 +517,10 @@
         window.GRAPH_EDGES = GRAPH_EDGES;
         window.GLOSSARY_TERMS = GLOSSARY_TERMS;
         window.ROLE_DEFAULTS = ROLE_DEFAULTS;
+
+        // Signal that data is ready
+        window.dispatchEvent(new Event('mock-data-ready'));
+        console.log('[demo-walkthrough] Mock data loaded:', GRAPH_NODES.length, 'nodes');
     </script>
     <script src="./walkthrough/walkthrough-steps.js"></script>
     <script src="./walkthrough/walkthrough-graph.js"></script>

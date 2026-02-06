@@ -256,4 +256,19 @@ apiBase: 'http://localhost:8000/api/v1'
 
 ---
 
-*Last updated: 2026-01-13*
+## Documentation Index
+
+| Document | Purpose |
+|----------|---------|
+| [DEMO_INDEX.md](./DEMO_INDEX.md) | Complete inventory of all demos with detailed assumptions |
+| [ASSUMPTIONS.md](./ASSUMPTIONS.md) | Shared data model assumptions across all demos |
+| [shared/README.md](./shared/README.md) | Mock data module documentation |
+| [walkthrough/README.md](./walkthrough/README.md) | Concept walkthrough details |
+| [nl2sql-walkthrough/README.md](./nl2sql-walkthrough/README.md) | NL2SQL walkthrough details |
+| [sql-assistant/README.md](./sql-assistant/README.md) | SQL Assistant details |
+| [sql-assistant-walkthrough/README.md](./sql-assistant-walkthrough/README.md) | SQL Assistant walkthrough details |
+| [lineage/README.md](./lineage/README.md) | Lineage visualization module |
+
+---
+
+*Last updated: 2026-01-29*

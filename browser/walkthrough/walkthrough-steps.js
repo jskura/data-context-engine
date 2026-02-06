@@ -7,7 +7,6 @@
  * - layerLabel: Display label for the layer badge
  * - content: HTML content for the tour panel
  * - graphState: What nodes/edges to show/highlight
- * - animation: GSAP animation to run
  */
 
 const WALKTHROUGH_STEPS = [
@@ -72,13 +71,12 @@ const WALKTHROUGH_STEPS = [
       showNodes: ['term_revenue'],
       highlightNodes: ['term_revenue'],
       showEdges: [],
-      centerOn: 'term_revenue',
-      zoom: 1.5
+      centerOn: 'term_revenue'
     }
   },
 
   // ==========================================================================
-  // Step 2: Data Sources
+  // Step 2: Data Sources - FIXED: Show all physical nodes immediately
   // ==========================================================================
   {
     id: 'sources',
@@ -134,21 +132,19 @@ const WALKTHROUGH_STEPS = [
         </div>
 
         <p class="text-xs text-gray-500 pt-2">
-          Each source contributes different metadata: schemas from databases, transformations from dbt, tags from Dataplex.
+          <span class="text-cyan-400">Click any node</span> in the graph to see details. Each source contributes different metadata.
         </p>
       </div>
     `,
     graphState: {
       showNodes: ['customers', 'orders', 'products', 'subscriptions', 'user_activity', 'support_tickets'],
       highlightNodes: ['customers', 'orders', 'products', 'subscriptions', 'user_activity', 'support_tickets'],
-      showEdges: [],
-      centerOn: null,
-      zoom: 0.8
+      showEdges: []
     }
   },
 
   // ==========================================================================
-  // Step 3: Graph Overview
+  // Step 3: Graph Overview - Added click instruction
   // ==========================================================================
   {
     id: 'overview',
@@ -200,14 +196,21 @@ const WALKTHROUGH_STEPS = [
             <span class="text-gray-400">Business: Glossary terms</span>
           </div>
         </div>
+
+        <div class="glass rounded-lg p-3 mt-2">
+          <p class="text-xs text-cyan-400 flex items-center">
+            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"/>
+            </svg>
+            Click any node to see its details
+          </p>
+        </div>
       </div>
     `,
     graphState: {
       showNodes: 'all',
       highlightNodes: [],
-      showEdges: 'all',
-      centerOn: null,
-      zoom: 0.6
+      showEdges: 'all'
     }
   },
 
@@ -263,8 +266,6 @@ const WALKTHROUGH_STEPS = [
       showNodes: ['customers', 'orders', 'products', 'subscriptions', 'user_activity', 'support_tickets'],
       highlightNodes: ['customers', 'orders', 'products', 'subscriptions', 'user_activity', 'support_tickets'],
       showEdges: [],
-      centerOn: null,
-      zoom: 0.9,
       highlightLayer: 'physical'
     }
   },
@@ -318,8 +319,6 @@ const WALKTHROUGH_STEPS = [
       showNodes: ['stg_customers', 'stg_orders', 'fct_revenue', 'dim_customers', 'fct_arr'],
       highlightNodes: ['stg_customers', 'stg_orders', 'fct_revenue', 'dim_customers', 'fct_arr'],
       showEdges: [],
-      centerOn: null,
-      zoom: 0.9,
       highlightLayer: 'logical'
     }
   },
@@ -373,14 +372,12 @@ const WALKTHROUGH_STEPS = [
       showNodes: ['metric_total_revenue', 'metric_arr', 'metric_customer_count', 'metric_avg_order_value'],
       highlightNodes: ['metric_total_revenue', 'metric_arr', 'metric_customer_count', 'metric_avg_order_value'],
       showEdges: [],
-      centerOn: null,
-      zoom: 0.9,
       highlightLayer: 'semantic'
     }
   },
 
   // ==========================================================================
-  // Step 7: Business Layer
+  // Step 7: Business Layer - FIXED zoom
   // ==========================================================================
   {
     id: 'business',
@@ -427,14 +424,12 @@ const WALKTHROUGH_STEPS = [
       showNodes: ['term_revenue', 'term_customer', 'term_churn', 'term_active'],
       highlightNodes: ['term_revenue', 'term_customer', 'term_churn', 'term_active'],
       showEdges: [],
-      centerOn: null,
-      zoom: 0.9,
       highlightLayer: 'business'
     }
   },
 
   // ==========================================================================
-  // Step 8: Direct Lineage
+  // Step 8: Direct Lineage - Interactive edges
   // ==========================================================================
   {
     id: 'lineage',
@@ -476,6 +471,15 @@ const WALKTHROUGH_STEPS = [
           </div>
         </div>
 
+        <div class="glass rounded-lg p-3 mt-2">
+          <p class="text-xs text-cyan-400 flex items-center">
+            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"/>
+            </svg>
+            Click any edge to see its relationship type
+          </p>
+        </div>
+
         <p class="text-xs text-gray-500 pt-2">
           Lineage types affect tag propagation: PII tags flow through TRANSFORMED but not AGGREGATED.
         </p>
@@ -484,14 +488,12 @@ const WALKTHROUGH_STEPS = [
     graphState: {
       showNodes: ['customers', 'orders', 'subscriptions', 'stg_customers', 'stg_orders', 'fct_revenue', 'dim_customers', 'fct_arr'],
       highlightNodes: [],
-      showEdges: 'lineage',
-      centerOn: null,
-      zoom: 0.7
+      showEdges: 'lineage'
     }
   },
 
   // ==========================================================================
-  // Step 9: Semantic Relations
+  // Step 9: Semantic Relations - Interactive edges
   // ==========================================================================
   {
     id: 'semantic-relations',
@@ -524,6 +526,15 @@ const WALKTHROUGH_STEPS = [
           </div>
         </div>
 
+        <div class="glass rounded-lg p-3 mt-2">
+          <p class="text-xs text-cyan-400 flex items-center">
+            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"/>
+            </svg>
+            Click edges to explore semantic relationships
+          </p>
+        </div>
+
         <div class="glass rounded-lg p-3 mt-4">
           <div class="text-xs text-gray-500 mb-2">Why this matters:</div>
           <p class="text-sm text-gray-400">
@@ -535,14 +546,12 @@ const WALKTHROUGH_STEPS = [
     graphState: {
       showNodes: ['fct_revenue', 'fct_arr', 'dim_customers', 'metric_total_revenue', 'metric_arr', 'metric_customer_count', 'term_revenue', 'term_customer'],
       highlightNodes: [],
-      showEdges: 'semantic',
-      centerOn: null,
-      zoom: 0.7
+      showEdges: 'semantic'
     }
   },
 
   // ==========================================================================
-  // Step 10: Usage-Based Relations
+  // Step 10: Usage-Based Relations - Shows weight and role context
   // ==========================================================================
   {
     id: 'usage',
@@ -552,33 +561,55 @@ const WALKTHROUGH_STEPS = [
     content: `
       <div class="space-y-4">
         <p class="text-gray-300">
-          <span class="text-cyan-400 font-medium">Learned from actual queries</span>: which tables are used together, preferred join paths, and common patterns.
+          <span class="text-cyan-400 font-medium">Learned from actual queries</span>: which tables are used together, and how important those connections are.
         </p>
+
+        <div class="glass rounded-lg p-3 mb-3">
+          <div class="text-xs text-gray-500 mb-2">Edge thickness shows relevance to your role</div>
+          <div class="flex items-center space-x-4 text-xs">
+            <div class="flex items-center space-x-1">
+              <div class="w-8 h-1 bg-cyan-400 rounded"></div>
+              <span class="text-gray-400">Strong</span>
+            </div>
+            <div class="flex items-center space-x-1">
+              <div class="w-8 h-0.5 bg-cyan-400/60 rounded"></div>
+              <span class="text-gray-400">Medium</span>
+            </div>
+            <div class="flex items-center space-x-1">
+              <div class="w-8 h-px bg-cyan-400/40 rounded"></div>
+              <span class="text-gray-400">Weak</span>
+            </div>
+          </div>
+        </div>
 
         <div class="space-y-2">
           <div class="glass rounded-lg p-3">
             <div class="flex items-center justify-between mb-2">
               <span class="text-sm">orders + customers</span>
-              <span class="text-xs px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-400">95%</span>
+              <span class="text-xs px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-400">95% match</span>
             </div>
-            <div class="text-xs text-gray-500">QUERIED_TOGETHER</div>
-          </div>
-
-          <div class="glass rounded-lg p-3">
-            <div class="flex items-center justify-between mb-2">
-              <span class="text-sm">orders + products</span>
-              <span class="text-xs px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-400">87%</span>
-            </div>
-            <div class="text-xs text-gray-500">QUERIED_TOGETHER</div>
+            <div class="text-xs text-gray-500">QUERIED_TOGETHER · High relevance for Sales</div>
           </div>
 
           <div class="glass rounded-lg p-3">
             <div class="flex items-center justify-between mb-2">
               <span class="text-sm">subscriptions + customers</span>
-              <span class="text-xs px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-400">92%</span>
+              <span class="text-xs px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-400">92% match</span>
             </div>
-            <div class="text-xs text-gray-500">QUERIED_TOGETHER</div>
+            <div class="text-xs text-gray-500">QUERIED_TOGETHER · High relevance for Finance</div>
           </div>
+        </div>
+
+        <div class="glass rounded-lg p-3 border border-indigo-500/30">
+          <div class="flex items-center space-x-2 text-xs text-indigo-400 mb-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+            </svg>
+            <span class="font-medium">Personalized Context</span>
+          </div>
+          <p class="text-xs text-gray-400">
+            Edge strength adapts to your role. Sales sees subscription links as stronger; Finance prioritizes order-customer joins.
+          </p>
         </div>
 
         <p class="text-xs text-gray-500 pt-2">
@@ -590,13 +621,12 @@ const WALKTHROUGH_STEPS = [
       showNodes: ['customers', 'orders', 'products', 'subscriptions'],
       highlightNodes: [],
       showEdges: 'usage',
-      centerOn: null,
-      zoom: 0.9
+      showEdgeWeights: true
     }
   },
 
   // ==========================================================================
-  // Step 11: NL2SQL Demo
+  // Step 11: NL2SQL Demo - Shows role context in action
   // ==========================================================================
   {
     id: 'nl2sql',
@@ -621,15 +651,15 @@ const WALKTHROUGH_STEPS = [
           </div>
           <div class="flex items-center space-x-2">
             <div class="w-6 h-6 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-xs">3</div>
-            <span class="text-sm text-gray-300">Apply default: <span class="text-green-400">ARR</span></span>
+            <span class="text-sm text-gray-300">Apply default: <span class="text-green-400">ARR</span> (Sales preference)</span>
           </div>
           <div class="flex items-center space-x-2">
             <div class="w-6 h-6 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-xs">4</div>
-            <span class="text-sm text-gray-300">Find tables via graph traversal</span>
+            <span class="text-sm text-gray-300">Follow strongest paths in graph</span>
           </div>
           <div class="flex items-center space-x-2">
             <div class="w-6 h-6 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-xs">5</div>
-            <span class="text-sm text-gray-300">Generate SQL with joins</span>
+            <span class="text-sm text-gray-300">Generate SQL with optimal joins</span>
           </div>
         </div>
 
@@ -640,61 +670,105 @@ const WALKTHROUGH_STEPS = [
           <span class="text-purple-400">WHERE</span> s.status = <span class="text-green-400">'active'</span><br/>
           <span class="text-purple-400">GROUP BY</span> c.segment
         </div>
+
+        <div class="glass rounded-lg p-3 border border-purple-500/30">
+          <div class="text-xs text-purple-400 mb-1">Role Impact</div>
+          <p class="text-xs text-gray-400">
+            A Finance user asking the same question would get <code class="text-cyan-400">recognized_revenue</code> from <code class="text-cyan-400">fct_revenue</code> instead.
+          </p>
+        </div>
       </div>
     `,
     graphState: {
       showNodes: 'all',
       highlightNodes: ['term_revenue', 'metric_arr', 'fct_arr', 'subscriptions', 'customers'],
       showEdges: 'all',
-      centerOn: null,
-      zoom: 0.5,
       animatePath: ['term_revenue', 'metric_arr', 'fct_arr', 'subscriptions', 'customers']
     }
   },
 
   // ==========================================================================
-  // Step 12: ROI Summary
+  // Step 12: Summary - REWRITTEN without fake percentages
   // ==========================================================================
   {
-    id: 'roi',
-    title: 'The Impact',
+    id: 'summary',
+    title: 'What This Enables',
     layer: 'all',
-    layerLabel: 'Results',
+    layerLabel: 'Value',
     content: `
       <div class="space-y-4">
         <p class="text-gray-300">
-          The Data Context Engine delivers measurable business value across your organization.
+          The Data Context Engine transforms how teams interact with data by providing <span class="text-white font-medium">intelligent, personalized context</span>.
         </p>
 
-        <div class="grid grid-cols-2 gap-3">
-          <div class="glass rounded-lg p-4 text-center">
-            <div class="text-3xl font-bold text-green-400 mb-1">60%</div>
-            <div class="text-xs text-gray-500">Reduction in<br/>duplicate models</div>
+        <div class="space-y-3">
+          <div class="glass rounded-lg p-4">
+            <div class="flex items-start space-x-3">
+              <div class="w-8 h-8 rounded-lg bg-cyan-500/20 flex items-center justify-center text-cyan-400 shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+                </svg>
+              </div>
+              <div>
+                <div class="font-medium text-sm mb-1">Prevent Duplicate Work</div>
+                <p class="text-xs text-gray-500">Discover existing models before building new ones. See what similar tables already exist.</p>
+              </div>
+            </div>
           </div>
-          <div class="glass rounded-lg p-4 text-center">
-            <div class="text-3xl font-bold text-cyan-400 mb-1">80%</div>
-            <div class="text-xs text-gray-500">Faster table<br/>discovery</div>
+
+          <div class="glass rounded-lg p-4">
+            <div class="flex items-start space-x-3">
+              <div class="w-8 h-8 rounded-lg bg-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+                </svg>
+              </div>
+              <div>
+                <div class="font-medium text-sm mb-1">Consistent Definitions</div>
+                <p class="text-xs text-gray-500">Everyone uses the same metrics. No more "whose numbers are right?" debates.</p>
+              </div>
+            </div>
           </div>
-          <div class="glass rounded-lg p-4 text-center">
-            <div class="text-3xl font-bold text-purple-400 mb-1">95%</div>
-            <div class="text-xs text-gray-500">Accurate NL2SQL<br/>table selection</div>
+
+          <div class="glass rounded-lg p-4">
+            <div class="flex items-start space-x-3">
+              <div class="w-8 h-8 rounded-lg bg-green-500/20 flex items-center justify-center text-green-400 shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+                </svg>
+              </div>
+              <div>
+                <div class="font-medium text-sm mb-1">Personalized Context</div>
+                <p class="text-xs text-gray-500">Answers adapt to who's asking. Sales gets ARR, Finance gets recognized revenue.</p>
+              </div>
+            </div>
           </div>
-          <div class="glass rounded-lg p-4 text-center">
-            <div class="text-3xl font-bold text-amber-400 mb-1">100%</div>
-            <div class="text-xs text-gray-500">Consistent metric<br/>definitions</div>
+
+          <div class="glass rounded-lg p-4">
+            <div class="flex items-start space-x-3">
+              <div class="w-8 h-8 rounded-lg bg-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/>
+                </svg>
+              </div>
+              <div>
+                <div class="font-medium text-sm mb-1">Smarter Over Time</div>
+                <p class="text-xs text-gray-500">Usage patterns strengthen connections. The graph learns what matters to your team.</p>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div class="glass rounded-lg p-4 mt-4">
+        <div class="glass rounded-lg p-4 mt-4 border border-indigo-500/30">
           <div class="flex items-center space-x-3">
-            <div class="w-10 h-10 rounded-full bg-gradient-to-br from-green-500 to-emerald-600 flex items-center justify-center">
+            <div class="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
               </svg>
             </div>
             <div>
-              <div class="font-medium">Ready to explore?</div>
-              <div class="text-sm text-gray-400">Switch to Explore mode or try the SQL Assistant demo.</div>
+              <div class="font-medium">Try it yourself</div>
+              <div class="text-sm text-gray-400">Switch to Explore mode or open the SQL Assistant demo.</div>
             </div>
           </div>
         </div>
@@ -703,9 +777,7 @@ const WALKTHROUGH_STEPS = [
     graphState: {
       showNodes: 'all',
       highlightNodes: [],
-      showEdges: 'all',
-      centerOn: null,
-      zoom: 0.5
+      showEdges: 'all'
     }
   }
 ];

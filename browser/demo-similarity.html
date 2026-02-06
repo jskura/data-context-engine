@@ -217,6 +217,21 @@
                     <a href="chat.html" class="text-gray-400 hover:text-white transition-colors">Chat</a>
                 </div>
                 <div class="flex items-center space-x-4">
+                    <!-- Mode Toggle -->
+                    <div class="flex items-center space-x-2 px-2 py-1 rounded-full glass text-sm">
+                        <button @click="setMode('demo')"
+                                class="px-3 py-1.5 rounded-full transition-all text-sm font-medium"
+                                :class="mode === 'demo' ? 'bg-indigo-600 text-white' : 'text-gray-400 hover:text-white'">
+                            Demo
+                        </button>
+                        <button @click="setMode('live')"
+                                class="px-3 py-1.5 rounded-full transition-all text-sm font-medium"
+                                :class="mode === 'live' ? 'bg-green-600 text-white' : 'text-gray-400 hover:text-white'"
+                                :disabled="!connected"
+                                :title="!connected ? 'API not available' : 'Use live API'">
+                            Live
+                        </button>
+                    </div>
                     <div class="flex items-center space-x-2 px-3 py-1.5 rounded-full glass text-sm"
                          :class="connected ? 'text-green-400' : 'text-red-400'">
                         <span class="w-2 h-2 rounded-full" :class="connected ? 'bg-green-400 animate-pulse' : 'bg-red-400'"></span>
@@ -814,6 +829,7 @@
                 // Connection state
                 connected: false,
                 apiBase: 'http://localhost:8000/api/v1',
+                mode: 'demo', // 'demo' or 'live'
 
                 // Search state
                 searchQuery: '',
@@ -848,6 +864,8 @@
 
                 async init() {
                     await this.checkConnection();
+                    // Default to demo mode, switch to live only if explicitly requested and connected
+                    this.mode = 'demo';
                     this.initScrollAnimations();
                 },
 
@@ -868,6 +886,19 @@
                     }
 
                     this.searching = true;
+
+                    // Use demo data in demo mode
+                    if (this.mode === 'demo') {
+                        const query = this.searchQuery.toLowerCase();
+                        this.searchResults = this.demoEntities.filter(e =>
+                            e.name.toLowerCase().includes(query) ||
+                            e.id.toLowerCase().includes(query)
+                        );
+                        this.searching = false;
+                        return;
+                    }
+
+                    // Live mode - use API
                     try {
                         const response = await fetch(`${this.apiBase}/search/?q=${encodeURIComponent(this.searchQuery)}&limit=10`);
                         const data = await response.json();
@@ -920,6 +951,26 @@
                     this.comparedEntity = null;
                     this.columnComparison = null;
 
+                    // Use demo data in demo mode
+                    if (this.mode === 'demo') {
+                        // Simulate a small delay for realism
+                        await new Promise(resolve => setTimeout(resolve, 300 + Math.random() * 200));
+
+                        const demoResults = this.demoSimilarities[this.selectedEntity.id] || [];
+                        const minScoreVal = parseFloat(this.minScore);
+                        this.similarEntities = demoResults.filter(r => r.similarity_score >= minScoreVal);
+                        this.lastSearchMs = Math.floor(50 + Math.random() * 100);
+                        this.sortSimilarEntities();
+
+                        this.$nextTick(() => {
+                            this.initSimilarityNetwork();
+                        });
+
+                        this.loadingSimilar = false;
+                        return;
+                    }
+
+                    // Live mode - use API
                     try {
                         const entityId = encodeURIComponent(this.selectedEntity.id);
                         const response = await fetch(
@@ -998,6 +1049,21 @@
                     this.duplicatePairs = [];
                     this.duplicatesSearched = false;
 
+                    // Use demo data in demo mode
+                    if (this.mode === 'demo') {
+                        // Simulate a small delay for realism
+                        await new Promise(resolve => setTimeout(resolve, 400 + Math.random() * 300));
+
+                        this.duplicatePairs = this.demoDuplicates.filter(d =>
+                            d.similarity_score >= this.duplicateThreshold
+                        ).slice(0, parseInt(this.duplicateLimit));
+                        this.duplicatesSearchMs = Math.floor(200 + Math.random() * 300);
+                        this.loadingDuplicates = false;
+                        this.duplicatesSearched = true;
+                        return;
+                    }
+
+                    // Live mode - use API
                     try {
                         const response = await fetch(
                             `${this.apiBase}/similarity/duplicates?threshold=${this.duplicateThreshold}&limit=${this.duplicateLimit}`
@@ -1137,6 +1203,102 @@
                     if (score >= 0.7) return '#f59e0b'; // yellow - moderate
                     if (score >= 0.5) return '#3b82f6'; // blue - low
                     return '#6b7280'; // gray
+                },
+
+                // Demo mode data
+                demoEntities: [
+                    { id: 'bigquery:analytics.customers', name: 'customers', entity_type: 'BigQueryTable', source_system: 'bigquery', type: 'BIGQUERY_TABLE' },
+                    { id: 'bigquery:analytics.users', name: 'users', entity_type: 'BigQueryTable', source_system: 'bigquery', type: 'BIGQUERY_TABLE' },
+                    { id: 'bigquery:analytics.orders', name: 'orders', entity_type: 'BigQueryTable', source_system: 'bigquery', type: 'BIGQUERY_TABLE' },
+                    { id: 'bigquery:analytics.transactions', name: 'transactions', entity_type: 'BigQueryTable', source_system: 'bigquery', type: 'BIGQUERY_TABLE' },
+                    { id: 'bigquery:analytics.products', name: 'products', entity_type: 'BigQueryTable', source_system: 'bigquery', type: 'BIGQUERY_TABLE' },
+                    { id: 'bigquery:analytics.inventory', name: 'inventory', entity_type: 'BigQueryTable', source_system: 'bigquery', type: 'BIGQUERY_TABLE' },
+                    { id: 'dbt:stg_customers', name: 'stg_customers', entity_type: 'DbtModel', source_system: 'dbt', type: 'DBT_MODEL' },
+                    { id: 'dbt:dim_customers', name: 'dim_customers', entity_type: 'DbtModel', source_system: 'dbt', type: 'DBT_MODEL' },
+                    { id: 'dbt:fct_orders', name: 'fct_orders', entity_type: 'DbtModel', source_system: 'dbt', type: 'DBT_MODEL' },
+                    { id: 'glossary:revenue', name: 'Revenue', entity_type: 'GlossaryTerm', source_system: 'glossary', type: 'GLOSSARY_TERM' },
+                    { id: 'glossary:customer_ltv', name: 'Customer Lifetime Value', entity_type: 'GlossaryTerm', source_system: 'glossary', type: 'GLOSSARY_TERM' },
+                ],
+
+                demoSimilarities: {
+                    'bigquery:analytics.customers': [
+                        {
+                            entity: { canonical_id: 'bigquery:analytics.users', name: 'users', entity_type: 'BigQueryTable', source_system: 'bigquery' },
+                            similarity_score: 0.87,
+                            components: { name_similarity: 0.65, schema_similarity: 0.92, lineage_similarity: 0.85 }
+                        },
+                        {
+                            entity: { canonical_id: 'dbt:stg_customers', name: 'stg_customers', entity_type: 'DbtModel', source_system: 'dbt' },
+                            similarity_score: 0.94,
+                            components: { name_similarity: 0.88, schema_similarity: 0.98, lineage_similarity: 0.92 }
+                        },
+                        {
+                            entity: { canonical_id: 'dbt:dim_customers', name: 'dim_customers', entity_type: 'DbtModel', source_system: 'dbt' },
+                            similarity_score: 0.91,
+                            components: { name_similarity: 0.85, schema_similarity: 0.95, lineage_similarity: 0.88 }
+                        }
+                    ],
+                    'bigquery:analytics.orders': [
+                        {
+                            entity: { canonical_id: 'bigquery:analytics.transactions', name: 'transactions', entity_type: 'BigQueryTable', source_system: 'bigquery' },
+                            similarity_score: 0.82,
+                            components: { name_similarity: 0.45, schema_similarity: 0.89, lineage_similarity: 0.78 }
+                        },
+                        {
+                            entity: { canonical_id: 'dbt:fct_orders', name: 'fct_orders', entity_type: 'DbtModel', source_system: 'dbt' },
+                            similarity_score: 0.96,
+                            components: { name_similarity: 0.90, schema_similarity: 0.99, lineage_similarity: 0.95 }
+                        }
+                    ],
+                    'bigquery:analytics.products': [
+                        {
+                            entity: { canonical_id: 'bigquery:analytics.inventory', name: 'inventory', entity_type: 'BigQueryTable', source_system: 'bigquery' },
+                            similarity_score: 0.76,
+                            components: { name_similarity: 0.30, schema_similarity: 0.85, lineage_similarity: 0.72 }
+                        }
+                    ],
+                    'dbt:stg_customers': [
+                        {
+                            entity: { canonical_id: 'bigquery:analytics.customers', name: 'customers', entity_type: 'BigQueryTable', source_system: 'bigquery' },
+                            similarity_score: 0.94,
+                            components: { name_similarity: 0.88, schema_similarity: 0.98, lineage_similarity: 0.92 }
+                        },
+                        {
+                            entity: { canonical_id: 'dbt:dim_customers', name: 'dim_customers', entity_type: 'DbtModel', source_system: 'dbt' },
+                            similarity_score: 0.89,
+                            components: { name_similarity: 0.78, schema_similarity: 0.94, lineage_similarity: 0.85 }
+                        }
+                    ]
+                },
+
+                demoDuplicates: [
+                    {
+                        entity_a: { canonical_id: 'bigquery:analytics.customers', name: 'customers', entity_type: 'BigQueryTable', source_system: 'bigquery' },
+                        entity_b: { canonical_id: 'dbt:stg_customers', name: 'stg_customers', entity_type: 'DbtModel', source_system: 'dbt' },
+                        similarity_score: 0.94,
+                        components: { name_similarity: 0.88, schema_similarity: 0.98, lineage_similarity: 0.92 }
+                    },
+                    {
+                        entity_a: { canonical_id: 'bigquery:analytics.orders', name: 'orders', entity_type: 'BigQueryTable', source_system: 'bigquery' },
+                        entity_b: { canonical_id: 'dbt:fct_orders', name: 'fct_orders', entity_type: 'DbtModel', source_system: 'dbt' },
+                        similarity_score: 0.96,
+                        components: { name_similarity: 0.90, schema_similarity: 0.99, lineage_similarity: 0.95 }
+                    },
+                    {
+                        entity_a: { canonical_id: 'dbt:stg_customers', name: 'stg_customers', entity_type: 'DbtModel', source_system: 'dbt' },
+                        entity_b: { canonical_id: 'dbt:dim_customers', name: 'dim_customers', entity_type: 'DbtModel', source_system: 'dbt' },
+                        similarity_score: 0.89,
+                        components: { name_similarity: 0.78, schema_similarity: 0.94, lineage_similarity: 0.85 }
+                    }
+                ],
+
+                setMode(newMode) {
+                    if (newMode === 'live' && !this.connected) {
+                        return; // Can't switch to live mode without connection
+                    }
+                    this.mode = newMode;
+                    // Clear current state when switching modes
+                    this.clearSelection();
                 },
 
                 initScrollAnimations() {

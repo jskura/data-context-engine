@@ -243,19 +243,28 @@ function sqlAssistantWalkthroughApp() {
     async goToStep(index) {
       if (index < 0 || index >= this.steps.length) return;
 
+      console.log('[SQL Walkthrough] Going to step', index);
       this.currentStep = index;
       const step = this.steps[index];
 
       if (step) {
         // Update editor content
-        if (step.editorState?.sql && this.editor) {
-          this.editor.dispatch({
-            changes: {
-              from: 0,
-              to: this.editor.state.doc.length,
-              insert: step.editorState.sql
-            }
-          });
+        if (step.editorState?.sql) {
+          const newSQL = step.editorState.sql;
+          console.log('[SQL Walkthrough] Updating editor with:', newSQL.substring(0, 50) + '...');
+
+          // Use the updateEditorContent method for reliable updates
+          this.updateEditorContent(newSQL);
+
+          // Flash effect on editor to show change
+          const editorContainer = document.getElementById('sql-editor');
+          if (editorContainer) {
+            editorContainer.style.transition = 'box-shadow 0.3s ease';
+            editorContainer.style.boxShadow = '0 0 20px rgba(99, 102, 241, 0.5)';
+            setTimeout(() => {
+              editorContainer.style.boxShadow = 'none';
+            }, 500);
+          }
         }
 
         // Update assistant state
@@ -467,6 +476,100 @@ function sqlAssistantWalkthroughApp() {
       }
 
       this.warnings = warnings;
+    },
+
+    // ==========================================================================
+    // Editor Content Management
+    // ==========================================================================
+    updateEditorContent(newContent) {
+      console.log('[SQL Walkthrough] Updating editor content...');
+
+      // Try to update existing editor first (most reliable)
+      if (this.editor && this.editor.state) {
+        try {
+          const currentLength = this.editor.state.doc.length;
+          this.editor.dispatch({
+            changes: {
+              from: 0,
+              to: currentLength,
+              insert: newContent
+            }
+          });
+          this.currentQuery = newContent;
+          console.log('[SQL Walkthrough] Editor content updated via dispatch');
+          return;
+        } catch (error) {
+          console.warn('[SQL Walkthrough] Dispatch failed, will try recreating:', error);
+        }
+      }
+
+      // Fallback: recreate editor
+      this.recreateEditorWithContent(newContent);
+    },
+
+    recreateEditorWithContent(content) {
+      console.log('[SQL Walkthrough] Recreating editor with new content...');
+
+      const container = document.getElementById('sql-editor');
+      if (!container) {
+        console.error('[SQL Walkthrough] Editor container not found');
+        return;
+      }
+
+      // Check if CodeMirror is available
+      if (!window.CodeMirror || !window.CodeMirror.EditorView) {
+        console.error('[SQL Walkthrough] CodeMirror not loaded yet');
+        return;
+      }
+
+      // Destroy old editor if it exists
+      if (this.editor) {
+        try {
+          this.editor.destroy();
+        } catch (e) {
+          console.warn('[SQL Walkthrough] Error destroying editor:', e);
+        }
+        this.editor = null;
+      }
+
+      // Clear the container
+      container.innerHTML = '';
+
+      // Get CodeMirror modules
+      const { EditorView, basicSetup, sql, PostgreSQL, oneDark } = window.CodeMirror;
+
+      try {
+        // Create new editor with the content
+        this.editor = new EditorView({
+          doc: content,
+          extensions: [
+            basicSetup,
+            sql({ dialect: PostgreSQL }),
+            oneDark,
+            EditorView.updateListener.of((update) => {
+              if (update.docChanged) {
+                this.currentQuery = update.state.doc.toString();
+              }
+            }),
+            EditorView.theme({
+              '&': {
+                height: '100%',
+                fontSize: '13px'
+              },
+              '.cm-scroller': {
+                fontFamily: "'JetBrains Mono', monospace"
+              }
+            }),
+            EditorView.editable.of(this.mode === 'explore')
+          ],
+          parent: container
+        });
+
+        this.currentQuery = content;
+        console.log('[SQL Walkthrough] Editor recreated successfully');
+      } catch (error) {
+        console.error('[SQL Walkthrough] Failed to create editor:', error);
+      }
     },
 
     // ==========================================================================

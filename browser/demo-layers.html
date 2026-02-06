@@ -71,8 +71,30 @@
     </script>
     <style>
         body {
-            background: linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 50%, #0f0f1a 100%);
+            background: linear-gradient(135deg, #050508 0%, #0a0a15 50%, #050508 100%);
             min-height: 100vh;
+            position: relative;
+        }
+
+        /* Noise texture overlay for gritty cyberpunk feel */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+            opacity: 0.03;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* Vignette effect */
+        body::after {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(ellipse at center, transparent 0%, transparent 50%, rgba(0, 0, 0, 0.4) 100%);
+            pointer-events: none;
+            z-index: 0;
         }
         .glass {
             background: rgba(255, 255, 255, 0.03);
@@ -124,11 +146,294 @@
             filter: blur(1px);
         }
 
-        /* Layer colors */
-        .layer-business { --layer-color: #fbbc04; }
-        .layer-semantic { --layer-color: #764ba2; }
-        .layer-logical { --layer-color: #ff694b; }
-        .layer-physical { --layer-color: #4285f4; }
+        /* Cyberpunk Neon Layer colors */
+        .layer-business { --layer-color: #ffd700; --layer-glow: #ff8c00; }
+        .layer-semantic { --layer-color: #bf00ff; --layer-glow: #ff1493; }
+        .layer-logical { --layer-color: #ff1493; --layer-glow: #ff00ff; }
+        .layer-physical { --layer-color: #00ffff; --layer-glow: #0080ff; }
+
+        /* Cyberpunk grid background - more visible */
+        .cyber-grid {
+            background-color: #0a0a0f;
+            background-image:
+                linear-gradient(rgba(0, 255, 255, 0.08) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 255, 255, 0.08) 1px, transparent 1px),
+                radial-gradient(ellipse at 50% 0%, rgba(191, 0, 255, 0.15) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 80%, rgba(0, 255, 255, 0.1) 0%, transparent 40%);
+            background-size: 40px 40px, 40px 40px, 100% 100%, 100% 100%;
+        }
+
+        /* Neon node glow effect - MORE DRAMATIC */
+        .cyber-node {
+            position: relative;
+            background: linear-gradient(135deg, rgba(10, 10, 20, 0.98) 0%, rgba(5, 5, 15, 0.98) 100%);
+            border: 3px solid var(--layer-color);
+            box-shadow:
+                0 0 15px var(--layer-color),
+                0 0 30px var(--layer-glow),
+                0 0 45px var(--layer-color),
+                inset 0 0 30px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .cyber-node::before {
+            content: '';
+            position: absolute;
+            inset: -3px;
+            border-radius: inherit;
+            background: linear-gradient(135deg, var(--layer-color), var(--layer-glow), var(--layer-color));
+            z-index: -1;
+            filter: blur(15px);
+            opacity: 0.5;
+        }
+
+        .cyber-node:hover {
+            border-width: 4px;
+            box-shadow:
+                0 0 25px var(--layer-color),
+                0 0 50px var(--layer-glow),
+                0 0 75px var(--layer-color),
+                0 0 100px var(--layer-glow),
+                inset 0 0 40px rgba(0, 0, 0, 0.4);
+            transform: scale(1.02) translateY(-2px);
+        }
+
+        .cyber-node:hover::before {
+            opacity: 0.8;
+            filter: blur(20px);
+        }
+
+        .cyber-node.expanded {
+            border-width: 4px;
+            box-shadow:
+                0 0 30px var(--layer-color),
+                0 0 60px var(--layer-glow),
+                0 0 90px var(--layer-color),
+                0 0 120px var(--layer-glow);
+        }
+
+        .cyber-node.expanded::before {
+            opacity: 0.9;
+            filter: blur(25px);
+        }
+
+        /* Holographic number display - MORE DRAMATIC */
+        .holo-number {
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 700;
+            font-size: 2.5rem;
+            color: var(--layer-color);
+            text-shadow:
+                0 0 10px var(--layer-color),
+                0 0 20px var(--layer-color),
+                0 0 30px var(--layer-glow),
+                0 0 40px var(--layer-glow);
+            animation: holoFlicker 4s ease-in-out infinite, holoPulse 2s ease-in-out infinite;
+            letter-spacing: 2px;
+        }
+
+        @keyframes holoFlicker {
+            0%, 100% { opacity: 1; }
+            92% { opacity: 1; }
+            93% { opacity: 0.7; }
+            94% { opacity: 1; }
+            95% { opacity: 0.8; }
+            96% { opacity: 1; }
+        }
+
+        @keyframes holoPulse {
+            0%, 100% {
+                text-shadow:
+                    0 0 10px var(--layer-color),
+                    0 0 20px var(--layer-color),
+                    0 0 30px var(--layer-glow),
+                    0 0 40px var(--layer-glow);
+            }
+            50% {
+                text-shadow:
+                    0 0 15px var(--layer-color),
+                    0 0 30px var(--layer-color),
+                    0 0 45px var(--layer-glow),
+                    0 0 60px var(--layer-glow);
+            }
+        }
+
+        /* Data stream animation between layers - MORE VISIBLE */
+        .data-stream-container {
+            position: relative;
+            overflow: visible;
+            height: 32px;
+        }
+
+        .data-stream {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 8px;
+            height: 24px;
+            background: linear-gradient(180deg, transparent 0%, var(--particle-color) 30%, var(--particle-color) 70%, transparent 100%);
+            border-radius: 4px;
+            box-shadow:
+                0 0 15px var(--particle-color),
+                0 0 30px var(--particle-color),
+                0 0 45px var(--particle-color);
+            animation: dataFlowDown 1.2s ease-in-out infinite;
+            filter: brightness(1.2);
+        }
+
+        @keyframes dataFlowDown {
+            0% { top: -24px; opacity: 0; }
+            15% { opacity: 1; }
+            85% { opacity: 1; }
+            100% { top: calc(100% + 24px); opacity: 0; }
+        }
+
+        /* Additional glowing line behind data streams */
+        .data-stream-container::before {
+            content: '';
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 2px;
+            height: 100%;
+            background: linear-gradient(180deg, var(--from-color) 0%, var(--to-color) 100%);
+            opacity: 0.4;
+            box-shadow: 0 0 10px var(--from-color), 0 0 10px var(--to-color);
+        }
+
+        /* Scanline overlay - MORE VISIBLE */
+        .scanlines::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(0, 0, 0, 0.15) 0px,
+                rgba(0, 0, 0, 0.15) 1px,
+                transparent 1px,
+                transparent 3px
+            );
+            pointer-events: none;
+            opacity: 0.5;
+            animation: scanlineMove 8s linear infinite;
+        }
+
+        @keyframes scanlineMove {
+            0% { background-position: 0 0; }
+            100% { background-position: 0 100%; }
+        }
+
+        /* Add chromatic aberration effect on hover */
+        .cyber-node:hover .neon-text {
+            animation: chromatic 0.1s ease-in-out infinite;
+        }
+
+        @keyframes chromatic {
+            0%, 100% { text-shadow: 0 0 5px var(--layer-color), 0 0 10px var(--layer-color), 0 0 20px var(--layer-glow); }
+            25% { text-shadow: -1px 0 var(--layer-color), 1px 0 var(--layer-glow), 0 0 10px var(--layer-color), 0 0 20px var(--layer-glow); }
+            75% { text-shadow: 1px 0 var(--layer-color), -1px 0 var(--layer-glow), 0 0 10px var(--layer-color), 0 0 20px var(--layer-glow); }
+        }
+
+        /* Hexagonal icon container - MORE DRAMATIC */
+        .hex-icon {
+            clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+            background: linear-gradient(135deg, var(--layer-color) 0%, var(--layer-glow) 100%);
+            box-shadow:
+                0 0 20px var(--layer-color),
+                0 0 40px var(--layer-glow);
+            animation: hexPulse 3s ease-in-out infinite;
+            position: relative;
+        }
+
+        .hex-icon::after {
+            content: '';
+            position: absolute;
+            inset: -8px;
+            clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+            background: var(--layer-color);
+            opacity: 0.2;
+            filter: blur(8px);
+            z-index: -1;
+        }
+
+        @keyframes hexPulse {
+            0%, 100% {
+                box-shadow:
+                    0 0 20px var(--layer-color),
+                    0 0 40px var(--layer-glow);
+            }
+            50% {
+                box-shadow:
+                    0 0 30px var(--layer-color),
+                    0 0 60px var(--layer-glow),
+                    0 0 80px var(--layer-color);
+            }
+        }
+
+        /* Neon text glow - MORE DRAMATIC */
+        .neon-text {
+            color: var(--layer-color);
+            text-shadow:
+                0 0 5px var(--layer-color),
+                0 0 10px var(--layer-color),
+                0 0 20px var(--layer-glow),
+                0 0 30px var(--layer-glow);
+            animation: neonPulse 2s ease-in-out infinite;
+        }
+
+        @keyframes neonPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.85; }
+        }
+
+        /* Circuit connection path - MORE VISIBLE */
+        .circuit-connector {
+            position: relative;
+            width: 6px;
+            background: linear-gradient(180deg,
+                var(--from-color) 0%,
+                color-mix(in srgb, var(--from-color) 50%, var(--to-color) 50%) 50%,
+                var(--to-color) 100%);
+            opacity: 0.8;
+            box-shadow:
+                0 0 10px var(--from-color),
+                0 0 10px var(--to-color);
+        }
+
+        .circuit-connector::before,
+        .circuit-connector::after {
+            content: '';
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            box-shadow:
+                0 0 15px currentColor,
+                0 0 30px currentColor,
+                0 0 45px currentColor;
+            animation: pulseNode 2s ease-in-out infinite;
+        }
+
+        .circuit-connector::before {
+            top: -8px;
+            background: var(--from-color);
+            color: var(--from-color);
+        }
+
+        .circuit-connector::after {
+            bottom: -8px;
+            background: var(--to-color);
+            color: var(--to-color);
+            animation-delay: 1s;
+        }
+
+        @keyframes pulseNode {
+            0%, 100% { transform: translateX(-50%) scale(1); opacity: 0.9; box-shadow: 0 0 15px currentColor, 0 0 30px currentColor; }
+            50% { transform: translateX(-50%) scale(1.4); opacity: 1; box-shadow: 0 0 20px currentColor, 0 0 40px currentColor, 0 0 60px currentColor; }
+        }
 
         /* Layer card styles */
         .layer-card {
@@ -362,8 +667,8 @@
         </div>
     </section>
 
-    <!-- Four Layer Visualization -->
-    <section id="layers" class="relative py-16">
+    <!-- Four Layer Visualization - Cyberpunk Style -->
+    <section id="layers" class="relative py-16 cyber-grid">
         <div class="max-w-6xl mx-auto px-6">
             <div class="text-center mb-12 reveal">
                 <h2 class="text-3xl md:text-4xl font-bold mb-4">
@@ -374,88 +679,89 @@
                 </p>
             </div>
 
-            <!-- Layer Stack -->
+            <!-- Cyberpunk Layer Stack -->
             <div class="relative reveal">
-                <!-- Connection Lines Container -->
-                <div class="absolute left-1/2 top-0 bottom-0 -translate-x-1/2 w-1 pointer-events-none" id="connection-lines">
-                    <!-- Dynamic connection lines will be rendered here -->
-                </div>
-
-                <!-- Layers -->
-                <div class="space-y-6">
+                <!-- Layers with Neon Styling -->
+                <div class="space-y-8">
                     <template x-for="(layer, index) in layers" :key="layer.id">
                         <div class="relative">
-                            <!-- Connection Line to Next Layer -->
+                            <!-- Circuit Connection to Next Layer -->
                             <div x-show="index < layers.length - 1"
-                                 class="absolute left-1/2 -translate-x-1/2 w-1 h-6 -bottom-6 z-0"
-                                 :style="`background: linear-gradient(to bottom, ${layer.color}40, ${layers[index + 1]?.color || '#fff'}40)`">
-                                <!-- Flow Particles -->
-                                <div class="flow-particle"
+                                 class="absolute left-1/2 -translate-x-1/2 w-1 h-8 -bottom-8 z-0 data-stream-container"
+                                 :style="`--from-color: ${layer.color}; --to-color: ${layers[index + 1]?.color || '#fff'}`">
+                                <!-- Glowing connector line -->
+                                <div class="circuit-connector h-full"
+                                     :style="`--from-color: ${layer.color}; --to-color: ${layers[index + 1]?.color || '#fff'}`"></div>
+                                <!-- Animated data streams -->
+                                <div class="data-stream"
                                      :style="`--particle-color: ${layer.color}; animation-delay: 0s`"></div>
-                                <div class="flow-particle"
-                                     :style="`--particle-color: ${layer.color}; animation-delay: 0.5s`"></div>
+                                <div class="data-stream"
+                                     :style="`--particle-color: ${layer.color}; animation-delay: 0.75s`"></div>
                             </div>
 
-                            <!-- Layer Card -->
-                            <div class="layer-card glass-strong rounded-2xl overflow-hidden relative"
+                            <!-- Cyberpunk Layer Card -->
+                            <div class="cyber-node rounded-2xl overflow-hidden relative cursor-pointer scanlines"
                                  :class="{ 'expanded': expandedLayer === layer.id, [`layer-${layer.id}`]: true }"
-                                 :style="`--layer-color: ${layer.color}`"
+                                 :style="`--layer-color: ${layer.color}; --layer-glow: ${layer.glow || layer.color}`"
                                  @click="toggleLayer(layer.id)">
-
-                                <!-- Active Ring -->
-                                <div x-show="expandedLayer === layer.id" class="active-ring rounded-2xl"></div>
 
                                 <!-- Layer Header -->
                                 <div class="p-6 flex items-center justify-between relative z-10">
                                     <div class="flex items-center space-x-4">
-                                        <!-- Layer Icon -->
-                                        <div class="w-14 h-14 rounded-xl flex items-center justify-center text-2xl"
-                                             :style="`background-color: ${layer.color}20`">
-                                            <span x-text="layer.icon"></span>
+                                        <!-- Hexagonal Layer Icon -->
+                                        <div class="w-16 h-16 hex-icon flex items-center justify-center text-2xl relative"
+                                             :style="`--layer-color: ${layer.color}; --layer-glow: ${layer.glow || layer.color}`">
+                                            <span class="relative z-10" x-text="layer.icon"></span>
                                         </div>
 
                                         <!-- Layer Info -->
                                         <div>
                                             <div class="flex items-center space-x-3">
-                                                <h3 class="text-xl font-bold" x-text="layer.name"></h3>
-                                                <span class="px-2 py-0.5 rounded-full text-xs font-medium"
-                                                      :style="`background-color: ${layer.color}20; color: ${layer.color}`"
-                                                      x-text="`Level ${index + 1}`"></span>
+                                                <h3 class="text-xl font-bold neon-text"
+                                                    :style="`--layer-color: ${layer.color}; --layer-glow: ${layer.glow || layer.color}`"
+                                                    x-text="layer.name"></h3>
+                                                <span class="px-3 py-1 rounded-full text-xs font-bold border"
+                                                      :style="`background-color: ${layer.color}15; border-color: ${layer.color}50; color: ${layer.color}; text-shadow: 0 0 5px ${layer.color}`"
+                                                      x-text="`LEVEL ${index + 1}`"></span>
                                             </div>
                                             <p class="text-sm text-gray-400 mt-1" x-text="layer.description"></p>
                                         </div>
                                     </div>
 
-                                    <!-- Layer Stats -->
-                                    <div class="flex items-center space-x-6">
+                                    <!-- Layer Stats - Holographic Numbers -->
+                                    <div class="flex items-center space-x-8">
                                         <!-- Entity Count -->
                                         <div class="text-center">
-                                            <div class="text-3xl font-bold" :style="`color: ${layer.color}`"
+                                            <div class="text-3xl font-mono font-bold holo-number"
+                                                 :style="`--layer-color: ${layer.color}; --layer-glow: ${layer.glow || layer.color}`"
                                                  x-text="formatNumber(layer.entityCount)">0</div>
-                                            <div class="text-xs text-gray-500">Entities</div>
+                                            <div class="text-xs text-gray-500 uppercase tracking-wider">Entities</div>
                                         </div>
 
                                         <!-- Intra-Layer Connections -->
                                         <div class="text-center tooltip" x-show="layer.intraLayerConnections">
-                                            <div class="text-3xl font-bold text-indigo-400"
+                                            <div class="text-3xl font-mono font-bold text-indigo-400"
+                                                 style="text-shadow: 0 0 10px rgba(99, 102, 241, 0.5)"
                                                  x-text="formatNumber(layer.intraLayerConnections?.total || 0)">0</div>
-                                            <div class="text-xs text-gray-500">Internal</div>
+                                            <div class="text-xs text-gray-500 uppercase tracking-wider">Internal</div>
                                             <span class="tooltip-text">Connections within this layer</span>
                                         </div>
 
                                         <!-- Health Score -->
                                         <div class="text-center tooltip">
-                                            <div class="text-3xl font-bold"
+                                            <div class="text-3xl font-mono font-bold"
                                                  :class="getHealthClass(layer.health.score)"
+                                                 :style="`text-shadow: 0 0 10px currentColor`"
                                                  x-text="`${layer.health.score}%`">0%</div>
-                                            <div class="text-xs text-gray-500">Health</div>
+                                            <div class="text-xs text-gray-500 uppercase tracking-wider">Health</div>
                                             <span class="tooltip-text" x-text="layer.health.tooltip || 'Overall layer health score'"></span>
                                         </div>
 
-                                        <!-- Expand Arrow -->
-                                        <div class="w-10 h-10 rounded-lg glass flex items-center justify-center transition-transform"
+                                        <!-- Expand Arrow with Glow -->
+                                        <div class="w-10 h-10 rounded-lg border flex items-center justify-center transition-all duration-300"
+                                             :style="`border-color: ${layer.color}50; background: ${layer.color}10`"
                                              :class="{ 'rotate-180': expandedLayer === layer.id }">
-                                            <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <svg class="w-5 h-5" :style="`color: ${layer.color}`" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
                                             </svg>
                                         </div>
@@ -917,14 +1223,15 @@
                 },
 
                 loadDemoData() {
-                    // Demo data when API is not available
+                    // Demo data when API is not available - Cyberpunk Neon Colors
                     this.layers = [
                         {
                             id: 'business',
                             name: 'Business Layer',
                             description: 'Business terms, glossary entries, and domain concepts',
                             icon: '🏢',
-                            color: '#fbbc04',
+                            color: '#ffd700',
+                            glow: '#ff8c00',
                             entityCount: 45,
                             entityTypes: [
                                 { name: 'glossary_term', label: 'Glossary Terms', count: 32 },
@@ -965,7 +1272,8 @@
                             name: 'Semantic Layer',
                             description: 'dbt metrics, exposures, and semantic definitions',
                             icon: '🎯',
-                            color: '#764ba2',
+                            color: '#bf00ff',
+                            glow: '#ff1493',
                             entityCount: 89,
                             entityTypes: [
                                 { name: 'dbt_metric', label: 'dbt Metrics', count: 42 },
@@ -1008,7 +1316,8 @@
                             name: 'Logical Layer',
                             description: 'dbt models, views, and transformation logic',
                             icon: '🔧',
-                            color: '#ff694b',
+                            color: '#ff1493',
+                            glow: '#ff00ff',
                             entityCount: 234,
                             entityTypes: [
                                 { name: 'dbt_model', label: 'dbt Models', count: 178 },
@@ -1051,7 +1360,8 @@
                             name: 'Physical Layer',
                             description: 'BigQuery tables, columns, and datasets',
                             icon: '💾',
-                            color: '#4285f4',
+                            color: '#00ffff',
+                            glow: '#0080ff',
                             entityCount: 396,
                             entityTypes: [
                                 { name: 'table', label: 'Tables', count: 156 },
@@ -1131,12 +1441,12 @@
                 },
 
                 transformApiLayers(data) {
-                    // Transform API response to our layer format
+                    // Transform API response to our layer format - Cyberpunk Neon Colors
                     const layerConfigs = {
-                        business: { name: 'Business Layer', icon: '🏢', color: '#fbbc04', description: 'Business terms, glossary entries, and domain concepts' },
-                        semantic: { name: 'Semantic Layer', icon: '🎯', color: '#764ba2', description: 'dbt metrics, exposures, and semantic definitions' },
-                        logical: { name: 'Logical Layer', icon: '🔧', color: '#ff694b', description: 'dbt models, views, and transformation logic' },
-                        physical: { name: 'Physical Layer', icon: '💾', color: '#4285f4', description: 'BigQuery tables, columns, and datasets' }
+                        business: { name: 'Business Layer', icon: '🏢', color: '#ffd700', glow: '#ff8c00', description: 'Business terms, glossary entries, and domain concepts' },
+                        semantic: { name: 'Semantic Layer', icon: '🎯', color: '#bf00ff', glow: '#ff1493', description: 'dbt metrics, exposures, and semantic definitions' },
+                        logical: { name: 'Logical Layer', icon: '🔧', color: '#ff1493', glow: '#ff00ff', description: 'dbt models, views, and transformation logic' },
+                        physical: { name: 'Physical Layer', icon: '💾', color: '#00ffff', glow: '#0080ff', description: 'BigQuery tables, columns, and datasets' }
                     };
 
                     return (data.layers || []).map(apiLayer => {
@@ -1147,6 +1457,7 @@
                             description: config.description,
                             icon: config.icon,
                             color: config.color,
+                            glow: config.glow,
                             entityCount: apiLayer.entity_count || 0,
                             entityTypes: (apiLayer.entity_types || []).map(et => ({
                                 name: et.name,
