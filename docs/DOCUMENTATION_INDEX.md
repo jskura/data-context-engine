@@ -177,7 +177,7 @@ Documentation/
 - Function-scoped fixtures (test isolation)
 
 **Test Data**:
-- [scripts/README.md](scripts/README.md) - Test data setup
+- [demo/scripts/README.md](demo/scripts/README.md) - Test data setup
 - BigQuery test data (2 datasets, 6 tables)
 - Known entity/relationship counts
 
@@ -252,7 +252,7 @@ Documentation/
 
 | Guide | Purpose | Length | Key Topics |
 |-------|---------|--------|------------|
-| **[scripts/README.md](scripts/README.md)** | Scripts documentation | ~400 lines | setup_test_data.py, usage, troubleshooting |
+| **[demo/scripts/README.md](demo/scripts/README.md)** | Scripts documentation | ~400 lines | setup_test_data.py, usage, troubleshooting |
 
 ### Available Scripts
 
@@ -261,7 +261,7 @@ Documentation/
 - 2 datasets, 6 tables, ~200 rows
 - Returns known counts for validation
 - CLI and programmatic usage
-- See: [scripts/README.md](scripts/README.md#setup_test_datapy)
+- See: [demo/scripts/README.md](demo/scripts/README.md#setup_test_datapy)
 
 ## File Catalog
 
@@ -300,13 +300,13 @@ Documentation/
 **Testing guides**:
 1. [tests/README.md](tests/README.md) - Overall testing guide
 2. [tests/e2e/README.md](tests/e2e/README.md) - E2E test execution
-3. [scripts/README.md](scripts/README.md) - Setup test data
+3. [demo/scripts/README.md](demo/scripts/README.md) - Setup test data
 4. [config/README.md](config/README.md) - Configure tests
 
 **Quick start**:
 ```bash
 # Setup test data
-python scripts/setup_test_data.py --project-id your-project
+python demo/scripts/setup_test_data.py --project-id your-project
 
 # Run E2E tests
 pytest tests/e2e/ -v

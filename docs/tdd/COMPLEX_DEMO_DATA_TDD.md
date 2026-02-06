@@ -21,7 +21,7 @@ Create realistic demo data in BigQuery and dbt that features:
 
 ### 1.2 Current State
 - Existing demo data (`demo_raw` dataset) has ~6 tables
-- dbt project (`demo_analytics/`) has basic staging → marts pattern
+- dbt project (`demo/analytics/`) has basic staging → marts pattern
 - Paths are mostly 2-3 hops, very direct
 - Naming is obvious (customers, orders, products)
 
@@ -772,7 +772,7 @@ OPTIONS (
 ### 6.1 Project Structure
 
 ```
-demo_analytics/
+demo/analytics/
 ├── dbt_project.yml
 ├── packages.yml
 ├── models/
@@ -947,7 +947,7 @@ LEFT JOIN subscription_status s ON c.customer_id = s.customer_id
 ### 7.1 Data Generator Script Structure
 
 ```python
-# scripts/demo_data/generate_complex_demo.py
+# demo/scripts/demo/data/generate_complex_demo.py
 
 """
 Generate complex demo data for ContextEngine.
@@ -1107,7 +1107,7 @@ class TestDemoScenarios:
 ## 9. File Structure
 
 ```
-scripts/demo_data/
+demo/scripts/demo/data/
 ├── __init__.py
 ├── generate_complex_demo.py      # Main generator
 ├── config.yaml                   # Generation parameters
@@ -1124,7 +1124,7 @@ scripts/demo_data/
 │   └── correlations.py           # Cross-domain correlations
 └── README.md
 
-demo_analytics/                   # dbt project
+demo/analytics/                   # dbt project
 ├── dbt_project.yml
 ├── models/
 │   ├── staging/                  # 13 staging models

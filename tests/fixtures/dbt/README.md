@@ -214,7 +214,7 @@ The dbt models depend on BigQuery test data:
 
 ```bash
 # Create source tables in BigQuery
-python scripts/setup_test_data.py --project-id your-gcp-project
+python demo/scripts/setup_test_data.py --project-id your-gcp-project
 ```
 
 This creates:
@@ -468,7 +468,7 @@ dbt compile
 
 ```bash
 # Solution: Create BigQuery test data first
-python scripts/setup_test_data.py --project-id your-gcp-project
+python demo/scripts/setup_test_data.py --project-id your-gcp-project
 ```
 
 ### "dbt command not found"
@@ -522,7 +522,7 @@ dbt compile --debug
 
 - **Test Project README**: `test_project/README.md` (detailed project documentation)
 - **E2E Tests**: `../../e2e/README.md` (E2E testing guide)
-- **Test Data Setup**: `../../../scripts/README.md` (setup_test_data.py)
+- **Test Data Setup**: `../../../demo/scripts/README.md` (setup_test_data.py)
 - **ADR-008**: Custom dbt Test Project (decision rationale)
 - **Fixtures README**: `../README.md` (fixtures overview)
 

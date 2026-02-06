@@ -164,7 +164,7 @@ API_NEO4J_PASSWORD=your_password
 GCP_PROJECT=your-gcp-project-id
 
 # dbt Configuration
-DBT_PROJECT_DIR=dbt_projects/your_project
+DBT_PROJECT_DIR=demo/dbt_projects/your_project
 ```
 
 ### Step 3: Start Neo4j
@@ -184,16 +184,16 @@ docker-compose up -d neo4j
 
 ```bash
 # Extract from BigQuery and dbt (uses config/plugins_demo.yaml)
-python scripts/run_demo_extraction.py
+python demo/scripts/run_demo_extraction.py
 
 # With verbose output
-python scripts/run_demo_extraction.py --verbose
+python demo/scripts/run_demo_extraction.py --verbose
 
 # Mock mode (no GCP required - generates synthetic data)
-python scripts/run_demo_extraction.py --mock
+python demo/scripts/run_demo_extraction.py --mock
 
 # Extract specific sources only
-python scripts/run_demo_extraction.py --extractors bigquery,dbt
+python demo/scripts/run_demo_extraction.py --extractors bigquery,dbt
 ```
 
 **Expected output:**
@@ -232,7 +232,7 @@ python -m uvicorn knowledge_extraction.api.main:app --reload
 
 ```bash
 # Start the browser demo (API + frontend)
-python browser/serve.py
+python demo/demo/browser/serve.py
 
 # Opens http://localhost:3000 automatically
 ```
@@ -246,19 +246,19 @@ python browser/serve.py
 
 ### Generate Demo Data (Optional)
 
-> **Complete Demo Data Documentation:** See [demo_data/README.md](demo_data/README.md) for the consolidated hub linking to all demo data sets, [DEMO_DATA_INDEX.md](demo_data/DEMO_DATA_INDEX.md) for a complete inventory, and [DEMO_DATA_OPERATIONS_MANUAL.md](demo_data/DEMO_DATA_OPERATIONS_MANUAL.md) for detailed usage instructions.
+> **Complete Demo Data Documentation:** See [demo/data/README.md](demo/data/README.md) for the consolidated hub linking to all demo data sets, [DEMO_DATA_INDEX.md](demo/data/DEMO_DATA_INDEX.md) for a complete inventory, and [DEMO_DATA_OPERATIONS_MANUAL.md](demo/data/DEMO_DATA_OPERATIONS_MANUAL.md) for detailed usage instructions.
 
 To create demo data in BigQuery:
 
 ```bash
 # Dry run - generates CSV files locally (no GCP required)
-python scripts/demo_data/create_bigquery_demo.py --dry-run
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run
 
 # Load to BigQuery
-python scripts/demo_data/create_bigquery_demo.py --project-id your-project
+python demo/scripts/demo/data/create_bigquery_demo.py --project-id your-project
 
 # Smaller dataset for quick testing
-python scripts/demo_data/create_bigquery_demo.py --dry-run --customers 100 --orders 500
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run --customers 100 --orders 500
 ```
 
 ### Compile dbt Project
@@ -266,7 +266,7 @@ python scripts/demo_data/create_bigquery_demo.py --dry-run --customers 100 --ord
 If you need to compile a dbt project first:
 
 ```bash
-cd dbt_projects/your_project
+cd demo/dbt_projects/your_project
 dbt compile  # Generates target/manifest.json
 ```
 
@@ -274,7 +274,7 @@ dbt compile  # Generates target/manifest.json
 
 ```bash
 # Check graph was populated correctly
-python scripts/verify_demo_graph.py --verbose
+python demo/scripts/verify_demo_graph.py --verbose
 ```
 
 ### Python SDK
@@ -295,7 +295,7 @@ bq_extractor.validate_config()  # Initialize client
 
 # Configure dbt extractor
 dbt_config = DbtExtractorConfig(
-    project_dir="dbt_projects/my_project",
+    project_dir="demo/dbt_projects/my_project",
     extract_column_lineage=True
 )
 dbt_extractor = DbtExtractor(dbt_config)
@@ -385,18 +385,18 @@ class MyCustomExtractor(KnowledgeExtractorPlugin):
         )
 ```
 
-See [Plugin Development Guide](plugin_development_guide.md) for complete documentation.
+See [Plugin Development Guide](docs/guides/plugin_development_guide.md) for complete documentation.
 
 ## Documentation
 
 | Document | Description |
 |----------|-------------|
 | [CLAUDE.md](CLAUDE.md) | Development guidelines and project context |
-| [Knowledge Extraction Architecture](knowledge_extraction_architecture.md) | Technical architecture details |
-| [Plugin Development Guide](plugin_development_guide.md) | How to create custom extractors |
-| [Graph Exploration API](graph_exploration_api.md) | API reference for querying the graph |
-| [Technical Design](technical_design.md) | Core algorithms and specifications |
-| [Challenges](challenges.md) | Known limitations and mitigation strategies |
+| [Knowledge Extraction Architecture](docs/architecture/knowledge_extraction_architecture.md) | Technical architecture details |
+| [Plugin Development Guide](docs/guides/plugin_development_guide.md) | How to create custom extractors |
+| [Graph Exploration API](docs/architecture/graph_exploration_api.md) | API reference for querying the graph |
+| [Technical Design](docs/architecture/technical_design.md) | Core algorithms and specifications |
+| [Challenges](docs/design/challenges.md) | Known limitations and mitigation strategies |
 
 ## Project Structure
 
@@ -409,11 +409,24 @@ data-context-engine/
 │   ├── storage/             # Graph storage adapters
 │   ├── api/                 # REST/GraphQL API
 │   └── cli.py               # Command-line interface
+├── nl2sql_service/          # NL2SQL microservice
+├── demo/                    # All demo resources (consolidated)
+│   ├── analytics/           # dbt analytics project for demos
+│   ├── browser/             # Interactive HTML demos & visualizations
+│   ├── data/                # Demo data documentation & indexes
+│   ├── dbt_projects/        # Example dbt projects (ecommerce, jaffle_shop, sales)
+│   ├── docs/                # Demo-specific documentation
+│   └── scripts/             # Data generation & extraction scripts
 ├── tests/                   # Test suite
-├── dbt_projects/            # Example dbt projects for testing
-├── docs/                    # Additional documentation
-├── config/                  # Configuration templates
-└── scripts/                 # Utility scripts
+├── docs/                    # Architecture, design, and reference documentation
+│   ├── architecture/        # Technical architecture specs
+│   ├── design/              # Vision, use cases, and planning docs
+│   ├── guides/              # Development guides
+│   ├── adr/                 # Architecture Decision Records
+│   ├── decisions/           # Decision documents
+│   └── tdd/                 # Technical Design Documents
+├── examples/                # Code examples
+└── config/                  # Configuration templates
 ```
 
 ## Use Cases

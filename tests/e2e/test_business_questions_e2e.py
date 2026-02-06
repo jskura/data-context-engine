@@ -1,7 +1,7 @@
 """
 E2E Tests for 63 Business Questions Validation.
 
-Tests against the business questions from demo_data/BUSINESS_QUESTIONS.md
+Tests against the business questions from demo/data/BUSINESS_QUESTIONS.md
 to validate the Graph Traversal Strategy handles real-world scenarios.
 
 Test Categories:

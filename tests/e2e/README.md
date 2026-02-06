@@ -99,7 +99,7 @@ pytest tests/e2e/test_business_questions_e2e.py -v
 
 3. **Set up BigQuery test data**:
    ```bash
-   python scripts/setup_test_data.py --project-id your-test-project
+   python demo/scripts/setup_test_data.py --project-id your-test-project
    ```
 
 4. **Set up dbt test project**:
@@ -218,7 +218,7 @@ Available pytest fixtures:
 
 ## Test Data
 
-### BigQuery Test Data (scripts/setup_test_data.py)
+### BigQuery Test Data (demo/scripts/setup_test_data.py)
 
 The `TestDataManager` creates:
 
@@ -303,7 +303,7 @@ dbt docs generate
 
 **Solution**: Create BigQuery test data
 ```bash
-python scripts/setup_test_data.py --project-id your-gcp-project
+python demo/scripts/setup_test_data.py --project-id your-gcp-project
 ```
 
 ### Tests are Very Slow
@@ -376,7 +376,7 @@ jobs:
 - **Technical Specification**: `docs/tdd/E2E_TESTING_TDD.md`
 - **Risk Analysis**: `docs/tdd/E2E_TESTING_CRITICAL_ANALYSIS.md`
 - **dbt Project**: `tests/fixtures/dbt/test_project/README.md`
-- **Test Data Manager**: `scripts/setup_test_data.py`
+- **Test Data Manager**: `demo/scripts/setup_test_data.py`
 
 ## Contributing
 

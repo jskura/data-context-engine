@@ -145,7 +145,7 @@ assert table_count == 3
 
 **Create Idempotent Setup Script**:
 ```python
-# scripts/setup_test_data.py
+# demo/scripts/setup_test_data.py
 
 from google.cloud import bigquery
 
@@ -248,7 +248,7 @@ def bigquery_test_data(test_config):
 **Recommendation**:
 - Create `TestDataManager` class
 - Run setup before E2E tests
-- Store in `scripts/setup_test_data.py`
+- Store in `demo/scripts/setup_test_data.py`
 - Document expected counts in test code
 
 ---
@@ -694,7 +694,7 @@ echo "Run tests with: pytest tests/e2e/ -m e2e"
 
 2. ✅ **Create TestDataManager class**
    - Idempotent test data setup
-   - Stored in `scripts/setup_test_data.py`
+   - Stored in `demo/scripts/setup_test_data.py`
    - Run before E2E tests
 
 3. ✅ **Create custom dbt test project**

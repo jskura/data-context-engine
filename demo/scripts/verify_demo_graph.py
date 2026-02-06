@@ -7,19 +7,19 @@ Checks entity counts, relationship counts, and cross-layer connections.
 
 Usage:
     # Basic verification
-    python scripts/verify_demo_graph.py
+    python demo/scripts/verify_demo_graph.py
 
     # Verbose output with all details
-    python scripts/verify_demo_graph.py --verbose
+    python demo/scripts/verify_demo_graph.py --verbose
 
     # Generate JSON report
-    python scripts/verify_demo_graph.py --output report.json
+    python demo/scripts/verify_demo_graph.py --output report.json
 
     # Check against specific expected counts
-    python scripts/verify_demo_graph.py --config config/plugins_demo.yaml
+    python demo/scripts/verify_demo_graph.py --config config/plugins_demo.yaml
 
     # Quick health check
-    python scripts/verify_demo_graph.py --quick
+    python demo/scripts/verify_demo_graph.py --quick
 """
 
 import argparse

@@ -6,10 +6,10 @@ This is the **consolidated hub** for all demo, test, and sample data sets in the
 
 | Data Type | Location | Description | Rows |
 |-----------|----------|-------------|------|
-| **BigQuery Demo** | [`scripts/demo_data/`](../scripts/demo_data/) | Large-scale e-commerce data generator | ~500K |
-| **dbt Projects** | [`dbt_projects/`](../dbt_projects/) | Multiple dbt projects with seed data | ~400 |
+| **BigQuery Demo** | [`demo/scripts/demo/data/`](../demo/scripts/demo/data/) | Large-scale e-commerce data generator | ~500K |
+| **dbt Projects** | [`demo/dbt_projects/`](../demo/dbt_projects/) | Multiple dbt projects with seed data | ~400 |
 | **Test Fixtures** | [`tests/fixtures/`](../tests/fixtures/) | Unit and integration test data | ~100 |
-| **Demo Analytics** | [`demo_analytics/`](../demo_analytics/) | Full dbt analytics project | ~500K (refs) |
+| **Demo Analytics** | [`demo/analytics/`](../demo/analytics/) | Full dbt analytics project | ~500K (refs) |
 
 ## Complete Index
 
@@ -39,7 +39,7 @@ These questions demonstrate why a Knowledge Graph is essential for NL2SQL - naiv
 
 ### 1. BigQuery Demo Data (Primary)
 
-**Location:** `scripts/demo_data/`
+**Location:** `demo/scripts/demo/data/`
 
 The main demo data generator for BigQuery. Creates a realistic e-commerce/SaaS dataset:
 
@@ -55,15 +55,15 @@ The main demo data generator for BigQuery. Creates a realistic e-commerce/SaaS d
 **Quick Start:**
 ```bash
 # Generate CSV files locally (no BigQuery needed)
-python scripts/demo_data/create_bigquery_demo.py --dry-run
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run
 
 # Smaller dataset for quick testing
-python scripts/demo_data/create_bigquery_demo.py --dry-run --customers 100 --orders 500
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run --customers 100 --orders 500
 ```
 
 ### 2. dbt Projects
 
-**Location:** `dbt_projects/`
+**Location:** `demo/dbt_projects/`
 
 Three dbt projects with embedded seed data:
 
@@ -75,7 +75,7 @@ Three dbt projects with embedded seed data:
 
 **Quick Start:**
 ```bash
-cd dbt_projects/ecommerce_analytics
+cd demo/dbt_projects/ecommerce_analytics
 dbt seed  # Load seed data
 dbt run   # Build models
 dbt test  # Run tests
@@ -98,7 +98,7 @@ Structured test data for unit and integration tests:
 
 ### 4. Demo Analytics Project
 
-**Location:** `demo_analytics/`
+**Location:** `demo/analytics/`
 
 A complete dbt project designed to work with the BigQuery demo data:
 - Staging, intermediate, and mart layers
@@ -113,7 +113,7 @@ A complete dbt project designed to work with the BigQuery demo data:
 ├─────────────────────────────────────────────────────────────────┤
 │                                                                  │
 │  ┌─────────────────────┐      ┌─────────────────────────────┐  │
-│  │ scripts/demo_data/  │      │       dbt_projects/         │  │
+│  │ demo/scripts/demo/data/  │      │       demo/dbt_projects/         │  │
 │  │  (Data Generators)  │      │  (Seeds + Transformations)  │  │
 │  │                     │      │                             │  │
 │  │  - customers.py     │      │  ┌─────────────────────┐   │  │
@@ -131,7 +131,7 @@ A complete dbt project designed to work with the BigQuery demo data:
 │             │                  │  ┌─────────────────────┐   │  │
 │             ▼                  │  │  sales_analytics    │   │  │
 │  ┌─────────────────────┐      │  │ (Reporting Project)  │   │  │
-│  │   demo_analytics/   │      │  └─────────────────────┘   │  │
+│  │   demo/analytics/   │      │  └─────────────────────┘   │  │
 │  │  (dbt transforms)   │      └─────────────────────────────┘  │
 │  └─────────────────────┘                                        │
 │                                                                  │
@@ -151,29 +151,29 @@ A complete dbt project designed to work with the BigQuery demo data:
 
 | Scenario | Recommended Data Set |
 |----------|---------------------|
-| Quick local testing | `dbt_projects/ecommerce_analytics/seeds/` |
-| Full BigQuery demo | `scripts/demo_data/` generators |
+| Quick local testing | `demo/dbt_projects/ecommerce_analytics/seeds/` |
+| Full BigQuery demo | `demo/scripts/demo/data/` generators |
 | Unit tests | `tests/fixtures/` |
 | NL2SQL testing | `tests/fixtures/ontology/` + `tests/fixtures/test_scenarios/` |
 | dbt extractor testing | `tests/fixtures/dbt/test_project/` |
-| End-to-end demos | `demo_analytics/` + BigQuery demo data |
+| End-to-end demos | `demo/analytics/` + BigQuery demo data |
 
 ## Related Documentation
 
 - [DEMO_DATA_INDEX.md](./DEMO_DATA_INDEX.md) - Complete inventory of all data
 - [DEMO_DATA_OPERATIONS_MANUAL.md](./DEMO_DATA_OPERATIONS_MANUAL.md) - Usage instructions
-- [scripts/demo_data/README.md](../scripts/demo_data/README.md) - BigQuery generator details
+- [demo/scripts/demo/data/README.md](../demo/scripts/demo/data/README.md) - BigQuery generator details
 - [tests/fixtures/README.md](../tests/fixtures/README.md) - Test fixtures guide
-- [dbt_projects/ecommerce_analytics/README.md](../dbt_projects/ecommerce_analytics/README.md) - E-commerce project
+- [demo/dbt_projects/ecommerce_analytics/README.md](../demo/dbt_projects/ecommerce_analytics/README.md) - E-commerce project
 
 ## Quick Commands Reference
 
 ```bash
 # Generate BigQuery demo data (local CSV)
-python scripts/demo_data/create_bigquery_demo.py --dry-run
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run
 
 # Run e-commerce dbt project
-cd dbt_projects/ecommerce_analytics && dbt seed && dbt run
+cd demo/dbt_projects/ecommerce_analytics && dbt seed && dbt run
 
 # Run all tests with fixtures
 pytest tests/

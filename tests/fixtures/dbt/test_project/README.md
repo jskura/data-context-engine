@@ -6,7 +6,7 @@ This is a minimal dbt project specifically designed for testing the DbtExtractor
 
 This project provides a controlled, stable test environment that:
 - Has known model counts and relationships (for validation)
-- Uses the BigQuery test data created by `scripts/setup_test_data.py`
+- Uses the BigQuery test data created by `demo/scripts/setup_test_data.py`
 - Will not change due to upstream dependencies (unlike jaffle_shop)
 - Covers key dbt features we need to extract:
   - Source definitions
@@ -84,7 +84,7 @@ cp profiles.yml.example ~/.dbt/profiles.yml
 
 ```bash
 # This must be run BEFORE dbt commands
-python scripts/setup_test_data.py --project-id your-gcp-project
+python demo/scripts/setup_test_data.py --project-id your-gcp-project
 ```
 
 ### 3. Run dbt Commands
@@ -157,6 +157,6 @@ Designed for:
 
 ## Related Files
 
-- `scripts/setup_test_data.py` - Creates BigQuery source tables
+- `demo/scripts/setup_test_data.py` - Creates BigQuery source tables
 - `config/test_config.yaml` - DbtExtractor configuration
 - `tests/e2e/test_dbt_extraction.py` - E2E tests for this project

@@ -74,7 +74,7 @@ A stunning, modern web interface for exploring your knowledge graph.
 
 Before running the browser, ensure:
 1. Neo4j is running (Desktop or Docker)
-2. Data has been extracted: `python scripts/run_demo_extraction.py`
+2. Data has been extracted: `python demo/scripts/run_demo_extraction.py`
 3. Environment is configured: `.env` file with Neo4j credentials
 
 ## Quick Start
@@ -85,7 +85,7 @@ Start both the API and browser together:
 
 ```bash
 cd C:\Projects\ContextEngine
-python browser/serve.py
+python demo/demo/browser/serve.py
 ```
 
 This will:
@@ -95,7 +95,7 @@ This will:
 
 To run without auto-opening browser:
 ```bash
-python browser/serve.py --no-browser
+python demo/demo/browser/serve.py --no-browser
 ```
 
 ### Option 2: Docker Compose

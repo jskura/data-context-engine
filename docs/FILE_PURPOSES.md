@@ -228,7 +228,7 @@ Files that support testing:
 - `tests/conftest.py` (root fixtures)
 - `tests/e2e/conftest.py` (E2E fixtures)
 - `tests/fixtures/` (test data and projects)
-- `scripts/setup_test_data.py` (test data creation)
+- `demo/scripts/setup_test_data.py` (test data creation)
 
 ### 5. Test Implementation
 
@@ -303,7 +303,7 @@ ContextEngine/
 
 **Infrastructure**:
 - `tests/e2e/conftest.py` (fixtures)
-- `scripts/setup_test_data.py` (test data)
+- `demo/scripts/setup_test_data.py` (test data)
 - `tests/fixtures/dbt/test_project/` (dbt test project)
 - `config/test_config.yaml` (test configuration)
 
@@ -367,14 +367,14 @@ ContextEngine/
 
 **Need to run tests?** → `tests/`
 
-**Need to setup test data?** → `scripts/setup_test_data.py`
+**Need to setup test data?** → `demo/scripts/setup_test_data.py`
 
 ### By Feature
 
 **BigQuery Extraction**:
 - Implementation: `context_engine/extractors/bigquery/`
 - Tests: `tests/e2e/test_bigquery_extraction.py`
-- Test Data: `scripts/setup_test_data.py`
+- Test Data: `demo/scripts/setup_test_data.py`
 - Documentation: `tests/e2e/README.md`
 
 **dbt Extraction**:

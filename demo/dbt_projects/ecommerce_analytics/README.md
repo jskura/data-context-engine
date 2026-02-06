@@ -1,6 +1,6 @@
 # E-commerce Analytics dbt Project
 
-> **See also:** [demo_data/README.md](../../demo_data/README.md) for the consolidated demo data hub with links to all data sets.
+> **See also:** [demo/data/README.md](../../demo/data/README.md) for the consolidated demo data hub with links to all data sets.
 
 A comprehensive dbt project demonstrating best practices for e-commerce data modeling on BigQuery.
 

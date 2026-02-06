@@ -9,7 +9,7 @@ This script:
 4. Reports final statistics
 
 Usage:
-    python scripts/reload_rich_dataset.py [--clear]
+    python demo/scripts/reload_rich_dataset.py [--clear]
 """
 
 import sys

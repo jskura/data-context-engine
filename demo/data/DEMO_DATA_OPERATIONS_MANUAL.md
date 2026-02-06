@@ -38,10 +38,10 @@ pip install dbt-core dbt-bigquery
 
 | I want to... | Use this | Command |
 |--------------|----------|---------|
-| Quick local testing | E-commerce dbt seeds | `cd dbt_projects/ecommerce_analytics && dbt seed` |
-| Generate demo CSVs | BigQuery generator | `python scripts/demo_data/create_bigquery_demo.py --dry-run` |
+| Quick local testing | E-commerce dbt seeds | `cd demo/dbt_projects/ecommerce_analytics && dbt seed` |
+| Generate demo CSVs | BigQuery generator | `python demo/scripts/demo/data/create_bigquery_demo.py --dry-run` |
 | Run unit tests | Test fixtures | `pytest tests/unit/` |
-| Full BigQuery demo | Generator + load | `python scripts/demo_data/create_bigquery_demo.py` |
+| Full BigQuery demo | Generator + load | `python demo/scripts/demo/data/create_bigquery_demo.py` |
 | Test NL2SQL | Ontology fixtures | `pytest tests/unit/disambiguation/` |
 
 ---
@@ -56,23 +56,23 @@ The fastest way to get demo data locally:
 cd /path/to/data-context-engine
 
 # Default configuration (530K+ rows)
-python scripts/demo_data/create_bigquery_demo.py --dry-run
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run
 
 # Smaller dataset for quick testing
-python scripts/demo_data/create_bigquery_demo.py --dry-run \
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run \
     --customers 100 \
     --orders 500 \
     --products 50
 
 # Custom output directory
-python scripts/demo_data/create_bigquery_demo.py --dry-run \
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run \
     --output-dir ./my_demo_data
 
 # With verification
-python scripts/demo_data/create_bigquery_demo.py --dry-run --verify
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run --verify
 ```
 
-**Output location:** `output/demo_data/` (default)
+**Output location:** `output/demo/data/` (default)
 
 **Generated files:**
 - `customers.csv`
@@ -92,15 +92,15 @@ export GCP_PROJECT=your-project-id
 gcloud auth application-default login
 
 # Generate and load
-python scripts/demo_data/create_bigquery_demo.py --project-id $GCP_PROJECT
+python demo/scripts/demo/data/create_bigquery_demo.py --project-id $GCP_PROJECT
 
 # Or use configuration file
-python scripts/demo_data/create_bigquery_demo.py
+python demo/scripts/demo/data/create_bigquery_demo.py
 ```
 
 ### 2.3 Configuration Options
 
-Edit `scripts/demo_data/bigquery_config.yaml`:
+Edit `demo/scripts/demo/data/bigquery_config.yaml`:
 
 ```yaml
 gcp:
@@ -127,11 +127,11 @@ data_generation:
 
 ```bash
 # Run verification
-python scripts/demo_data/create_bigquery_demo.py --dry-run --verify
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run --verify
 
 # Check output
-ls -la output/demo_data/
-wc -l output/demo_data/*.csv
+ls -la output/demo/data/
+wc -l output/demo/data/*.csv
 ```
 
 ### 2.5 Clean Up BigQuery Data
@@ -153,7 +153,7 @@ gcloud alpha bq datasets delete demo_raw --project=$GCP_PROJECT --quiet
 The most comprehensive dbt project with 256 rows of seed data:
 
 ```bash
-cd dbt_projects/ecommerce_analytics
+cd demo/dbt_projects/ecommerce_analytics
 
 # Configure profiles.yml with your BigQuery credentials
 # Or use the provided profiles.yml with environment variables
@@ -208,7 +208,7 @@ dbt run --target dev
 Classic dbt tutorial for learning:
 
 ```bash
-cd dbt_projects/jaffle_shop
+cd demo/dbt_projects/jaffle_shop
 dbt seed
 dbt run
 dbt test
@@ -219,7 +219,7 @@ dbt test
 Sales reporting project:
 
 ```bash
-cd dbt_projects/sales_analytics
+cd demo/dbt_projects/sales_analytics
 dbt seed
 dbt run
 ```
@@ -328,11 +328,11 @@ pytest --cov=knowledge_extraction tests/
 
 ### 5.1 Setup Demo Analytics
 
-The `demo_analytics/` project transforms BigQuery demo data:
+The `demo/analytics/` project transforms BigQuery demo data:
 
 ```bash
 # First, generate and load BigQuery demo data
-python scripts/demo_data/create_bigquery_demo.py --project-id $GCP_PROJECT
+python demo/scripts/demo/data/create_bigquery_demo.py --project-id $GCP_PROJECT
 
 # Then run the demo analytics project
 cd demo_analytics
@@ -343,7 +343,7 @@ dbt run
 ### 5.2 Project Structure
 
 ```
-demo_analytics/
+demo/analytics/
 ├── seeds/
 │   └── date_dim.csv          # Date dimension
 ├── models/
@@ -407,7 +407,7 @@ export PYTHONPATH=$PYTHONPATH:/path/to/data-context-engine
 
 ```bash
 # Use smaller row counts
-python scripts/demo_data/create_bigquery_demo.py --dry-run \
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run \
     --customers 1000 \
     --orders 5000
 
@@ -418,10 +418,10 @@ python scripts/demo_data/create_bigquery_demo.py --dry-run \
 
 ```bash
 # Check generated CSV files
-wc -l output/demo_data/*.csv
+wc -l output/demo/data/*.csv
 
 # Verify dbt project
-cd dbt_projects/ecommerce_analytics
+cd demo/dbt_projects/ecommerce_analytics
 dbt debug
 
 # Check BigQuery tables
@@ -447,14 +447,14 @@ pip install -e .
 pip install -r requirements-dev.txt
 
 # 3. Generate local demo data
-python scripts/demo_data/create_bigquery_demo.py --dry-run --customers 100
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run --customers 100
 
 # 4. Run tests to verify setup
 pytest tests/unit/ -v
 
 # 5. (Optional) Load to BigQuery
 export GCP_PROJECT=your-project-id
-python scripts/demo_data/create_bigquery_demo.py
+python demo/scripts/demo/data/create_bigquery_demo.py
 ```
 
 ### 7.2 Running Full E2E Demo
@@ -462,7 +462,7 @@ python scripts/demo_data/create_bigquery_demo.py
 ```bash
 # 1. Generate and load BigQuery demo data
 export GCP_PROJECT=your-project-id
-python scripts/demo_data/create_bigquery_demo.py
+python demo/scripts/demo/data/create_bigquery_demo.py
 
 # 2. Run demo analytics transformations
 cd demo_analytics
@@ -472,7 +472,7 @@ dbt seed && dbt run && dbt test
 python examples/full_pipeline_example.py
 
 # 4. Verify graph
-python scripts/verify_demo_graph.py
+python demo/scripts/verify_demo_graph.py
 ```
 
 ### 7.3 Testing a New Extractor
@@ -482,7 +482,7 @@ python scripts/verify_demo_graph.py
 pytest tests/unit/extractors/test_your_extractor.py -v
 
 # 2. Test with e-commerce dbt project
-cd dbt_projects/ecommerce_analytics
+cd demo/dbt_projects/ecommerce_analytics
 dbt seed
 
 # 3. Run extractor against test data
@@ -493,16 +493,16 @@ python examples/dbt_extractor_example.py
 
 ```bash
 # 1. Edit generator configuration
-vim scripts/demo_data/bigquery_config.yaml
+vim demo/scripts/demo/data/bigquery_config.yaml
 
 # 2. Or modify generator code
-vim scripts/demo_data/generators/customers.py
+vim demo/scripts/demo/data/generators/customers.py
 
 # 3. Regenerate and verify
-python scripts/demo_data/create_bigquery_demo.py --dry-run --verify
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run --verify
 
 # 4. Load updated data
-python scripts/demo_data/create_bigquery_demo.py
+python demo/scripts/demo/data/create_bigquery_demo.py
 ```
 
 ### 7.5 Adding New Test Fixtures
@@ -530,23 +530,23 @@ def new_fixture():
 # ================================
 
 # Generate CSV files locally
-python scripts/demo_data/create_bigquery_demo.py --dry-run
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run
 
 # Small dataset
-python scripts/demo_data/create_bigquery_demo.py --dry-run --customers 100
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run --customers 100
 
 # Load to BigQuery
-python scripts/demo_data/create_bigquery_demo.py
+python demo/scripts/demo/data/create_bigquery_demo.py
 
 # ================================
 # DBT PROJECTS
 # ================================
 
 # E-commerce project
-cd dbt_projects/ecommerce_analytics && dbt seed && dbt run
+cd demo/dbt_projects/ecommerce_analytics && dbt seed && dbt run
 
 # Jaffle shop
-cd dbt_projects/jaffle_shop && dbt seed && dbt run
+cd demo/dbt_projects/jaffle_shop && dbt seed && dbt run
 
 # ================================
 # TESTS
@@ -566,7 +566,7 @@ pytest tests/unit/extractors/ -v
 # ================================
 
 # Check CSVs
-wc -l output/demo_data/*.csv
+wc -l output/demo/data/*.csv
 
 # Check BigQuery
 bq ls $GCP_PROJECT:demo_raw

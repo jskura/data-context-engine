@@ -3,7 +3,7 @@
 Knowledge Graph Browser Server
 
 Serves the browser UI and starts the FastAPI backend together.
-Run with: python browser/serve.py
+Run with: python demo/demo/browser/serve.py
 """
 
 import subprocess

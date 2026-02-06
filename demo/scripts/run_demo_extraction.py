@@ -7,22 +7,22 @@ Orchestrates the extraction of demo data from all configured sources
 
 Usage:
     # Run with real GCP credentials
-    python scripts/run_demo_extraction.py
+    python demo/scripts/run_demo_extraction.py
 
     # Run with custom config
-    python scripts/run_demo_extraction.py --config config/plugins_demo.yaml
+    python demo/scripts/run_demo_extraction.py --config config/plugins_demo.yaml
 
     # Run in mock mode (no GCP required)
-    python scripts/run_demo_extraction.py --mock
+    python demo/scripts/run_demo_extraction.py --mock
 
     # Run specific extractors only
-    python scripts/run_demo_extraction.py --extractors bigquery,dbt
+    python demo/scripts/run_demo_extraction.py --extractors bigquery,dbt
 
     # Dry run (don't persist to Neo4j)
-    python scripts/run_demo_extraction.py --dry-run
+    python demo/scripts/run_demo_extraction.py --dry-run
 
     # Verbose output
-    python scripts/run_demo_extraction.py --verbose
+    python demo/scripts/run_demo_extraction.py --verbose
 """
 
 import argparse
@@ -383,7 +383,7 @@ class DemoExtractionOrchestrator:
         """Create dbt extractor."""
         from knowledge_extraction.plugins import DbtExtractor, DbtExtractorConfig
 
-        project_dir = config.get("project_dir", "dbt_projects/ecommerce_analytics")
+        project_dir = config.get("project_dir", "demo/dbt_projects/ecommerce_analytics")
 
         # Resolve relative paths
         if not Path(project_dir).is_absolute():

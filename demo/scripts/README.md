@@ -14,16 +14,16 @@ Idempotent script that creates and manages test datasets and tables in BigQuery.
 **Usage**:
 ```bash
 # Setup test data
-python scripts/setup_test_data.py --project-id your-gcp-project
+python demo/scripts/setup_test_data.py --project-id your-gcp-project
 
 # With custom row count
-python scripts/setup_test_data.py --project-id your-gcp-project --row-count 50
+python demo/scripts/setup_test_data.py --project-id your-gcp-project --row-count 50
 
 # Cleanup test data
-python scripts/setup_test_data.py --project-id your-gcp-project --cleanup
+python demo/scripts/setup_test_data.py --project-id your-gcp-project --cleanup
 
 # Using service account
-python scripts/setup_test_data.py \
+python demo/scripts/setup_test_data.py \
     --project-id your-gcp-project \
     --credentials /path/to/service-account-key.json
 ```
@@ -130,14 +130,14 @@ TestDataCounts(
 **Dataset Already Exists**:
 ```bash
 # Solution: Script is idempotent, just re-run
-python scripts/setup_test_data.py --project-id PROJECT_ID
+python demo/scripts/setup_test_data.py --project-id PROJECT_ID
 ```
 
 **Invalid Project ID**:
 ```bash
 # Solution: Use correct GCP project ID
 gcloud projects list
-python scripts/setup_test_data.py --project-id CORRECT_ID
+python demo/scripts/setup_test_data.py --project-id CORRECT_ID
 ```
 
 ## Adding New Scripts
@@ -238,22 +238,22 @@ Runs all enabled extractors (BigQuery, dbt, Dataplex Glossary) against demo data
 **Usage**:
 ```bash
 # Run with real GCP credentials
-python scripts/run_demo_extraction.py
+python demo/scripts/run_demo_extraction.py
 
 # Run with custom config
-python scripts/run_demo_extraction.py --config config/plugins_demo.yaml
+python demo/scripts/run_demo_extraction.py --config config/plugins_demo.yaml
 
 # Run in mock mode (no GCP required)
-python scripts/run_demo_extraction.py --mock
+python demo/scripts/run_demo_extraction.py --mock
 
 # Run specific extractors only
-python scripts/run_demo_extraction.py --extractors bigquery,dbt
+python demo/scripts/run_demo_extraction.py --extractors bigquery,dbt
 
 # Dry run (don't persist to Neo4j)
-python scripts/run_demo_extraction.py --dry-run
+python demo/scripts/run_demo_extraction.py --dry-run
 
 # Verbose output
-python scripts/run_demo_extraction.py --verbose
+python demo/scripts/run_demo_extraction.py --verbose
 ```
 
 **Features**:
@@ -270,10 +270,10 @@ NEO4J_URI=bolt://localhost:7687
 NEO4J_USER=neo4j
 NEO4J_PASSWORD=your-password
 GCP_PROJECT=your-gcp-project
-DBT_PROJECT_DIR=dbt_projects/ecommerce_analytics
+DBT_PROJECT_DIR=demo/dbt_projects/ecommerce_analytics
 
 # Or use config file
-python scripts/run_demo_extraction.py --config config/plugins_demo.yaml
+python demo/scripts/run_demo_extraction.py --config config/plugins_demo.yaml
 ```
 
 **Output**:
@@ -294,19 +294,19 @@ Runs verification checks against the Neo4j graph to ensure demo data extraction 
 **Usage**:
 ```bash
 # Basic verification
-python scripts/verify_demo_graph.py
+python demo/scripts/verify_demo_graph.py
 
 # Verbose output with all details
-python scripts/verify_demo_graph.py --verbose
+python demo/scripts/verify_demo_graph.py --verbose
 
 # Generate JSON report
-python scripts/verify_demo_graph.py --output report.json
+python demo/scripts/verify_demo_graph.py --output report.json
 
 # Check against specific expected counts
-python scripts/verify_demo_graph.py --config config/plugins_demo.yaml
+python demo/scripts/verify_demo_graph.py --config config/plugins_demo.yaml
 
 # Quick health check
-python scripts/verify_demo_graph.py --quick
+python demo/scripts/verify_demo_graph.py --quick
 ```
 
 **Verification Checks**:
@@ -396,7 +396,7 @@ pip install new-dependency
 ```yaml
 - name: Setup test data
   run: |
-    python scripts/setup_test_data.py \
+    python demo/scripts/setup_test_data.py \
       --project-id ${{ secrets.GCP_PROJECT_ID }} \
       --credentials ${{ secrets.GCP_SA_KEY }}
   env:
@@ -410,7 +410,7 @@ pip install new-dependency
 COPY scripts/ /app/scripts/
 
 # Run script
-RUN python /app/scripts/setup_test_data.py --project-id $GCP_PROJECT_ID
+RUN python /app/demo/scripts/setup_test_data.py --project-id $GCP_PROJECT_ID
 ```
 
 ## Troubleshooting
@@ -423,24 +423,24 @@ pip install -r requirements.txt
 
 # Or run from project root
 cd /path/to/ContextEngine
-python scripts/setup_test_data.py ...
+python demo/scripts/setup_test_data.py ...
 ```
 
 ### Script Fails with "Permission denied"
 
 ```bash
 # Solution: Check file permissions
-chmod +x scripts/setup_test_data.py
+chmod +x demo/scripts/setup_test_data.py
 
 # Or run with python explicitly
-python scripts/setup_test_data.py ...
+python demo/scripts/setup_test_data.py ...
 ```
 
 ### Script Times Out
 
 ```bash
 # Solution: Increase timeout or reduce data
-python scripts/setup_test_data.py --row-count 10  # Smaller dataset
+python demo/scripts/setup_test_data.py --row-count 10  # Smaller dataset
 ```
 
 ## Related Documentation

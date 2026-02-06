@@ -163,9 +163,9 @@ class TestDataCounts:
 
 4. **CLI Interface**:
    ```bash
-   python scripts/setup_test_data.py --project-id context-engine-test
-   python scripts/setup_test_data.py --cleanup
-   python scripts/setup_test_data.py --row-count 10
+   python demo/scripts/setup_test_data.py --project-id context-engine-test
+   python demo/scripts/setup_test_data.py --cleanup
+   python demo/scripts/setup_test_data.py --row-count 10
    ```
 
 5. **pytest Integration**:
@@ -259,19 +259,19 @@ TestDataCounts(
 **Local Development**:
 ```bash
 # One-time setup
-python scripts/setup_test_data.py --project-id my-test-project
+python demo/scripts/setup_test_data.py --project-id my-test-project
 
 # Run tests
 pytest tests/e2e/ -v
 
 # Optional cleanup
-python scripts/setup_test_data.py --cleanup
+python demo/scripts/setup_test_data.py --cleanup
 ```
 
 **CI/CD Pipeline**:
 ```yaml
 - name: Setup test data
-  run: python scripts/setup_test_data.py --project-id ${{ secrets.GCP_PROJECT_ID }}
+  run: python demo/scripts/setup_test_data.py --project-id ${{ secrets.GCP_PROJECT_ID }}
 
 - name: Run E2E tests
   run: pytest tests/e2e/ -v
@@ -297,7 +297,7 @@ def bigquery_test_data(test_config, bigquery_client):
 
 ## References
 
-- Implementation: `scripts/setup_test_data.py`
+- Implementation: `demo/scripts/setup_test_data.py`
 - Usage: `tests/e2e/conftest.py` (bigquery_test_data fixture)
 - Documentation: `tests/e2e/README.md`
 - TDD Spec: `docs/tdd/E2E_TESTING_TDD.md` (Section 4: Test Data)

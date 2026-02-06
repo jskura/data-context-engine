@@ -371,10 +371,10 @@ Response:
 To test demos with real data:
 ```bash
 # 1. Ensure data is extracted
-python scripts/run_demo_extraction.py
+python demo/scripts/run_demo_extraction.py
 
 # 2. Start the full stack
-python browser/serve.py
+python demo/demo/browser/serve.py
 
 # 3. Open demos at http://localhost:3000
 ```

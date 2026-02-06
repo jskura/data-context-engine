@@ -451,7 +451,7 @@ pytest tests/e2e/test_bigquery_extraction.py \
 
 ### BigQuery Test Data
 
-Created by `scripts/setup_test_data.py`:
+Created by `demo/scripts/setup_test_data.py`:
 
 **Datasets**: 2
 - `test_analytics`: Business/analytics data
@@ -467,7 +467,7 @@ Created by `scripts/setup_test_data.py`:
 
 **Expected Extraction**: ~75-100 entities, ~150-200 relationships
 
-See `scripts/README.md` for test data setup documentation.
+See `demo/scripts/README.md` for test data setup documentation.
 
 ### dbt Test Project
 
@@ -660,7 +660,7 @@ def neo4j_storage():
 - **E2E Tests**: `e2e/README.md` (comprehensive E2E testing guide)
 - **Test Fixtures**: `fixtures/README.md` (fixtures documentation)
 - **Test Configuration**: `../config/README.md` (test_config.yaml)
-- **Test Data Setup**: `../scripts/README.md` (setup_test_data.py)
+- **Test Data Setup**: `../demo/scripts/README.md` (setup_test_data.py)
 - **TDD**: `../docs/tdd/E2E_TESTING_TDD.md` (Phase 10 specification)
 - **ADRs**: `../docs/adr/` (testing architecture decisions)
 
@@ -688,7 +688,7 @@ def neo4j_storage():
 
 1. **Update setup_test_data.py** script
 2. **Update expected counts** in test assertions
-3. **Update documentation** (scripts/README.md)
+3. **Update documentation** (demo/scripts/README.md)
 4. **Test locally** before committing
 5. **Update E2E tests** if schema changes
 
