@@ -18,7 +18,7 @@ Complete inventory of all demo, test, and sample data sets in the Data Context E
 
 ## 1. BigQuery Demo Data Generators
 
-**Location:** `scripts/demo_data/`
+**Location:** `demo/scripts/demo/data/`
 
 ### 1.1 Core Generators
 
@@ -114,7 +114,7 @@ Complete inventory of all demo, test, and sample data sets in the Data Context E
 
 ### 1.4 Dataplex Glossary Data
 
-**Location:** `scripts/demo_data/dataplex/`
+**Location:** `demo/scripts/demo/data/dataplex/`
 
 | File | Description |
 |------|-------------|
@@ -129,11 +129,11 @@ Complete inventory of all demo, test, and sample data sets in the Data Context E
 
 ## 2. dbt Projects with Seed Data
 
-**Location:** `dbt_projects/`
+**Location:** `demo/dbt_projects/`
 
 ### 2.1 E-commerce Analytics Project
 
-**Path:** `dbt_projects/ecommerce_analytics/`
+**Path:** `demo/dbt_projects/ecommerce_analytics/`
 
 #### Seed Files (256 total rows)
 
@@ -160,7 +160,7 @@ Complete inventory of all demo, test, and sample data sets in the Data Context E
 
 ### 2.2 Jaffle Shop Project
 
-**Path:** `dbt_projects/jaffle_shop/`
+**Path:** `demo/dbt_projects/jaffle_shop/`
 
 Classic dbt tutorial project:
 
@@ -172,7 +172,7 @@ Classic dbt tutorial project:
 
 ### 2.3 Sales Analytics Project
 
-**Path:** `dbt_projects/sales_analytics/`
+**Path:** `demo/dbt_projects/sales_analytics/`
 
 Sales reporting project with models, snapshots, and tests.
 
@@ -284,7 +284,7 @@ Python module containing:
 
 ## 4. Demo Analytics Project
 
-**Location:** `demo_analytics/`
+**Location:** `demo/analytics/`
 
 Complete dbt project for full-scale demos:
 
@@ -330,7 +330,7 @@ Complete dbt project for full-scale demos:
 
 ## 6. Business Questions
 
-**Location:** `demo_data/BUSINESS_QUESTIONS.md`
+**Location:** `demo/data/BUSINESS_QUESTIONS.md`
 
 63 ambiguous business questions designed to test Knowledge Graph capabilities:
 
@@ -383,8 +383,8 @@ Complete dbt project for full-scale demos:
 
 | Purpose | Location | Best For |
 |---------|----------|----------|
-| Full-scale demos | `scripts/demo_data/` | BigQuery demos, presentations |
-| Quick testing | `dbt_projects/ecommerce_analytics/seeds/` | Local development |
+| Full-scale demos | `demo/scripts/demo/data/` | BigQuery demos, presentations |
+| Quick testing | `demo/dbt_projects/ecommerce_analytics/seeds/` | Local development |
 | Unit tests | `tests/fixtures/` | Automated testing |
 | NL2SQL testing | `tests/fixtures/ontology/` | Disambiguation, synonyms |
 | E2E validation | `tests/fixtures/test_scenarios/` | Integration testing |
@@ -416,11 +416,11 @@ This consistency enables:
 
 ```
 # Main demo data generator
-scripts/demo_data/create_bigquery_demo.py
+demo/scripts/demo/data/create_bigquery_demo.py
 
 # E-commerce dbt project
-dbt_projects/ecommerce_analytics/dbt_project.yml
-dbt_projects/ecommerce_analytics/seeds/*.csv
+demo/dbt_projects/ecommerce_analytics/dbt_project.yml
+demo/dbt_projects/ecommerce_analytics/seeds/*.csv
 
 # Test fixtures
 tests/fixtures/dbt/test_project/
@@ -428,7 +428,7 @@ tests/fixtures/ontology/*.json
 tests/fixtures/test_scenarios/*.json
 
 # Configuration
-scripts/demo_data/bigquery_config.yaml
+demo/scripts/demo/data/bigquery_config.yaml
 config/test_config.yaml
 .env.test
 ```
@@ -437,7 +437,7 @@ config/test_config.yaml
 
 ```
 # BigQuery demo configuration
-scripts/demo_data/bigquery_config.yaml
+demo/scripts/demo/data/bigquery_config.yaml
 
 # Test environment
 .env.test

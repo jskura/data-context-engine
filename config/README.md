@@ -14,13 +14,13 @@ Production-ready configuration that extracts from BigQuery (ecommerce_analytics 
 **Usage**:
 ```bash
 # Run extraction with default config
-python scripts/run_demo_extraction.py
+python demo/scripts/run_demo_extraction.py
 
 # Run with this config explicitly
-python scripts/run_demo_extraction.py --config config/plugins_demo.yaml
+python demo/scripts/run_demo_extraction.py --config config/plugins_demo.yaml
 
 # Mock mode (no GCP credentials required)
-python scripts/run_demo_extraction.py --mock
+python demo/scripts/run_demo_extraction.py --mock
 ```
 
 **Key Settings**:

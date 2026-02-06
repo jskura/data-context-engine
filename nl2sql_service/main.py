@@ -307,7 +307,7 @@ if browser_dir.exists():
         demo_file = browser_dir / "demo-nl2sql-v2.html"
         if demo_file.exists():
             return FileResponse(demo_file)
-        return {"error": "Demo page not found. Run: python browser/serve.py"}
+        return {"error": "Demo page not found. Run: python demo/demo/browser/serve.py"}
 
     @app.get("/chat")
     async def serve_chat():

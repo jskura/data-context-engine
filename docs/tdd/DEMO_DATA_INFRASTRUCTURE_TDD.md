@@ -804,7 +804,7 @@ if __name__ == '__main__':
 The `demo_analytics` dbt project transforms raw data into analytics-ready models following the medallion architecture (bronze/silver/gold or staging/intermediate/marts).
 
 ```
-demo_analytics/
+demo/analytics/
 ├── dbt_project.yml
 ├── packages.yml
 ├── profiles.yml.example
@@ -2377,7 +2377,7 @@ LIMIT 10;
 |------|----------|---------|
 | Data Generator | `scripts/demo_data_generator.py` | Generate BigQuery data |
 | Glossary Setup | `scripts/create_demo_glossary.py` | Create Dataplex glossary |
-| dbt Project | `demo_analytics/` | dbt transformation models |
+| dbt Project | `demo/analytics/` | dbt transformation models |
 | Extractor Config | `config/demo_extractors.yaml` | Extractor configuration |
 | Validation Queries | `scripts/validation_queries.cypher` | Neo4j validation |
 

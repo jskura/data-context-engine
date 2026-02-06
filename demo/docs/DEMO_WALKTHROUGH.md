@@ -27,15 +27,15 @@ This guide provides a 15-minute demonstration script for showcasing the Knowledg
 3. **Extract data into the knowledge graph:**
    ```bash
    # Real data from BigQuery and dbt
-   python scripts/run_demo_extraction.py
+   python demo/scripts/run_demo_extraction.py
 
    # Or mock mode (no GCP credentials needed)
-   python scripts/run_demo_extraction.py --mock
+   python demo/scripts/run_demo_extraction.py --mock
    ```
 
 4. **Start the demo browser:**
    ```bash
-   python browser/serve.py
+   python demo/demo/browser/serve.py
    ```
 
 5. **Open the demo:**
@@ -236,10 +236,10 @@ docker-compose logs -f api
 ### No Data Showing?
 ```bash
 # Run extractors to populate graph
-python scripts/run_demo_extraction.py
+python demo/scripts/run_demo_extraction.py
 
 # Verify graph was populated
-python scripts/verify_demo_graph.py --verbose
+python demo/scripts/verify_demo_graph.py --verbose
 ```
 
 ### API Connection Error?

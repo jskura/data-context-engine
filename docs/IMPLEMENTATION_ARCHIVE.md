@@ -539,13 +539,13 @@ Tables frequently queried together → USED_WITH relationship
 
 ### Deliverables
 - `browser/index.html` (1,224 lines) - Complete SPA
-- `browser/serve.py` (129 lines) - Dual server launcher
+- `demo/browser/serve.py` (129 lines) - Dual server launcher
 - `browser/README.md` - Quick start documentation
 
 ### Quick Start
 ```bash
 # Start both API and browser
-python browser/serve.py
+python demo/demo/browser/serve.py
 
 # Opens http://localhost:3000 automatically
 # API runs on http://localhost:8000

@@ -13,7 +13,7 @@ This project transforms raw operational data into analytics-ready models followi
 ## Project Structure
 
 ```
-demo_analytics/
+demo/analytics/
 ├── dbt_project.yml         # Project configuration
 ├── profiles.yml.example    # Example profiles (copy to ~/.dbt/)
 ├── packages.yml            # dbt package dependencies

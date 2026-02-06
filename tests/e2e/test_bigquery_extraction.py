@@ -10,7 +10,7 @@ These tests validate that the BigQueryExtractor correctly extracts:
 
 Requirements:
 - GCP project configured in .env.test
-- BigQuery test data set up via scripts/setup_test_data.py
+- BigQuery test data set up via demo/scripts/setup_test_data.py
 - Neo4j running (for storage tests)
 """
 

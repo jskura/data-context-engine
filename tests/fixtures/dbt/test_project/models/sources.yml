@@ -1,7 +1,7 @@
 # Source Definitions
 #
 # These sources reference the BigQuery test tables created by
-# scripts/setup_test_data.py
+# demo/scripts/setup_test_data.py
 #
 # The DbtExtractor should extract:
 # - Source definitions as SOURCE entities
@@ -15,7 +15,7 @@ sources:
     description: |
       Test analytics data for E2E testing.
 
-      This dataset is created by scripts/setup_test_data.py and contains
+      This dataset is created by demo/scripts/setup_test_data.py and contains
       sample business data for testing the ContextEngine extraction pipeline.
 
       **Important**: This data must exist in BigQuery before running dbt commands.

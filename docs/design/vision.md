@@ -754,7 +754,7 @@ User_Context_Filters:
 - **Documentation Generation**: Create descriptions based on usage patterns
   - *Example: Generate table description from lineage and query patterns*
 
-> **Note**: For detailed use case scenarios, workflows, and success criteria, see [use_cases.md](use_cases.md)
+> **Note**: For detailed use case scenarios, workflows, and success criteria, see [use_cases.md](docs/design/use_cases.md)
 
 ## Dense Graph Benefits
 

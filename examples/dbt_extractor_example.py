@@ -51,8 +51,8 @@ def find_dbt_project() -> str:
 
     # Check for example projects in the repository
     example_dirs = [
-        "dbt_projects/analytics_project",
-        "dbt_projects/simple_project",
+        "demo/dbt_projects/analytics_project",
+        "demo/dbt_projects/simple_project",
         "tests/fixtures/dbt/sample_project",
     ]
 

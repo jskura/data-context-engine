@@ -117,18 +117,18 @@ Your task is to implement Task 1A: BigQuery Demo Datasets from the parallel impl
 3. knowledge_extraction/extractors/bigquery/ - To understand what the extractor expects
 
 **Deliverables:**
-1. Python script: `scripts/demo_data/create_bigquery_demo.py`
+1. Python script: `demo/scripts/demo/data/create_bigquery_demo.py`
    - Uses Faker library to generate realistic data
    - Creates dataset: `demo_raw`
    - Creates tables: customers (10K), orders (100K), order_items (300K), products (500), payments (120K), subscriptions (8K)
    - Adds column descriptions and labels
    - Includes data quality (some nulls, edge cases)
 
-2. SQL file: `scripts/demo_data/bigquery_schema.sql`
+2. SQL file: `demo/scripts/demo/data/bigquery_schema.sql`
    - DDL statements for all tables
    - Column descriptions as comments
 
-3. Configuration: `scripts/demo_data/bigquery_config.yaml`
+3. Configuration: `demo/scripts/demo/data/bigquery_config.yaml`
    - Project ID placeholder
    - Dataset names
    - Data generation parameters
@@ -149,7 +149,7 @@ When complete, update docs/PARALLEL_IMPLEMENTATION_GUIDE.md to mark Task 1A as C
 
 ### Expected Output Files
 ```
-scripts/demo_data/
+demo/scripts/demo/data/
 ├── __init__.py
 ├── create_bigquery_demo.py    # Main script
 ├── bigquery_schema.sql        # DDL statements
@@ -188,11 +188,11 @@ Your task is to implement Task 1B: dbt Demo Project from the parallel implementa
 4. tests/fixtures/dbt/ - Existing dbt test fixtures for reference
 
 **Deliverables:**
-1. Complete dbt project: `demo_analytics/`
+1. Complete dbt project: `demo/analytics/`
 
    Structure:
    ```
-   demo_analytics/
+   demo/analytics/
    ├── dbt_project.yml
    ├── profiles.yml.example
    ├── packages.yml
@@ -250,7 +250,7 @@ When complete, update docs/PARALLEL_IMPLEMENTATION_GUIDE.md to mark Task 1B as C
 
 ### Expected Output Files
 ```
-demo_analytics/
+demo/analytics/
 ├── dbt_project.yml
 ├── profiles.yml.example
 ├── packages.yml
@@ -292,9 +292,9 @@ Your task is to implement Task 1C: Dataplex Glossary Configuration from the para
 3. knowledge_extraction/extractors/dataplex/ - To understand extractor expectations
 
 **Deliverables:**
-1. Glossary definitions: `scripts/demo_data/dataplex/`
+1. Glossary definitions: `demo/scripts/demo/data/dataplex/`
    ```
-   scripts/demo_data/dataplex/
+   demo/scripts/demo/data/dataplex/
    ├── glossary_config.yaml          # Main configuration
    ├── categories/
    │   ├── finance_terms.yaml        # Revenue, MRR, ARR, LTV, etc.
@@ -314,7 +314,7 @@ Your task is to implement Task 1C: Dataplex Glossary Configuration from the para
    - Data steward (mock)
    - Examples
 
-3. Loader script: `scripts/demo_data/load_dataplex_glossary.py`
+3. Loader script: `demo/scripts/demo/data/load_dataplex_glossary.py`
    - Can load to actual Dataplex (with GCP credentials)
    - Can generate mock JSON for testing without GCP
 
@@ -358,7 +358,7 @@ When complete, update docs/PARALLEL_IMPLEMENTATION_GUIDE.md to mark Task 1C as C
 
 ### Expected Output Files
 ```
-scripts/demo_data/dataplex/
+demo/scripts/demo/data/dataplex/
 ├── glossary_config.yaml
 ├── categories/
 │   ├── finance_terms.yaml      # 10+ finance terms
@@ -391,18 +391,18 @@ Your task is to implement Task 1D: Run Extractors & Verify Graph from the parall
 **Objective:** Run all extractors against the demo data and verify the graph is populated correctly.
 
 **Read these files first:**
-1. scripts/demo_data/ - All demo data scripts from Tasks 1A-1C
+1. demo/scripts/demo/data/ - All demo data scripts from Tasks 1A-1C
 2. knowledge_extraction/extractors/ - All extractor implementations
 3. plugins.yaml - Plugin configuration
 4. docs/tdd/DEMO_DATA_INFRASTRUCTURE_TDD.md - Section 3 for verification criteria
 
 **Deliverables:**
 1. Updated `plugins.yaml` with demo source configurations
-2. Extraction script: `scripts/run_demo_extraction.py`
+2. Extraction script: `demo/scripts/run_demo_extraction.py`
    - Orchestrates all extractors
    - Handles errors gracefully
    - Reports extraction statistics
-3. Verification script: `scripts/verify_demo_graph.py`
+3. Verification script: `demo/scripts/verify_demo_graph.py`
    - Counts entities by type
    - Validates relationships exist
    - Checks cross-references (BQ tables → dbt models → glossary terms)
@@ -1129,7 +1129,7 @@ ls knowledge_extraction/context/     # For Task 3 dependency
 
 ```bash
 cd C:\Projects\ContextEngine
-python browser/serve.py
+python demo/demo/browser/serve.py
 # Browser: http://localhost:3000
 # API: http://localhost:8000
 ```
@@ -1230,7 +1230,7 @@ Your task is to implement Task 2.1: Complex Demo Data Infrastructure from the Ph
 **Read these files first:**
 1. docs/tdd/COMPLEX_DEMO_DATA_TDD.md - Complete TDD (this is your primary reference)
 2. docs/tdd/PHASE_2_REAL_DATA_CRITICAL_ANALYSIS.md - Risk analysis
-3. scripts/demo_data/ - Existing demo data generators
+3. demo/scripts/demo/data/ - Existing demo data generators
 
 **Deliverables:**
 1. Extended BigQuery schema with 18+ tables
@@ -1268,12 +1268,12 @@ When complete, update docs/PARALLEL_IMPLEMENTATION_GUIDE.md to mark Task 2.1 as 
 
 ### Expected Output Files
 ```
-scripts/demo_data/
+demo/scripts/demo/data/
 ├── generate_complex_demo.py      # Main generator
 ├── sql/create_tables.sql         # DDL for 18+ tables
 └── generators/                   # Domain-specific generators
 
-demo_analytics/
+demo/analytics/
 ├── models/staging/               # 13 staging models
 ├── models/intermediate/          # 9 intermediate models
 └── models/marts/                 # 7 mart models

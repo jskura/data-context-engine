@@ -1054,7 +1054,7 @@ ls target/manifest.json target/catalog.json
 5. **Discover relationships** - Find implicit connections
 
 For more information:
-- [Architecture Documentation](knowledge_extraction_architecture.md)
-- [Plugin Development Guide](plugin_development_guide.md)
-- [API Specification](graph_exploration_api.md)
-- [Technical Design](technical_design.md)
+- [Architecture Documentation](docs/architecture/knowledge_extraction_architecture.md)
+- [Plugin Development Guide](docs/guides/plugin_development_guide.md)
+- [API Specification](docs/architecture/graph_exploration_api.md)
+- [Technical Design](docs/architecture/technical_design.md)

@@ -14,10 +14,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 **Architecture Principle:** Modularity and pluggability are paramount. Every knowledge source is a plugin, allowing the system to grow incrementally without modifying core components.
 
 **Current Status:** Architecture and API design phase. The repository contains:
-- Original vision documents (vision.md, use_cases.md, delta.md)
-- Risk analysis and realistic roadmap (challenges.md, mvp_spec.md)
+- Original vision documents (docs/design/vision.md, docs/design/use_cases.md, docs/design/delta.md)
+- Risk analysis and realistic roadmap (docs/design/challenges.md, docs/design/mvp_spec.md)
 - **Active development focus:** Knowledge extraction architecture with plugin system
-- Technical specifications for core algorithms (technical_design.md)
+- Technical specifications for core algorithms (docs/architecture/technical_design.md)
 
 ### Primary Development Priorities
 
@@ -56,7 +56,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 5. **Intelligent Classification** - Auto-classify data assets using rule-based and similarity-based approaches with lineage-aware tag propagation
 
-### Target Use Cases (see use_cases.md for details)
+### Target Use Cases (see docs/design/use_cases.md for details)
 - **Data Engineering**: Duplicate model prevention, source table discovery, pattern-based development
   - Critical: Prevent wasted effort from unknowingly building similar models
   - Smart evaluation: Recommend sources based on data quality, performance, governance, and usage patterns
@@ -287,7 +287,7 @@ Beyond traditional metadata, include:
 
 ### Technology Considerations
 
-**Graph Database Options** (from vision.md §Technical Architecture Decisions)
+**Graph Database Options** (from docs/design/vision.md §Technical Architecture Decisions)
 - Neo4j: Mature, Cypher language (best for medium-scale, complex traversals)
 - Amazon Neptune: Managed, AWS environments
 - ArangoDB: Multi-model, hybrid workloads
@@ -460,7 +460,7 @@ What makes this different from traditional metadata tools:
 - Continuous learning from usage
 - Strong feedback loops
 
-See **challenges.md** for detailed risk analysis and mitigation strategies, and **technical_design.md** for concrete implementation approaches.
+See **docs/design/challenges.md** for detailed risk analysis and mitigation strategies, and **docs/architecture/technical_design.md** for concrete implementation approaches.
 
 ## Knowledge Extraction Architecture
 
@@ -519,25 +519,25 @@ class KnowledgeExtractorPlugin(ABC):
 ## Reference Documents
 
 ### Demo Data & Test Fixtures
-- **demo_data/README.md**: Consolidated hub for all demo, test, and sample data sets
-- **demo_data/DEMO_DATA_INDEX.md**: Complete inventory of all data files and their locations
-- **demo_data/DEMO_DATA_OPERATIONS_MANUAL.md**: Step-by-step instructions for generating and using demo data
-- **demo_data/BUSINESS_QUESTIONS.md**: 63 ambiguous business questions for testing NL2SQL disambiguation and graph traversal
+- **demo/data/README.md**: Consolidated hub for all demo, test, and sample data sets
+- **demo/data/DEMO_DATA_INDEX.md**: Complete inventory of all data files and their locations
+- **demo/data/DEMO_DATA_OPERATIONS_MANUAL.md**: Step-by-step instructions for generating and using demo data
+- **demo/data/BUSINESS_QUESTIONS.md**: 63 ambiguous business questions for testing NL2SQL disambiguation and graph traversal
 
 ### Current Focus Documents
-- **knowledge_extraction_architecture.md**: Complete plugin-based architecture for knowledge extraction
-- **plugin_development_guide.md**: Comprehensive guide for creating custom extraction plugins
-- **graph_exploration_api.md**: Full API specification for graph querying and exploration
+- **docs/architecture/knowledge_extraction_architecture.md**: Complete plugin-based architecture for knowledge extraction
+- **docs/guides/plugin_development_guide.md**: Comprehensive guide for creating custom extraction plugins
+- **docs/architecture/graph_exploration_api.md**: Full API specification for graph querying and exploration
 
 ### Original Vision Documents
-- **vision.md**: Original comprehensive platform vision
-- **use_cases.md**: Detailed use cases (now focusing on UC1.1, UC1.2, and UC2.1)
-- **delta.md**: Additional insights from project discussions
+- **docs/design/vision.md**: Original comprehensive platform vision
+- **docs/design/use_cases.md**: Detailed use cases (now focusing on UC1.1, UC1.2, and UC2.1)
+- **docs/design/delta.md**: Additional insights from project discussions
 
 ### Analysis and Planning
-- **challenges.md**: Realistic assessment of challenges and mitigation strategies
-- **technical_design.md**: Core algorithms and technical specifications
-- **mvp_spec.md**: Initial MVP focused on duplicate model prevention
+- **docs/design/challenges.md**: Realistic assessment of challenges and mitigation strategies
+- **docs/architecture/technical_design.md**: Core algorithms and technical specifications
+- **docs/design/mvp_spec.md**: Initial MVP focused on duplicate model prevention
 
 ## Development Phases
 

@@ -209,7 +209,7 @@ export DBT_VERSION_CHECK=false
 ### Initial setup
 ```bash
 # 1. Create test data in BigQuery
-python ../../../../scripts/setup_test_data.py \
+python ../../../../demo/scripts/setup_test_data.py \
     --project-id context-engine-test
 
 # 2. Configure dbt profiles
@@ -283,7 +283,7 @@ target/
 **Solution**: Verify service account has BigQuery Admin or Data Editor role
 
 ### "Table not found: test_analytics.customers"
-**Solution**: Run `python scripts/setup_test_data.py` to create source tables
+**Solution**: Run `python demo/scripts/setup_test_data.py` to create source tables
 
 ### "Database Error in model stg_customers"
 **Solution**: Check that GCP_PROJECT_ID in profiles.yml matches actual project

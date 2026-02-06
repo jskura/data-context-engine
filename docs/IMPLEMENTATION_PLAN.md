@@ -29,7 +29,7 @@ cp .env.example .env && docker-compose up -d
 knowledge-extract run --all
 
 # 3. Launch Browser UI
-python browser/serve.py  # Opens http://localhost:3000
+python demo/demo/browser/serve.py  # Opens http://localhost:3000
 
 # 4. Try NL2SQL
 curl -X POST http://localhost:8001/api/v1/nl2sql/pipeline \

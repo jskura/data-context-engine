@@ -1,6 +1,6 @@
 # BigQuery Demo Data Generator
 
-> **See also:** [demo_data/README.md](../../demo_data/README.md) for the consolidated demo data hub with links to all data sets, and [DEMO_DATA_OPERATIONS_MANUAL.md](../../demo_data/DEMO_DATA_OPERATIONS_MANUAL.md) for complete usage instructions.
+> **See also:** [demo/data/README.md](../../demo/data/README.md) for the consolidated demo data hub with links to all data sets, and [DEMO_DATA_OPERATIONS_MANUAL.md](../../demo/data/DEMO_DATA_OPERATIONS_MANUAL.md) for complete usage instructions.
 
 This directory contains scripts and configuration for generating realistic demo data in BigQuery that the Knowledge Graph extractors can harvest for demonstrations.
 
@@ -22,13 +22,13 @@ Generate CSV files locally to preview the data:
 
 ```bash
 cd C:\Projects\ContextEngine
-python scripts/demo_data/create_bigquery_demo.py --dry-run
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run
 
 # Custom row counts for faster testing
-python scripts/demo_data/create_bigquery_demo.py --dry-run --customers 100 --orders 500
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run --customers 100 --orders 500
 ```
 
-Output files will be saved to `output/demo_data/`.
+Output files will be saved to `output/demo/data/`.
 
 ### Load to BigQuery
 
@@ -37,16 +37,16 @@ Output files will be saved to `output/demo_data/`.
 export GCP_PROJECT=your-project-id
 
 # Run with BigQuery loading
-python scripts/demo_data/create_bigquery_demo.py --project-id $GCP_PROJECT
+python demo/scripts/demo/data/create_bigquery_demo.py --project-id $GCP_PROJECT
 
 # Or use the configuration file
-python scripts/demo_data/create_bigquery_demo.py
+python demo/scripts/demo/data/create_bigquery_demo.py
 ```
 
 ## Directory Structure
 
 ```
-scripts/demo_data/
+demo/scripts/demo/data/
 ├── README.md                    # This file
 ├── __init__.py                  # Package init
 ├── create_bigquery_demo.py      # Main orchestration script
@@ -188,19 +188,19 @@ SaaS subscription data for MRR/ARR calculations.
 ### Verify Data Quality
 
 ```bash
-python scripts/demo_data/create_bigquery_demo.py --dry-run --verify
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run --verify
 ```
 
 ### Custom Output Directory
 
 ```bash
-python scripts/demo_data/create_bigquery_demo.py --dry-run --output-dir ./my_demo_data
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run --output-dir ./my_demo_data
 ```
 
 ### Generate Smaller Dataset for Testing
 
 ```bash
-python scripts/demo_data/create_bigquery_demo.py --dry-run \
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run \
     --customers 100 \
     --orders 500 \
     --products 50
@@ -209,7 +209,7 @@ python scripts/demo_data/create_bigquery_demo.py --dry-run \
 ### Use Custom Configuration
 
 ```bash
-python scripts/demo_data/create_bigquery_demo.py --config ./my_config.yaml --dry-run
+python demo/scripts/demo/data/create_bigquery_demo.py --config ./my_config.yaml --dry-run
 ```
 
 ## Dependencies
@@ -264,7 +264,7 @@ python -m knowledge_extraction.extractors.bigquery.extractor \
     --dataset demo_raw
 
 # Verify graph population
-python scripts/verify_demo_graph.py
+python demo/scripts/verify_demo_graph.py
 ```
 
 ## Implementation Status
@@ -272,7 +272,7 @@ python scripts/verify_demo_graph.py
 | Task | Description | Status |
 |------|-------------|--------|
 | 1A | BigQuery Demo Datasets | **COMPLETE** |
-| 1B | dbt Demo Project (in `demo_analytics/`) | Pending |
+| 1B | dbt Demo Project (in `demo/analytics/`) | Pending |
 | 1C | Dataplex Glossary | Pending |
 | 1D | Run Extractors & Verify | Blocked (needs 1A, 1B, 1C) |
 
@@ -291,7 +291,7 @@ The script uses `WRITE_TRUNCATE` to replace existing data. This is intentional f
 ### Memory Issues with Large Datasets
 Use batch generation or reduce row counts:
 ```bash
-python scripts/demo_data/create_bigquery_demo.py --dry-run --customers 1000
+python demo/scripts/demo/data/create_bigquery_demo.py --dry-run --customers 1000
 ```
 
 ## Cost Estimates

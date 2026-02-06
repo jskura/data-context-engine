@@ -290,7 +290,7 @@ extractors:
 from knowledge_extraction.plugins.dbt_extractor import DbtExtractor, DbtExtractorConfig
 
 config = DbtExtractorConfig(
-    project_dir="/Users/data/dbt_projects/analytics",
+    project_dir="/Users/data/demo/dbt_projects/analytics",
     project_name="analytics",
     extract_column_lineage=True,
     extract_test_results=True,
@@ -2110,7 +2110,7 @@ from knowledge_extraction.storage.neo4j_adapter import Neo4jAdapter, StorageConf
 
 # Configure extractor
 dbt_config = DbtExtractorConfig(
-    project_dir="/Users/data/dbt_projects/analytics",
+    project_dir="/Users/data/demo/dbt_projects/analytics",
     project_name="analytics",
     extract_column_lineage=True,
     extract_test_results=True,
