@@ -18,6 +18,7 @@ Routers:
     - context: NL2SQL context generation and LLM integration (Phase 2.2)
     - fast: Fast API for SQL Assistant (<200ms target)
     - deep: Deep API for Talk-to-Data (128K+ token context)
+    - tags: Tag propagation and ingestion (Phase 21.3)
 """
 
 from .entities import router as entities_router
@@ -34,6 +35,7 @@ from .context import router as context_router
 from .fast import router as fast_router
 from .deep import router as deep_router
 from .graph_health import router as graph_health_router
+from .tags import router as tags_router
 
 __all__ = [
     "entities_router",
@@ -50,4 +52,5 @@ __all__ = [
     "fast_router",
     "deep_router",
     "graph_health_router",
+    "tags_router",
 ]

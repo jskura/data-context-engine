@@ -147,12 +147,24 @@ class StatisticsService:
                 RETURN count(r) as cross_system_links
             """
 
+            # Usage relationship statistics
+            usage_density_query = """
+                MATCH ()-[r:QUERIED_TOGETHER]-()
+                RETURN count(r) as usage_edges,
+                       avg(r.frequency) as avg_frequency,
+                       avg(r.confidence) as avg_confidence,
+                       max(r.frequency) as max_frequency
+            """
+
             density_results = await self._storage.execute_query(density_query, {})
             confidence_results = await self._storage.execute_query(
                 relationship_confidence_query, {}
             )
             cross_system_results = await self._storage.execute_query(
                 cross_system_query, {}
+            )
+            usage_density_results = await self._storage.execute_query(
+                usage_density_query, {}
             )
 
             # Process density results
@@ -185,6 +197,22 @@ class StatisticsService:
                 if raw_links is not None:
                     cross_system_links = int(raw_links)
 
+            # Process usage density results
+            usage_edges: Optional[int] = None
+            avg_usage_frequency: Optional[float] = None
+            if usage_density_results:
+                raw_usage = usage_density_results[0].get("usage_edges")
+                if raw_usage is not None:
+                    usage_edges = int(raw_usage)
+                raw_freq = usage_density_results[0].get("avg_frequency")
+                if raw_freq is not None:
+                    avg_usage_frequency = round(float(raw_freq), 2)
+
+            # Calculate density target progress
+            density_target_progress: Optional[float] = None
+            if avg_edges_per_node is not None:
+                density_target_progress = round(avg_edges_per_node / 5.0, 4)
+
             self._logger.info(
                 "Retrieved graph statistics",
                 extra={
@@ -207,6 +235,9 @@ class StatisticsService:
                 cross_system_links=cross_system_links,
                 isolated_nodes=isolated_nodes,
                 relationship_confidence=relationship_confidence,
+                usage_edges=usage_edges,
+                avg_usage_frequency=avg_usage_frequency,
+                density_target_progress=density_target_progress,
             )
 
         except Exception as e:

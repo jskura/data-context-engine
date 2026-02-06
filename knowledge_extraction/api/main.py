@@ -33,6 +33,7 @@ from .routers import (
     fast_router,
     deep_router,
     graph_health_router,
+    tags_router,
 )
 from ..utils.logging import get_logger, setup_logging as configure_logging
 
@@ -242,6 +243,7 @@ app.include_router(context_router, prefix=API_V1_PREFIX)
 app.include_router(fast_router, prefix=API_V1_PREFIX)
 app.include_router(deep_router, prefix=API_V1_PREFIX)
 app.include_router(graph_health_router, prefix=API_V1_PREFIX)
+app.include_router(tags_router, prefix=API_V1_PREFIX)
 
 
 # ============================================================================
@@ -284,6 +286,7 @@ async def root():
             "fast": f"{API_V1_PREFIX}/fast",
             "deep": f"{API_V1_PREFIX}/deep",
             "graph_health": f"{API_V1_PREFIX}/graph/health",
+            "tags": f"{API_V1_PREFIX}/tags",
         },
         "timestamp": datetime.utcnow().isoformat() + "Z",
     }

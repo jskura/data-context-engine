@@ -403,6 +403,18 @@ class GraphStatistics(BaseModel):
         default=None,
         description="Average confidence per relationship type"
     )
+    usage_edges: Optional[int] = Field(
+        default=None,
+        description="Total QUERIED_TOGETHER edges from usage analysis"
+    )
+    avg_usage_frequency: Optional[float] = Field(
+        default=None,
+        description="Average co-occurrence frequency across usage edges"
+    )
+    density_target_progress: Optional[float] = Field(
+        default=None,
+        description="Progress toward 5+ edges/node target (avg_edges_per_node / 5.0)"
+    )
 
     model_config = ConfigDict(
         json_schema_extra={

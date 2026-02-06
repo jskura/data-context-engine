@@ -871,6 +871,171 @@ def migrate_confidence(ctx: click.Context, dry_run: bool) -> None:
         sys.exit(1)
 
 
+@cli.command("ingest-usage")
+@click.pass_context
+@click.option(
+    "--project-id",
+    required=True,
+    help="GCP project ID for BigQuery INFORMATION_SCHEMA",
+)
+@click.option(
+    "--location",
+    default="us",
+    help="BigQuery location (e.g., 'us', 'EU')",
+)
+@click.option(
+    "--lookback-days",
+    type=int,
+    default=90,
+    help="Days of query history to analyze",
+)
+@click.option(
+    "--min-co-occurrences",
+    type=int,
+    default=3,
+    help="Minimum co-occurrences to create edge",
+)
+@click.option(
+    "--dry-run",
+    is_flag=True,
+    help="Analyze without creating edges",
+)
+@click.option(
+    "--output",
+    "-o",
+    type=click.Path(path_type=Path),
+    help="Output results to JSON file",
+)
+def ingest_usage(ctx, project_id, location, lookback_days,
+                 min_co_occurrences, dry_run, output):
+    """
+    Ingest BigQuery query usage and create QUERIED_TOGETHER edges.
+
+    Queries INFORMATION_SCHEMA.JOBS for table co-occurrence patterns
+    and creates usage-based relationships in the knowledge graph.
+    """
+    config_path = ctx.obj["config_path"]
+
+    try:
+        with console.status("[bold green]Initializing...", spinner="dots"):
+            manager = PluginManager.from_yaml(config_path)
+            manager.initialize()
+
+        storage = manager._storage
+
+        from knowledge_extraction.usage.ingestion import BigQueryUsageIngester
+        from knowledge_extraction.usage.co_occurrence import CoOccurrenceAnalyzer
+
+        console.print(
+            f"[bold]Ingesting usage data[/bold] "
+            f"(project={project_id}, location={location}, "
+            f"lookback_days={lookback_days}, dry_run={dry_run})"
+        )
+
+        with console.status("[bold green]Querying BigQuery...", spinner="dots"):
+            ingester = BigQueryUsageIngester(
+                project_id=project_id,
+                location=location,
+                lookback_days=lookback_days,
+            )
+            events = list(ingester.ingest())
+
+        console.print(f"[green]✓ Collected {len(events)} usage events[/green]")
+
+        with console.status("[bold green]Analyzing co-occurrences...", spinner="dots"):
+            analyzer = CoOccurrenceAnalyzer(
+                storage=storage,
+                min_co_occurrences=min_co_occurrences,
+            )
+            result = analyzer.analyze_and_create(events, dry_run=dry_run)
+
+        # Display results
+        result_table = Table(title="Usage Ingestion Results", box=box.ROUNDED)
+        result_table.add_column("Metric", style="cyan")
+        result_table.add_column("Value", justify="right", style="green")
+        result_table.add_row("Events processed", str(result["events_processed"]))
+        result_table.add_row("Total pairs found", str(result["total_pairs"]))
+        result_table.add_row("Qualifying pairs (≥ threshold)", str(result["qualifying_pairs"]))
+        result_table.add_row("Edges created", str(result["edges_created"]))
+        result_table.add_row("Dry run", str(dry_run))
+        console.print(result_table)
+
+        if dry_run:
+            console.print(
+                f"\n[yellow]Dry run complete. "
+                f"{result['qualifying_pairs']} edges would be created.[/yellow]"
+            )
+        else:
+            console.print(
+                f"\n[green]✓ Created {result['edges_created']} "
+                f"QUERIED_TOGETHER edges[/green]"
+            )
+
+        if output:
+            with open(output, "w") as f:
+                json.dump(result, f, indent=2, default=str)
+            console.print(f"\n[dim]Results saved to: {output}[/dim]")
+
+        manager.close()
+
+    except Exception as e:
+        handle_error(e, "ingesting usage data")
+        sys.exit(1)
+
+
+@cli.command()
+@click.pass_context
+@click.option(
+    "--strategy",
+    "-s",
+    type=click.Choice(["usage", "tags", "all"]),
+    default="all",
+    help="Enrichment strategy to run",
+)
+@click.option("--dry-run", is_flag=True, help="Show what would change without modifying graph")
+def enrich(ctx, strategy, dry_run):
+    """
+    Run graph enrichment strategies.
+
+    Adds usage-based relationships and propagates tags to increase
+    graph density and classification coverage.
+    """
+    config_path = ctx.obj["config_path"]
+
+    try:
+        with console.status("[bold green]Initializing...", spinner="dots"):
+            manager = PluginManager.from_yaml(config_path)
+            manager.initialize()
+
+        storage = manager._storage
+
+        console.print(
+            f"[bold]Running enrichment[/bold] (strategy={strategy}, dry_run={dry_run})"
+        )
+
+        if strategy in ("tags", "all"):
+            from knowledge_extraction.tags.propagation import PropagationEngine
+            engine = PropagationEngine(storage)
+            with console.status("[bold green]Propagating tags...", spinner="dots"):
+                result = engine.propagate_all()
+
+            console.print(f"[green]✓ Tag propagation: "
+                          f"{result.tags_propagated} tags propagated, "
+                          f"{result.entities_visited} entities visited[/green]")
+
+        if strategy in ("usage", "all"):
+            console.print(
+                "[yellow]Usage enrichment requires --project-id. "
+                "Use 'ingest-usage' command directly.[/yellow]"
+            )
+
+        manager.close()
+
+    except Exception as e:
+        handle_error(e, "running enrichment")
+        sys.exit(1)
+
+
 def main() -> None:
     """Main entry point for the CLI."""
     cli(obj={})
