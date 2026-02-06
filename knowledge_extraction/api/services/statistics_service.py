@@ -140,8 +140,9 @@ class StatisticsService:
             """
 
             # Cross-system links: SAME_AS relationships between different source systems
+            # Use directed pattern to avoid double-counting undirected matches
             cross_system_query = """
-                MATCH (a:Entity)-[r:SAME_AS]-(b:Entity)
+                MATCH (a:Entity)-[r:SAME_AS]->(b:Entity)
                 WHERE a.source_plugin <> b.source_plugin
                 RETURN count(r) as cross_system_links
             """
