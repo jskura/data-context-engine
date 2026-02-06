@@ -177,10 +177,11 @@ class TestSearchByTag:
         )
         assert response.status_code == 200
 
-        # Verify the query includes confidence filter
+        # Verify the query includes confidence and propagated filter
         call_args = mock_neo4j.execute_query.call_args
         params = call_args[0][1]
         assert params["min_confidence"] == 0.9
+        assert params["include_propagated"] is True
 
 
 class TestPropagateEndpoint:

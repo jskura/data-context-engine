@@ -327,6 +327,39 @@ class TestDetermineTransformationType:
         assert result == TransformationType.UNKNOWN
 
 
+class TestConfidenceClamping:
+    """Verify confidence is clamped to [0, 1]."""
+
+    def test_confidence_clamped_to_one(self, mock_storage):
+        """Confidence never exceeds 1.0 even with high multiplier."""
+        engine = PropagationEngine(mock_storage, min_confidence=0.1, max_depth=10)
+
+        mock_storage.execute_query.side_effect = [
+            [{"target_id": "B", "edge_type": "DERIVED_FROM",
+              "edge_properties": {"derivation_type": "copy"}}],
+            [{"entity_id": "B"}],
+            [],
+        ]
+
+        tag = TagAssignment(
+            id="tag:A:PII:EMAIL",
+            entity_id="A",
+            infotype="EMAIL_ADDRESS",
+            category=TagCategory.PII,
+            confidence=1.5,  # Corrupted: above 1.0
+            source="sdp",
+        )
+
+        result = PropagationResult()
+        visited = {"A"}
+        engine._propagate_recursive("A", tag, visited, 0, result)
+
+        assert result.tags_propagated == 1
+        store_call = mock_storage.execute_query.call_args_list[1]
+        params = store_call[0][1]
+        assert params["confidence"] <= 1.0
+
+
 class TestIngestTags:
     """Tests for tag ingestion."""
 
@@ -374,3 +407,62 @@ class TestIngestTags:
         assert result.tags_ingested == 0
         assert result.tags_skipped == 1
         assert len(result.errors) == 1
+
+    def test_ingest_rejects_out_of_range_confidence(self, mock_storage):
+        """ingest_tags skips tags with confidence outside [0, 1]."""
+        engine = PropagationEngine(mock_storage)
+
+        tags = [
+            TagAssignment(
+                id="tag:e1:PII:EMAIL",
+                entity_id="e1",
+                infotype="EMAIL_ADDRESS",
+                category=TagCategory.PII,
+                confidence=1.5,
+                source="sdp",
+            ),
+            TagAssignment(
+                id="tag:e2:PII:EMAIL",
+                entity_id="e2",
+                infotype="EMAIL_ADDRESS",
+                category=TagCategory.PII,
+                confidence=-0.1,
+                source="sdp",
+            ),
+        ]
+
+        result = engine.ingest_tags(tags)
+        assert result.tags_ingested == 0
+        assert result.tags_skipped == 2
+        assert len(result.errors) == 2
+
+
+class TestPropagateFromEntityErrorHandling:
+    """Tests for error handling in propagate_from_entity."""
+
+    def test_query_failure_returns_error(self, mock_storage):
+        """propagate_from_entity catches query exceptions gracefully."""
+        engine = PropagationEngine(mock_storage)
+        mock_storage.execute_query.side_effect = RuntimeError("Connection lost")
+
+        result = engine.propagate_from_entity("entity1")
+        assert len(result.errors) == 1
+        assert "Failed to query tags for entity1" in result.errors[0]
+        assert result.tags_propagated == 0
+
+
+class TestRelationshipTypeValidation:
+    """Tests for LINEAGE_TYPES validation in _get_downstream_entities."""
+
+    def test_valid_types_pass(self, engine, mock_storage):
+        """Valid uppercase+underscore types don't raise."""
+        mock_storage.execute_query.return_value = []
+        engine._get_downstream_entities("entity1")  # Should not raise
+
+    def test_invalid_type_raises(self, mock_storage):
+        """Invalid relationship type raises ValueError."""
+        engine = PropagationEngine(mock_storage)
+        engine.LINEAGE_TYPES = ["VALID_TYPE", "invalid;DROP"]
+
+        with pytest.raises(ValueError, match="Invalid relationship type"):
+            engine._get_downstream_entities("entity1")

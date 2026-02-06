@@ -5,6 +5,7 @@ Walks lineage edges from tagged entities and propagates tags
 according to transformation-aware rules.
 """
 
+import re
 import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, TYPE_CHECKING
@@ -70,6 +71,14 @@ class PropagationEngine:
 
         for tag in tag_assignments:
             try:
+                # Validate confidence range for non-API callers
+                if not (0.0 <= tag.confidence <= 1.0):
+                    result.tags_skipped += 1
+                    result.errors.append(
+                        f"Tag {tag.id}: confidence {tag.confidence} out of [0, 1] range"
+                    )
+                    continue
+
                 # Create TagAssignment node and HAS_TAG relationship
                 query = """
                     MATCH (e:Entity {id: $entity_id})
@@ -131,6 +140,17 @@ class PropagationEngine:
         Returns:
             PropagationResult with propagation statistics
         """
+        return self._propagate_from_entity_with_visited(entity_id, visited=None)
+
+    def _propagate_from_entity_with_visited(
+        self,
+        entity_id: str,
+        visited: Optional[Set[str]] = None,
+    ) -> PropagationResult:
+        """
+        Internal: propagate tags from entity, optionally reusing a shared
+        visited set to avoid redundant traversals during batch runs.
+        """
         start = time.time()
         result = PropagationResult()
 
@@ -145,7 +165,12 @@ class PropagationEngine:
                    t.propagation_path as propagation_path,
                    t.detected_at as detected_at
         """
-        records = self._storage.execute_query(query, {"entity_id": entity_id})
+        try:
+            records = self._storage.execute_query(query, {"entity_id": entity_id})
+        except Exception as e:
+            result.errors.append(f"Failed to query tags for {entity_id}: {str(e)}")
+            logger.error(f"Tag query failed for {entity_id}: {e}", exc_info=True)
+            return result
 
         for record in records:
             tag = TagAssignment(
@@ -161,8 +186,10 @@ class PropagationEngine:
                 detected_at=datetime.utcnow(),
             )
 
-            visited: Set[str] = {entity_id}
-            self._propagate_recursive(entity_id, tag, visited, 0, result)
+            # Use shared visited set if provided, otherwise per-tag isolation
+            tag_visited: Set[str] = visited if visited is not None else set()
+            tag_visited.add(entity_id)
+            self._propagate_recursive(entity_id, tag, tag_visited, 0, result)
 
         result.entities_visited = len(records)
         result.execution_time_ms = (time.time() - start) * 1000
@@ -178,11 +205,15 @@ class PropagationEngine:
         Batch propagation: find all entities with non-propagated tags
         and propagate each one.
 
+        Uses a shared visited set across all roots to avoid re-traversing
+        downstream subgraphs that were already processed by an earlier root.
+
         Returns:
             PropagationResult with batch statistics
         """
         start = time.time()
         result = PropagationResult()
+        global_visited: Set[str] = set()
 
         # Find all entities with non-propagated tags
         query = """
@@ -194,7 +225,9 @@ class PropagationEngine:
 
         for record in records:
             entity_id = record["entity_id"]
-            entity_result = self.propagate_from_entity(entity_id)
+            entity_result = self._propagate_from_entity_with_visited(
+                entity_id, global_visited,
+            )
             result.tags_propagated += entity_result.tags_propagated
             result.tags_skipped += entity_result.tags_skipped
             result.lineage_edges_traversed += entity_result.lineage_edges_traversed
@@ -253,7 +286,7 @@ class PropagationEngine:
                 result.tags_skipped += 1
                 continue
 
-            new_confidence = tag.confidence * rule_result.confidence_multiplier
+            new_confidence = min(1.0, tag.confidence * rule_result.confidence_multiplier)
 
             # Confidence below threshold
             if new_confidence < self._min_confidence:
@@ -364,6 +397,10 @@ class PropagationEngine:
         - edge_type: relationship type
         - edge_properties: relationship properties
         """
+        _VALID_REL_TYPE = re.compile(r"^[A-Z_]+$")
+        for rt in self.LINEAGE_TYPES:
+            if not _VALID_REL_TYPE.match(rt):
+                raise ValueError(f"Invalid relationship type: {rt}")
         rel_types = "|".join(self.LINEAGE_TYPES)
         query = f"""
         MATCH (source:Entity {{id: $entity_id}})

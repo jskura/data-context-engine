@@ -190,27 +190,24 @@ async def search_by_tag(
     """Search for entities with specific tag categories."""
     start = time.time()
 
-    propagated_filter = ""
-    if not include_propagated:
-        propagated_filter = "AND t.is_propagated = false"
-
-    query = f"""
+    query = """
         MATCH (e:Entity)-[:HAS_TAG]->(t:TagAssignment)
         WHERE t.category = $category
           AND t.confidence >= $min_confidence
-          {propagated_filter}
+          AND ($include_propagated = true OR t.is_propagated = false)
         RETURN e.id as entity_id, e.entity_type as entity_type, e.name as name,
-               collect({{
+               collect({
                    id: t.id, infotype: t.infotype, category: t.category,
                    confidence: t.confidence, source: t.source,
                    is_propagated: t.is_propagated, detected_at: t.detected_at
-               }}) as tags
+               }) as tags
         ORDER BY e.id
         LIMIT $limit
     """
     records = storage.execute_query(query, {
         "category": category,
         "min_confidence": min_confidence,
+        "include_propagated": include_propagated,
         "limit": limit,
     })
 
