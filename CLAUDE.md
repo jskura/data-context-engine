@@ -13,12 +13,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Architecture Principle:** Modularity and pluggability are paramount. Every knowledge source is a plugin, allowing the system to grow incrementally without modifying core components.
 
-**Current Status:** Core platform complete (Phases 1-19). Graph intelligence layer complete (Phase 21). Security fixes next (Phase 18).
+**Current Status:** Core platform complete (Phases 1-19). Graph intelligence layer complete (Phase 21). Graph Explorer UI planned (Phase 22). Security fixes next (Phase 18).
 - **200+ production files** in `knowledge_extraction/`, **77 files** in `nl2sql_service/`, **2,300+ tests**
 - 6 extraction plugins (BigQuery, dbt, Dataform, Dataplex x3) -- all production quality
 - 18 REST API routers, Neo4j storage, entity resolution, relationship discovery, traversal algorithms
 - Confidence scoring, tag propagation, personalization, usage-based learning, graph health metrics -- all operational
 - NL2SQL, Chat, Model Chat, SQL Assistant -- complete but **frozen** (use cases, not core product)
+- **Phase 22 in progress:** Graph Explorer UI -- Phase 22.1 coded (40 files in `ui/`), not yet verified
 - **Next priority:** Phase 18 -- Security Fixes (see `docs/REMEDIATION_PLAN.md`)
 - **Codebase audit:** See `docs/AUDIT.md` for full assessment (2026-02-06)
 
@@ -38,11 +39,24 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 6. **Graph Health Metrics** ✅ - Quality score, density trends, daily snapshots
 7. **API Enrichment** ✅ - 6 pattern templates, impact analysis, 3 export formats (Cytoscape, GraphML, D3)
 
+### Planned: Graph Explorer UI (Phase 22)
+
+A standalone React application in `ui/` providing 10 pages across 5 sub-phases:
+- **22.1**: Core Shell + Overview + Explore (WorkspaceRail, CommandPalette, EntityDetailPanel)
+- **22.2**: Graph Explorer + Lineage + Glossary (Cytoscape.js GraphCanvas shared component)
+- **22.3**: Paths & Similarity (path finder, duplicate detection)
+- **22.4**: Governance + Patterns + Health (tag explorer, impact analysis, quality dashboard)
+- **22.5**: Context Assembly Visualizer (7-step pipeline, role comparison)
+
+**Tech**: React 18, Vite, TypeScript, Tailwind CSS, Cytoscape.js, Recharts
+**Docs**: `docs/design/GRAPH_EXPLORER_UI_PRD.md`, `docs/tdd/PHASE_22_GRAPH_EXPLORER_UI_TDD.md`
+
 ### Primary Development Priorities
 
 1. **Security Fixes (Phase 18)** - 6 CRITICAL vulnerabilities in extractors (path traversal, SQL injection)
-2. **Run Intelligence Pipeline** - Execute `scripts/daily_intelligence.sh` to densify the live graph
-3. **Demo (Phase 20)** - Showcase graph intelligence features now that they're functional
+2. **Gap 4 fix** - Graph Explorer 0 edges bug (prerequisite for Phase 22.2)
+3. **Phase 22.1** (UI Shell + Explore) - Core browsing capability
+4. **Phase 22.2-22.5** (UI features) - Progressive feature delivery
 
 ## Architecture Quick Reference
 
@@ -617,6 +631,9 @@ class KnowledgeExtractorPlugin(ABC):
 - **docs/architecture/knowledge_extraction_architecture.md**: Complete plugin-based architecture for knowledge extraction
 - **docs/guides/plugin_development_guide.md**: Comprehensive guide for creating custom extraction plugins
 - **docs/architecture/graph_exploration_api.md**: Full API specification for graph querying and exploration
+- **docs/design/GRAPH_EXPLORER_UI_PRD.md**: Phase 22 product requirements, user journeys, design system
+- **docs/tdd/PHASE_22_GRAPH_EXPLORER_UI_TDD.md**: Phase 22 technical design (all 5 sub-phases)
+- **docs/tdd/PHASE_22_GRAPH_EXPLORER_UI_CRITICAL_ANALYSIS.md**: Phase 22 risks and mitigations
 
 ### Original Vision Documents
 - **docs/design/vision.md**: Original comprehensive platform vision
@@ -650,6 +667,12 @@ class KnowledgeExtractorPlugin(ABC):
 ### Next Priority: Phase 18 -- Security Fixes
 - 6 CRITICAL vulnerabilities in extractors (path traversal, SQL injection)
 - See `docs/REMEDIATION_PLAN.md`
+
+### Planned: Phase 22 -- Graph Explorer UI
+- 10 pages across 5 sub-phases (22.1-22.5)
+- React 18 + Vite + TypeScript + Tailwind CSS + Cytoscape.js
+- New `ui/` directory (standalone app connecting to Graph API on port 8000)
+- See `docs/tdd/PHASE_22_GRAPH_EXPLORER_UI_TDD.md`
 
 ## The Revised Goal
 
