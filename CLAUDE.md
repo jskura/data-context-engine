@@ -13,12 +13,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Architecture Principle:** Modularity and pluggability are paramount. Every knowledge source is a plugin, allowing the system to grow incrementally without modifying core components.
 
-**Current Status:** Core platform complete (Phases 1-19). Graph intelligence layer is next priority.
-- **183 production files** in `knowledge_extraction/`, **77 files** in `nl2sql_service/`, **2,220 tests**
+**Current Status:** Core platform complete (Phases 1-19). Graph intelligence layer complete (Phase 21). Security fixes next (Phase 18).
+- **200+ production files** in `knowledge_extraction/`, **77 files** in `nl2sql_service/`, **2,300+ tests**
 - 6 extraction plugins (BigQuery, dbt, Dataform, Dataplex x3) -- all production quality
-- 13 REST API routers, Neo4j storage, entity resolution, relationship discovery, traversal algorithms
+- 18 REST API routers, Neo4j storage, entity resolution, relationship discovery, traversal algorithms
+- Confidence scoring, tag propagation, personalization, usage-based learning, graph health metrics -- all operational
 - NL2SQL, Chat, Model Chat, SQL Assistant -- complete but **frozen** (use cases, not core product)
-- **Active development focus:** Phase 21 -- Graph Intelligence Layer (see `docs/IMPLEMENTATION_PLAN.md`)
+- **Next priority:** Phase 18 -- Security Fixes (see `docs/REMEDIATION_PLAN.md`)
 - **Codebase audit:** See `docs/AUDIT.md` for full assessment (2026-02-06)
 
 ### Strategic Guardrail (2026-02-06)
@@ -27,18 +28,26 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - NL2SQL, Chat, SQL Assistant are example consumers, not the product
 - Use cases benefit automatically from graph improvements (they consume via HTTP API)
 
+### Completed Graph Intelligence Features (Phase 21)
+
+1. **Confidence Scoring** ✅ - Every relationship carries confidence; plugins set source-specific defaults
+2. **Tag Propagation** ✅ - 5 transformation-aware rules (copy, hash, aggregate, filter, join) + column pattern tagger
+3. **Dense Graph Construction** ✅ - Usage ingestion, co-occurrence, CLI `enrich`/`discover`/`resolve`
+4. **Personalization Engine** ✅ - 6 roles, role scorer, wired into fast/deep APIs
+5. **Usage-Based Learning** ✅ - Feedback API, Bayesian confidence adjuster, pattern detector, LLM analyzer
+6. **Graph Health Metrics** ✅ - Quality score, density trends, daily snapshots
+7. **API Enrichment** ✅ - 6 pattern templates, impact analysis, 3 export formats (Cytoscape, GraphML, D3)
+
 ### Primary Development Priorities
 
-1. **Confidence Scoring** - Every relationship, path, and search result carries a confidence score
-2. **Tag Propagation** - Transformation-aware tag inheritance along lineage edges
-3. **Dense Graph Construction** - Usage-based relationships, co-occurrence, substitution patterns
-4. **Personalization Engine** - Role-aware context assembly (same question, different answers)
-5. **Usage-Based Learning** - Feedback loops that make the graph smarter over time
+1. **Security Fixes (Phase 18)** - 6 CRITICAL vulnerabilities in extractors (path traversal, SQL injection)
+2. **Run Intelligence Pipeline** - Execute `scripts/daily_intelligence.sh` to densify the live graph
+3. **Demo (Phase 20)** - Showcase graph intelligence features now that they're functional
 
 ## Architecture Quick Reference
 
 ### Two-Service Architecture
-- **Graph API** (`knowledge_extraction/api/main.py`) -- port 8000, 13 REST routers
+- **Graph API** (`knowledge_extraction/api/main.py`) -- port 8000, 18 REST routers
 - **NL2SQL Service** (`nl2sql_service/main.py`) -- port 8001, 11 REST routers
 - NL2SQL connects to Graph API via HTTP (`GraphAPIClient`), not direct imports
 - Only 5 direct imports from `knowledge_extraction` (behavioral storage) -- see `docs/AUDIT.md`
@@ -56,10 +65,52 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `layers/` -- 4-layer architecture (Business, Semantic, Logical, Physical)
 - `api/` -- FastAPI routers, services, repositories (full CRUD + traversal + search)
 
-### Graph Health (as of 2026-02-06)
-- 1,158 entities, 191 relationships (0.16 edges/node -- target is 5+)
-- Zero SAME_AS, SIMILAR_TO, USED_WITH links (resolution/discovery not yet run on live graph)
-- Confidence scores not populated, tag propagation not implemented, personalization scaffolded but not wired
+### Neo4j Setup (Required for Running the Platform)
+
+Neo4j runs as a Docker container. **Before running extraction, the API, or integration tests, Neo4j must be running.**
+
+```bash
+# Start Neo4j (idempotent — skips if already healthy)
+./scripts/start_neo4j.sh
+
+# Stop Neo4j
+sudo docker compose down
+
+# Verify it's running
+sudo docker inspect -f '{{.State.Health.Status}}' knowledge-graph-neo4j
+```
+
+**Connection details** (used by `.env`, `config/plugins.yaml`, and `docker-compose.yml`):
+| Setting | Value |
+|---------|-------|
+| Bolt URI | `bolt://localhost:7687` |
+| HTTP Browser | `http://localhost:7474` |
+| User | `neo4j` |
+| Password | `knowledge_graph_password` |
+| Database | `neo4j` |
+
+**If Docker is not installed**, install it first:
+```bash
+sudo apt-get update && sudo apt-get install -y ca-certificates curl gnupg
+sudo install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/debian/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+sudo chmod a+r /etc/apt/keyrings/docker.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt-get update && sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+sudo systemctl start docker
+```
+
+**Data persistence**: Neo4j data is stored in the `neo4j_data` Docker volume. `docker compose down` preserves data; `docker compose down -v` deletes it.
+
+### Graph Health (as of 2026-02-07)
+- 1,158 entities, 191+ relationships (growing as pipelines run)
+- Resolution (`resolve` CLI), discovery (`discover` CLI), and enrichment (`enrich` CLI) now operational
+- Confidence scores on all relationships (via plugins + `migrate-confidence` CLI backfill)
+- Tag propagation operational (5 rules), column pattern tagger seeds initial tags
+- Personalization wired into fast/deep APIs (6 roles)
+- Feedback loop active (feedback API → confidence adjuster → pattern detector)
+- Graph health dashboard: `GET /api/v1/graph/health` with quality score and density trends
+- **Next action**: Run `scripts/daily_intelligence.sh` against production to densify the graph
 
 ## Core Concepts
 
@@ -584,18 +635,19 @@ class KnowledgeExtractorPlugin(ABC):
 - NL2SQL pipeline, Chat, Model Chat, SQL Assistant (use cases -- now frozen)
 - See `docs/IMPLEMENTATION_ARCHIVE.md` for full history
 
-### Active: Phase 21 -- Graph Intelligence Layer
-- 21.1: Confidence scoring infrastructure
-- 21.2: Entity resolution activation + cross-system links
-- 21.3: Tag propagation engine
-- 21.4: Dense graph construction
-- 21.5: Personalization engine
-- 21.6: Usage-based learning loop
-- 21.7: Graph health metrics
-- 21.8: API enrichment
-- See `docs/IMPLEMENTATION_PLAN.md` for full task breakdowns
+### Completed: Phase 21 -- Graph Intelligence Layer (2026-02-07)
+- 21.1: ✅ Confidence scoring infrastructure
+- 21.2: ✅ Entity resolution activation + cross-system links
+- 21.3: ✅ Tag propagation engine (5 rules + column pattern tagger)
+- 21.4: ✅ Dense graph construction (usage ingestion, co-occurrence)
+- 21.5: ✅ Personalization engine (6 roles)
+- 21.6: ✅ Usage-based learning loop (feedback API, confidence adjuster, pattern detector)
+- 21.7: ✅ Graph health metrics (quality score, density trends)
+- 21.8: ✅ API enrichment (patterns, impact, export)
+- Automation: `scripts/daily_intelligence.sh` orchestrates the full pipeline
+- See `docs/IMPLEMENTATION_PLAN.md` for full details
 
-### Parallel: Phase 18 -- Security Fixes
+### Next Priority: Phase 18 -- Security Fixes
 - 6 CRITICAL vulnerabilities in extractors (path traversal, SQL injection)
 - See `docs/REMEDIATION_PLAN.md`
 
