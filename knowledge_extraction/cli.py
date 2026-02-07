@@ -668,7 +668,19 @@ def resolve(ctx: click.Context, rule: str, dry_run: bool, output: str) -> None:
     type=click.Path(),
     help="Output results to JSON file",
 )
-def discover(ctx: click.Context, strategy: str, min_confidence: float, dry_run: bool, output: str) -> None:
+@click.option(
+    "--incremental",
+    is_flag=True,
+    help="Only discover relationships for entities added since --since date",
+)
+@click.option(
+    "--since",
+    type=click.DateTime(formats=["%Y-%m-%d", "%Y-%m-%dT%H:%M:%S"]),
+    default=None,
+    help="Start date for incremental discovery (requires --incremental)",
+)
+def discover(ctx: click.Context, strategy: str, min_confidence: float,
+             dry_run: bool, output: str, incremental: bool, since) -> None:
     """Run relationship discovery to find implicit connections."""
     import asyncio
 
@@ -721,7 +733,14 @@ def discover(ctx: click.Context, strategy: str, min_confidence: float, dry_run: 
             f"(strategy={strategy}, min_confidence={min_confidence}, dry_run={dry_run})"
         )
 
-        result = asyncio.run(engine.discover(dry_run=dry_run))
+        if incremental:
+            if since is None:
+                console.print("[red]--incremental requires --since DATE[/red]")
+                sys.exit(1)
+            console.print(f"[bold]Running incremental discovery since {since}[/bold]")
+            result = asyncio.run(engine.discover_incremental(since=since, dry_run=dry_run))
+        else:
+            result = asyncio.run(engine.discover(dry_run=dry_run))
 
         # Display results
         result_table = Table(title="Discovery Results", box=box.ROUNDED)
@@ -819,6 +838,34 @@ def migrate_confidence(ctx: click.Context, dry_run: bool) -> None:
                     WHERE r.confidence IS NULL
                       AND source.source_plugin = 'DbtExtractor'
                       AND type(r) IN ['DEPENDS_ON', 'SOURCES_FROM', 'DERIVED_FROM']
+                    RETURN count(r) as count
+                """,
+            },
+            {
+                "name": "Source-plugin-specific relationships",
+                "query": """
+                    MATCH (source:Entity)-[r]->()
+                    WHERE r.confidence IS NULL
+                      AND source.source_plugin IS NOT NULL
+                      AND NOT type(r) IN ['CONTAINS', 'HAS_COLUMN', 'PART_OF']
+                    WITH r, source.source_plugin AS plugin
+                    SET r.confidence = CASE plugin
+                        WHEN 'BigQueryExtractor' THEN 0.99
+                        WHEN 'DbtExtractor' THEN 0.95
+                        WHEN 'DataformExtractor' THEN 0.95
+                        WHEN 'DataplexCatalogExtractor' THEN 0.90
+                        WHEN 'DataplexLineageExtractor' THEN 0.85
+                        WHEN 'DataplexGlossaryExtractor' THEN 0.90
+                        ELSE 0.80
+                    END,
+                        r.last_verified = datetime()
+                    RETURN count(r) as updated
+                """,
+                "dry_query": """
+                    MATCH (source:Entity)-[r]->()
+                    WHERE r.confidence IS NULL
+                      AND source.source_plugin IS NOT NULL
+                      AND NOT type(r) IN ['CONTAINS', 'HAS_COLUMN', 'PART_OF']
                     RETURN count(r) as count
                 """,
             },
@@ -1014,10 +1061,29 @@ def enrich(ctx, strategy, dry_run):
         )
 
         if strategy in ("tags", "all"):
+            from knowledge_extraction.tags.column_pattern_tagger import ColumnPatternTagger
             from knowledge_extraction.tags.propagation import PropagationEngine
-            engine = PropagationEngine(storage)
+
+            # Step 1: Seed tags from column name patterns
+            with console.status("[bold green]Scanning column patterns...", spinner="dots"):
+                tagger = ColumnPatternTagger(storage)
+                tags = tagger.scan_and_tag()
+
+            if tags:
+                console.print(f"[green]✓ Detected {len(tags)} tags from column patterns[/green]")
+
+                # Step 2: Ingest detected tags
+                prop_engine = PropagationEngine(storage)
+                with console.status("[bold green]Ingesting tags...", spinner="dots"):
+                    ingest_result = prop_engine.ingest_tags(tags)
+                console.print(f"[green]✓ Ingested {ingest_result.tags_ingested} tags[/green]")
+            else:
+                console.print("[yellow]No new tags detected from column patterns[/yellow]")
+                prop_engine = PropagationEngine(storage)
+
+            # Step 3: Propagate tags along lineage
             with console.status("[bold green]Propagating tags...", spinner="dots"):
-                result = engine.propagate_all()
+                result = prop_engine.propagate_all()
 
             console.print(f"[green]✓ Tag propagation: "
                           f"{result.tags_propagated} tags propagated, "
@@ -1033,6 +1099,77 @@ def enrich(ctx, strategy, dry_run):
 
     except Exception as e:
         handle_error(e, "running enrichment")
+        sys.exit(1)
+
+
+@cli.command()
+@click.pass_context
+@click.option(
+    "--process-feedback",
+    is_flag=True,
+    help="Process pending feedback to adjust confidence scores",
+)
+@click.option(
+    "--detect-patterns",
+    is_flag=True,
+    help="Detect usage patterns (FOLLOWED_BY, IMPLICIT_FILTER)",
+)
+@click.option(
+    "--all",
+    "run_all",
+    is_flag=True,
+    help="Run all learning tasks",
+)
+def learn(ctx: click.Context, process_feedback: bool, detect_patterns: bool, run_all: bool) -> None:
+    """Process feedback and detect patterns to improve the graph."""
+    import asyncio
+
+    if not (process_feedback or detect_patterns or run_all):
+        console.print("[yellow]No learning task specified. Use --process-feedback, --detect-patterns, or --all[/yellow]")
+        return
+
+    config_path = ctx.obj["config_path"]
+
+    try:
+        with console.status("[bold green]Initializing...", spinner="dots"):
+            manager = PluginManager.from_yaml(config_path)
+            manager.initialize()
+
+        storage = manager._storage
+
+        if process_feedback or run_all:
+            from knowledge_extraction.learning.confidence_adjuster import ConfidenceAdjuster
+
+            console.print("[bold]Processing pending feedback...[/bold]")
+            adjuster = ConfidenceAdjuster(storage)
+            result = asyncio.run(adjuster.process_pending_feedback())
+
+            result_table = Table(title="Feedback Processing", box=box.ROUNDED)
+            result_table.add_column("Metric", style="cyan")
+            result_table.add_column("Value", justify="right", style="green")
+            result_table.add_row("Feedback processed", str(result.processed))
+            result_table.add_row("Confidences adjusted", str(result.adjusted))
+            result_table.add_row("Errors", str(len(result.errors)))
+            console.print(result_table)
+
+        if detect_patterns or run_all:
+            from knowledge_extraction.learning.pattern_detector import PatternDetector
+
+            console.print("[bold]Detecting usage patterns...[/bold]")
+            detector = PatternDetector(storage)
+            result = asyncio.run(detector.detect_and_create_patterns())
+
+            result_table = Table(title="Pattern Detection", box=box.ROUNDED)
+            result_table.add_column("Metric", style="cyan")
+            result_table.add_column("Value", justify="right", style="green")
+            result_table.add_row("FOLLOWED_BY created", str(result.followed_by_created))
+            result_table.add_row("IMPLICIT_FILTER created", str(result.implicit_filters_created))
+            console.print(result_table)
+
+        manager.close()
+
+    except Exception as e:
+        handle_error(e, "running learning tasks")
         sys.exit(1)
 
 

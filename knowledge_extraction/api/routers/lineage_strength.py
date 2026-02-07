@@ -6,7 +6,7 @@ including strength queries, recalculation, and implicit lineage discovery.
 """
 
 from datetime import datetime
-from typing import List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Depends, Query, Path, HTTPException, BackgroundTasks, status
@@ -212,7 +212,8 @@ async def trigger_strength_calculation(
         default=True,
         description="Run calculation in background"
     ),
-    updater: LineageStrengthUpdater = Depends(get_strength_updater)
+    updater: LineageStrengthUpdater = Depends(get_strength_updater),
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter)
 ) -> dict:
     """Trigger strength calculation for all lineage relationships."""
     global _update_status
@@ -224,6 +225,7 @@ async def trigger_strength_calculation(
         background_tasks.add_task(
             _run_strength_calculation,
             updater,
+            storage,
             request.force_recalculate
         )
         return {
@@ -232,18 +234,73 @@ async def trigger_strength_calculation(
             "check_status_url": "/api/v1/lineage/strength/status"
         }
     else:
-        # Run synchronously
-        # Note: Without Task 2.3 (Usage Stats), we pass empty dicts
+        # Run synchronously with real usage data
+        usage_stats, co_occurrences = _fetch_usage_data(storage)
+        logger.info(f"Fetched usage data: {len(usage_stats)} stats, {len(co_occurrences)} co-occurrences")
         summary = updater.update_all_strengths(
-            usage_stats={},
-            co_occurrences=[]
+            usage_stats=usage_stats,
+            co_occurrences=co_occurrences
         )
         _update_status = summary
         return summary.model_dump()
 
 
+def _fetch_usage_data(
+    storage: Neo4jAdapter,
+) -> Tuple[Dict[str, Dict[str, Any]], List[Dict[str, Any]]]:
+    """
+    Fetch usage statistics and co-occurrence data from the graph.
+
+    Queries:
+    1. Entity usage stats from entity properties (query_count, unique_users)
+    2. QUERIED_TOGETHER edges for co-occurrence data
+
+    Returns:
+        Tuple of (usage_stats dict, co_occurrences list)
+    """
+    usage_query = """
+        MATCH (e:Entity)
+        WHERE e.type IN ['table', 'view'] AND e.query_count IS NOT NULL
+        RETURN e.canonical_id AS fqn,
+               e.query_count AS query_count,
+               e.unique_users AS unique_users,
+               e.last_queried AS last_query_date
+    """
+    usage_records = storage.query(usage_query, {})
+    usage_stats: Dict[str, Dict[str, Any]] = {}
+    for record in usage_records:
+        fqn = record["fqn"]
+        usage_stats[fqn] = {
+            "query_count": record.get("query_count") or 0,
+            "unique_users": record.get("unique_users") or 0,
+            "last_query_date": str(record.get("last_query_date") or ""),
+        }
+
+    co_occ_query = """
+        MATCH (e1:Entity)-[r:QUERIED_TOGETHER]->(e2:Entity)
+        RETURN e1.canonical_id AS table1_fqn,
+               e2.canonical_id AS table2_fqn,
+               r.raw_count AS co_occurrence_count,
+               r.weighted_count AS weighted_count
+    """
+    co_occ_records = storage.query(co_occ_query, {})
+    co_occurrences: List[Dict[str, Any]] = []
+    for record in co_occ_records:
+        co_occurrences.append({
+            "table1_fqn": record["table1_fqn"],
+            "table2_fqn": record["table2_fqn"],
+            "co_occurrence_count": record.get("co_occurrence_count", 0),
+            "join_count": 0,
+            "common_users": 0,
+            "common_join_columns": [],
+        })
+
+    return usage_stats, co_occurrences
+
+
 def _run_strength_calculation(
     updater: LineageStrengthUpdater,
+    storage: Neo4jAdapter,
     force_recalculate: bool
 ) -> None:
     """Background task to run strength calculation."""
@@ -252,13 +309,11 @@ def _run_strength_calculation(
     logger.info("Starting background strength calculation")
 
     try:
-        # TODO: When Task 2.3 is complete, fetch usage data here
-        # usage_stats = fetch_usage_stats_from_bigquery()
-        # co_occurrences = fetch_co_occurrences_from_bigquery()
-
+        usage_stats, co_occurrences = _fetch_usage_data(storage)
+        logger.info(f"Fetched usage data: {len(usage_stats)} stats, {len(co_occurrences)} co-occurrences")
         summary = updater.update_all_strengths(
-            usage_stats={},
-            co_occurrences=[]
+            usage_stats=usage_stats,
+            co_occurrences=co_occurrences
         )
         _update_status = summary
         logger.info(f"Strength calculation complete: {summary.relationships_updated} updated")
