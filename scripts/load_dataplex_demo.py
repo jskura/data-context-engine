@@ -1,16 +1,24 @@
 #!/usr/bin/env python3
 """
-Load synthetic Dataplex demo data into Neo4j.
+Load demo data into Neo4j and enrich the graph.
 
-Creates glossary terms, catalog entries with aspects, and all relationships
-matching what the real DataplexGlossaryExtractor and DataplexCatalogExtractor
-would produce. Idempotent: clears existing Dataplex entities before loading.
+Full pipeline:
+  1. Extract dbt data (models, sources, columns, semantic layer)
+  2. Load Dataplex glossary terms and catalog entries
+  3. Run entity resolution (SAME_AS cross-system links)
+  4. Run relationship discovery (structural similarity, patterns)
+  5. Take health snapshot
+
+Idempotent: clears existing entities before loading.
 
 Usage:
-    python3 scripts/load_dataplex_demo.py
+    python3 scripts/load_dataplex_demo.py [--skip-enrich]
 """
 
+import argparse
+import asyncio
 import json
+import logging
 import os
 import sys
 from collections import Counter
@@ -39,7 +47,7 @@ FIXTURES_DIR = Path(__file__).parent.parent / "tests" / "fixtures" / "dataplex"
 GLOSSARY_FILE = FIXTURES_DIR / "demo_glossary.json"
 CATALOG_FILE = FIXTURES_DIR / "demo_catalog_entries.json"
 
-PROJECT = "test-project"
+PROJECT = "jsk-dataplex-demo-380508"
 LOCATION = "us-central1"
 
 GLOSSARY_SOURCE_PLUGIN = "DataplexGlossaryExtractor"
@@ -80,76 +88,65 @@ def term_id(term_resource_name: str) -> str:
 
 
 def catalog_entry_id(table_fqn: str) -> str:
-    """dataplex_entry:test-project.raw_data.salesforce.accounts"""
-    # table_fqn like 'bigquery:raw_data.salesforce.accounts'
+    """dataplex_entry:jsk-dataplex-demo-380508.jsk-dataplex-demo-380508.salesforce.accounts"""
+    # table_fqn like 'bigquery:jsk-dataplex-demo-380508.salesforce.accounts'
     table_part = table_fqn.replace("bigquery:", "")
     return f"dataplex_entry:{PROJECT}.{table_part}"
 
 
-# Source database/schema mapping from dbt _sources.yml
-SOURCE_SCHEMAS = {
-    "sfdc": ("raw_data", "salesforce"),
-    "stripe": ("raw_data", "stripe"),
-    "segment": ("raw_data", "segment"),
-    "zendesk": ("raw_data", "zendesk"),
-}
-
-SOURCE_TABLES = [
-    ("sfdc", "accounts"),
-    ("sfdc", "contacts"),
-    ("sfdc", "opportunities"),
-    ("sfdc", "activities"),
-    ("stripe", "customers"),
-    ("stripe", "subscriptions"),
-    ("stripe", "invoices"),
-    ("stripe", "charges"),
-    ("segment", "identifies"),
-    ("segment", "tracks"),
-    ("segment", "pages"),
-    ("segment", "users"),
-    ("zendesk", "tickets"),
-    ("zendesk", "users"),
-    ("zendesk", "satisfaction_ratings"),
-]
+DBT_FIXTURE_DIR = str(
+    Path(__file__).parent.parent / "tests" / "fixtures" / "dbt" / "modern_saas_analytics"
+)
 
 
-def build_bq_simulation_entities():
-    """Create simulated BigQuery TABLE entities for the 15 dbt source tables.
+def load_dbt_data(adapter):
+    """Run DbtExtractor against modern_saas_analytics fixture and store results.
 
-    These are the target nodes for DEFINES (glossary->table) and
-    SAME_AS (catalog_entry->table) relationships.
-    Matches the pattern from conftest_graph_e2e._build_bq_entities.
+    Returns (entities, relationships) from the extraction.
     """
-    entities = []
-    now = datetime.now(timezone.utc).isoformat()
+    from knowledge_extraction.plugins.dbt_extractor import (
+        DbtExtractor,
+        DbtExtractorConfig,
+    )
 
-    for source_name, table_name in SOURCE_TABLES:
-        database, schema = SOURCE_SCHEMAS[source_name]
-        bq_id = f"bigquery:{database}.{schema}.{table_name}"
+    print(f"Running DbtExtractor on {DBT_FIXTURE_DIR}...")
+    config = DbtExtractorConfig(
+        project_dir=DBT_FIXTURE_DIR,
+        extract_column_lineage=True,
+        extract_test_results=False,
+        extract_semantic_layer=True,
+    )
+    extractor = DbtExtractor(config)
 
-        entities.append(ExtractedEntity(
-            id=bq_id,
-            type=EntityType.TABLE,
-            source_plugin="BigQueryExtractor",
-            properties={
-                "name": table_name,
-                "entity_type": "table",
-                "project_id": database,
-                "dataset_id": schema,
-                "table_id": table_name,
-                "database": database,
-                "schema": schema,
-                "source_system": "bigquery",
-                "source_plugin": "BigQueryExtractor",
-            },
-            metadata={"extraction_timestamp": now},
-        ))
+    entities, rels = [], []
+    for result in extractor.extract():
+        entities.extend(result.entities)
+        rels.extend(result.relationships)
 
-    return entities
+    # Filter out macros to keep graph manageable
+    macro_ids = {e.id for e in entities if e.type == EntityType.DBT_MACRO}
+    entities = [e for e in entities if e.type != EntityType.DBT_MACRO]
+    rels = [
+        r for r in rels
+        if r.source_id not in macro_ids and r.target_id not in macro_ids
+    ]
+
+    print(f"  Extracted {len(entities)} entities, {len(rels)} relationships")
+
+    # Clear existing dbt data
+    print("  Clearing existing DbtExtractor entities...")
+    adapter.query(
+        "MATCH (n:Entity) WHERE n.source_plugin = 'DbtExtractor' DETACH DELETE n RETURN count(n) AS deleted",
+    )
+
+    adapter.batch_create_nodes(entities)
+    adapter.batch_create_relationships(rels)
+    print(f"  Stored {len(entities)} dbt entities")
+
+    return entities, rels
 
 
 def aspect_id(entry_id: str, aspect_key: str) -> str:
-    """dataplex_aspect:test-project.raw_data.salesforce.accounts:data-quality"""
     return f"{entry_id}:aspect:{aspect_key}"
 
 
@@ -367,88 +364,211 @@ def build_catalog_data(data: dict):
 
 
 # ---------------------------------------------------------------------------
-# Main
+# Connection
 # ---------------------------------------------------------------------------
 
-def main():
-    # Load env
-    env_file = Path(__file__).parent.parent / ".env.test"
-    if env_file.exists():
-        load_dotenv(env_file)
+NEO4J_URI = os.getenv("NEO4J_URI", "bolt://localhost:7687")
+NEO4J_USER = os.getenv("NEO4J_USER", "neo4j")
+NEO4J_PASSWORD = os.getenv("NEO4J_PASSWORD", "knowledge_graph_password")
+NEO4J_DATABASE = os.getenv("NEO4J_DATABASE", "neo4j")
 
-    uri = os.getenv("NEO4J_URI", "bolt://localhost:7687")
-    user = os.getenv("NEO4J_USER", "neo4j")
-    password = os.getenv("NEO4J_PASSWORD", "knowledge_graph_password")
-    database = os.getenv("NEO4J_DATABASE", "neo4j")
 
-    print(f"Connecting to Neo4j at {uri} (database={database})...")
-
+def connect_neo4j():
+    """Create and connect a Neo4jAdapter."""
     config = StorageConfig(
-        uri=uri,
-        username=user,
-        password=password,
-        database=database,
+        uri=NEO4J_URI,
+        username=NEO4J_USER,
+        password=NEO4J_PASSWORD,
+        database=NEO4J_DATABASE,
         max_connection_pool_size=10,
         connection_timeout=10,
         encrypted=False,
     )
     adapter = Neo4jAdapter(config)
     adapter.connect()
+    return adapter
 
-    # Step 1: Clear existing Dataplex demo data
-    print("Clearing existing Dataplex demo entities...")
-    result = adapter.query(
-        "MATCH (n:Entity) WHERE n.source_plugin IN $plugins DETACH DELETE n RETURN count(n) AS deleted",
-        {"plugins": [GLOSSARY_SOURCE_PLUGIN, CATALOG_SOURCE_PLUGIN]},
+
+# ---------------------------------------------------------------------------
+# Load and store
+# ---------------------------------------------------------------------------
+
+def load_and_store():
+    """Extract from fixtures and store in Neo4j (steps 1-4)."""
+    # Load env
+    env_file = Path(__file__).parent.parent / ".env.test"
+    if env_file.exists():
+        load_dotenv(env_file)
+
+    print(f"Connecting to Neo4j at {NEO4J_URI} (database={NEO4J_DATABASE})...")
+    adapter = connect_neo4j()
+
+    try:
+        # Step 1: Clear existing Dataplex demo data
+        print("\n=== Step 1: Clear existing Dataplex demo data ===")
+        result = adapter.query(
+            "MATCH (n:Entity) WHERE n.source_plugin IN $plugins DETACH DELETE n RETURN count(n) AS deleted",
+            {"plugins": [GLOSSARY_SOURCE_PLUGIN, CATALOG_SOURCE_PLUGIN]},
+        )
+        deleted = result[0]["deleted"] if result else 0
+        print(f"  Deleted {deleted} existing entities")
+
+        # Step 2: Load dbt data (creates dbt source + model entities that BQ/glossary link to)
+        print("\n=== Step 2: Extract and load dbt data ===")
+        dbt_entities, dbt_rels = load_dbt_data(adapter)
+
+        # Step 3: Load glossary data
+        print(f"\n=== Step 3: Load glossary data ===")
+        with open(GLOSSARY_FILE) as f:
+            glossary_data = json.load(f)
+        g_entities, g_rels = build_glossary_data(glossary_data)
+
+        # Step 4: Load catalog data
+        print(f"\n=== Step 4: Load catalog data ===")
+        with open(CATALOG_FILE) as f:
+            catalog_data = json.load(f)
+        c_entities, c_rels = build_catalog_data(catalog_data)
+
+        # Store all entities then relationships
+        all_entities = g_entities + c_entities
+        all_rels = g_rels + c_rels
+
+        print(f"Storing {len(all_entities)} Dataplex entities...")
+        adapter.batch_create_nodes(all_entities)
+
+        print(f"Storing {len(all_rels)} relationships...")
+        adapter.batch_create_relationships(all_rels)
+
+        # Print summary
+        entity_counts = Counter(e.type for e in all_entities)
+        rel_counts = Counter(r.type for r in all_rels)
+
+        print(f"\n--- Extraction Summary ---")
+        print(f"dbt entities:      {len(dbt_entities)}")
+        print(f"Dataplex entities: {len(all_entities)}")
+        for etype, count in sorted(entity_counts.items(), key=lambda x: -x[1]):
+            etype_name = etype.value if hasattr(etype, "value") else str(etype)
+            print(f"  {etype_name}: {count}")
+        print(f"Relationships:     {len(all_rels) + len(dbt_rels)}")
+
+    finally:
+        adapter.close()
+
+    print("\nDone — extraction and storage complete.")
+
+
+def run_entity_resolution(adapter):
+    """Run entity resolution to create SAME_AS cross-system links."""
+    from knowledge_extraction.api.storage_async import AsyncNeo4jAdapter
+    from knowledge_extraction.resolution.rules.factory import create_default_engine
+
+    async_storage = AsyncNeo4jAdapter(adapter)
+    engine = create_default_engine(async_storage)
+    result = asyncio.run(engine.resolve(dry_run=False))
+    print(f"  Entities processed: {result.entities_processed}")
+    print(f"  Pairs compared:     {result.pairs_compared}")
+    print(f"  Matches found:      {result.matches_found}")
+    print(f"  Auto-merged:        {result.auto_merged}")
+    if result.errors:
+        print(f"  Errors:             {len(result.errors)}")
+    return result
+
+
+def run_relationship_discovery(adapter):
+    """Run relationship discovery (structural similarity, patterns, co-occurrence)."""
+    from knowledge_extraction.discovery.engine import RelationshipDiscoveryEngine
+    from knowledge_extraction.discovery.config import DiscoveryConfig
+    from knowledge_extraction.discovery.strategies import (
+        StructuralSimilarityStrategy,
+        CoOccurrenceStrategy,
+        PatternMatchingStrategy,
     )
-    deleted = result[0]["deleted"] if result else 0
-    print(f"  Deleted {deleted} existing entities")
+    from knowledge_extraction.discovery.collectors import SchemaCollector
 
-    # Step 2: Ensure simulated BigQuery table entities exist (DEFINES/SAME_AS targets)
-    bq_entities = build_bq_simulation_entities()
-    print(f"Upserting {len(bq_entities)} simulated BigQuery table entities...")
-    adapter.batch_create_nodes(bq_entities)
+    config = DiscoveryConfig(
+        min_confidence=0.5,
+        enabled_strategies=["structural_similarity", "co_occurrence", "pattern_matching"],
+        dry_run=False,
+    )
+    engine = RelationshipDiscoveryEngine(storage=adapter, config=config)
+    engine.add_collector(SchemaCollector(adapter))
+    engine.add_strategy(StructuralSimilarityStrategy())
+    engine.add_strategy(CoOccurrenceStrategy())
+    engine.add_strategy(PatternMatchingStrategy())
 
-    # Step 3: Load glossary data
-    print(f"Loading glossary from {GLOSSARY_FILE}...")
-    with open(GLOSSARY_FILE) as f:
-        glossary_data = json.load(f)
-    g_entities, g_rels = build_glossary_data(glossary_data)
+    result = asyncio.run(engine.discover(dry_run=False))
+    print(f"  Entities analyzed:  {result.entities_analyzed}")
+    print(f"  Discovered:         {result.relationships_discovered}")
+    print(f"  Created:            {result.relationships_created}")
+    print(f"  Updated:            {result.relationships_updated}")
+    if result.discoveries_by_strategy:
+        for strategy, count in result.discoveries_by_strategy.items():
+            print(f"    {strategy}: {count}")
+    if result.errors:
+        print(f"  Errors:             {len(result.errors)}")
+    return result
 
-    # Step 4: Load catalog data
-    print(f"Loading catalog entries from {CATALOG_FILE}...")
-    with open(CATALOG_FILE) as f:
-        catalog_data = json.load(f)
-    c_entities, c_rels = build_catalog_data(catalog_data)
 
-    # Step 5: Store all entities then relationships
-    all_entities = g_entities + c_entities
-    all_rels = g_rels + c_rels
+def run_column_resolution_step(adapter):
+    """Run column-level entity resolution (dbt_source→BQ table + column matching)."""
+    from knowledge_extraction.resolution.rules.column_resolution import run_column_resolution
 
-    print(f"Storing {len(all_entities)} Dataplex entities...")
-    adapter.batch_create_nodes(all_entities)
+    result = run_column_resolution(adapter)
+    print(f"  Source-table links: {result.source_table_links_created}")
+    print(f"  Column links:      {result.column_links_created}")
+    if result.errors:
+        print(f"  Errors:            {len(result.errors)}")
+    return result
 
-    print(f"Storing {len(all_rels)} relationships...")
-    adapter.batch_create_relationships(all_rels)
 
-    # Step 6: Print summary
-    entity_counts = Counter(e.type for e in all_entities)
-    entity_counts[EntityType.TABLE] = entity_counts.get(EntityType.TABLE, 0) + len(bq_entities)
-    rel_counts = Counter(r.type for r in all_rels)
+def take_health_snapshot(adapter):
+    """Take a graph health snapshot."""
+    from knowledge_extraction.metrics import SnapshotManager
 
-    print("\n=== Summary ===")
-    print(f"Total entities: {len(all_entities)}")
-    for etype, count in sorted(entity_counts.items(), key=lambda x: -x[1]):
-        etype_name = etype.value if hasattr(etype, "value") else str(etype)
-        print(f"  {etype_name}: {count}")
+    mgr = SnapshotManager(adapter)
+    result = mgr.take_snapshot()
+    quality = result.get("quality_score", 0)
+    print(f"  Quality score: {quality}/100")
+    print(f"  Entities:      {result.get('total_entities', 0)}")
+    print(f"  Relationships: {result.get('total_relationships', 0)}")
+    print(f"  Orphans:       {result.get('orphan_count', 0)}")
+    return result
 
-    print(f"\nTotal relationships: {len(all_rels)}")
-    for rtype, count in sorted(rel_counts.items(), key=lambda x: -x[1]):
-        rtype_name = rtype.value if hasattr(rtype, "value") else str(rtype)
-        print(f"  {rtype_name}: {count}")
 
-    adapter.close()
-    print("\nDone.")
+def main():
+    parser = argparse.ArgumentParser(description="Load demo data and enrich graph")
+    parser.add_argument(
+        "--skip-enrich", action="store_true",
+        help="Skip enrichment (entity resolution, discovery, health snapshot)",
+    )
+    args = parser.parse_args()
+
+    # Run extraction + storage (original main logic)
+    load_and_store()
+
+    if args.skip_enrich:
+        print("\nSkipping enrichment (--skip-enrich).")
+        return
+
+    # Reconnect for enrichment steps
+    adapter = connect_neo4j()
+
+    try:
+        print("\n=== Step 5: Entity Resolution ===")
+        run_entity_resolution(adapter)
+
+        print("\n=== Step 5b: Column-Level Resolution ===")
+        run_column_resolution_step(adapter)
+
+        print("\n=== Step 6: Relationship Discovery ===")
+        run_relationship_discovery(adapter)
+
+        print("\n=== Step 7: Health Snapshot ===")
+        take_health_snapshot(adapter)
+    finally:
+        adapter.close()
+
+    print("\nDone — full pipeline complete.")
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@ import cytoscape from 'cytoscape';
 import coseBilkent from 'cytoscape-cose-bilkent';
 import dagre from 'cytoscape-dagre';
 import cola from 'cytoscape-cola';
-import { entityTypeToLayer, LAYER_COLORS, confidenceColor } from '../../lib/colors.ts';
+import { entityTypeToLayer, layerToShape, LAYER_COLORS, confidenceColor } from '../../lib/colors.ts';
 
 cytoscape.use(coseBilkent);
 cytoscape.use(dagre);
@@ -121,6 +121,10 @@ export default function GraphCanvas({
             'text-margin-y': 6,
             'text-max-width': '80px',
             'text-wrap': 'ellipsis',
+            shape: (el: cytoscape.NodeSingular) => {
+              const eType = el.data('entity_type') as string;
+              return layerToShape(entityTypeToLayer(eType)) as cytoscape.Css.NodeShape;
+            },
             width: (el: cytoscape.NodeSingular) => {
               const rc = (el.data('relationship_count') as number) || 0;
               return 30 + (rc / maxRels) * 30;
@@ -152,6 +156,18 @@ export default function GraphCanvas({
           } as cytoscape.Css.Node,
         },
         {
+          selector: 'node.sibling',
+          style: {
+            'border-width': 3,
+            'border-color': '#F59E0B',
+            'border-style': 'dashed',
+            'background-opacity': 1,
+            'overlay-color': '#F59E0B',
+            'overlay-opacity': 0.15,
+            'overlay-padding': 6,
+          } as cytoscape.Css.Node,
+        },
+        {
           selector: 'node.filtered',
           style: { display: 'none' } as cytoscape.Css.Node,
         },
@@ -180,6 +196,28 @@ export default function GraphCanvas({
           } as cytoscape.Css.Edge,
         },
         {
+          selector: 'edge[relationship_type="SAME_AS"]',
+          style: {
+            'line-style': 'dashed',
+            'line-dash-pattern': [6, 4],
+            'line-color': '#F59E0B',
+            'target-arrow-color': '#F59E0B',
+            'target-arrow-shape': 'diamond',
+            width: 2.5,
+            opacity: 0.9,
+          } as cytoscape.Css.Edge,
+        },
+        {
+          selector: 'edge.sibling-edge',
+          style: {
+            'line-color': '#F59E0B',
+            'target-arrow-color': '#F59E0B',
+            width: 3.5,
+            opacity: 1,
+            'z-index': 10,
+          } as cytoscape.Css.Edge,
+        },
+        {
           selector: 'edge.hover',
           style: {
             label: 'data(relationship_type)',
@@ -199,7 +237,19 @@ export default function GraphCanvas({
     });
 
     cy.on('tap', 'node', (evt) => {
-      const nodeId = evt.target.id();
+      const node = evt.target;
+      const nodeId = node.id();
+
+      // Clear previous sibling highlights
+      cy.elements().removeClass('sibling').removeClass('sibling-edge');
+
+      // Find SAME_AS siblings (connected via SAME_AS in either direction)
+      const sameAsEdges = node.connectedEdges().filter(
+        (e: cytoscape.EdgeSingular) => e.data('relationship_type') === 'SAME_AS'
+      );
+      sameAsEdges.addClass('sibling-edge');
+      sameAsEdges.connectedNodes().not(node).addClass('sibling');
+
       onNodeClick?.(nodeId);
     });
 
@@ -212,6 +262,12 @@ export default function GraphCanvas({
       const nodeId = evt.target.id();
       const pos = evt.renderedPosition || evt.position;
       onNodeRightClick?.(nodeId, { x: pos.x, y: pos.y });
+    });
+
+    cy.on('tap', (evt) => {
+      if (evt.target === cy) {
+        cy.elements().removeClass('sibling').removeClass('sibling-edge');
+      }
     });
 
     cy.on('mouseover', 'edge', (evt) => evt.target.addClass('hover'));

@@ -13,13 +13,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Architecture Principle:** Modularity and pluggability are paramount. Every knowledge source is a plugin, allowing the system to grow incrementally without modifying core components.
 
-**Current Status:** Core platform complete (Phases 1-19). Graph intelligence layer complete (Phase 21). Graph Explorer UI planned (Phase 22). Security fixes next (Phase 18).
-- **200+ production files** in `knowledge_extraction/`, **77 files** in `nl2sql_service/`, **2,300+ tests**
+**Current Status:** Core platform (Phases 1-19) ✅ | Graph intelligence (Phase 21) ✅ | Graph Explorer UI (Phase 22.1-22.4) ✅ | Security fixes (Phase 18) -- next priority.
+- **200+ production files** in `knowledge_extraction/`, **81 files** in `ui/src/`, **77 files** in `nl2sql_service/`, **2,300+ tests**
 - 6 extraction plugins (BigQuery, dbt, Dataform, Dataplex x3) -- all production quality
 - 18 REST API routers, Neo4j storage, entity resolution, relationship discovery, traversal algorithms
 - Confidence scoring, tag propagation, personalization, usage-based learning, graph health metrics -- all operational
 - NL2SQL, Chat, Model Chat, SQL Assistant -- complete but **frozen** (use cases, not core product)
-- **Phase 22 in progress:** Graph Explorer UI -- Phase 22.1 coded (40 files in `ui/`), not yet verified
+- **Phase 22 complete (22.1-22.4):** Graph Explorer UI -- 9 pages, 38 components, 17 API services in `ui/`
 - **Next priority:** Phase 18 -- Security Fixes (see `docs/REMEDIATION_PLAN.md`)
 - **Codebase audit:** See `docs/AUDIT.md` for full assessment (2026-02-06)
 
@@ -39,30 +39,38 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 6. **Graph Health Metrics** ✅ - Quality score, density trends, daily snapshots
 7. **API Enrichment** ✅ - 6 pattern templates, impact analysis, 3 export formats (Cytoscape, GraphML, D3)
 
-### Planned: Graph Explorer UI (Phase 22)
+### Completed: Graph Explorer UI (Phase 22.1-22.4)
 
-A standalone React application in `ui/` providing 10 pages across 5 sub-phases:
-- **22.1**: Core Shell + Overview + Explore (WorkspaceRail, CommandPalette, EntityDetailPanel)
-- **22.2**: Graph Explorer + Lineage + Glossary (Cytoscape.js GraphCanvas shared component)
-- **22.3**: Paths & Similarity (path finder, duplicate detection)
-- **22.4**: Governance + Patterns + Health (tag explorer, impact analysis, quality dashboard)
-- **22.5**: Context Assembly Visualizer (7-step pipeline, role comparison)
+A standalone React application in `ui/` with 9 pages, 38 components, 17 API service modules:
+- **22.1** ✅: Core Shell + Overview + Explore (WorkspaceRail, CommandPalette, RoleSelector, EntityDetailPanel, 4 chart components)
+- **22.2** ✅: Graph Explorer + Lineage + Glossary (shared GraphCanvas with Cytoscape.js, 5 layout algorithms, EdgeDetail, GlossaryTreeNav)
+- **22.3** ✅: Paths & Similarity (PathVisualizer, PathScoreBreakdown, SimilarityResults, EntityComparison, DuplicatesList)
+- **22.4** ✅: Governance + Patterns + Health (TagCategoryBrowser, TemplateGallery, QualityGauge, TrendChart, LayerHealthMatrix, FeedbackStats)
+- **22.5**: Context Assembly Visualizer -- **deferred**
 
-**Tech**: React 19, Vite 7, TypeScript, Tailwind CSS 4, Cytoscape.js, Recharts, cmdk
+**Tech**: React 19.2, Vite 7.2, TypeScript 5.9, Tailwind CSS 4.1, Cytoscape.js 3.33 (+ cose-bilkent, dagre, cola), Recharts 3.7, cmdk 1.1, Axios 1.13
 **Docs**: `docs/design/GRAPH_EXPLORER_UI_PRD.md`, `docs/tdd/PHASE_22_GRAPH_EXPLORER_UI_TDD.md`
 
 ### UI Development (ui/)
 
 - `cd ui && npm install && npm run dev` -- dev server on port 5173, proxies `/api` to port 8000
-- Phase 22.1 scaffolded: shell (WorkspaceRail, CommandPalette, RoleSelector), 2 pages (Overview, Explore)
-- Remaining: Graph Explorer, Lineage, Glossary, Paths, Governance, Patterns, Health, Context (Phases 22.2-22.5)
-- Cytoscape.js not yet added to package.json (needed for Phase 22.2 graph visualization)
+- All 9 pages implemented and routed: Overview, Explore, Graph, Lineage, Glossary, Paths, Governance, Patterns, Health
+- Shell: WorkspaceRail (collapsible sidebar, Ctrl+1-9 nav), CommandPalette (Cmd+K), RoleSelector (6 roles), dark/light theme
+- Shared GraphCanvas component (Cytoscape.js) reused by Graph, Lineage, and Governance pages
+- 17 API service modules in `ui/src/api/` with TypeScript types matching backend Pydantic models
+- Global EntityDetailPanel (right slide-out) via EntityDetailContext
+- RoleContext injects role into all API requests via axios interceptor
+- Phase 22.5 (Context Assembly Visualizer) deferred
+- Frontend tests in `ui/src/test/` (vitest + testing-library)
+- `entityTypeToLayer()` in `ui/src/lib/colors.ts` maps entity types to layers (physical/logical/semantic/business/metadata) -- keep in sync with new entity types
+- `layerToShape()` maps layers to Cytoscape shapes: physical=ellipse, logical=round-rectangle, semantic=diamond, business=hexagon
+- SAME_AS edges rendered as dashed amber lines; clicking a node highlights SAME_AS siblings with amber glow
 
 ### Primary Development Priorities
 
-1. **Phase 22.2+** (UI features) - Graph Explorer, Lineage, Glossary pages
-2. **Security Fixes (Phase 18)** - 6 CRITICAL vulnerabilities in extractors (path traversal, SQL injection)
-3. **Gap 4 fix** - Graph Explorer 0 edges bug
+1. **Security Fixes (Phase 18)** - 6 CRITICAL vulnerabilities in extractors (path traversal, SQL injection)
+2. **UI verification & polish** - E2E testing of all 9 pages against live Graph API
+3. **Graph densification** - Run `scripts/daily_intelligence.sh` to grow relationships
 
 ## Architecture Quick Reference
 
@@ -126,9 +134,13 @@ sudo systemctl start docker
 
 ```bash
 ./scripts/start_neo4j.sh              # Start Neo4j (Docker, idempotent)
+./scripts/start_neo4j.sh --stop       # Stop Neo4j (preserves data)
 ./scripts/start_api.sh                # Graph API foreground (port 8000)
 ./scripts/start_api.sh --bg           # Graph API background (logs to logs/api.log)
 ./scripts/start_api.sh --stop         # Stop background API
+./scripts/start_ui.sh                 # UI dev server foreground (port 5173)
+./scripts/start_ui.sh --bg            # UI background (logs to logs/ui.log)
+./scripts/start_ui.sh --stop          # Stop background UI
 ./scripts/daily_intelligence.sh       # Batch pipeline: resolve → discover → enrich → health snapshot
 ```
 
@@ -138,6 +150,18 @@ sudo systemctl start docker
 Neo4j stores relationship types with this full name (backtick-escaped).
 In Cypher queries, use `WHERE type(r) CONTAINS 'DEPENDS_ON'` instead of `MATCH ()-[r:DEPENDS_ON]->()`.
 
+### Additional Neo4j Cypher Gotchas
+
+- `id()` is deprecated in Neo4j 5+ -- use `elementId()` instead
+- Cannot chain `WHERE` after a `MERGE` pattern -- restructure with `WITH` before the `MERGE`
+- Backtick relationship types in Cypher: `` [:`RelationshipType.SAME_AS`] `` (not `:SAME_AS`)
+
+### API Response Shape Gotchas
+
+- `/fast/search` returns flattened dicts (`{ name, entity_type, entity_id, ... }`), not wrapped results like `/search` (`{ entity, score, matched_fields }`). Uses `total_found` not `total`.
+- `/layers/health` returns `{ layers: Record<string, LayerHealth> }` (dict keyed by layer name), not an array. Fields use `_score` suffix (`coverage_score`, not `coverage`).
+- `/export/cytoscape` returns untyped dict (no Pydantic model) -- matches `CytoscapeExport` interface but has no backend schema validation.
+
 ### Testing Commands
 
 - `python3 -m pytest tests/e2e/ -v -o "addopts="` -- run E2E tests (override project addopts)
@@ -145,8 +169,18 @@ In Cypher queries, use `WHERE type(r) CONTAINS 'DEPENDS_ON'` instead of `MATCH (
 - E2E graph fixtures use real `DbtExtractor` output from `tests/fixtures/dbt/modern_saas_analytics/`
 - `pip install --break-system-packages <pkg>` -- required on this system (externally managed Python)
 
-### Graph Health (as of 2026-02-07)
-- 1,158 entities, 191+ relationships (growing as pipelines run)
+### Entity Resolution Strategy
+
+- **Link, not merge** (ADR-004, ADR-011) -- entities kept separate, connected by SAME_AS relationships
+- **Table-level**: `BigQueryDbtRule` (table↔dbt_model), `BigQueryDataplexRule` (table↔catalog_entry), `GlossaryRule` (term→table DEFINES)
+- **Source-level**: `column_resolution.py` links dbt_source → BigQuery table by dataset.table name match
+- **Column-level**: `column_resolution.py` matches columns by name across SAME_AS-linked parent tables
+- Pipeline order: table resolution → column resolution → relationship discovery → health snapshot
+- Column resolution runs as Cypher-based post-processing (not through generic blocking/matching pipeline)
+
+### Graph Health (as of 2026-02-08)
+- 417 entities, 900+ relationships (growing as pipelines run)
+- 117 SAME_AS links (91 column↔column, 15 catalog_entry→table, 11 dbt_source→table)
 - All intelligence features operational: confidence, tags, personalization, feedback, health
 - Graph health dashboard: `GET /api/v1/graph/health`
 - **Densify**: Run `scripts/daily_intelligence.sh`
@@ -213,6 +247,8 @@ Plugin interface: `KnowledgeExtractorPlugin` in `knowledge_extraction/core/plugi
 - **docs/design/GRAPH_EXPLORER_UI_PRD.md**: Phase 22 product requirements, user journeys, design system
 - **docs/tdd/PHASE_22_GRAPH_EXPLORER_UI_TDD.md**: Phase 22 technical design (all 5 sub-phases)
 - **docs/tdd/PHASE_22_GRAPH_EXPLORER_UI_CRITICAL_ANALYSIS.md**: Phase 22 risks and mitigations
+- **docs/tdd/PHASE_22_IMPLEMENTATION_TDD.md**: Phase 22.2-22.4 implementation spec (verified types, API modules, component specs)
+- **docs/tdd/PHASE_22_HANDOFF_PROMPT.md**: Developer agent handoff context for Phase 22.2-22.4
 
 ### Original Vision Documents
 - **docs/design/vision.md**: Original comprehensive platform vision
@@ -247,12 +283,14 @@ Plugin interface: `KnowledgeExtractorPlugin` in `knowledge_extraction/core/plugi
 - 6 CRITICAL vulnerabilities in extractors (path traversal, SQL injection)
 - See `docs/REMEDIATION_PLAN.md`
 
-### In Progress: Phase 22 -- Graph Explorer UI
-- 10 pages across 5 sub-phases (22.1-22.5)
-- React 19 + Vite 7 + TypeScript + Tailwind CSS 4 + Cytoscape.js
-- `ui/` directory (standalone app connecting to Graph API on port 8000)
-- Phase 22.1 coded (40 files), Phases 22.2-22.5 remaining
-- See `docs/tdd/PHASE_22_GRAPH_EXPLORER_UI_TDD.md`
+### Completed: Phase 22 -- Graph Explorer UI (2026-02-08)
+- 22.1: ✅ Core Shell + Overview + Explore (WorkspaceRail, CommandPalette, RoleSelector, charts)
+- 22.2: ✅ Graph Explorer + Lineage + Glossary (GraphCanvas shared Cytoscape.js component, 5 layouts)
+- 22.3: ✅ Paths & Similarity (path finder, similarity analysis, duplicate detection)
+- 22.4: ✅ Governance + Patterns + Health (tag browser, impact analysis, pattern templates, quality dashboard)
+- 22.5: ❌ Context Assembly Visualizer (deferred)
+- 81 TypeScript files in `ui/src/`: 9 pages, 38 components, 17 API services, 3 hooks, 2 contexts
+- See `docs/tdd/PHASE_22_IMPLEMENTATION_TDD.md` (verified against backend Pydantic models)
 
 ## The Revised Goal
 

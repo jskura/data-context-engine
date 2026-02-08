@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Start Neo4j container for local development.
-# Usage: ./scripts/start_neo4j.sh
+#
+# Usage:
+#   ./scripts/start_neo4j.sh            # start (idempotent)
+#   ./scripts/start_neo4j.sh --stop     # stop container (preserves data)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -32,6 +35,18 @@ if ! docker info >/dev/null 2>&1; then
     fi
 fi
 COMPOSE="$DOCKER compose"
+
+# --- handle --stop ---
+if [[ "${1:-}" == "--stop" ]]; then
+    if $DOCKER inspect -f '{{.State.Status}}' "$CONTAINER" 2>/dev/null | grep -q running; then
+        log "Stopping Neo4j container..."
+        $COMPOSE -f "$PROJECT_DIR/docker-compose.yml" down 2>&1 | grep -v "^time=" || true
+        log "Stopped. Data preserved in neo4j_data volume."
+    else
+        log "Neo4j container not running."
+    fi
+    exit 0
+fi
 
 # --- check if already running ---
 if $DOCKER inspect -f '{{.State.Health.Status}}' "$CONTAINER" 2>/dev/null | grep -q healthy; then
