@@ -5,7 +5,7 @@ export async function findSimilar(entityId: string, params: {
   limit?: number; min_score?: number; algorithm?: string;
 } = {}): Promise<SimilarEntitiesResponse> {
   const { data } = await client.get(`/similarity/entities/${encodeURIComponent(entityId)}/similar`, {
-    params: { limit: 10, min_score: 0.5, algorithm: 'composite', ...params },
+    params: { limit: 10, min_score: 0.3, algorithm: 'composite', ...params },
   });
   return data;
 }
@@ -21,7 +21,7 @@ export async function findDuplicates(params: {
   threshold?: number; entity_type?: string; limit?: number; offset?: number;
 } = {}): Promise<DuplicatesResponse> {
   const { data } = await client.get('/similarity/duplicates', {
-    params: { threshold: 0.8, limit: 25, offset: 0, ...params },
+    params: { threshold: 0.5, limit: 25, offset: 0, ...params },
   });
   return data;
 }

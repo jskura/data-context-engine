@@ -5,9 +5,22 @@ This module defines Pydantic models for API responses, including examples
 for auto-generated OpenAPI documentation.
 """
 
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, model_validator
 from typing import List, Dict, Any, Optional
 from datetime import datetime
+
+
+def _sanitize_properties(props: Dict[str, Any]) -> Dict[str, Any]:
+    """Convert Neo4j-specific types (e.g. neo4j.time.DateTime) to Python equivalents."""
+    sanitized = {}
+    for k, v in props.items():
+        if hasattr(v, 'to_native'):
+            sanitized[k] = v.to_native().isoformat()
+        elif isinstance(v, datetime):
+            sanitized[k] = v.isoformat()
+        else:
+            sanitized[k] = v
+    return sanitized
 
 
 class EntityResponse(BaseModel):
@@ -36,6 +49,11 @@ class EntityResponse(BaseModel):
         default_factory=dict,
         description="Custom properties specific to this entity type"
     )
+
+    @model_validator(mode="after")
+    def sanitize_props(self) -> "EntityResponse":
+        self.properties = _sanitize_properties(self.properties)
+        return self
 
     model_config = ConfigDict(
         json_schema_extra={

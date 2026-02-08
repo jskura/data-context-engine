@@ -37,7 +37,7 @@ export default function Paths() {
   const [simLoading, setSimLoading] = useState(false);
 
   // Duplicates state
-  const [dupThreshold, setDupThreshold] = useState(0.8);
+  const [dupThreshold, setDupThreshold] = useState(0.5);
   const [dupEntityId, setDupEntityId] = useState('');
   const [dupEntityName, setDupEntityName] = useState('');
   const [dupResults, setDupResults] = useState<DuplicatesResponse | null>(null);
@@ -223,10 +223,10 @@ export default function Paths() {
               />
             </div>
             <label className="flex items-center gap-2 text-sm">
-              <span className="text-[var(--text-muted)]">Threshold: {dupThreshold.toFixed(1)}</span>
+              <span className="text-[var(--text-muted)]">Threshold: {dupThreshold.toFixed(2)}</span>
               <input
                 type="range"
-                min={0.5}
+                min={dupEntityId ? 0.1 : 0.5}
                 max={1}
                 step={0.05}
                 value={dupThreshold}

@@ -314,8 +314,8 @@ class SimilarityEngine:
             True if relationship was created/updated
         """
         query = """
-        MATCH (a:Entity {canonical_id: $entity_a})
-        MATCH (b:Entity {canonical_id: $entity_b})
+        MATCH (a:Entity {id: $entity_a})
+        MATCH (b:Entity {id: $entity_b})
         MERGE (a)-[r:SIMILAR_TO]->(b)
         ON CREATE SET
             r.confidence = $confidence,
@@ -380,23 +380,24 @@ class SimilarityEngine:
 
         # Query graph for entity and columns
         query = """
-        MATCH (e:Entity {canonical_id: $entity_id})
-        OPTIONAL MATCH (e)-[:HAS_COLUMN]->(c:Entity)
+        MATCH (e:Entity {id: $entity_id})
+        OPTIONAL MATCH (e)-[r]->(c:Entity)
+        WHERE type(r) CONTAINS 'HAS_COLUMN'
         WITH e,
              collect({
                  name: c.name,
-                 data_type: coalesce(c.properties.data_type, 'STRING'),
-                 nullable: coalesce(c.properties.nullable, true),
-                 position: coalesce(c.properties.ordinal_position, 0),
-                 is_primary_key: coalesce(c.properties.is_primary_key, false),
-                 is_foreign_key: coalesce(c.properties.is_foreign_key, false),
-                 description: c.properties.description
+                 data_type: coalesce(c.data_type, 'STRING'),
+                 nullable: coalesce(c.is_nullable, true),
+                 position: coalesce(c.ordinal_position, 0),
+                 is_primary_key: coalesce(c.is_primary_key, false),
+                 is_foreign_key: coalesce(c.is_foreign_key, false),
+                 description: c.description
              }) as columns
-        RETURN e.canonical_id as entity_id,
+        RETURN e.id as entity_id,
                e.name as name,
                e.entity_type as entity_type,
                e.source_system as source_system,
-               e.properties as properties,
+               e{.*} as properties,
                columns
         """
 
@@ -460,14 +461,14 @@ class SimilarityEngine:
     ) -> List[SimilarityScore]:
         """Get entities with existing SIMILAR_TO relationships."""
         query = """
-        MATCH (e:Entity {canonical_id: $entity_id})
+        MATCH (e:Entity {id: $entity_id})
               -[r:SIMILAR_TO]-
               (similar:Entity)
         WHERE r.is_active = true
           AND r.confidence >= $min_score
           AND ($entity_types IS NULL OR similar.entity_type IN $entity_types)
           AND ($source_systems IS NULL OR similar.source_system IN $source_systems)
-        RETURN similar.canonical_id as entity_id,
+        RETURN similar.id as entity_id,
                r.confidence as overall_score,
                r.column_overlap_score as column_overlap,
                r.name_similarity_score as name_similarity,
@@ -516,14 +517,14 @@ class SimilarityEngine:
             entity_types = ["table", "view", "dbt_model", "dbt_source"]
 
         query = """
-        MATCH (source:Entity {canonical_id: $source_id})
+        MATCH (source:Entity {id: $source_id})
         MATCH (candidate:Entity)
-        WHERE candidate.canonical_id <> source.canonical_id
+        WHERE candidate.id <> source.id
           AND candidate.entity_type IN $entity_types
           AND ($source_systems IS NULL
                OR candidate.source_system IN $source_systems)
           AND NOT EXISTS((source)-[:SIMILAR_TO]-(candidate))
-        RETURN DISTINCT candidate.canonical_id as entity_id
+        RETURN DISTINCT candidate.id as entity_id
         LIMIT $limit
         """
 
@@ -555,25 +556,21 @@ class SimilarityEngine:
         query = """
         MATCH (a:Entity)
         WHERE a.entity_type IN $entity_types
-          AND ($dataset IS NULL OR
-               a.properties.project + '.' + a.properties.dataset = $dataset)
         MATCH (b:Entity)
         WHERE b.entity_type IN $entity_types
-          AND b.canonical_id > a.canonical_id
-          AND (
-            a.properties.project = b.properties.project
-            AND a.properties.dataset = b.properties.dataset
-          )
+          AND b.id > a.id
           AND NOT EXISTS((a)-[:SIMILAR_TO]-(b))
-        OPTIONAL MATCH (a)-[:HAS_COLUMN]->(ac:Entity)
+        OPTIONAL MATCH (a)-[ra]->(ac:Entity)
+        WHERE type(ra) CONTAINS 'HAS_COLUMN'
         WITH a, b, collect(DISTINCT ac.name) as a_columns
-        OPTIONAL MATCH (b)-[:HAS_COLUMN]->(bc:Entity)
+        OPTIONAL MATCH (b)-[rb]->(bc:Entity)
+        WHERE type(rb) CONTAINS 'HAS_COLUMN'
         WITH a, b, a_columns, collect(DISTINCT bc.name) as b_columns
         WITH a, b, a_columns, b_columns,
              size([x IN a_columns WHERE x IN b_columns]) as common
         WHERE common > 0
-        RETURN a.canonical_id as entity_a,
-               b.canonical_id as entity_b
+        RETURN a.id as entity_a,
+               b.id as entity_b
         ORDER BY common DESC
         LIMIT $limit
         """
@@ -597,14 +594,17 @@ class SimilarityEngine:
         params: Dict[str, Any]
     ) -> List[Dict[str, Any]]:
         """Execute a Cypher query and return results."""
-        # Handle both sync and async adapters
+        import asyncio
+        import inspect
+
         if hasattr(self.storage, 'execute_query'):
-            # Sync adapter
-            records = self.storage.execute_query(query, params)
-            return [dict(r) for r in records]
-        elif hasattr(self.storage, 'run_query'):
-            # Async adapter
-            records = await self.storage.run_query(query, params)
+            method = self.storage.execute_query
+            if inspect.iscoroutinefunction(method):
+                # Async adapter (e.g. AsyncNeo4jAdapter)
+                records = await method(query, params)
+            else:
+                # Sync adapter — run in thread to avoid blocking event loop
+                records = await asyncio.to_thread(method, query, params)
             return [dict(r) for r in records]
         else:
             raise SimilarityCalculationError("Storage adapter does not support query execution")
