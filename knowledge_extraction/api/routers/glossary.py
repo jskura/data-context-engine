@@ -7,6 +7,10 @@ related terms, definitions).
 
 These endpoints are specific to Dataplex Business Glossary entities extracted
 by the DataplexGlossaryExtractor (Phase 8).
+
+Note on URL encoding: Entity IDs (glossary_id, term_id, category_id) contain
+forward slashes which conflict with URL path routing. Routes that accept IDs
+with sub-resource paths use {id:path} converters and strip known suffixes.
 """
 
 from typing import List, Optional
@@ -67,34 +71,7 @@ async def list_glossaries(
 
 
 @router.get(
-    "/glossaries/{glossary_id}",
-    response_model=EntityResponse,
-    summary="Get glossary by ID",
-    description="""
-    Retrieve a single glossary by its canonical ID.
-
-    Returns the glossary entity with its properties including
-    category count and term count statistics.
-    """,
-    responses={
-        200: {"description": "Glossary found", "model": EntityResponse},
-        404: {"description": "Glossary not found"}
-    }
-)
-async def get_glossary(
-    glossary_id: str = Path(
-        ...,
-        description="Glossary canonical ID (URL-encoded if contains special characters)"
-    ),
-    glossary_service: GlossaryService = Depends(get_glossary_service)
-) -> EntityResponse:
-    """Get glossary by ID."""
-    decoded_id = unquote(glossary_id)
-    return await glossary_service.get_glossary(decoded_id)
-
-
-@router.get(
-    "/glossaries/{glossary_id}/categories",
+    "/glossaries/{glossary_id:path}/categories",
     response_model=PaginatedEntitiesResponse,
     summary="List categories in glossary",
     description="""
@@ -126,7 +103,7 @@ async def list_glossary_categories(
 
 
 @router.get(
-    "/glossaries/{glossary_id}/terms",
+    "/glossaries/{glossary_id:path}/terms",
     response_model=PaginatedEntitiesResponse,
     summary="List terms in glossary",
     description="""
@@ -163,39 +140,39 @@ async def list_glossary_terms(
     )
 
 
+@router.get(
+    "/glossaries/{glossary_id:path}",
+    response_model=EntityResponse,
+    summary="Get glossary by ID",
+    description="""
+    Retrieve a single glossary by its canonical ID.
+
+    Returns the glossary entity with its properties including
+    category count and term count statistics.
+    """,
+    responses={
+        200: {"description": "Glossary found", "model": EntityResponse},
+        404: {"description": "Glossary not found"}
+    }
+)
+async def get_glossary(
+    glossary_id: str = Path(
+        ...,
+        description="Glossary canonical ID (URL-encoded if contains special characters)"
+    ),
+    glossary_service: GlossaryService = Depends(get_glossary_service)
+) -> EntityResponse:
+    """Get glossary by ID."""
+    decoded_id = unquote(glossary_id)
+    return await glossary_service.get_glossary(decoded_id)
+
+
 # =============================================================================
 # Term Endpoints
 # =============================================================================
 
 @router.get(
-    "/terms/{term_id}",
-    response_model=EntityResponse,
-    summary="Get term by ID",
-    description="""
-    Retrieve a single business term by its canonical ID.
-
-    Returns the term entity with its properties including
-    description, abbreviation, and relationship counts.
-    """,
-    responses={
-        200: {"description": "Term found", "model": EntityResponse},
-        404: {"description": "Term not found"}
-    }
-)
-async def get_term(
-    term_id: str = Path(
-        ...,
-        description="Term canonical ID (URL-encoded if contains special characters)"
-    ),
-    glossary_service: GlossaryService = Depends(get_glossary_service)
-) -> EntityResponse:
-    """Get term by ID."""
-    decoded_id = unquote(term_id)
-    return await glossary_service.get_term(decoded_id)
-
-
-@router.get(
-    "/terms/{term_id}/synonyms",
+    "/terms/{term_id:path}/synonyms",
     response_model=PaginatedEntitiesResponse,
     summary="Get term synonyms",
     description="""
@@ -222,7 +199,7 @@ async def get_term_synonyms(
 
 
 @router.get(
-    "/terms/{term_id}/related",
+    "/terms/{term_id:path}/related",
     response_model=PaginatedEntitiesResponse,
     summary="Get related terms",
     description="""
@@ -249,7 +226,7 @@ async def get_related_terms(
 
 
 @router.get(
-    "/terms/{term_id}/definitions",
+    "/terms/{term_id:path}/definitions",
     response_model=List[RelationshipResponse],
     summary="Get term definitions",
     description="""
@@ -272,39 +249,39 @@ async def get_term_definitions(
     return await glossary_service.get_term_definitions(decoded_id)
 
 
+@router.get(
+    "/terms/{term_id:path}",
+    response_model=EntityResponse,
+    summary="Get term by ID",
+    description="""
+    Retrieve a single business term by its canonical ID.
+
+    Returns the term entity with its properties including
+    description, abbreviation, and relationship counts.
+    """,
+    responses={
+        200: {"description": "Term found", "model": EntityResponse},
+        404: {"description": "Term not found"}
+    }
+)
+async def get_term(
+    term_id: str = Path(
+        ...,
+        description="Term canonical ID (URL-encoded if contains special characters)"
+    ),
+    glossary_service: GlossaryService = Depends(get_glossary_service)
+) -> EntityResponse:
+    """Get term by ID."""
+    decoded_id = unquote(term_id)
+    return await glossary_service.get_term(decoded_id)
+
+
 # =============================================================================
 # Category Endpoints
 # =============================================================================
 
 @router.get(
-    "/categories/{category_id}",
-    response_model=EntityResponse,
-    summary="Get category by ID",
-    description="""
-    Retrieve a single glossary category by its canonical ID.
-
-    Returns the category entity with its properties including
-    nesting level and parent category information.
-    """,
-    responses={
-        200: {"description": "Category found", "model": EntityResponse},
-        404: {"description": "Category not found"}
-    }
-)
-async def get_category(
-    category_id: str = Path(
-        ...,
-        description="Category canonical ID (URL-encoded if contains special characters)"
-    ),
-    glossary_service: GlossaryService = Depends(get_glossary_service)
-) -> EntityResponse:
-    """Get category by ID."""
-    decoded_id = unquote(category_id)
-    return await glossary_service.get_category(decoded_id)
-
-
-@router.get(
-    "/categories/{category_id}/terms",
+    "/categories/{category_id:path}/terms",
     response_model=PaginatedEntitiesResponse,
     summary="List terms in category",
     description="""
@@ -334,6 +311,33 @@ async def list_category_terms(
     )
 
 
+@router.get(
+    "/categories/{category_id:path}",
+    response_model=EntityResponse,
+    summary="Get category by ID",
+    description="""
+    Retrieve a single glossary category by its canonical ID.
+
+    Returns the category entity with its properties including
+    nesting level and parent category information.
+    """,
+    responses={
+        200: {"description": "Category found", "model": EntityResponse},
+        404: {"description": "Category not found"}
+    }
+)
+async def get_category(
+    category_id: str = Path(
+        ...,
+        description="Category canonical ID (URL-encoded if contains special characters)"
+    ),
+    glossary_service: GlossaryService = Depends(get_glossary_service)
+) -> EntityResponse:
+    """Get category by ID."""
+    decoded_id = unquote(category_id)
+    return await glossary_service.get_category(decoded_id)
+
+
 # =============================================================================
 # Search Endpoints
 # =============================================================================
@@ -345,7 +349,7 @@ async def list_category_terms(
     description="""
     Search across all glossary entities (glossaries, categories, terms).
 
-    Searches in name, description, and abbreviation fields.
+    Searches in name, display_name, description, and abbreviation fields.
     Results are ranked by relevance.
     """,
     response_description="Search results"

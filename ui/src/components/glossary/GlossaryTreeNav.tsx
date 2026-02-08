@@ -3,6 +3,11 @@ import { ChevronDown, ChevronRight, BookOpen, Search } from 'lucide-react';
 import { getGlossaries, getGlossaryTerms, searchGlossary } from '../../api/glossary.ts';
 import type { Entity } from '../../api/types.ts';
 
+/** Prefer display_name from properties over the raw resource name. */
+function displayName(entity: Entity): string {
+  return String(entity.properties?.display_name || entity.name || entity.canonical_id);
+}
+
 interface GlossaryTreeNavProps {
   onTermSelect: (termId: string) => void;
   selectedTermId?: string;
@@ -110,7 +115,7 @@ export default function GlossaryTreeNav({ onTermSelect, selectedTermId }: Glossa
                     : 'text-[var(--text-secondary)]'
                 }`}
               >
-                {term.name}
+                {displayName(term)}
               </button>
             ))
           )
@@ -123,7 +128,7 @@ export default function GlossaryTreeNav({ onTermSelect, selectedTermId }: Glossa
               >
                 {g.expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                 <BookOpen size={12} className="text-[var(--text-muted)]" />
-                {g.entity.name}
+                {displayName(g.entity)}
                 {g.terms.length > 0 && (
                   <span className="ml-auto text-[var(--text-muted)]">{g.terms.length}</span>
                 )}
@@ -141,7 +146,7 @@ export default function GlossaryTreeNav({ onTermSelect, selectedTermId }: Glossa
                       : 'text-[var(--text-secondary)]'
                   }`}
                 >
-                  {term.name}
+                  {displayName(term)}
                 </button>
               ))}
             </div>

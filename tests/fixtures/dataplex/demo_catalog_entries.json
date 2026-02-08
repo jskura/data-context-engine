@@ -1,0 +1,557 @@
+{
+  "entries": [
+    {
+      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.salesforce.accounts",
+      "entry_type": "bigquery.table",
+      "display_name": "accounts",
+      "description": "Salesforce account records representing companies and organizations in the CRM. Contains firmographic data, account status, and ownership information. Updated via Salesforce sync every 15 minutes.",
+      "fully_qualified_name": "bigquery:raw_data.salesforce.accounts",
+      "bigquery_table_id": "bigquery:raw_data.salesforce.accounts",
+      "aspects": {
+        "bigquery-table-schema": {
+          "columns": [
+            {"column": "account_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Salesforce Account ID (18-char)"},
+            {"column": "account_name", "dataType": "STRING", "mode": "REQUIRED", "description": "Company name"},
+            {"column": "industry", "dataType": "STRING", "mode": "NULLABLE", "description": "Industry classification"},
+            {"column": "annual_revenue", "dataType": "NUMERIC", "mode": "NULLABLE", "description": "Self-reported annual revenue"},
+            {"column": "employee_count", "dataType": "INT64", "mode": "NULLABLE", "description": "Number of employees"},
+            {"column": "owner_id", "dataType": "STRING", "mode": "NULLABLE", "description": "Salesforce User ID of account owner"},
+            {"column": "created_date", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Account creation date in Salesforce"},
+            {"column": "last_modified_date", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Last modification timestamp"}
+          ]
+        },
+        "data-quality": {
+          "completeness_score": 0.92,
+          "accuracy_score": 0.88,
+          "consistency_score": 0.95,
+          "timeliness_score": 0.97,
+          "overall_score": 0.93,
+          "total_rows": 45000,
+          "last_assessed": "2026-02-07T08:00:00Z"
+        },
+        "custom-metadata": {
+          "owner": "sales-ops@example.com",
+          "department": "Sales",
+          "classification": "CONFIDENTIAL",
+          "retention_days": 730,
+          "data_steward": "John Smith"
+        }
+      }
+    },
+    {
+      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.salesforce.contacts",
+      "entry_type": "bigquery.table",
+      "display_name": "contacts",
+      "description": "Individual contact records from Salesforce CRM. Contains names, email addresses, phone numbers, and account associations. PII-sensitive data.",
+      "fully_qualified_name": "bigquery:raw_data.salesforce.contacts",
+      "bigquery_table_id": "bigquery:raw_data.salesforce.contacts",
+      "aspects": {
+        "bigquery-table-schema": {
+          "columns": [
+            {"column": "contact_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Salesforce Contact ID"},
+            {"column": "account_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Parent Account ID"},
+            {"column": "first_name", "dataType": "STRING", "mode": "NULLABLE", "description": "Contact first name"},
+            {"column": "last_name", "dataType": "STRING", "mode": "REQUIRED", "description": "Contact last name"},
+            {"column": "email", "dataType": "STRING", "mode": "NULLABLE", "description": "Contact email address"},
+            {"column": "title", "dataType": "STRING", "mode": "NULLABLE", "description": "Job title"},
+            {"column": "created_date", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Record creation date"}
+          ]
+        },
+        "data-quality": {
+          "completeness_score": 0.85,
+          "accuracy_score": 0.82,
+          "consistency_score": 0.90,
+          "timeliness_score": 0.95,
+          "overall_score": 0.88,
+          "total_rows": 120000,
+          "last_assessed": "2026-02-07T08:00:00Z"
+        },
+        "custom-metadata": {
+          "owner": "sales-ops@example.com",
+          "department": "Sales",
+          "classification": "CONFIDENTIAL",
+          "retention_days": 730,
+          "data_steward": "John Smith"
+        }
+      }
+    },
+    {
+      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.salesforce.opportunities",
+      "entry_type": "bigquery.table",
+      "display_name": "opportunities",
+      "description": "Sales pipeline opportunities from Salesforce. Tracks deal stages, amounts, close dates, and win/loss outcomes. Core data source for revenue forecasting.",
+      "fully_qualified_name": "bigquery:raw_data.salesforce.opportunities",
+      "bigquery_table_id": "bigquery:raw_data.salesforce.opportunities",
+      "aspects": {
+        "bigquery-table-schema": {
+          "columns": [
+            {"column": "opportunity_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Salesforce Opportunity ID"},
+            {"column": "account_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Parent Account ID"},
+            {"column": "opportunity_name", "dataType": "STRING", "mode": "REQUIRED", "description": "Opportunity name/title"},
+            {"column": "stage_name", "dataType": "STRING", "mode": "REQUIRED", "description": "Current pipeline stage"},
+            {"column": "amount", "dataType": "NUMERIC", "mode": "NULLABLE", "description": "Deal amount in USD"},
+            {"column": "close_date", "dataType": "DATE", "mode": "NULLABLE", "description": "Expected or actual close date"},
+            {"column": "is_won", "dataType": "BOOL", "mode": "NULLABLE", "description": "Whether the deal was won"}
+          ]
+        },
+        "data-quality": {
+          "completeness_score": 0.94,
+          "accuracy_score": 0.91,
+          "consistency_score": 0.93,
+          "timeliness_score": 0.98,
+          "overall_score": 0.94,
+          "total_rows": 85000,
+          "last_assessed": "2026-02-07T08:00:00Z"
+        },
+        "custom-metadata": {
+          "owner": "sales-ops@example.com",
+          "department": "Sales",
+          "classification": "CONFIDENTIAL",
+          "retention_days": 1095,
+          "data_steward": "Jane Doe"
+        }
+      }
+    },
+    {
+      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.salesforce.activities",
+      "entry_type": "bigquery.table",
+      "display_name": "activities",
+      "description": "Salesforce activity records (tasks, events, calls, emails). Tracks all customer interactions logged by the sales team.",
+      "fully_qualified_name": "bigquery:raw_data.salesforce.activities",
+      "bigquery_table_id": "bigquery:raw_data.salesforce.activities",
+      "aspects": {
+        "bigquery-table-schema": {
+          "columns": [
+            {"column": "activity_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Activity ID"},
+            {"column": "account_id", "dataType": "STRING", "mode": "NULLABLE", "description": "Related Account ID"},
+            {"column": "contact_id", "dataType": "STRING", "mode": "NULLABLE", "description": "Related Contact ID"},
+            {"column": "activity_type", "dataType": "STRING", "mode": "REQUIRED", "description": "Type: Task, Event, Call, Email"},
+            {"column": "subject", "dataType": "STRING", "mode": "NULLABLE", "description": "Activity subject line"},
+            {"column": "activity_date", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "When the activity occurred"}
+          ]
+        },
+        "data-quality": {
+          "completeness_score": 0.78,
+          "accuracy_score": 0.85,
+          "consistency_score": 0.82,
+          "timeliness_score": 0.96,
+          "overall_score": 0.85,
+          "total_rows": 500000,
+          "last_assessed": "2026-02-07T08:00:00Z"
+        },
+        "custom-metadata": {
+          "owner": "sales-ops@example.com",
+          "department": "Sales",
+          "classification": "INTERNAL",
+          "retention_days": 365,
+          "data_steward": "John Smith"
+        }
+      }
+    },
+    {
+      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.stripe.customers",
+      "entry_type": "bigquery.table",
+      "display_name": "customers",
+      "description": "Stripe customer objects synced via Fivetran. Contains billing details, subscription status, and payment method metadata. Primary source for customer lifecycle analysis.",
+      "fully_qualified_name": "bigquery:raw_data.stripe.customers",
+      "bigquery_table_id": "bigquery:raw_data.stripe.customers",
+      "aspects": {
+        "bigquery-table-schema": {
+          "columns": [
+            {"column": "customer_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Stripe Customer ID (cus_xxx)"},
+            {"column": "email", "dataType": "STRING", "mode": "NULLABLE", "description": "Customer email"},
+            {"column": "name", "dataType": "STRING", "mode": "NULLABLE", "description": "Customer display name"},
+            {"column": "created", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Customer creation timestamp"},
+            {"column": "currency", "dataType": "STRING", "mode": "NULLABLE", "description": "Default currency (ISO 4217)"},
+            {"column": "delinquent", "dataType": "BOOL", "mode": "NULLABLE", "description": "Whether customer has unpaid invoices"},
+            {"column": "metadata", "dataType": "JSON", "mode": "NULLABLE", "description": "Custom metadata key-value pairs"}
+          ]
+        },
+        "data-quality": {
+          "completeness_score": 0.96,
+          "accuracy_score": 0.98,
+          "consistency_score": 0.97,
+          "timeliness_score": 0.99,
+          "overall_score": 0.98,
+          "total_rows": 52000,
+          "last_assessed": "2026-02-07T08:00:00Z"
+        },
+        "custom-metadata": {
+          "owner": "billing@example.com",
+          "department": "Finance",
+          "classification": "CONFIDENTIAL",
+          "retention_days": 2555,
+          "data_steward": "Alice Johnson"
+        }
+      }
+    },
+    {
+      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.stripe.subscriptions",
+      "entry_type": "bigquery.table",
+      "display_name": "subscriptions",
+      "description": "Stripe subscription objects. Tracks plan details, billing cycles, trial periods, and cancellation data. Core source for MRR/ARR calculations and churn analysis.",
+      "fully_qualified_name": "bigquery:raw_data.stripe.subscriptions",
+      "bigquery_table_id": "bigquery:raw_data.stripe.subscriptions",
+      "aspects": {
+        "bigquery-table-schema": {
+          "columns": [
+            {"column": "subscription_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Stripe Subscription ID (sub_xxx)"},
+            {"column": "customer_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Stripe Customer ID"},
+            {"column": "plan_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Plan/Price ID"},
+            {"column": "status", "dataType": "STRING", "mode": "REQUIRED", "description": "Status: active, past_due, canceled, trialing"},
+            {"column": "current_period_start", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Current billing period start"},
+            {"column": "current_period_end", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Current billing period end"},
+            {"column": "canceled_at", "dataType": "TIMESTAMP", "mode": "NULLABLE", "description": "Cancellation timestamp"},
+            {"column": "created", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Subscription creation timestamp"}
+          ]
+        },
+        "data-quality": {
+          "completeness_score": 0.99,
+          "accuracy_score": 0.99,
+          "consistency_score": 0.98,
+          "timeliness_score": 0.99,
+          "overall_score": 0.99,
+          "total_rows": 68000,
+          "last_assessed": "2026-02-07T08:00:00Z"
+        },
+        "custom-metadata": {
+          "owner": "billing@example.com",
+          "department": "Finance",
+          "classification": "CONFIDENTIAL",
+          "retention_days": 2555,
+          "data_steward": "Alice Johnson"
+        }
+      }
+    },
+    {
+      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.stripe.invoices",
+      "entry_type": "bigquery.table",
+      "display_name": "invoices",
+      "description": "Stripe invoice records. Contains line items, discounts, tax amounts, and payment status. Used for ARPU calculations and revenue reconciliation.",
+      "fully_qualified_name": "bigquery:raw_data.stripe.invoices",
+      "bigquery_table_id": "bigquery:raw_data.stripe.invoices",
+      "aspects": {
+        "bigquery-table-schema": {
+          "columns": [
+            {"column": "invoice_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Stripe Invoice ID (in_xxx)"},
+            {"column": "customer_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Stripe Customer ID"},
+            {"column": "subscription_id", "dataType": "STRING", "mode": "NULLABLE", "description": "Associated Subscription ID"},
+            {"column": "amount_due", "dataType": "INT64", "mode": "REQUIRED", "description": "Amount due in cents"},
+            {"column": "amount_paid", "dataType": "INT64", "mode": "REQUIRED", "description": "Amount paid in cents"},
+            {"column": "currency", "dataType": "STRING", "mode": "REQUIRED", "description": "Currency (ISO 4217)"},
+            {"column": "status", "dataType": "STRING", "mode": "REQUIRED", "description": "Status: draft, open, paid, void, uncollectible"},
+            {"column": "created", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Invoice creation timestamp"}
+          ]
+        },
+        "data-quality": {
+          "completeness_score": 0.98,
+          "accuracy_score": 0.99,
+          "consistency_score": 0.97,
+          "timeliness_score": 0.99,
+          "overall_score": 0.98,
+          "total_rows": 230000,
+          "last_assessed": "2026-02-07T08:00:00Z"
+        },
+        "custom-metadata": {
+          "owner": "billing@example.com",
+          "department": "Finance",
+          "classification": "CONFIDENTIAL",
+          "retention_days": 2555,
+          "data_steward": "Alice Johnson"
+        }
+      }
+    },
+    {
+      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.stripe.charges",
+      "entry_type": "bigquery.table",
+      "display_name": "charges",
+      "description": "Stripe charge records representing individual payment transactions. Includes payment method, amount, fees, and outcome details. Primary source for revenue accounting.",
+      "fully_qualified_name": "bigquery:raw_data.stripe.charges",
+      "bigquery_table_id": "bigquery:raw_data.stripe.charges",
+      "aspects": {
+        "bigquery-table-schema": {
+          "columns": [
+            {"column": "charge_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Stripe Charge ID (ch_xxx)"},
+            {"column": "customer_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Stripe Customer ID"},
+            {"column": "amount", "dataType": "INT64", "mode": "REQUIRED", "description": "Charge amount in cents"},
+            {"column": "currency", "dataType": "STRING", "mode": "REQUIRED", "description": "Currency (ISO 4217)"},
+            {"column": "status", "dataType": "STRING", "mode": "REQUIRED", "description": "Status: succeeded, pending, failed"},
+            {"column": "created", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Charge creation timestamp"},
+            {"column": "paid", "dataType": "BOOL", "mode": "REQUIRED", "description": "Whether the charge was paid"}
+          ]
+        },
+        "data-quality": {
+          "completeness_score": 0.99,
+          "accuracy_score": 0.99,
+          "consistency_score": 0.99,
+          "timeliness_score": 1.0,
+          "overall_score": 0.99,
+          "total_rows": 310000,
+          "last_assessed": "2026-02-07T08:00:00Z"
+        },
+        "custom-metadata": {
+          "owner": "billing@example.com",
+          "department": "Finance",
+          "classification": "CONFIDENTIAL",
+          "retention_days": 2555,
+          "data_steward": "Alice Johnson"
+        }
+      }
+    },
+    {
+      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.segment.identifies",
+      "entry_type": "bigquery.table",
+      "display_name": "identifies",
+      "description": "Segment identify calls linking anonymous visitors to known users. Contains user traits like email, name, and plan. Used for user identity resolution.",
+      "fully_qualified_name": "bigquery:raw_data.segment.identifies",
+      "bigquery_table_id": "bigquery:raw_data.segment.identifies",
+      "aspects": {
+        "bigquery-table-schema": {
+          "columns": [
+            {"column": "id", "dataType": "STRING", "mode": "REQUIRED", "description": "Event ID"},
+            {"column": "user_id", "dataType": "STRING", "mode": "NULLABLE", "description": "Known user ID"},
+            {"column": "anonymous_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Anonymous visitor ID"},
+            {"column": "email", "dataType": "STRING", "mode": "NULLABLE", "description": "User email trait"},
+            {"column": "name", "dataType": "STRING", "mode": "NULLABLE", "description": "User name trait"},
+            {"column": "received_at", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "When Segment received the event"}
+          ]
+        },
+        "data-quality": {
+          "completeness_score": 0.82,
+          "accuracy_score": 0.90,
+          "consistency_score": 0.85,
+          "timeliness_score": 0.98,
+          "overall_score": 0.89,
+          "total_rows": 180000,
+          "last_assessed": "2026-02-07T08:00:00Z"
+        },
+        "custom-metadata": {
+          "owner": "data-eng@example.com",
+          "department": "Engineering",
+          "classification": "CONFIDENTIAL",
+          "retention_days": 365,
+          "data_steward": "Bob Chen"
+        }
+      }
+    },
+    {
+      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.segment.tracks",
+      "entry_type": "bigquery.table",
+      "display_name": "tracks",
+      "description": "Segment track calls capturing user actions and events. High-volume event stream used for product analytics, DAU/MAU calculations, and feature adoption tracking.",
+      "fully_qualified_name": "bigquery:raw_data.segment.tracks",
+      "bigquery_table_id": "bigquery:raw_data.segment.tracks",
+      "aspects": {
+        "bigquery-table-schema": {
+          "columns": [
+            {"column": "id", "dataType": "STRING", "mode": "REQUIRED", "description": "Event ID"},
+            {"column": "user_id", "dataType": "STRING", "mode": "NULLABLE", "description": "Known user ID"},
+            {"column": "anonymous_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Anonymous visitor ID"},
+            {"column": "event", "dataType": "STRING", "mode": "REQUIRED", "description": "Event name (e.g., 'Button Clicked')"},
+            {"column": "properties", "dataType": "JSON", "mode": "NULLABLE", "description": "Event properties JSON"},
+            {"column": "received_at", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "When Segment received the event"}
+          ]
+        },
+        "data-quality": {
+          "completeness_score": 0.88,
+          "accuracy_score": 0.92,
+          "consistency_score": 0.86,
+          "timeliness_score": 0.99,
+          "overall_score": 0.91,
+          "total_rows": 12000000,
+          "last_assessed": "2026-02-07T08:00:00Z"
+        },
+        "custom-metadata": {
+          "owner": "data-eng@example.com",
+          "department": "Product",
+          "classification": "INTERNAL",
+          "retention_days": 365,
+          "data_steward": "Bob Chen"
+        }
+      }
+    },
+    {
+      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.segment.pages",
+      "entry_type": "bigquery.table",
+      "display_name": "pages",
+      "description": "Segment page view events capturing URL, referrer, and session context. Used for session duration calculations and page flow analysis.",
+      "fully_qualified_name": "bigquery:raw_data.segment.pages",
+      "bigquery_table_id": "bigquery:raw_data.segment.pages",
+      "aspects": {
+        "bigquery-table-schema": {
+          "columns": [
+            {"column": "id", "dataType": "STRING", "mode": "REQUIRED", "description": "Event ID"},
+            {"column": "user_id", "dataType": "STRING", "mode": "NULLABLE", "description": "Known user ID"},
+            {"column": "anonymous_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Anonymous visitor ID"},
+            {"column": "url", "dataType": "STRING", "mode": "REQUIRED", "description": "Page URL"},
+            {"column": "path", "dataType": "STRING", "mode": "NULLABLE", "description": "URL path component"},
+            {"column": "referrer", "dataType": "STRING", "mode": "NULLABLE", "description": "Referring URL"},
+            {"column": "received_at", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "When Segment received the event"}
+          ]
+        },
+        "data-quality": {
+          "completeness_score": 0.90,
+          "accuracy_score": 0.95,
+          "consistency_score": 0.88,
+          "timeliness_score": 0.99,
+          "overall_score": 0.93,
+          "total_rows": 8500000,
+          "last_assessed": "2026-02-07T08:00:00Z"
+        },
+        "custom-metadata": {
+          "owner": "data-eng@example.com",
+          "department": "Product",
+          "classification": "INTERNAL",
+          "retention_days": 365,
+          "data_steward": "Bob Chen"
+        }
+      }
+    },
+    {
+      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.segment.users",
+      "entry_type": "bigquery.table",
+      "display_name": "users",
+      "description": "Segment user profiles aggregating traits from identify calls. Contains the latest known state of each user's properties.",
+      "fully_qualified_name": "bigquery:raw_data.segment.users",
+      "bigquery_table_id": "bigquery:raw_data.segment.users",
+      "aspects": {
+        "bigquery-table-schema": {
+          "columns": [
+            {"column": "user_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Known user ID"},
+            {"column": "email", "dataType": "STRING", "mode": "NULLABLE", "description": "User email"},
+            {"column": "name", "dataType": "STRING", "mode": "NULLABLE", "description": "User display name"},
+            {"column": "plan", "dataType": "STRING", "mode": "NULLABLE", "description": "Current subscription plan"},
+            {"column": "created_at", "dataType": "TIMESTAMP", "mode": "NULLABLE", "description": "User creation timestamp"}
+          ]
+        },
+        "data-quality": {
+          "completeness_score": 0.80,
+          "accuracy_score": 0.88,
+          "consistency_score": 0.83,
+          "timeliness_score": 0.95,
+          "overall_score": 0.87,
+          "total_rows": 55000,
+          "last_assessed": "2026-02-07T08:00:00Z"
+        },
+        "custom-metadata": {
+          "owner": "data-eng@example.com",
+          "department": "Product",
+          "classification": "CONFIDENTIAL",
+          "retention_days": 365,
+          "data_steward": "Bob Chen"
+        }
+      }
+    },
+    {
+      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.zendesk.tickets",
+      "entry_type": "bigquery.table",
+      "display_name": "tickets",
+      "description": "Zendesk support tickets. Contains ticket subject, description, priority, status, assignee, and timestamps. Primary source for support metrics (FRT, resolution rate).",
+      "fully_qualified_name": "bigquery:raw_data.zendesk.tickets",
+      "bigquery_table_id": "bigquery:raw_data.zendesk.tickets",
+      "aspects": {
+        "bigquery-table-schema": {
+          "columns": [
+            {"column": "ticket_id", "dataType": "INT64", "mode": "REQUIRED", "description": "Zendesk Ticket ID"},
+            {"column": "requester_id", "dataType": "INT64", "mode": "REQUIRED", "description": "Requester user ID"},
+            {"column": "assignee_id", "dataType": "INT64", "mode": "NULLABLE", "description": "Assigned agent ID"},
+            {"column": "subject", "dataType": "STRING", "mode": "NULLABLE", "description": "Ticket subject"},
+            {"column": "priority", "dataType": "STRING", "mode": "NULLABLE", "description": "Priority: low, normal, high, urgent"},
+            {"column": "status", "dataType": "STRING", "mode": "REQUIRED", "description": "Status: new, open, pending, hold, solved, closed"},
+            {"column": "created_at", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Ticket creation timestamp"},
+            {"column": "updated_at", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Last update timestamp"}
+          ]
+        },
+        "data-quality": {
+          "completeness_score": 0.95,
+          "accuracy_score": 0.93,
+          "consistency_score": 0.91,
+          "timeliness_score": 0.99,
+          "overall_score": 0.95,
+          "total_rows": 175000,
+          "last_assessed": "2026-02-07T08:00:00Z"
+        },
+        "custom-metadata": {
+          "owner": "support-ops@example.com",
+          "department": "Support",
+          "classification": "INTERNAL",
+          "retention_days": 730,
+          "data_steward": "Carol Martinez"
+        }
+      }
+    },
+    {
+      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.zendesk.users",
+      "entry_type": "bigquery.table",
+      "display_name": "users",
+      "description": "Zendesk user profiles for both end-users and agents. Contains name, email, role, and organization associations.",
+      "fully_qualified_name": "bigquery:raw_data.zendesk.users",
+      "bigquery_table_id": "bigquery:raw_data.zendesk.users",
+      "aspects": {
+        "bigquery-table-schema": {
+          "columns": [
+            {"column": "user_id", "dataType": "INT64", "mode": "REQUIRED", "description": "Zendesk User ID"},
+            {"column": "name", "dataType": "STRING", "mode": "REQUIRED", "description": "User display name"},
+            {"column": "email", "dataType": "STRING", "mode": "NULLABLE", "description": "User email address"},
+            {"column": "role", "dataType": "STRING", "mode": "REQUIRED", "description": "Role: end-user, agent, admin"},
+            {"column": "organization_id", "dataType": "INT64", "mode": "NULLABLE", "description": "Organization ID"},
+            {"column": "created_at", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "User creation timestamp"}
+          ]
+        },
+        "data-quality": {
+          "completeness_score": 0.91,
+          "accuracy_score": 0.94,
+          "consistency_score": 0.92,
+          "timeliness_score": 0.97,
+          "overall_score": 0.94,
+          "total_rows": 62000,
+          "last_assessed": "2026-02-07T08:00:00Z"
+        },
+        "custom-metadata": {
+          "owner": "support-ops@example.com",
+          "department": "Support",
+          "classification": "CONFIDENTIAL",
+          "retention_days": 730,
+          "data_steward": "Carol Martinez"
+        }
+      }
+    },
+    {
+      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.zendesk.satisfaction_ratings",
+      "entry_type": "bigquery.table",
+      "display_name": "satisfaction_ratings",
+      "description": "Zendesk CSAT survey responses. Captures satisfaction rating (good/bad), optional comment, and link to originating ticket. Source for CSAT and NPS-proxy calculations.",
+      "fully_qualified_name": "bigquery:raw_data.zendesk.satisfaction_ratings",
+      "bigquery_table_id": "bigquery:raw_data.zendesk.satisfaction_ratings",
+      "aspects": {
+        "bigquery-table-schema": {
+          "columns": [
+            {"column": "id", "dataType": "INT64", "mode": "REQUIRED", "description": "Rating ID"},
+            {"column": "ticket_id", "dataType": "INT64", "mode": "REQUIRED", "description": "Associated Ticket ID"},
+            {"column": "requester_id", "dataType": "INT64", "mode": "REQUIRED", "description": "Customer who rated"},
+            {"column": "assignee_id", "dataType": "INT64", "mode": "REQUIRED", "description": "Agent who was rated"},
+            {"column": "score", "dataType": "STRING", "mode": "REQUIRED", "description": "Rating: good, bad"},
+            {"column": "comment", "dataType": "STRING", "mode": "NULLABLE", "description": "Optional customer comment"},
+            {"column": "created_at", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Rating submission timestamp"}
+          ]
+        },
+        "data-quality": {
+          "completeness_score": 0.88,
+          "accuracy_score": 0.97,
+          "consistency_score": 0.95,
+          "timeliness_score": 0.98,
+          "overall_score": 0.95,
+          "total_rows": 42000,
+          "last_assessed": "2026-02-07T08:00:00Z"
+        },
+        "custom-metadata": {
+          "owner": "support-ops@example.com",
+          "department": "Support",
+          "classification": "INTERNAL",
+          "retention_days": 730,
+          "data_steward": "Carol Martinez"
+        }
+      }
+    }
+  ]
+}

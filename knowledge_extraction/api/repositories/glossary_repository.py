@@ -92,8 +92,8 @@ class GlossaryRepository:
         data_query = f"""
             MATCH (n:Entity)
             WHERE {where_clause}
-            OPTIONAL MATCH (n)-[:CONTAINS]->(cat:Entity {{entity_type: 'glossary_category'}})
-            OPTIONAL MATCH (n)-[:CONTAINS*1..3]->(term:Entity {{entity_type: 'glossary_term'}})
+            OPTIONAL MATCH (n)-[:`RelationshipType.CONTAINS`]->(cat:Entity {{entity_type: 'glossary_category'}})
+            OPTIONAL MATCH (n)-[:`RelationshipType.CONTAINS`*1..3]->(term:Entity {{entity_type: 'glossary_term'}})
             WITH n, count(DISTINCT cat) as category_count, count(DISTINCT term) as term_count
             RETURN n, category_count, term_count
             ORDER BY n.name ASC
@@ -131,9 +131,9 @@ class GlossaryRepository:
             Glossary entity if found, None otherwise
         """
         query = """
-            MATCH (n:Entity {canonical_id: $glossary_id, entity_type: 'glossary'})
-            OPTIONAL MATCH (n)-[:CONTAINS]->(cat:Entity {entity_type: 'glossary_category'})
-            OPTIONAL MATCH (n)-[:CONTAINS*1..3]->(term:Entity {entity_type: 'glossary_term'})
+            MATCH (n:Entity {id: $glossary_id, entity_type: 'glossary'})
+            OPTIONAL MATCH (n)-[:`RelationshipType.CONTAINS`]->(cat:Entity {entity_type: 'glossary_category'})
+            OPTIONAL MATCH (n)-[:`RelationshipType.CONTAINS`*1..3]->(term:Entity {entity_type: 'glossary_term'})
             WITH n, count(DISTINCT cat) as category_count, count(DISTINCT term) as term_count
             RETURN n, category_count, term_count
         """
@@ -183,9 +183,9 @@ class GlossaryRepository:
         """
         # Pattern for nested or direct categories
         if include_nested:
-            pattern = "(g)-[:CONTAINS*1..3]->(cat:Entity {entity_type: 'glossary_category'})"
+            pattern = "(g)-[:`RelationshipType.CONTAINS`*1..3]->(cat:Entity {entity_type: 'glossary_category'})"
         else:
-            pattern = "(g)-[:CONTAINS]->(cat:Entity {entity_type: 'glossary_category'})"
+            pattern = "(g)-[:`RelationshipType.CONTAINS`]->(cat:Entity {entity_type: 'glossary_category'})"
 
         params: Dict[str, Any] = {
             "glossary_id": glossary_id,
@@ -195,20 +195,20 @@ class GlossaryRepository:
 
         # Count query
         count_query = f"""
-            MATCH (g:Entity {{canonical_id: $glossary_id, entity_type: 'glossary'}})
+            MATCH (g:Entity {{id: $glossary_id, entity_type: 'glossary'}})
             MATCH {pattern}
             RETURN count(cat) as total
         """
 
         # Data query with parent info and term count
         data_query = f"""
-            MATCH (g:Entity {{canonical_id: $glossary_id, entity_type: 'glossary'}})
+            MATCH (g:Entity {{id: $glossary_id, entity_type: 'glossary'}})
             MATCH {pattern}
-            OPTIONAL MATCH (parent:Entity)-[:CONTAINS]->(cat)
+            OPTIONAL MATCH (parent:Entity)-[:`RelationshipType.CONTAINS`]->(cat)
             WHERE parent.entity_type IN ['glossary', 'glossary_category']
-            OPTIONAL MATCH (cat)-[:CONTAINS*0..2]->(term:Entity {{entity_type: 'glossary_term'}})
+            OPTIONAL MATCH (cat)-[:`RelationshipType.CONTAINS`*0..2]->(term:Entity {{entity_type: 'glossary_term'}})
             WITH cat, parent, count(DISTINCT term) as term_count
-            RETURN cat, parent.canonical_id as parent_id, parent.name as parent_name, term_count
+            RETURN cat, parent.id as parent_id, parent.name as parent_name, term_count
             ORDER BY cat.name ASC
             SKIP $offset
             LIMIT $limit
@@ -244,12 +244,12 @@ class GlossaryRepository:
             Category entity if found, None otherwise
         """
         query = """
-            MATCH (cat:Entity {canonical_id: $category_id, entity_type: 'glossary_category'})
-            OPTIONAL MATCH (parent:Entity)-[:CONTAINS]->(cat)
+            MATCH (cat:Entity {id: $category_id, entity_type: 'glossary_category'})
+            OPTIONAL MATCH (parent:Entity)-[:`RelationshipType.CONTAINS`]->(cat)
             WHERE parent.entity_type IN ['glossary', 'glossary_category']
-            OPTIONAL MATCH (cat)-[:CONTAINS*0..2]->(term:Entity {entity_type: 'glossary_term'})
+            OPTIONAL MATCH (cat)-[:`RelationshipType.CONTAINS`*0..2]->(term:Entity {entity_type: 'glossary_term'})
             WITH cat, parent, count(DISTINCT term) as term_count
-            RETURN cat, parent.canonical_id as parent_id, parent.name as parent_name, term_count
+            RETURN cat, parent.id as parent_id, parent.name as parent_name, term_count
         """
 
         params = {"category_id": category_id}
@@ -295,21 +295,21 @@ class GlossaryRepository:
         # Pattern for terms - direct or through subcategories
         if include_subcategories:
             pattern = """
-                MATCH (cat:Entity {canonical_id: $category_id, entity_type: 'glossary_category'})
-                MATCH (cat)-[:CONTAINS*0..2]->(container)
+                MATCH (cat:Entity {id: $category_id, entity_type: 'glossary_category'})
+                MATCH (cat)-[:`RelationshipType.CONTAINS`*0..2]->(container)
                 WHERE container.entity_type IN ['glossary_category', 'glossary_term']
                 WITH DISTINCT container
                 WHERE container.entity_type = 'glossary_term' OR EXISTS {
-                    MATCH (container)-[:CONTAINS]->(t:Entity {entity_type: 'glossary_term'})
+                    MATCH (container)-[:`RelationshipType.CONTAINS`]->(t:Entity {entity_type: 'glossary_term'})
                 }
-                OPTIONAL MATCH (container)-[:CONTAINS]->(term:Entity {entity_type: 'glossary_term'})
+                OPTIONAL MATCH (container)-[:`RelationshipType.CONTAINS`]->(term:Entity {entity_type: 'glossary_term'})
                 WITH CASE WHEN container.entity_type = 'glossary_term' THEN container ELSE term END as term
                 WHERE term IS NOT NULL
             """
         else:
             pattern = """
-                MATCH (cat:Entity {canonical_id: $category_id, entity_type: 'glossary_category'})
-                MATCH (term:Entity {entity_type: 'glossary_term'})-[:CATEGORIZED_IN]->(cat)
+                MATCH (cat:Entity {id: $category_id, entity_type: 'glossary_category'})
+                MATCH (term:Entity {entity_type: 'glossary_term'})-[:`RelationshipType.CATEGORIZED_IN`]->(cat)
             """
 
         params: Dict[str, Any] = {
@@ -378,15 +378,15 @@ class GlossaryRepository:
         # Build query based on whether we filter by category
         if category_id:
             base_pattern = """
-                MATCH (g:Entity {canonical_id: $glossary_id, entity_type: 'glossary'})
-                MATCH (cat:Entity {canonical_id: $category_id, entity_type: 'glossary_category'})
-                MATCH (term:Entity {entity_type: 'glossary_term'})-[:CATEGORIZED_IN]->(cat)
-                MATCH (g)-[:CONTAINS*1..3]->(term)
+                MATCH (g:Entity {id: $glossary_id, entity_type: 'glossary'})
+                MATCH (cat:Entity {id: $category_id, entity_type: 'glossary_category'})
+                MATCH (term:Entity {entity_type: 'glossary_term'})-[:`RelationshipType.CATEGORIZED_IN`]->(cat)
+                MATCH (g)-[:`RelationshipType.CONTAINS`*1..3]->(term)
             """
         else:
             base_pattern = """
-                MATCH (g:Entity {canonical_id: $glossary_id, entity_type: 'glossary'})
-                MATCH (g)-[:CONTAINS*1..3]->(term:Entity {entity_type: 'glossary_term'})
+                MATCH (g:Entity {id: $glossary_id, entity_type: 'glossary'})
+                MATCH (g)-[:`RelationshipType.CONTAINS`*1..3]->(term:Entity {entity_type: 'glossary_term'})
             """
 
         where_clauses = []
@@ -417,9 +417,9 @@ class GlossaryRepository:
             {base_pattern}
             {where_clause}
             WITH DISTINCT term
-            OPTIONAL MATCH (term)-[:SYNONYM_OF]-(syn:Entity)
-            OPTIONAL MATCH (term)-[:RELATED_TO]-(rel:Entity)
-            OPTIONAL MATCH (term)-[:DEFINES]->(asset:Entity)
+            OPTIONAL MATCH (term)-[:`RelationshipType.SYNONYM_OF`]-(syn:Entity)
+            OPTIONAL MATCH (term)-[:`RelationshipType.RELATED_TO`]-(rel:Entity)
+            OPTIONAL MATCH (term)-[:`RelationshipType.DEFINES`]->(asset:Entity)
             WITH term,
                  count(DISTINCT syn) as synonym_count,
                  count(DISTINCT rel) as related_count,
@@ -460,16 +460,16 @@ class GlossaryRepository:
             Term entity if found, None otherwise
         """
         query = """
-            MATCH (term:Entity {canonical_id: $term_id, entity_type: 'glossary_term'})
-            OPTIONAL MATCH (term)-[:CATEGORIZED_IN]->(cat:Entity)
-            OPTIONAL MATCH (term)-[:SYNONYM_OF]-(syn:Entity)
-            OPTIONAL MATCH (term)-[:RELATED_TO]-(rel:Entity)
-            OPTIONAL MATCH (term)-[:DEFINES]->(asset:Entity)
+            MATCH (term:Entity {id: $term_id, entity_type: 'glossary_term'})
+            OPTIONAL MATCH (term)-[:`RelationshipType.CATEGORIZED_IN`]->(cat:Entity)
+            OPTIONAL MATCH (term)-[:`RelationshipType.SYNONYM_OF`]-(syn:Entity)
+            OPTIONAL MATCH (term)-[:`RelationshipType.RELATED_TO`]-(rel:Entity)
+            OPTIONAL MATCH (term)-[:`RelationshipType.DEFINES`]->(asset:Entity)
             WITH term, cat,
                  count(DISTINCT syn) as synonym_count,
                  count(DISTINCT rel) as related_count,
                  count(DISTINCT asset) as definition_count
-            RETURN term, cat.canonical_id as category_id, cat.name as category_name,
+            RETURN term, cat.id as category_id, cat.name as category_name,
                    synonym_count, related_count, definition_count
         """
 
@@ -522,14 +522,14 @@ class GlossaryRepository:
         }
 
         count_query = """
-            MATCH (term:Entity {canonical_id: $term_id, entity_type: 'glossary_term'})
-            MATCH (term)-[:SYNONYM_OF]-(syn:Entity {entity_type: 'glossary_term'})
+            MATCH (term:Entity {id: $term_id, entity_type: 'glossary_term'})
+            MATCH (term)-[:`RelationshipType.SYNONYM_OF`]-(syn:Entity {entity_type: 'glossary_term'})
             RETURN count(DISTINCT syn) as total
         """
 
         data_query = """
-            MATCH (term:Entity {canonical_id: $term_id, entity_type: 'glossary_term'})
-            MATCH (term)-[:SYNONYM_OF]-(syn:Entity {entity_type: 'glossary_term'})
+            MATCH (term:Entity {id: $term_id, entity_type: 'glossary_term'})
+            MATCH (term)-[:`RelationshipType.SYNONYM_OF`]-(syn:Entity {entity_type: 'glossary_term'})
             RETURN DISTINCT syn
             ORDER BY syn.name ASC
             SKIP $offset
@@ -577,14 +577,14 @@ class GlossaryRepository:
         }
 
         count_query = """
-            MATCH (term:Entity {canonical_id: $term_id, entity_type: 'glossary_term'})
-            MATCH (term)-[:RELATED_TO]-(rel:Entity {entity_type: 'glossary_term'})
+            MATCH (term:Entity {id: $term_id, entity_type: 'glossary_term'})
+            MATCH (term)-[:`RelationshipType.RELATED_TO`]-(rel:Entity {entity_type: 'glossary_term'})
             RETURN count(DISTINCT rel) as total
         """
 
         data_query = """
-            MATCH (term:Entity {canonical_id: $term_id, entity_type: 'glossary_term'})
-            MATCH (term)-[:RELATED_TO]-(rel:Entity {entity_type: 'glossary_term'})
+            MATCH (term:Entity {id: $term_id, entity_type: 'glossary_term'})
+            MATCH (term)-[:`RelationshipType.RELATED_TO`]-(rel:Entity {entity_type: 'glossary_term'})
             RETURN DISTINCT rel
             ORDER BY rel.name ASC
             SKIP $offset
@@ -622,10 +622,10 @@ class GlossaryRepository:
             List of definition relationships
         """
         query = """
-            MATCH (term:Entity {canonical_id: $term_id, entity_type: 'glossary_term'})
-            MATCH (term)-[r:DEFINES]->(asset:Entity)
-            RETURN term.canonical_id as source_id,
-                   asset.canonical_id as target_id,
+            MATCH (term:Entity {id: $term_id, entity_type: 'glossary_term'})
+            MATCH (term)-[r:`RelationshipType.DEFINES`]->(asset:Entity)
+            RETURN term.id as source_id,
+                   asset.id as target_id,
                    type(r) as relationship_type,
                    properties(r) as properties,
                    asset.name as target_name,
@@ -642,6 +642,11 @@ class GlossaryRepository:
         definitions = []
         for record in results:
             props = record.get("properties", {}) or {}
+            # Convert neo4j DateTime values to ISO strings
+            props = {
+                k: (v.isoformat() if hasattr(v, 'isoformat') else v)
+                for k, v in props.items()
+            }
             # Add target info to properties for convenience
             props["target_name"] = record.get("target_name")
             props["target_type"] = record.get("target_type")
@@ -689,21 +694,27 @@ class GlossaryRepository:
         else:
             type_filter = "AND n.entity_type IN ['glossary', 'glossary_category', 'glossary_term']"
 
-        # Search in name, description, and abbreviation fields
-        query = f"""
-            MATCH (n:Entity)
-            WHERE (
-                toLower(n.name) CONTAINS $query
+        # Search in name, display_name, description, and abbreviation fields
+        search_predicate = """(
+                toLower(coalesce(n.display_name, '')) CONTAINS $query
+                OR toLower(n.name) CONTAINS $query
                 OR toLower(coalesce(n.description, '')) CONTAINS $query
                 OR toLower(coalesce(n.abbreviation, '')) CONTAINS $query
-            )
+            )"""
+
+        query = f"""
+            MATCH (n:Entity)
+            WHERE {search_predicate}
             {type_filter}
             WITH n,
                  CASE
-                     WHEN toLower(n.name) = $query THEN 100
-                     WHEN toLower(n.name) STARTS WITH $query THEN 80
-                     WHEN toLower(n.name) CONTAINS $query THEN 60
-                     WHEN toLower(coalesce(n.abbreviation, '')) = $query THEN 50
+                     WHEN toLower(coalesce(n.display_name, '')) = $query THEN 100
+                     WHEN toLower(coalesce(n.display_name, '')) STARTS WITH $query THEN 90
+                     WHEN toLower(n.name) = $query THEN 80
+                     WHEN toLower(coalesce(n.display_name, '')) CONTAINS $query THEN 70
+                     WHEN toLower(n.name) STARTS WITH $query THEN 60
+                     WHEN toLower(n.name) CONTAINS $query THEN 50
+                     WHEN toLower(coalesce(n.abbreviation, '')) = $query THEN 40
                      ELSE 20
                  END as relevance
             RETURN n, relevance
@@ -714,11 +725,7 @@ class GlossaryRepository:
         # Count query (without limit)
         count_query = f"""
             MATCH (n:Entity)
-            WHERE (
-                toLower(n.name) CONTAINS $query
-                OR toLower(coalesce(n.description, '')) CONTAINS $query
-                OR toLower(coalesce(n.abbreviation, '')) CONTAINS $query
-            )
+            WHERE {search_predicate}
             {type_filter}
             RETURN count(n) as total
         """

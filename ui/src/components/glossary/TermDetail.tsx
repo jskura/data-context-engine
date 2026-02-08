@@ -1,8 +1,14 @@
 import { useState, useEffect } from 'react';
-import { getTermDetail, getTermSynonyms, getTermRelated } from '../../api/glossary.ts';
+import { getTermDetail, getTermSynonyms, getTermRelated, getTermDefinitions } from '../../api/glossary.ts';
+import type { DefinitionRelationship } from '../../api/glossary.ts';
 import { useEntityDetail } from '../../hooks/useEntityDetail.ts';
 import TagBadge from '../shared/TagBadge.tsx';
 import type { Entity } from '../../api/types.ts';
+
+/** Prefer display_name from properties over the raw resource name. */
+function displayName(entity: Entity): string {
+  return String(entity.properties?.display_name || entity.name || entity.canonical_id);
+}
 
 interface TermDetailProps {
   termId: string;
@@ -13,6 +19,7 @@ export default function TermDetail({ termId }: TermDetailProps) {
   const [term, setTerm] = useState<Entity | null>(null);
   const [synonyms, setSynonyms] = useState<Entity[]>([]);
   const [related, setRelated] = useState<Entity[]>([]);
+  const [definitions, setDefinitions] = useState<DefinitionRelationship[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -21,10 +28,12 @@ export default function TermDetail({ termId }: TermDetailProps) {
       getTermDetail(termId),
       getTermSynonyms(termId),
       getTermRelated(termId),
-    ]).then(([termR, synR, relR]) => {
+      getTermDefinitions(termId),
+    ]).then(([termR, synR, relR, defR]) => {
       if (termR.status === 'fulfilled') setTerm(termR.value);
       if (synR.status === 'fulfilled') setSynonyms(synR.value.entities);
       if (relR.status === 'fulfilled') setRelated(relR.value.entities);
+      if (defR.status === 'fulfilled') setDefinitions(defR.value);
       setLoading(false);
     });
   }, [termId]);
@@ -47,13 +56,13 @@ export default function TermDetail({ termId }: TermDetailProps) {
 
   const props = term.properties || {};
   const definition = String(props.definition || props.description || '');
+  const overview = String(props.overview || '');
   const sqlExpression = String(props.sql_expression || props.expression || '');
-  const linkedAssets = (props.linked_assets as Entity[]) || [];
 
   return (
     <div className="p-6 space-y-6">
       <div>
-        <h2 className="text-xl font-bold text-[var(--text-primary)]">{term.name}</h2>
+        <h2 className="text-xl font-bold text-[var(--text-primary)]">{displayName(term)}</h2>
         <div className="flex items-center gap-2 mt-1 text-xs text-[var(--text-muted)]">
           <span>{term.entity_type}</span>
           <span>from {term.source_system}</span>
@@ -64,6 +73,13 @@ export default function TermDetail({ termId }: TermDetailProps) {
         <div>
           <h3 className="text-sm font-medium text-[var(--text-muted)] mb-1">Definition</h3>
           <p className="text-sm text-[var(--text-secondary)]">{definition}</p>
+        </div>
+      )}
+
+      {overview && (
+        <div>
+          <h3 className="text-sm font-medium text-[var(--text-muted)] mb-1">Overview</h3>
+          <p className="text-sm text-[var(--text-secondary)]">{overview}</p>
         </div>
       )}
 
@@ -81,7 +97,7 @@ export default function TermDetail({ termId }: TermDetailProps) {
           <h3 className="text-sm font-medium text-[var(--text-muted)] mb-2">Synonyms</h3>
           <div className="flex flex-wrap gap-1.5">
             {synonyms.map(s => (
-              <TagBadge key={s.canonical_id} tag={s.name} variant="outline" />
+              <TagBadge key={s.canonical_id} tag={displayName(s)} variant="outline" />
             ))}
           </div>
         </div>
@@ -97,25 +113,25 @@ export default function TermDetail({ termId }: TermDetailProps) {
                 onClick={() => openEntity(r.canonical_id)}
                 className="block text-sm text-blue-500 hover:underline"
               >
-                {r.name}
+                {displayName(r)}
               </button>
             ))}
           </div>
         </div>
       )}
 
-      {linkedAssets.length > 0 && (
+      {definitions.length > 0 && (
         <div>
           <h3 className="text-sm font-medium text-[var(--text-muted)] mb-2">Linked Assets</h3>
           <div className="space-y-1">
-            {linkedAssets.map((a: Entity) => (
+            {definitions.map(d => (
               <button
-                key={a.canonical_id}
-                onClick={() => openEntity(a.canonical_id)}
+                key={d.target_id}
+                onClick={() => openEntity(d.target_id)}
                 className="flex items-center gap-2 text-sm text-blue-500 hover:underline"
               >
-                {a.name}
-                <span className="text-xs text-[var(--text-muted)]">({a.entity_type})</span>
+                {String(d.properties?.target_name || d.target_id)}
+                <span className="text-xs text-[var(--text-muted)]">({String(d.properties?.target_type || 'asset')})</span>
               </button>
             ))}
           </div>

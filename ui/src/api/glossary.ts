@@ -26,6 +26,19 @@ export async function getTermRelated(termId: string): Promise<PaginatedEntities>
   return data;
 }
 
+export interface DefinitionRelationship {
+  source_id: string;
+  target_id: string;
+  relationship_type: string;
+  confidence: number | null;
+  properties: Record<string, unknown>;
+}
+
+export async function getTermDefinitions(termId: string): Promise<DefinitionRelationship[]> {
+  const { data } = await client.get(`/glossary/terms/${encodeURIComponent(termId)}/definitions`);
+  return data;
+}
+
 export async function searchGlossary(q: string, params: { limit?: number } = {}): Promise<PaginatedEntities> {
   const { data } = await client.get('/glossary/search', { params: { q, limit: 50, ...params } });
   return data;
