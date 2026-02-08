@@ -17,6 +17,12 @@ export const TAG_COLORS: Record<string, string> = {
   DOMAIN: '#94A3B8',
 };
 
+export const DISCOVERY_COLORS: Record<string, string> = {
+  keyword: '#3B82F6',    // blue
+  embedding: '#A855F7',  // purple
+  hybrid: '#22C55E',     // green
+};
+
 export const SOURCE_COLORS: Record<string, string> = {
   bigquery: '#4285F4',
   dbt: '#FF694B',

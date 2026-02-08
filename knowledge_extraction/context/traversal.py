@@ -90,6 +90,9 @@ class TraversalResult:
     total_nodes_visited: int = 0
     traversal_time_ms: float = 0.0
 
+    # Embedding discovery metadata (populated by ContextGenerator)
+    embedding_discovery: Optional[Dict[str, Any]] = None
+
 
 class GraphTraverser:
     """

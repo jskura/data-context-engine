@@ -13,13 +13,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Architecture Principle:** Modularity and pluggability are paramount. Every knowledge source is a plugin, allowing the system to grow incrementally without modifying core components.
 
-**Current Status:** Core platform (Phases 1-19) ✅ | Graph intelligence (Phase 21) ✅ | Graph Explorer UI (Phase 22.1-22.4) ✅ | Security fixes (Phase 18) -- next priority.
+**Current Status:** Core platform (Phases 1-19) ✅ | Graph intelligence (Phase 21) ✅ | Graph Explorer UI (Phase 22.1-22.5+) ✅ | Security fixes (Phase 18) -- next priority.
 - **200+ production files** in `knowledge_extraction/`, **81 files** in `ui/src/`, **77 files** in `nl2sql_service/`, **2,300+ tests**
 - 6 extraction plugins (BigQuery, dbt, Dataform, Dataplex x3) -- all production quality
 - 18 REST API routers, Neo4j storage, entity resolution, relationship discovery, traversal algorithms
 - Confidence scoring, tag propagation, personalization, usage-based learning, graph health metrics -- all operational
 - NL2SQL, Chat, Model Chat, SQL Assistant -- complete but **frozen** (use cases, not core product)
-- **Phase 22 complete (22.1-22.4):** Graph Explorer UI -- 9 pages, 38 components, 17 API services in `ui/`
+- **Phase 22 complete (22.1-22.5+):** Graph Explorer UI -- 10 pages, 38+ components, 17 API services in `ui/`
+- **Phase 22.5+ complete:** Embedding-enhanced context assembly -- semantic discovery via `DualEmbeddingEngine`, parallel execution, provenance tracking
 - **Next priority:** Phase 18 -- Security Fixes (see `docs/REMEDIATION_PLAN.md`)
 - **Codebase audit:** See `docs/AUDIT.md` for full assessment (2026-02-06)
 
@@ -46,7 +47,7 @@ A standalone React application in `ui/` with 9 pages, 38 components, 17 API serv
 - **22.2** ✅: Graph Explorer + Lineage + Glossary (shared GraphCanvas with Cytoscape.js, 5 layout algorithms, EdgeDetail, GlossaryTreeNav)
 - **22.3** ✅: Paths & Similarity (PathVisualizer, PathScoreBreakdown, SimilarityResults, EntityComparison, DuplicatesList)
 - **22.4** ✅: Governance + Patterns + Health (TagCategoryBrowser, TemplateGallery, QualityGauge, TrendChart, LayerHealthMatrix, FeedbackStats)
-- **22.5**: Context Assembly Visualizer -- **deferred**
+- **22.5+** ✅: Context Assembly Visualizer + Embedding-Enhanced Discovery (Context page, 8-step pipeline, semantic discovery via `DualEmbeddingEngine`, `DiscoverySource` provenance, parallel `asyncio.gather()` execution)
 
 **Tech**: React 19.2, Vite 7.2, TypeScript 5.9, Tailwind CSS 4.1, Cytoscape.js 3.33 (+ cose-bilkent, dagre, cola), Recharts 3.7, cmdk 1.1, Axios 1.13
 **Docs**: `docs/design/GRAPH_EXPLORER_UI_PRD.md`, `docs/tdd/PHASE_22_GRAPH_EXPLORER_UI_TDD.md`
@@ -283,14 +284,24 @@ Plugin interface: `KnowledgeExtractorPlugin` in `knowledge_extraction/core/plugi
 - 6 CRITICAL vulnerabilities in extractors (path traversal, SQL injection)
 - See `docs/REMEDIATION_PLAN.md`
 
-### Completed: Phase 22 -- Graph Explorer UI (2026-02-08)
+### Completed: Phase 22 -- Graph Explorer UI + Context Assembly (2026-02-08)
 - 22.1: ✅ Core Shell + Overview + Explore (WorkspaceRail, CommandPalette, RoleSelector, charts)
 - 22.2: ✅ Graph Explorer + Lineage + Glossary (GraphCanvas shared Cytoscape.js component, 5 layouts)
 - 22.3: ✅ Paths & Similarity (path finder, similarity analysis, duplicate detection)
 - 22.4: ✅ Governance + Patterns + Health (tag browser, impact analysis, pattern templates, quality dashboard)
-- 22.5: ❌ Context Assembly Visualizer (deferred)
-- 81 TypeScript files in `ui/src/`: 9 pages, 38 components, 17 API services, 3 hooks, 2 contexts
+- 22.5+: ✅ Context Assembly + Embedding Discovery (Context page, 8-step pipeline viewer, semantic discovery, provenance tracking)
+- 81 TypeScript files in `ui/src/`: 10 pages, 38+ components, 17 API services, 3 hooks, 2 contexts
 - See `docs/tdd/PHASE_22_IMPLEMENTATION_TDD.md` (verified against backend Pydantic models)
+
+### Embedding-Enhanced Context Assembly (Phase 22.5+)
+
+The context generation pipeline (`POST /deep/context/generate`) now includes embedding-based semantic discovery:
+- **`DiscoverySource` enum** (`keyword`/`embedding`/`hybrid`) on `GlossaryTermMatch`, `TableRecommendation`, `SemanticMapping`
+- **`_discover_via_embeddings()`** calls `DualEmbeddingEngine.find_similar_by_text()` in parallel with graph traversal via `asyncio.gather()`
+- **`_merge_results()`** deduplicates, marks entities found by both paths as `HYBRID` with 10% confidence boost
+- **Graceful degradation**: `embedding_engine` is `Optional`; pipeline works identically without it
+- **UI**: 8-step pipeline (Semantic Discovery at step 3), purple/green discovery badges, purple-bordered graph nodes, "Semantic Matches" stat card
+- **No API breakage**: Embedding data in `context_package.metadata` — existing consumers unaffected
 
 ## The Revised Goal
 

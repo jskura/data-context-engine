@@ -67,6 +67,13 @@ class MatchType(str, Enum):
     RELATED = "related"
 
 
+class DiscoverySource(str, Enum):
+    """How an entity was discovered during context assembly."""
+    KEYWORD = "keyword"
+    EMBEDDING = "embedding"
+    HYBRID = "hybrid"
+
+
 # =============================================================================
 # Core Dataclasses
 # =============================================================================
@@ -109,6 +116,7 @@ class GlossaryTermMatch:
     match_confidence: float
     sql_expression: Optional[str] = None
     related_terms: List[str] = field(default_factory=list)
+    discovery_source: DiscoverySource = DiscoverySource.KEYWORD
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -119,6 +127,7 @@ class GlossaryTermMatch:
             "match_confidence": self.match_confidence,
             "sql_expression": self.sql_expression,
             "related_terms": self.related_terms,
+            "discovery_source": self.discovery_source.value,
         }
 
 
@@ -137,6 +146,7 @@ class SemanticMapping:
     calculation_notes: str = ""
     confidence: float = 1.0
     disambiguation: Dict[str, float] = field(default_factory=dict)
+    discovery_source: DiscoverySource = DiscoverySource.KEYWORD
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -148,6 +158,28 @@ class SemanticMapping:
             "calculation_notes": self.calculation_notes,
             "confidence": self.confidence,
             "disambiguation": self.disambiguation,
+            "discovery_source": self.discovery_source.value,
+        }
+
+
+@dataclass
+class EmbeddingDiscoveryResult:
+    """Results from embedding-based semantic discovery."""
+    glossary_matches: List["GlossaryTermMatch"] = field(default_factory=list)
+    table_matches: List["TableRecommendation"] = field(default_factory=list)
+    raw_matches: List[Dict[str, Any]] = field(default_factory=list)
+    search_time_ms: float = 0.0
+    total_candidates: int = 0
+    min_similarity_used: float = 0.4
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "glossary_matches_count": len(self.glossary_matches),
+            "table_matches_count": len(self.table_matches),
+            "raw_matches_count": len(self.raw_matches),
+            "search_time_ms": self.search_time_ms,
+            "total_candidates": self.total_candidates,
+            "min_similarity_used": self.min_similarity_used,
         }
 
 
@@ -195,6 +227,7 @@ class TableRecommendation:
     usage_frequency: int = 0
     recommended_filters: List[str] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
+    discovery_source: DiscoverySource = DiscoverySource.KEYWORD
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -210,6 +243,7 @@ class TableRecommendation:
             "usage_frequency": self.usage_frequency,
             "recommended_filters": self.recommended_filters,
             "warnings": self.warnings,
+            "discovery_source": self.discovery_source.value,
         }
 
 
@@ -411,6 +445,10 @@ class ContextGenerateRequest(BaseModel):
     output_format: str = Field(
         default="standard",
         description="Output format: standard, google_ca, openai, anthropic"
+    )
+    enable_embeddings: bool = Field(
+        default=True,
+        description="Enable embedding-based semantic discovery"
     )
 
     model_config = ConfigDict(

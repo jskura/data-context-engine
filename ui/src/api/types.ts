@@ -427,3 +427,128 @@ export interface AllLayersHealth {
   overall_health_score: number;
   assessed_at: string;
 }
+
+// --- Discovery Source ---
+export type DiscoverySource = 'keyword' | 'embedding' | 'hybrid';
+
+export interface EmbeddingDiscoveryStats {
+  glossary_matches_count: number;
+  table_matches_count: number;
+  raw_matches_count: number;
+  search_time_ms: number;
+  total_candidates: number;
+  min_similarity_used: number;
+}
+
+// --- Context Assembly ---
+export interface ContextGenerationRequest {
+  question: string;
+  user_role?: string;
+  max_tokens?: number;
+  include_examples?: boolean;
+  explanation_level?: string;
+  enable_embeddings?: boolean;
+}
+
+export interface BusinessConcept {
+  concept: string;
+  original_text: string;
+  position: number;
+  type: string; // metric, dimension, entity, filter, temporal
+  synonyms: string[];
+  confidence: number;
+}
+
+export interface SemanticMapping {
+  concept: BusinessConcept;
+  glossary_term: {
+    term_id: string;
+    term_name: string;
+    definition: string;
+    match_type: string;
+    match_confidence: number;
+  } | null;
+  sql_expression: string | null;
+  column_references: string[];
+  model_references: string[];
+  confidence: number;
+  discovery_source?: DiscoverySource;
+}
+
+export interface TableRecommendation {
+  canonical_id: string;
+  name: string;
+  description: string | null;
+  relevance_score: number;
+  relevance_reason: string;
+  columns: { canonical_id: string; name: string; data_type: string; description: string | null }[];
+  row_count: number | null;
+  quality_score: number | null;
+  usage_frequency: number;
+  warnings: string[];
+  discovery_source?: DiscoverySource;
+}
+
+export interface JoinPath {
+  tables: string[];
+  table_names: string[];
+  conditions: { left_column: string; right_column: string; join_type: string; confidence: number; source: string }[];
+  path_confidence: number;
+  path_length: number;
+}
+
+export interface ExampleQuery {
+  natural_language: string;
+  sql: string;
+  similarity_score: number;
+  tables_used: string[];
+  verified: boolean;
+}
+
+export interface ContextPackage {
+  question: string;
+  confidence: number;
+  confidence_level: string;
+  business_concepts: BusinessConcept[];
+  semantic_mappings: SemanticMapping[];
+  recommended_tables: TableRecommendation[];
+  join_paths: JoinPath[];
+  example_queries: ExampleQuery[];
+  prompt_context: string;
+  user_context: Record<string, unknown> | null;
+  intents: string[];
+  warnings: string[];
+  metadata?: {
+    embedding_discovery?: EmbeddingDiscoveryStats;
+    discovery_source_counts?: Record<string, number>;
+    total_processing_time_ms?: number;
+    [key: string]: unknown;
+  };
+}
+
+export interface ContextGenerationResponse {
+  question: string;
+  context_package: ContextPackage;
+  tables_included: number;
+  columns_included: number;
+  examples_included: number;
+  token_estimate: number;
+  explanation: Record<string, unknown> | null;
+  took_ms: number;
+}
+
+export interface TermLookupMatch {
+  term_id: string;
+  term_name: string;
+  definition: string;
+  match_type: string;
+  confidence: number;
+}
+
+export interface TermLookupResponse {
+  term: string;
+  found: boolean;
+  matches: TermLookupMatch[];
+  related_terms: string[];
+  column_mappings: string[];
+}

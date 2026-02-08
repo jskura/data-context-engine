@@ -168,6 +168,22 @@ export default function GraphCanvas({
           } as cytoscape.Css.Node,
         },
         {
+          selector: 'node[discovery_source="embedding"]',
+          style: {
+            'border-width': 3,
+            'border-color': '#A855F7',
+            'border-style': 'dashed',
+          } as cytoscape.Css.Node,
+        },
+        {
+          selector: 'node[discovery_source="hybrid"]',
+          style: {
+            'border-width': 3,
+            'border-color': '#22C55E',
+            'border-style': 'solid',
+          } as cytoscape.Css.Node,
+        },
+        {
           selector: 'node.filtered',
           style: { display: 'none' } as cytoscape.Css.Node,
         },

@@ -68,6 +68,12 @@ class ContextGenerationRequest(BaseModel):
     include_lineage: bool = Field(default=True)
     include_quality_info: bool = Field(default=True)
 
+    # Embedding discovery
+    enable_embeddings: bool = Field(
+        default=True,
+        description="Enable embedding-based semantic discovery"
+    )
+
     # Explainability
     explanation_level: ExplainabilityLevel = Field(
         default=ExplainabilityLevel.PATH_CONFIDENCE
@@ -188,9 +194,14 @@ class SimilaritySearchResponse(BaseModel):
 def get_context_generator(
     storage: Neo4jAdapter = Depends(get_neo4j_adapter),
 ) -> ContextGenerator:
-    """Get context generator for NL2SQL."""
+    """Get context generator for NL2SQL with optional embedding engine."""
     config = ContextGeneratorConfig()
-    return ContextGenerator(storage, config=config)
+    embedding_engine = None
+    try:
+        embedding_engine = DualEmbeddingEngine(storage, EmbeddingConfig(), use_mock_gemini=True)
+    except Exception:
+        pass  # Graceful degradation - works without embeddings
+    return ContextGenerator(storage, config=config, embedding_engine=embedding_engine)
 
 
 def get_traversal_components(

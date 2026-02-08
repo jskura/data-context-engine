@@ -19,6 +19,8 @@ The generator integrates all components:
 - ContextPackager: Packages results for LLM consumption
 """
 
+import asyncio
+import logging
 import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Type
@@ -32,8 +34,15 @@ from .models import (
     ContextPackage,
     ContextGenerateRequest,
     ContextGenerateResponse,
+    DiscoverySource,
+    EmbeddingDiscoveryResult,
+    GlossaryTermMatch,
+    MatchType,
+    TableRecommendation,
     UserContext,
 )
+
+logger = logging.getLogger(__name__)
 from .extraction import ConceptExtractor, KeywordExtractor
 from .traversal import GraphTraverser, TraversalConfig, ExampleQueryFinder
 from .packaging import ContextPackager, PackagingConfig, PromptFormatter
@@ -61,6 +70,11 @@ class ContextGeneratorConfig:
     # Default output format
     default_output_format: str = "standard"
 
+    # Embedding discovery settings
+    enable_embedding_discovery: bool = True
+    embedding_min_similarity: float = 0.4
+    embedding_max_results: int = 20
+
 
 class ContextGenerator:
     """
@@ -84,6 +98,7 @@ class ContextGenerator:
         pathfinder: Optional[PathDiscoveryEngine] = None,
         layer_classifier: Optional[LayerClassifier] = None,
         config: Optional[ContextGeneratorConfig] = None,
+        embedding_engine: Optional[Any] = None,
     ):
         """
         Initialize the context generator.
@@ -93,11 +108,13 @@ class ContextGenerator:
             pathfinder: Path discovery engine for join paths
             layer_classifier: Classifier for entity layers
             config: Generator configuration
+            embedding_engine: Optional DualEmbeddingEngine for semantic discovery
         """
         self._storage = storage
         self._pathfinder = pathfinder
         self._layer_classifier = layer_classifier or LayerClassifier()
         self._config = config or ContextGeneratorConfig()
+        self._embedding_engine = embedding_engine
 
         # Initialize components
         self._concept_extractor = ConceptExtractor()
@@ -187,11 +204,25 @@ class ContextGenerator:
         # Also detect intents
         intents = self._concept_extractor.detect_intents(question)
 
-        # Steps 2-6: Traverse the graph
-        traversal_result = await self._traverser.traverse(
-            concepts=concepts,
-            user_context=user_context,
-        )
+        # Steps 2-6: Traverse the graph (with parallel embedding discovery)
+        if (
+            self._embedding_engine
+            and self._config.enable_embedding_discovery
+        ):
+            traversal_result, embedding_result = await asyncio.gather(
+                self._traverser.traverse(concepts=concepts, user_context=user_context),
+                self._discover_via_embeddings(question),
+            )
+            if embedding_result and embedding_result.raw_matches:
+                embedding_result.table_matches = await self._hydrate_embedding_tables(
+                    embedding_result.table_matches
+                )
+                traversal_result = self._merge_results(traversal_result, embedding_result)
+        else:
+            traversal_result = await self._traverser.traverse(
+                concepts=concepts,
+                user_context=user_context,
+            )
 
         # Step 6.5: Apply role-based personalization
         if (
@@ -244,11 +275,172 @@ class ContextGenerator:
         processing_time = (time.time() - start_time) * 1000
         context.metadata["total_processing_time_ms"] = processing_time
 
+        # Add embedding discovery metadata
+        if traversal_result.embedding_discovery:
+            context.metadata["embedding_discovery"] = traversal_result.embedding_discovery
+            source_counts = {"keyword": 0, "embedding": 0, "hybrid": 0}
+            for t in context.recommended_tables:
+                src = getattr(t, "discovery_source", DiscoverySource.KEYWORD)
+                source_counts[src.value] += 1
+            context.metadata["discovery_source_counts"] = source_counts
+
         # Cache result
         if self._config.enable_caching:
             self._cache[cache_key] = context
 
         return context
+
+    async def _discover_via_embeddings(
+        self,
+        question: str,
+    ) -> EmbeddingDiscoveryResult:
+        """
+        Discover entities via embedding-based semantic similarity.
+
+        Runs in parallel with graph traversal for zero added latency.
+        Gracefully degrades if embedding engine fails.
+        """
+        result = EmbeddingDiscoveryResult(
+            min_similarity_used=self._config.embedding_min_similarity,
+        )
+
+        try:
+            search_result = await self._embedding_engine.find_similar_by_text(
+                query_text=question,
+                min_similarity=self._config.embedding_min_similarity,
+                limit=self._config.embedding_max_results,
+            )
+
+            result.search_time_ms = search_result.search_time_ms
+            result.total_candidates = search_result.total_found
+
+            for match in search_result.matches:
+                raw = match.to_dict()
+                result.raw_matches.append(raw)
+
+                entity_type = (match.entity_type or "").lower()
+
+                if entity_type in ("glossary_term", "glossaryterm"):
+                    result.glossary_matches.append(GlossaryTermMatch(
+                        term_id=match.entity_id,
+                        term_name=match.name,
+                        definition=match.properties.get("definition", ""),
+                        match_type=MatchType.RELATED,
+                        match_confidence=match.similarity_score,
+                        sql_expression=match.properties.get("sql_expression"),
+                        discovery_source=DiscoverySource.EMBEDDING,
+                    ))
+                elif entity_type in ("table", "view", "dbt_model", "catalog_entry"):
+                    result.table_matches.append(TableRecommendation(
+                        canonical_id=match.entity_id,
+                        name=match.name,
+                        description=match.properties.get("description"),
+                        relevance_score=match.similarity_score,
+                        relevance_reason=f"Semantic similarity ({match.similarity_score:.2f})",
+                        columns=[],
+                        discovery_source=DiscoverySource.EMBEDDING,
+                    ))
+
+        except Exception as e:
+            logger.warning("Embedding discovery failed (graceful degradation): %s", e)
+
+        return result
+
+    async def _hydrate_embedding_tables(
+        self,
+        tables: List[TableRecommendation],
+    ) -> List[TableRecommendation]:
+        """Fetch column details for tables discovered via embeddings."""
+        if not tables:
+            return tables
+
+        table_ids = [t.canonical_id for t in tables if t.canonical_id]
+        if not table_ids:
+            return tables
+
+        try:
+            query = """
+            MATCH (t:Table)-[:HAS_COLUMN]->(c:Column)
+            WHERE t.canonical_id IN $table_ids
+            RETURN t.canonical_id as table_id,
+                   collect({
+                       id: c.canonical_id,
+                       name: c.name,
+                       type: c.data_type,
+                       description: c.description
+                   }) as columns
+            """
+            results = self._storage.query(query, {"table_ids": table_ids})
+
+            col_map = {}
+            for r in results:
+                from .models import ColumnInfo
+                cols = []
+                for c in r.get("columns", []):
+                    if c.get("id"):
+                        cols.append(ColumnInfo(
+                            canonical_id=c["id"],
+                            name=c.get("name", ""),
+                            data_type=c.get("type", "STRING"),
+                            description=c.get("description"),
+                        ))
+                col_map[r["table_id"]] = cols
+
+            for table in tables:
+                if table.canonical_id in col_map:
+                    table.columns = col_map[table.canonical_id]
+
+        except Exception as e:
+            logger.warning("Failed to hydrate embedding tables: %s", e)
+
+        return tables
+
+    @staticmethod
+    def _merge_results(
+        traversal_result: Any,
+        embedding_result: EmbeddingDiscoveryResult,
+    ) -> Any:
+        """
+        Merge embedding discovery results into traversal results.
+
+        Deduplicates by ID. Entities found by both paths get marked HYBRID
+        with a 10% confidence boost.
+        """
+        # Merge glossary matches
+        existing_term_ids = {m.term_id for m in traversal_result.glossary_matches}
+        for emb_match in embedding_result.glossary_matches:
+            if emb_match.term_id in existing_term_ids:
+                # Mark existing as hybrid
+                for existing in traversal_result.glossary_matches:
+                    if existing.term_id == emb_match.term_id:
+                        existing.discovery_source = DiscoverySource.HYBRID
+                        existing.match_confidence = min(1.0, existing.match_confidence * 1.1)
+                        break
+            else:
+                traversal_result.glossary_matches.append(emb_match)
+
+        # Merge table recommendations
+        existing_table_ids = {t.canonical_id for t in traversal_result.recommended_tables}
+        for emb_table in embedding_result.table_matches:
+            if emb_table.canonical_id in existing_table_ids:
+                # Mark existing as hybrid
+                for existing in traversal_result.recommended_tables:
+                    if existing.canonical_id == emb_table.canonical_id:
+                        existing.discovery_source = DiscoverySource.HYBRID
+                        existing.relevance_score = min(1.0, existing.relevance_score * 1.1)
+                        break
+            else:
+                traversal_result.recommended_tables.append(emb_table)
+
+        # Re-sort tables by relevance
+        traversal_result.recommended_tables.sort(
+            key=lambda t: t.relevance_score, reverse=True
+        )
+
+        # Store embedding metadata on traversal result
+        traversal_result.embedding_discovery = embedding_result.to_dict()
+
+        return traversal_result
 
     async def generate_from_request(
         self,
