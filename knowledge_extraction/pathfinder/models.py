@@ -10,7 +10,21 @@ from datetime import datetime
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+
+def _sanitize_properties(props: Dict[str, Any]) -> Dict[str, Any]:
+    """Convert Neo4j-specific types (e.g. neo4j.time.DateTime) to Python equivalents."""
+    sanitized = {}
+    for k, v in props.items():
+        if hasattr(v, 'to_native'):
+            # neo4j.time.DateTime, neo4j.time.Date, etc.
+            sanitized[k] = v.to_native().isoformat()
+        elif isinstance(v, datetime):
+            sanitized[k] = v.isoformat()
+        else:
+            sanitized[k] = v
+    return sanitized
 
 
 class OptimizationGoal(str, Enum):
@@ -87,6 +101,11 @@ class PathNode(BaseModel):
     source_system: str = Field(..., description="Source system (e.g., bigquery, dbt)")
     properties: Dict[str, Any] = Field(default_factory=dict, description="Additional entity properties")
 
+    @model_validator(mode="after")
+    def sanitize_props(self) -> "PathNode":
+        self.properties = _sanitize_properties(self.properties)
+        return self
+
     model_config = {"extra": "allow"}
 
 
@@ -101,6 +120,11 @@ class PathRelationship(BaseModel):
     target_id: str = Field(..., description="Target entity canonical ID")
     relationship_type: str = Field(..., description="Type of relationship (e.g., REFERENCES, TRANSFORMS)")
     properties: Dict[str, Any] = Field(default_factory=dict, description="Additional relationship properties")
+
+    @model_validator(mode="after")
+    def sanitize_props(self) -> "PathRelationship":
+        self.properties = _sanitize_properties(self.properties)
+        return self
 
     model_config = {"extra": "allow"}
 

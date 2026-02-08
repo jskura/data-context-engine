@@ -38,6 +38,7 @@ from .routers import (
     patterns_router,
     impact_router,
     export_router,
+    paths_router,
 )
 from ..utils.logging import get_logger, setup_logging as configure_logging
 
@@ -252,6 +253,7 @@ app.include_router(feedback_router, prefix=API_V1_PREFIX)
 app.include_router(patterns_router, prefix=API_V1_PREFIX)
 app.include_router(impact_router, prefix=API_V1_PREFIX)
 app.include_router(export_router, prefix=API_V1_PREFIX)
+app.include_router(paths_router, prefix=API_V1_PREFIX)
 
 
 # ============================================================================

@@ -38,7 +38,10 @@ export default function Paths() {
 
   // Duplicates state
   const [dupThreshold, setDupThreshold] = useState(0.8);
+  const [dupEntityId, setDupEntityId] = useState('');
+  const [dupEntityName, setDupEntityName] = useState('');
   const [dupResults, setDupResults] = useState<DuplicatesResponse | null>(null);
+  const [dupSimilarResults, setDupSimilarResults] = useState<SimilarEntitiesResponse | null>(null);
   const [dupLoading, setDupLoading] = useState(false);
 
   const handleFindPaths = useCallback(async () => {
@@ -81,15 +84,23 @@ export default function Paths() {
 
   const handleFindDuplicates = useCallback(async () => {
     setDupLoading(true);
+    setDupResults(null);
+    setDupSimilarResults(null);
     try {
-      const data = await findDuplicates({ threshold: dupThreshold });
-      setDupResults(data);
+      if (dupEntityId) {
+        const data = await findSimilar(dupEntityId, { min_score: dupThreshold });
+        setDupSimilarResults(data);
+      } else {
+        const data = await findDuplicates({ threshold: dupThreshold });
+        setDupResults(data);
+      }
     } catch {
       setDupResults(null);
+      setDupSimilarResults(null);
     } finally {
       setDupLoading(false);
     }
-  }, [dupThreshold]);
+  }, [dupThreshold, dupEntityId]);
 
   const tabs: { key: Tab; label: string }[] = [
     { key: 'paths', label: 'Path Finder' },
@@ -202,7 +213,15 @@ export default function Paths() {
 
       {tab === 'duplicates' && (
         <div className="space-y-4">
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="flex-1 min-w-[200px] max-w-sm">
+              <label className="text-xs text-[var(--text-muted)] block mb-1">Entity (optional)</label>
+              <EntityPicker
+                onSelect={(id, name) => { setDupEntityId(id); setDupEntityName(name); }}
+                onClear={() => { setDupEntityId(''); setDupEntityName(''); }}
+                placeholder="Search for an entity..."
+              />
+            </div>
             <label className="flex items-center gap-2 text-sm">
               <span className="text-[var(--text-muted)]">Threshold: {dupThreshold.toFixed(1)}</span>
               <input
@@ -220,9 +239,25 @@ export default function Paths() {
               disabled={dupLoading}
               className="px-4 py-2 rounded-lg bg-blue-500 text-white text-sm font-medium hover:bg-blue-600 disabled:opacity-40"
             >
-              {dupLoading ? 'Scanning...' : 'Find Duplicates'}
+              {dupLoading ? 'Searching...' : dupEntityId ? 'Find Duplicates' : 'Scan All'}
             </button>
           </div>
+          {dupEntityId && (
+            <div className="text-xs text-[var(--text-muted)]">
+              Finding entities similar to <span className="font-mono text-[var(--text-secondary)]">{dupEntityName}</span>
+            </div>
+          )}
+          {dupSimilarResults && (
+            <div className="space-y-2">
+              <div className="text-sm text-[var(--text-muted)]">
+                {dupSimilarResults.similar_entities.length} similar entities found
+              </div>
+              <SimilarityResults
+                results={dupSimilarResults.similar_entities}
+                onSelect={(id) => openEntity(id)}
+              />
+            </div>
+          )}
           {dupResults && (
             <>
               <div className="text-sm text-[var(--text-muted)]">

@@ -28,6 +28,12 @@ from .models import (
     PathRecommendation,
     JoinStep,
     DirectionType,
+    FindPathResponse,
+    ReachableResponse,
+    RecommendPathsRequest,
+    RecommendPathsResponse,
+    ComparePathsRequest,
+    ComparePathsResponse,
 )
 
 __all__ = [
@@ -45,4 +51,10 @@ __all__ = [
     "PathRecommendation",
     "JoinStep",
     "DirectionType",
+    "FindPathResponse",
+    "ReachableResponse",
+    "RecommendPathsRequest",
+    "RecommendPathsResponse",
+    "ComparePathsRequest",
+    "ComparePathsResponse",
 ]

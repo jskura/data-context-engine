@@ -1,18 +1,24 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { Search, X } from 'lucide-react';
-import { fastSearch } from '../../api/fast.ts';
+import { search } from '../../api/search.ts';
 import LayerBadge from './LayerBadge.tsx';
-import type { FastSearchResult } from '../../api/types.ts';
+
+interface PickerResult {
+  entity_id: string;
+  name: string;
+  entity_type: string;
+}
 
 interface EntityPickerProps {
   onSelect: (id: string, name: string) => void;
+  onClear?: () => void;
   placeholder?: string;
   value?: string;
 }
 
-export default function EntityPicker({ onSelect, placeholder = 'Search entities...', value }: EntityPickerProps) {
+export default function EntityPicker({ onSelect, onClear, placeholder = 'Search entities...', value }: EntityPickerProps) {
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<FastSearchResult[]>([]);
+  const [results, setResults] = useState<PickerResult[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [display, setDisplay] = useState(value || '');
@@ -26,9 +32,13 @@ export default function EntityPicker({ onSelect, placeholder = 'Search entities.
       return;
     }
     setLoading(true);
-    fastSearch(q, { limit: 10 })
+    search({ q, fuzzy: true, limit: 10 })
       .then(res => {
-        setResults(res.results);
+        setResults(res.results.map(r => ({
+          entity_id: r.entity.canonical_id,
+          name: r.entity.name,
+          entity_type: r.entity.entity_type,
+        })));
         setOpen(true);
       })
       .catch(() => setResults([]))
@@ -51,13 +61,11 @@ export default function EntityPicker({ onSelect, placeholder = 'Search entities.
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const handleSelect = (result: FastSearchResult) => {
-    const id = result.entity_id ?? result.id;
-    if (!id) return;
+  const handleSelect = (result: PickerResult) => {
     setDisplay(result.name);
     setQuery('');
     setOpen(false);
-    onSelect(id, result.name);
+    onSelect(result.entity_id, result.name);
   };
 
   const handleClear = () => {
@@ -65,6 +73,7 @@ export default function EntityPicker({ onSelect, placeholder = 'Search entities.
     setQuery('');
     setResults([]);
     setOpen(false);
+    onClear?.();
   };
 
   return (
@@ -100,9 +109,9 @@ export default function EntityPicker({ onSelect, placeholder = 'Search entities.
           {!loading && results.length === 0 && query && (
             <div className="px-3 py-2 text-sm text-[var(--text-muted)]">No results found</div>
           )}
-          {results.map((r, i) => (
+          {results.map((r) => (
             <button
-              key={r.entity_id ?? r.id ?? i}
+              key={r.entity_id}
               onClick={() => handleSelect(r)}
               className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-[var(--bg-card)] text-sm"
             >

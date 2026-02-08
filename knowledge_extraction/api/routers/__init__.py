@@ -44,6 +44,7 @@ from .feedback import router as feedback_router
 from .patterns import router as patterns_router
 from .impact import router as impact_router
 from .export import router as export_router
+from .paths import router as paths_router
 
 __all__ = [
     "entities_router",
@@ -65,4 +66,5 @@ __all__ = [
     "patterns_router",
     "impact_router",
     "export_router",
+    "paths_router",
 ]
