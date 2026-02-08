@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { search } from '../api/search.ts';
+import { getEntities } from '../api/entities.ts';
 import { getLayerEntityTypes } from '../api/layers.ts';
 import { getStatistics } from '../api/statistics.ts';
 import { useEntityDetail } from '../hooks/useEntityDetail.ts';
@@ -36,22 +37,50 @@ export default function Explore() {
   }, []);
 
   const doSearch = useCallback(() => {
-    if (!query) {
+    const hasFilters = selectedTypes.length > 0 || selectedSources.length > 0;
+    if (!query && !hasFilters) {
       setResults(null);
       return;
     }
     setLoading(true);
-    search({
-      q: query,
-      entity_types: selectedTypes.length > 0 ? selectedTypes : undefined,
-      fuzzy: true,
-      limit: 25,
-      offset,
-    })
-      .then(setResults)
-      .catch(() => setResults(null))
-      .finally(() => setLoading(false));
-  }, [query, selectedTypes, offset]);
+
+    if (query) {
+      // Text search with optional type filter
+      search({
+        q: query,
+        entity_types: selectedTypes.length > 0 ? selectedTypes : undefined,
+        fuzzy: true,
+        limit: 25,
+        offset,
+      })
+        .then(setResults)
+        .catch(() => setResults(null))
+        .finally(() => setLoading(false));
+    } else {
+      // Browse by filters only (no search query)
+      getEntities({
+        entity_type: selectedTypes.length > 0 ? selectedTypes : undefined,
+        source_system: selectedSources.length > 0 ? selectedSources : undefined,
+        limit: 25,
+        offset,
+      })
+        .then((data) => {
+          // Convert PaginatedEntities to SearchResults format
+          setResults({
+            query: '',
+            results: data.entities.map(e => ({
+              entity: e,
+              score: 1.0,
+              matched_fields: [],
+            })),
+            total: data.total,
+            took_ms: 0,
+          });
+        })
+        .catch(() => setResults(null))
+        .finally(() => setLoading(false));
+    }
+  }, [query, selectedTypes, selectedSources, offset]);
 
   useEffect(() => {
     doSearch();

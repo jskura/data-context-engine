@@ -93,11 +93,13 @@ export default function Overview() {
     });
   }, []);
 
-  const layerBarData = layers?.layers.map(l => ({
-    label: l.layer,
-    value: l.entity_count,
-    color: LAYER_COLORS[l.layer] || '#64748B',
-  })) || [];
+  const layerBarData = layers
+    ? Object.values(layers.layers).map(l => ({
+        label: l.layer,
+        value: l.entity_count,
+        color: LAYER_COLORS[l.layer] || '#64748B',
+      }))
+    : [];
 
   const sourceDonutData = stats
     ? Object.entries(stats.source_system_counts).map(([k, v]) => ({
@@ -172,9 +174,9 @@ export default function Overview() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
           { label: 'Explore Entities', icon: Search, path: '/explore', enabled: true },
-          { label: 'View Health', icon: HeartPulse, path: '/health', enabled: false },
-          { label: 'Run Patterns', icon: Layers, path: '/patterns', enabled: false },
-          { label: 'Governance', icon: Shield, path: '/governance', enabled: false },
+          { label: 'View Health', icon: HeartPulse, path: '/health', enabled: true },
+          { label: 'Run Patterns', icon: Layers, path: '/patterns', enabled: true },
+          { label: 'Governance', icon: Shield, path: '/governance', enabled: true },
         ].map(action => (
           <button
             key={action.label}

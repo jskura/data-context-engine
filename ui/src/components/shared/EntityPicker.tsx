@@ -1,0 +1,117 @@
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { Search, X } from 'lucide-react';
+import { fastSearch } from '../../api/fast.ts';
+import LayerBadge from './LayerBadge.tsx';
+import type { FastSearchResult } from '../../api/types.ts';
+
+interface EntityPickerProps {
+  onSelect: (id: string, name: string) => void;
+  placeholder?: string;
+  value?: string;
+}
+
+export default function EntityPicker({ onSelect, placeholder = 'Search entities...', value }: EntityPickerProps) {
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<FastSearchResult[]>([]);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [display, setDisplay] = useState(value || '');
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const doSearch = useCallback((q: string) => {
+    if (!q.trim()) {
+      setResults([]);
+      setOpen(false);
+      return;
+    }
+    setLoading(true);
+    fastSearch(q, { limit: 10 })
+      .then(res => {
+        setResults(res.results);
+        setOpen(true);
+      })
+      .catch(() => setResults([]))
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => doSearch(query), 200);
+    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
+  }, [query, doSearch]);
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const handleSelect = (result: FastSearchResult) => {
+    const id = result.entity_id ?? result.id;
+    if (!id) return;
+    setDisplay(result.name);
+    setQuery('');
+    setOpen(false);
+    onSelect(id, result.name);
+  };
+
+  const handleClear = () => {
+    setDisplay('');
+    setQuery('');
+    setResults([]);
+    setOpen(false);
+  };
+
+  return (
+    <div ref={containerRef} className="relative">
+      <div className="relative">
+        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+        <input
+          type="text"
+          value={display || query}
+          onChange={e => {
+            setDisplay('');
+            setQuery(e.target.value);
+          }}
+          onFocus={() => { if (results.length > 0) setOpen(true); }}
+          placeholder={placeholder}
+          className="w-full pl-9 pr-8 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:ring-2 focus:ring-blue-500/40"
+        />
+        {(display || query) && (
+          <button
+            onClick={handleClear}
+            className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+          >
+            <X size={14} />
+          </button>
+        )}
+      </div>
+
+      {open && (
+        <div className="absolute z-50 w-full mt-1 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] shadow-lg max-h-64 overflow-y-auto">
+          {loading && (
+            <div className="px-3 py-2 text-sm text-[var(--text-muted)]">Searching...</div>
+          )}
+          {!loading && results.length === 0 && query && (
+            <div className="px-3 py-2 text-sm text-[var(--text-muted)]">No results found</div>
+          )}
+          {results.map((r, i) => (
+            <button
+              key={r.entity_id ?? r.id ?? i}
+              onClick={() => handleSelect(r)}
+              className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-[var(--bg-card)] text-sm"
+            >
+              <span className="font-mono text-[var(--text-primary)] truncate flex-1">{r.name}</span>
+              <LayerBadge entityType={r.entity_type} />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

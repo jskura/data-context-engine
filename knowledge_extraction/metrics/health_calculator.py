@@ -115,8 +115,8 @@ class HealthCalculator:
             r = results[0]
             metrics.total_entities = r.get("total_entities", 0)
             metrics.total_relationships = r.get("total_relationships", 0)
-            metrics.edge_density = float(r.get("edge_density", 0.0))
-            metrics.median_degree = float(r.get("median_degree", 0.0))
+            metrics.edge_density = float(r.get("edge_density") or 0.0)
+            metrics.median_degree = float(r.get("median_degree") or 0.0)
             metrics.orphan_count = r.get("orphan_count", 0)
             if metrics.total_entities > 0:
                 metrics.orphan_percentage = (

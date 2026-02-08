@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Command } from 'cmdk';
 import { Search, FileText, ArrowRight, UserCircle } from 'lucide-react';
-import { fastSearch } from '../../api/fast.ts';
+import { search } from '../../api/search.ts';
 import { useEntityDetail } from '../../hooks/useEntityDetail.ts';
 import { useRole } from '../../hooks/useRole.ts';
 import { NAV_ITEMS, ROLES } from '../../lib/constants.ts';
@@ -43,10 +43,14 @@ export default function CommandPalette() {
       return;
     }
     setLoading(true);
-    fastSearch(q, { limit: 10 })
-      .then((data: unknown) => {
-        const d = data as { results?: FastResult[] };
-        setResults(d.results || []);
+    search({ q, fuzzy: true, limit: 10 })
+      .then((data) => {
+        setResults(data.results?.map(r => ({
+          canonical_id: r.entity.canonical_id,
+          name: r.entity.name,
+          entity_type: r.entity.entity_type,
+          score: r.score,
+        })) || []);
       })
       .catch(() => setResults([]))
       .finally(() => setLoading(false));

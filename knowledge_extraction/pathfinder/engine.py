@@ -99,19 +99,35 @@ class PathDiscoveryEngine:
         self._relevance_pruner = None
         if HAS_TRAVERSAL:
             algo_config = AlgorithmConfig(
-                max_depth=self._config.max_allowed_hops,
-                min_confidence=0.3,
-                enable_caching=True,
+                max_forward_depth=min(self._config.max_allowed_hops, 10),
+                max_backward_depth=min(self._config.max_allowed_hops, 10),
+                min_confidence_threshold=0.3,
             )
             self._bidirectional = BidirectionalSearch(storage, algo_config)
             self._relevance_pruner = RelevancePruner(storage, algo_config)
 
         # Initialize scorer
-        self._scorer = PathScorer(
-            default_quality_score=self._config.scoring_config.get("default_quality_score", 0.5),
-            default_usage_score=self._config.scoring_config.get("default_usage_score", 0.3),
-            default_test_score=self._config.scoring_config.get("default_test_score", 0.5),
-            max_usage_count=self._config.scoring_config.get("max_usage_count", 1000),
+        self._scorer = PathScorer()
+
+    def _score_path(self, path: Path) -> PathScores:
+        """Convert a Path object to edge dicts and score it."""
+        edges = [
+            {
+                "source": rel.source_id,
+                "target": rel.target_id,
+                "type": rel.relationship_type,
+                **(rel.properties or {}),
+            }
+            for rel in (path.relationships or [])
+        ]
+        result = self._scorer.score_path(edges)
+        return PathScores(
+            composite=result.total_score,
+            hop_score=result.hop_score,
+            quality_score=result.quality_score,
+            freshness_score=result.freshness_score,
+            usage_score=result.usage_score,
+            test_score=0.5,  # default — no test data in scorer
         )
 
     async def find_shortest_path(
@@ -153,7 +169,7 @@ class PathDiscoveryEngine:
 
         if path:
             # Add scores
-            path.scores = self._scorer.score_path(path, self._config.default_weights)
+            path.scores = self._score_path(path)
             self._logger.debug(f"Found path with {path.hop_count} hops, score: {path.scores.composite}")
 
         return path
@@ -203,7 +219,7 @@ class PathDiscoveryEngine:
 
         if score_paths and paths:
             for path in paths:
-                path.scores = self._scorer.score_path(path, self._config.default_weights)
+                path.scores = self._score_path(path)
             # Re-sort: primary by hop count (asc), secondary by score (desc)
             paths.sort(key=lambda p: (p.hop_count, -(p.scores.composite if p.scores else 0)))
 
@@ -253,7 +269,7 @@ class PathDiscoveryEngine:
         # Re-score with custom weights if provided
         if weights != self._config.default_weights:
             for path in paths:
-                path.scores = self._scorer.score_path(path, weights)
+                path.scores = self._score_path(path)
 
         # Return highest scoring path
         best_path = max(paths, key=lambda p: p.scores.composite if p.scores else 0)
@@ -451,7 +467,7 @@ class PathDiscoveryEngine:
         path = self._convert_bidirectional_path(bidirectional_path)
 
         if path:
-            path.scores = self._scorer.score_path(path, self._config.default_weights)
+            path.scores = self._score_path(path)
 
         return path
 

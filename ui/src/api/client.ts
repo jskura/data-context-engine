@@ -3,6 +3,11 @@ import axios from 'axios';
 const client = axios.create({
   baseURL: '/api/v1',
   timeout: 10000,
+  paramsSerializer: {
+    // FastAPI expects repeated keys for arrays: ?entity_type=a&entity_type=b
+    // Axios defaults to brackets: ?entity_type[]=a&entity_type[]=b
+    indexes: null,
+  },
 });
 
 client.interceptors.request.use((config) => {

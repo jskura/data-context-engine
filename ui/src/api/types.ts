@@ -106,13 +106,324 @@ export interface GraphHealthTrends {
 export interface LayerSummary {
   layer: string;
   entity_count: number;
-  entity_types: Record<string, number>;
+  relationship_count: number;
+  entity_type_counts: { entity_type: string; count: number; percentage: number }[];
+  coverage_percentage: number;
+  health_score: number;
 }
 
 export interface LayerOverview {
-  layers: LayerSummary[];
-  total_entities: number;
+  layers: Record<string, LayerSummary>;
+}
+
+// Fast Search (different shape from /search — flattened results, not wrapped)
+export interface FastSearchResult {
+  entity_id?: string;
+  id?: string;
+  name: string;
+  entity_type: string;
+  confidence?: number;
+  relevance_score?: number;
+  role_boost?: number;
+  description?: string;
+  source_system?: string;
+  [key: string]: unknown;
+}
+
+export interface FastSearchResponse {
+  query: string;
+  results: FastSearchResult[];
+  total_found: number;
+  sources_searched: string[];
+  needs_disambiguation: boolean;
+  took_ms: number;
 }
 
 // Role types
 export type UserRole = 'sales' | 'marketing' | 'finance' | 'engineering' | 'data' | 'executive';
+
+// --- Lineage ---
+export interface LineageNode {
+  entity: Entity;
+  depth: number;
+  path: string[];
+}
+
+export interface LineageResponse {
+  root_entity_id: string;
+  direction: 'upstream' | 'downstream';
+  max_depth: number;
+  nodes: LineageNode[];
+  relationships: Relationship[];
+  total_nodes: number;
+  truncated: boolean;
+}
+
+// --- Export (Cytoscape format) ---
+export interface CytoscapeNode {
+  data: {
+    id: string;
+    label: string;
+    entity_type: string;
+    source_system: string;
+  };
+}
+
+export interface CytoscapeEdge {
+  data: {
+    source: string;
+    target: string;
+    relationship_type: string;
+    confidence: number;
+  };
+}
+
+export interface CytoscapeExport {
+  elements: {
+    nodes: CytoscapeNode[];
+    edges: CytoscapeEdge[];
+  };
+  metadata: {
+    node_count: number;
+    edge_count: number;
+    exported_at: string;
+    took_ms: number;
+  };
+}
+
+// --- Graph Visualization Data ---
+export interface GraphNode {
+  id: string;
+  label: string;
+  type: string;
+  source: string;
+  properties: Record<string, unknown>;
+}
+
+export interface GraphEdge {
+  source: string;
+  target: string;
+  type: string;
+  properties: Record<string, unknown>;
+}
+
+export interface GraphData {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  total_nodes: number;
+  total_edges: number;
+}
+
+// --- Glossary ---
+export interface GlossaryTerm {
+  canonical_id: string;
+  entity_type: string;
+  name: string;
+  source_system: string;
+  extracted_at: string;
+  properties: Record<string, unknown>;
+}
+
+// --- Paths ---
+export interface PathNode {
+  canonical_id: string;
+  entity_type: string;
+  name: string;
+  source_system: string;
+  properties: Record<string, unknown>;
+}
+
+export interface PathRelationship {
+  source_id: string;
+  target_id: string;
+  relationship_type: string;
+  properties: Record<string, unknown>;
+}
+
+export interface PathScores {
+  composite: number;
+  hop_score: number;
+  quality_score: number;
+  freshness_score: number;
+  usage_score: number;
+  test_score: number;
+}
+
+export interface PathResult {
+  path_id: string;
+  nodes: PathNode[];
+  relationships: PathRelationship[];
+  hop_count: number;
+  scores?: PathScores;
+}
+
+export interface FindPathsResponse {
+  source_id: string;
+  target_id: string;
+  algorithm: string;
+  max_hops: number;
+  paths: PathResult[];
+  total_paths_found: number;
+  truncated: boolean;
+  took_ms: number;
+}
+
+// --- Similarity ---
+export interface SimilarEntity {
+  entity: Entity;
+  similarity_score: number;
+  components?: Record<string, number>;
+  matching_columns?: string[];
+}
+
+export interface SimilarEntitiesResponse {
+  source_entity_id: string;
+  similar_entities: SimilarEntity[];
+  total_found: number;
+  algorithm: string;
+  min_score_threshold: number;
+  took_ms: number;
+}
+
+export interface EntityComparisonResponse {
+  entity_a: Entity;
+  entity_b: Entity;
+  similarity_score: number;
+  components: Record<string, number>;
+  column_comparison?: {
+    common_columns: string[];
+    only_in_a: string[];
+    only_in_b: string[];
+    type_mismatches: { column: string; type_a: string; type_b: string }[];
+  };
+  recommendation: string;
+}
+
+export interface DuplicatePair {
+  entity_a: Entity;
+  entity_b: Entity;
+  similarity_score: number;
+  components: Record<string, number>;
+  reason: string;
+}
+
+export interface DuplicatesResponse {
+  duplicate_pairs: DuplicatePair[];
+  total_pairs: number;
+  threshold: number;
+  scanned_entities: number;
+  took_ms: number;
+}
+
+// --- Tags ---
+export interface Tag {
+  id: string;
+  infotype: string;
+  category: string;
+  confidence: number;
+  source: string;
+  is_propagated: boolean;
+  detected_at?: string;
+}
+
+export interface EntityTags {
+  entity_id: string;
+  tags: Tag[];
+  total_tags: number;
+  took_ms: number;
+}
+
+export interface TagSearchResult {
+  entity_id: string;
+  entity_type?: string;
+  name?: string;
+  tags: Tag[];
+}
+
+export interface TagSearchResponse {
+  category: string;
+  results: TagSearchResult[];
+  total: number;
+  took_ms: number;
+}
+
+// --- Impact ---
+export interface ImpactedEntity {
+  entity_id: string;
+  entity_type?: string;
+  name?: string;
+  depth: number;
+  path_confidence: number;
+  tags: string[];
+}
+
+export interface ImpactAnalysisResponse {
+  root_entity_id: string;
+  affected_entities: ImpactedEntity[];
+  total_affected: number;
+  max_depth: number;
+  took_ms: number;
+}
+
+// --- Patterns ---
+export interface PatternParameter {
+  name: string;
+  type: string;
+  description: string;
+  required: boolean;
+  default?: unknown;
+}
+
+export interface PatternTemplate {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  parameters: PatternParameter[];
+}
+
+export interface PatternMatch {
+  entity_id?: string;
+  entity_type?: string;
+  name?: string;
+  properties: Record<string, unknown>;
+}
+
+export interface PatternExecutionResponse {
+  template_id: string;
+  matches: PatternMatch[];
+  total: number;
+  took_ms: number;
+}
+
+// --- Feedback ---
+export interface FeedbackStats {
+  total_feedback: number;
+  by_type: Record<string, number>;
+  by_signal: Record<string, number>;
+  by_source: Record<string, number>;
+  unique_users: number;
+  unprocessed_count: number;
+  relationships_adjusted: number;
+  patterns_created: number;
+  period_days: number;
+}
+
+// --- Layer Health ---
+export interface LayerHealth {
+  layer: string;
+  health_score: number;
+  coverage_score: number;
+  documentation_score: number;
+  freshness_score: number;
+  completeness_score: number;
+  issues: string[];
+  recommendations: string[];
+  assessed_at: string;
+}
+
+export interface AllLayersHealth {
+  layers: Record<string, LayerHealth>;
+  overall_health_score: number;
+  assessed_at: string;
+}
