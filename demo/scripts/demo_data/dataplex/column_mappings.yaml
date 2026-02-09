@@ -107,8 +107,20 @@ mappings:
       - uri: dbt://modern_saas_analytics.rpt_customer_journey.ltv_actual
         role: report
 
+  - term_id: contraction_arr
+    assets:
+      - uri: dbt://modern_saas_analytics.rpt_revenue_waterfall.contraction_arr
+        role: report
+        notes: "ARR lost from downgrades (not cancellations)"
+      - uri: dbt://modern_saas_analytics.rpt_revenue_waterfall.contraction_customers
+        role: report
+        notes: "Count of customers who downgraded"
+      - uri: dbt://modern_saas_analytics.int_arr__movements
+        role: intermediate
+        filter: "movement_type = 'Contraction'"
+
   # ===========================
-  # CUSTOMER & IDENTITY (11 terms)
+  # CUSTOMER & IDENTITY (17 terms)
   # ===========================
 
   - term_id: customer
@@ -141,6 +153,80 @@ mappings:
         role: source
       - uri: dbt://modern_saas_analytics.dim_users
         role: dimension
+
+  - term_id: active_customer
+    assets:
+      - uri: dbt://modern_saas_analytics.dim_customers.is_active
+        role: dimension
+        notes: "Interpretation 1: Subscription-active (has active Stripe subscription)"
+      - uri: dbt://modern_saas_analytics.dim_users.is_active_30d
+        role: dimension
+        notes: "Interpretation 2: Product-active 30d (logged in within 30 days via Segment)"
+      - uri: dbt://modern_saas_analytics.dim_users.is_active_90d
+        role: dimension
+        notes: "Interpretation 3: Product-active 90d (broader activity window)"
+      - uri: dbt://modern_saas_analytics.fct_customer_health.risk_category
+        role: mart
+        filter: "risk_category != 'Churned'"
+        notes: "Interpretation 4: Health-active (not churned per composite score)"
+      - uri: dbt://modern_saas_analytics.fct_customer_health.active_days_last_30d
+        role: mart
+        notes: "Interpretation 5: Usage-active (had activity days in period)"
+
+  - term_id: paying_customer
+    assets:
+      - uri: dbt://modern_saas_analytics.dim_customers.is_active
+        role: dimension
+        filter: "is_active = TRUE AND plan_tier != 'Free'"
+        notes: "Active subscribers on paid plans"
+      - uri: dbt://modern_saas_analytics.fct_mrr.mrr_amount
+        role: mart
+        filter: "mrr_amount > 0"
+        notes: "Has non-zero monthly recurring revenue"
+      - uri: dbt://modern_saas_analytics.dim_customers.plan_tier
+        role: dimension
+        filter: "plan_tier IN ('Basic', 'Pro', 'Enterprise')"
+        notes: "On a paid plan tier"
+
+  - term_id: new_customer
+    assets:
+      - uri: dbt://modern_saas_analytics.int_arr__movements.is_new_customer
+        role: intermediate
+        filter: "is_new_customer = TRUE"
+        notes: "First subscription month (LAG(mrr) IS NULL)"
+      - uri: dbt://modern_saas_analytics.dim_customers.customer_created_at
+        role: dimension
+        notes: "Stripe account creation date"
+      - uri: dbt://modern_saas_analytics.dim_users.user_first_seen_at
+        role: dimension
+        notes: "First product login (Segment)"
+      - uri: dbt://modern_saas_analytics.rpt_revenue_waterfall.new_customers
+        role: report
+        notes: "Monthly count of new customer logos"
+
+  - term_id: total_customers
+    assets:
+      - uri: dbt://modern_saas_analytics.dim_customers
+        role: dimension
+        notes: "Stripe billing entities (~10K total, subset active)"
+      - uri: dbt://modern_saas_analytics.dim_accounts
+        role: dimension
+        notes: "SFDC organizations (~500)"
+      - uri: dbt://modern_saas_analytics.dim_users
+        role: dimension
+        notes: "Segment product users (~10K)"
+
+  - term_id: seat_utilization
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.stripe.subscriptions.quantity
+        role: source
+        notes: "Purchased seats (denominator)"
+      - uri: dbt://modern_saas_analytics.dim_users.is_active_30d
+        role: dimension
+        notes: "Active users per customer (numerator)"
+      - uri: dbt://modern_saas_analytics.stg_stripe__subscriptions.quantity
+        role: staging
+        notes: "Seat count from Stripe subscription"
 
   - term_id: segment_enterprise
     assets:
@@ -276,6 +362,38 @@ mappings:
         role: mart
       - uri: dbt://modern_saas_analytics.rpt_product_engagement.avg_page_views_per_user_day
         role: report
+
+  - term_id: power_user
+    assets:
+      - uri: dbt://modern_saas_analytics.fct_adoption.features_adopted_count
+        role: mart
+        filter: "features_adopted_count >= 4"
+        notes: "Interpretation 1: Adopted 4+ of 5 tracked features"
+      - uri: dbt://modern_saas_analytics.dim_users.lifetime_events
+        role: dimension
+        notes: "Interpretation 2: Top 10% by lifetime event count"
+      - uri: dbt://modern_saas_analytics.dim_users.total_active_days
+        role: dimension
+        notes: "Interpretation 3: High daily activity frequency"
+      - uri: dbt://modern_saas_analytics.rpt_product_engagement.engagement_score
+        role: report
+        notes: "Interpretation 4: Top quartile composite engagement"
+
+  - term_id: activation
+    assets:
+      - uri: dbt://modern_saas_analytics.dim_users.user_first_seen_at
+        role: dimension
+        notes: "Interpretation 1: First login (Segment first event)"
+      - uri: dbt://modern_saas_analytics.fct_adoption.api_access_first_used
+        role: mart
+        notes: "Interpretation 2: First feature use (per-feature tracking)"
+      - uri: dbt://modern_saas_analytics.fct_adoption.features_adopted_count
+        role: mart
+        filter: "features_adopted_count >= 2"
+        notes: "Interpretation 3: Feature threshold (2+ features adopted)"
+      - uri: dbt://modern_saas_analytics.fct_adoption.days_to_api_adoption
+        role: mart
+        notes: "Time-to-activation metric (days from signup to first feature use)"
 
   # ===========================
   # SUPPORT & SATISFACTION (7 terms)
@@ -571,11 +689,11 @@ dbt_index:
 
   # Dimensions
   dim_accounts:
-    terms: [account, win_rate, deal_size, industry]
+    terms: [account, win_rate, deal_size, industry, total_customers]
   dim_customers:
-    terms: [customer, segment_enterprise, segment_mid_market, segment_smb, plan_tier]
+    terms: [customer, segment_enterprise, segment_mid_market, segment_smb, plan_tier, active_customer, paying_customer, new_customer, total_customers]
   dim_users:
-    terms: [user, active_users, arpu]
+    terms: [user, active_users, arpu, active_customer, power_user, activation, seat_utilization]
   dim_plans:
     terms: [plan_tier]
 
@@ -595,21 +713,21 @@ dbt_index:
   fct_revenue_churn:
     terms: [revenue_churn_rate, ndr]
   fct_customer_health:
-    terms: [health_score, risk_category]
+    terms: [health_score, risk_category, active_customer]
   fct_usage:
     terms: [page_views]
   fct_feature_usage:
     terms: [feature_adoption_rate]
   fct_adoption:
-    terms: [time_to_adoption, features_adopted_count]
+    terms: [time_to_adoption, features_adopted_count, power_user, activation]
   fct_tickets:
     terms: [ticket_volume]
 
   # Reports
   rpt_revenue_waterfall:
-    terms: [new_arr, expansion_arr, churned_arr, arr]
+    terms: [new_arr, expansion_arr, churned_arr, contraction_arr, arr, new_customer]
   rpt_product_engagement:
-    terms: [dau, mau, stickiness, engagement_score, session_duration, page_views]
+    terms: [dau, mau, stickiness, engagement_score, session_duration, page_views, power_user]
   rpt_support_metrics:
     terms: [csat, first_response_time, resolution_time, sla_compliance, support_health_score, ticket_volume, high_priority_tickets]
   rpt_customer_journey:

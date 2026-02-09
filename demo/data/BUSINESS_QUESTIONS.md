@@ -18,8 +18,9 @@ SaaS analytics pipeline (Salesforce, Stripe, Segment, Zendesk).
 5. [Temporal Ambiguity](#5-temporal-ambiguity-questions) (6)
 6. [Aggregation Ambiguity](#6-aggregation-ambiguity-questions) (8)
 7. [Customer Identity Questions](#7-customer-identity-questions) (6)
+8. [Definition Ambiguity Questions](#8-definition-ambiguity-questions) (15)
 
-**Total: 60 questions**
+**Total: 75 questions**
 
 ---
 
@@ -677,6 +678,266 @@ SFDC Account (org details, opportunities, activities)
 
 ---
 
+## 8. Definition Ambiguity Questions
+
+Questions where a seemingly simple business term has multiple valid definitions across systems and teams.
+These are designed to exercise the glossary disambiguation capability of the context package generator.
+
+### 8.1 "How many active customers do we have?"
+
+**The quintessential ambiguous question.** "Active customer" has 5+ definitions:
+
+| Interpretation | dbt Table | Column / Filter | Count Behavior |
+|----------------|-----------|-----------------|----------------|
+| Subscription-active | `dim_customers` | `is_active = TRUE AND is_current = TRUE` | Has active Stripe subscription |
+| Product-active (30d) | `dim_users` | `is_active_30d = TRUE` | Logged in within 30 days (Segment) |
+| Product-active (90d) | `dim_users` | `is_active_90d = TRUE` | Logged in within 90 days (Segment) |
+| Health-active | `fct_customer_health` | `risk_category != 'Churned'` | Not churned per composite score |
+| Usage-active | `fct_customer_health` | `active_days_last_30d > 0` | Had at least one activity day |
+
+**Graph Navigation:**
+```
+glossary:active_customer → RESOLVES_TO → [5 interpretations]
+                         → PREFERRED_BY_ROLE → sales=subscription, product=30d, CS=health
+                         → MAPS_TO_COLUMN → dim_customers.is_active | dim_users.is_active_30d | ...
+```
+
+**Disambiguation Prompt:** "Do you mean subscription-active (has Stripe subscription), product-active within 30 days, product-active within 90 days, health-active (not churned), or usage-active (recent events)?"
+
+**Cross-System:** Stripe tracks billing status. Segment tracks product usage. A customer can be subscription-active but product-inactive (paying but not using the product) — a critical churn signal.
+
+---
+
+### 8.2 "How many paying customers do we have?"
+
+**Ambiguities:**
+
+| Interpretation | dbt Table | Filter | Nuance |
+|----------------|-----------|--------|--------|
+| Active paid subscribers | `dim_customers` | `is_active AND plan_tier != 'Free'` | Excludes free tier |
+| Non-zero MRR | `fct_mrr` | `mrr_amount > 0` | Current month only |
+| Ever paid | `dim_customers` | `has_churned = FALSE OR has_churned = TRUE` (all with any invoice) | Historical |
+| Currently paying invoice | `stg_stripe__invoices` | `status = 'paid' AND period = current` | Invoice-level |
+
+**Key Distinction:** Free tier users have `is_active = TRUE` but are NOT paying customers. This is the most common source of confusion.
+
+---
+
+### 8.3 "What's our new customer count this month?"
+
+**Ambiguities:**
+
+| Interpretation | dbt Table | Column | Date Source |
+|----------------|-----------|--------|-------------|
+| First subscription month | `int_arr__movements` | `is_new_customer = TRUE` | Stripe subscription start |
+| Account creation | `dim_customers` | `customer_created_at` in period | Stripe account creation |
+| First product login | `dim_users` | `user_first_seen_at` in period | Segment first event |
+| Won opportunity | `dim_accounts` | New won opportunities in period | SFDC close date |
+| New ARR contributors | `rpt_revenue_waterfall` | `new_customers` | First MRR month |
+
+**Cross-System Gap:** A customer may appear in SFDC (won deal) weeks before their Stripe subscription starts, and their Segment first login may be days later still. "New this month" depends entirely on which timestamp you use.
+
+**Source Path:** SFDC won_date → Stripe subscription_created → Segment first_seen (often 1-4 week gap)
+
+---
+
+### 8.4 "Show me our power users"
+
+**Ambiguities:**
+
+| Interpretation | dbt Table | Criteria |
+|----------------|-----------|----------|
+| Feature breadth | `fct_adoption` | `features_adopted_count >= 4` (4+ of 5 features) |
+| Activity volume | `dim_users` | `lifetime_events` in top 10% |
+| Daily frequency | `dim_users` | `total_active_days / tenure > 0.6` (active 60%+ of days) |
+| Engagement composite | `rpt_product_engagement` | `engagement_score` in top quartile |
+| Session depth | `rpt_product_engagement` | `avg_events_per_session` > threshold |
+
+**No single "power user" column exists.** The definition must be assembled from multiple tables and thresholds.
+
+---
+
+### 8.5 "What's our activation rate?"
+
+**Ambiguities:**
+
+| Interpretation | dbt Table | Calculation |
+|----------------|-----------|-------------|
+| First login rate | `dim_users` | Users with `user_first_seen_at` / total signups |
+| First feature use | `fct_adoption` | Users with any `*_first_used` / total users |
+| Multi-feature threshold | `fct_adoption` | `features_adopted_count >= 2` / total users |
+| Time-bounded activation | `fct_adoption` + `dim_users` | Features adopted within 14 days of signup |
+| Value milestone | `fct_adoption` | First report generated OR first API call |
+
+**Critical Distinction:** "Activation" is a one-time milestone (did the user achieve value?), NOT the same as "active" (is the user currently using the product?).
+
+---
+
+### 8.6 "What's our seat utilization?"
+
+**Cross-System Required:** Stripe (seats purchased) + Segment (users actually active)
+
+**Calculation:** `COUNT(dim_users WHERE is_active_30d AND customer_id = X) / SUM(stg_stripe__subscriptions.quantity WHERE customer_id = X)`
+
+**Ambiguities:**
+- Active = 30-day or 90-day window?
+- Seats = current subscription quantity or max historical?
+- Per-customer or aggregate across all customers?
+- Include free tier users in the count?
+
+**Business Impact:** Low seat utilization (< 50%) is a top-3 churn predictor. High utilization (> 90%) signals upsell opportunity.
+
+---
+
+### 8.7 "What's our contraction rate?"
+
+**Ambiguities:**
+
+| Interpretation | dbt Table | Metric |
+|----------------|-----------|--------|
+| Contraction ARR | `rpt_revenue_waterfall` | `contraction_arr` (downgrades only) |
+| Contraction customers | `rpt_revenue_waterfall` | `contraction_customers` (count) |
+| Gross churn (contraction + churn) | `rpt_revenue_waterfall` | `gross_churn_arr` |
+| Contraction rate | Calculated | `contraction_arr / beginning_arr` |
+
+**Key Distinction:** Contraction (downgrade, still paying less) vs. Churn (stopped paying entirely). Finance often combines them as "gross churn." CS team separates them because the intervention strategy differs.
+
+---
+
+### 8.8 "How many total customers do we have?"
+
+**The entity identity problem:**
+
+| Entity | dbt Table | Approx Count | What It Represents |
+|--------|-----------|-------------|---------------------|
+| Stripe customers | `dim_customers` | ~10,000 | Billing accounts (individuals) |
+| Active Stripe customers | `dim_customers WHERE is_active` | Subset | Currently paying or on free plan |
+| Current SCD records | `dim_customers WHERE is_current` | Subset | Latest version (SCD Type 2) |
+| SFDC organizations | `dim_accounts` | ~500 | Companies (not individuals) |
+| Segment users | `dim_users` | ~10,000 | Product users (individuals) |
+
+**Board reports** use active Stripe customers. **Sales** uses SFDC accounts. **Product** uses Segment users. The numbers can differ by 20x (500 vs 10,000).
+
+---
+
+### 8.9 "Is this customer healthy?"
+
+**Ambiguities:**
+
+| Dimension | dbt Table | Column | Scale |
+|-----------|-----------|--------|-------|
+| Overall health score | `fct_customer_health` | `health_score` | 0-100 |
+| Risk category | `fct_customer_health` | `risk_category` | Healthy/Moderate/At Risk/Critical/Churned |
+| Usage trend | `fct_customer_health` | `usage_trend_pct` | Positive = growing, negative = declining |
+| Billing health | `dim_customers` | `delinquent` | Boolean (missed payment) |
+| Support health | `rpt_support_metrics` | `support_health_score` | 0-100 composite |
+| Feature depth | `fct_adoption` | `features_adopted_count` | 0-5 |
+
+**"Healthy" combines signals from ALL 4 systems.** A customer can be billing-healthy (paying on time) but usage-unhealthy (declining engagement) — a dangerous combination.
+
+---
+
+### 8.10 "What's our customer lifetime value?"
+
+**Ambiguities:**
+
+| Interpretation | dbt Table | Column | Definition |
+|----------------|-----------|--------|------------|
+| Actual LTV (historical) | `rpt_customer_journey` | `ltv_actual` | Total revenue received to date |
+| Projected LTV | `rpt_customer_journey` | `ltv_projected` | Actual + (current_mrr * 12) for active |
+| Average LTV | Calculated | `AVG(ltv_projected)` | Across all customers |
+| LTV by segment | `rpt_customer_journey` + `dim_customers` | Grouped | Enterprise vs SMB LTV |
+| LTV:CAC ratio | Calculated | `ltv / acquisition_cost` | Unit economics metric |
+
+**Source Path:** Stripe charges → `fct_revenue` → cumulative revenue per customer → `rpt_customer_journey.ltv_actual`
+
+---
+
+### 8.11 "Which customers are declining?"
+
+**Ambiguities:**
+
+| Signal | dbt Table | Column | Threshold |
+|--------|-----------|--------|-----------|
+| Usage declining | `fct_customer_health` | `usage_declining` | `usage_last_30d < usage_prev_30d * 0.5` |
+| MRR declining | `int_arr__movements` | `movement_type = 'Contraction'` | Current MRR < prior MRR |
+| Health declining | `fct_customer_health` | `health_score` trend | Score dropping over time |
+| Engagement declining | `fct_customer_health` | `low_engagement` | `active_days_last_30d < 5` |
+| Inactive | `fct_customer_health` | `inactive_30_days` | No activity in 30+ days |
+
+**Disambiguation Prompt:** "Do you mean declining in product usage (Segment), declining in revenue (Stripe), declining health score, or going inactive?"
+
+---
+
+### 8.12 "What does 'engagement' mean for our product?"
+
+**Meta-ambiguity question — forces the system to enumerate all engagement definitions:**
+
+| Metric | dbt Table | Column | What It Measures |
+|--------|-----------|--------|------------------|
+| Event count | `fct_usage` | `total_events` | Raw activity volume |
+| DAU/MAU ratio | `rpt_product_engagement` | `dau_mau_ratio` | Return frequency (stickiness) |
+| Features adopted | `fct_adoption` | `features_adopted_count` | Product breadth |
+| Session duration | `rpt_product_engagement` | `avg_session_duration_minutes` | Time depth |
+| Composite score | `rpt_product_engagement` | `engagement_score` | Weighted combination |
+| Customer health | `fct_customer_health` | `health_score` | Cross-system composite |
+
+**This question tests whether the graph can enumerate all possible engagement metrics and explain the differences.**
+
+---
+
+### 8.13 "How long does onboarding take?"
+
+**Ambiguities:**
+
+| Interpretation | dbt Table | Calculation |
+|----------------|-----------|-------------|
+| Time to first login | `dim_users` | `user_first_seen_at - customer_created_at` |
+| Time to first feature | `fct_adoption` | `MIN(days_to_*_adoption)` (first feature adopted) |
+| Time to full adoption | `fct_adoption` | `MAX(days_to_*_adoption)` (last feature adopted) |
+| Time to "activated" | `fct_adoption` | Days until `features_adopted_count >= 2` |
+| Time to first support ticket | `fct_tickets` + `dim_customers` | First ticket creation - account creation |
+
+**Cross-System:** Account creation is in Stripe. First login is in Segment. Support contact is in Zendesk. Each "onboarding milestone" comes from a different system.
+
+---
+
+### 8.14 "What's our subscription status breakdown?"
+
+**Ambiguities:**
+
+| Level | dbt Table | Grouping | Values |
+|-------|-----------|----------|--------|
+| Stripe status | `stg_stripe__subscriptions` | `subscription_status` | active, canceled, unpaid, past_due |
+| Customer active flag | `dim_customers` | `is_active` / `has_churned` | Boolean |
+| Plan tier | `dim_customers` | `plan_tier` | Free, Basic, Pro, Enterprise |
+| Customer segment | `dim_customers` | `segment` | SMB, Mid-Market, Enterprise |
+| Health risk | `fct_customer_health` | `risk_category` | Healthy to Churned |
+| SCD status | `dim_customers` | `is_current` | Current vs historical records |
+
+**"Status" could mean any of these groupings.** A Stripe subscription can be "active" while the customer health is "Critical" (paying but about to churn).
+
+---
+
+### 8.15 "Compare our Enterprise and SMB customers"
+
+**Multi-dimensional ambiguity:**
+
+| Dimension | Enterprise Source | SMB Source | Notes |
+|-----------|------------------|------------|-------|
+| Definition | `dim_customers.segment = 'Enterprise'` | `dim_customers.segment = 'SMB'` | MRR-based segments from Stripe |
+| Revenue | `fct_arr` grouped by segment | Same | Enterprise higher per-customer |
+| Health | `fct_customer_health` grouped | Same | Enterprise typically healthier |
+| Support | `fct_tickets` grouped | Same | Enterprise fewer tickets per $ |
+| Engagement | `fct_usage` grouped | Same | Enterprise more API-heavy |
+| Churn | `fct_churn` grouped | Same | SMB higher logo churn |
+
+**SCD Consideration:** Customer segment changes over time (they can upgrade from SMB to Enterprise). Use `dim_customers.segment` with point-in-time join or current value?
+
+**Cross-System:** Segment is MRR-based (from Stripe), NOT from SFDC. SFDC has its own account size concept that may disagree.
+
+---
+
 ## Question Complexity Matrix
 
 | ID | Disambiguation | Systems | Role-Dep | Temporal | Difficulty |
@@ -691,6 +952,17 @@ SFDC Account (org details, opportunities, activities)
 | 4.1 | Yes (by role) | Variable | Yes | No | High |
 | 6.2 | 5 interpretations | All systems | Partial | No | High |
 | 7.1 | No | All 4 systems | No | No | Very High |
+| 8.1 | 5 interpretations | Stripe+Segment | Yes | No | **Very High** |
+| 8.2 | 4 interpretations | Stripe | Partial | No | High |
+| 8.3 | 5 interpretations | All systems | Yes | Yes | Very High |
+| 8.4 | 5 interpretations | Segment | Partial | No | High |
+| 8.5 | 5 interpretations | Segment | No | Yes | High |
+| 8.6 | Cross-system calc | Stripe+Segment | No | No | Very High |
+| 8.7 | 4 interpretations | Stripe | Partial | No | High |
+| 8.8 | 5 interpretations | All systems | Yes | No | **Very High** |
+| 8.9 | 6 interpretations | All systems | Yes | No | Very High |
+| 8.12 | 6 interpretations | Segment+Stripe | Yes | No | **Very High** |
+| 8.15 | Multi-dimensional | All systems | Partial | Yes | Very High |
 
 ---
 
@@ -707,8 +979,11 @@ SFDC_CONTACT --SAME_AS--> ZENDESK_USER       (via email)
 ### Semantic Relationships
 ```
 GLOSSARY_TERM:revenue --RESOLVES_TO--> [5 dbt tables]
-GLOSSARY_TERM:churn --RESOLVES_TO--> [3 definitions]
-GLOSSARY_TERM:customer --RESOLVES_TO--> [3 entity types]
+GLOSSARY_TERM:churn --RESOLVES_TO--> [4 definitions: logo, gross revenue, net revenue, user]
+GLOSSARY_TERM:customer --RESOLVES_TO--> [3 entity types: Stripe, SFDC, Segment]
+GLOSSARY_TERM:active_customer --RESOLVES_TO--> [5 definitions: subscription, 30d, 90d, health, usage]
+GLOSSARY_TERM:engagement --RESOLVES_TO--> [6 metrics: events, DAU/MAU, features, sessions, composite, health]
+GLOSSARY_TERM:new_customer --RESOLVES_TO--> [5 dates: Stripe subscription, Stripe account, Segment first-seen, SFDC won, first MRR]
 METRIC --PREFERRED_BY_ROLE--> ROLE
 METRIC --CALCULATED_FROM--> [source columns]
 ```
@@ -748,7 +1023,8 @@ stg_zendesk__tickets --TRANSFORMS_TO--> int_ticket__metrics --TRANSFORMS_TO--> f
 
 ---
 
-**Questions Count:** 60
+**Questions Count:** 75
 **Source Systems:** 4 (Salesforce, Stripe, Segment, Zendesk)
 **dbt Tables Referenced:** 23 mart tables
-**Complexity Distribution:** Medium (30%), High (45%), Very High (25%)
+**Glossary Terms Exercised:** 56 terms (48 original + 8 new ambiguous terms)
+**Complexity Distribution:** Medium (25%), High (40%), Very High (35%)

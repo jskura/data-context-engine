@@ -1,5 +1,6 @@
 # Customer & Identity Terms — SaaS Analytics
 # Critical: "Customer" has 3 different meanings across systems
+# "Active customer" has 5+ definitions depending on context
 terms:
   - id: customer
     display_name: Customer (Billing)
@@ -36,6 +37,125 @@ terms:
     dbt_table: dim_users
     source_system: segment
     source_table: segment.users
+
+  - id: active_customer
+    display_name: Active Customer
+    description: A customer currently considered "active" — but the definition varies dramatically across systems and teams
+    category: customer/customer_status
+    synonyms: [Active Account, Current Customer, Live Customer, Paying Customer]
+    related_terms: [customer, paying_customer, active_users, health_score, risk_category]
+    owner: customer-success@company.com
+    disambiguation_note: >
+      "Active customer" has 5+ definitions that produce DIFFERENT counts:
+      1. Subscription-active (dim_customers.is_active = has ≥1 active Stripe subscription)
+      2. Product-active 30d (dim_users.is_active_30d = logged in within 30 days via Segment)
+      3. Product-active 90d (dim_users.is_active_90d = logged in within 90 days via Segment)
+      4. Health-active (fct_customer_health.risk_category != 'Churned' = not yet fully churned)
+      5. Usage-active (int_customer__daily_usage = generated events in current period)
+      Sales team defaults to subscription-active. Product team defaults to 30d-active.
+      CS team defaults to health-active. ALWAYS clarify which definition.
+    interpretations:
+      - name: Subscription Active
+        column: dim_customers.is_active
+        definition: "active_subscription_count > 0 (has at least one active Stripe subscription)"
+        team: sales
+        dbt_table: dim_customers
+        source_system: stripe
+      - name: Product Active (30 days)
+        column: dim_users.is_active_30d
+        definition: "last_active_date >= CURRENT_DATE - 30 days (logged in recently via Segment)"
+        team: product
+        dbt_table: dim_users
+        source_system: segment
+      - name: Product Active (90 days)
+        column: dim_users.is_active_90d
+        definition: "last_active_date >= CURRENT_DATE - 90 days (broader activity window)"
+        team: product
+        dbt_table: dim_users
+        source_system: segment
+      - name: Health Active
+        column: fct_customer_health.risk_category
+        definition: "risk_category != 'Churned' (composite of billing + usage signals)"
+        team: customer_success
+        dbt_table: fct_customer_health
+        source_system: stripe + segment
+      - name: Usage Active
+        column: int_customer__daily_usage.engagement_score
+        definition: "engagement_score > 0 for at least one day in period (generated events)"
+        team: product
+        dbt_table: int_customer__daily_usage
+        source_system: segment
+    dbt_table: dim_customers, dim_users, fct_customer_health
+    source_system: stripe + segment
+    cross_system_note: "Stripe tracks subscription status. Segment tracks product usage. These diverge: a customer can be subscription-active but product-inactive (paying but not using), or product-active but subscription-lapsed (using free tier). The graph must resolve which 'active' the user means."
+
+  - id: paying_customer
+    display_name: Paying Customer
+    description: A customer with non-zero revenue (MRR > 0 or has paid invoices)
+    category: customer/customer_status
+    synonyms: [Paid Customer, Revenue Customer, Subscriber, Monetized Customer]
+    related_terms: [active_customer, customer, mrr, plan_tier, new_customer]
+    owner: finance-team@company.com
+    disambiguation_note: >
+      "Paying customer" could mean:
+      1. Has active paid subscription (dim_customers.is_active AND plan_tier != 'Free')
+      2. Has non-zero MRR (fct_mrr.mrr_amount > 0)
+      3. Has paid at least one invoice ever (stg_stripe__invoices.status = 'paid')
+      4. Has current-period revenue (fct_revenue WHERE month = current)
+      Free tier users with is_active = true are subscription-active but NOT paying.
+    dbt_table: dim_customers
+    source_system: stripe
+    sql_filter: "WHERE is_active = TRUE AND plan_tier != 'Free'"
+
+  - id: new_customer
+    display_name: New Customer
+    description: A customer acquired in the current or specified period
+    category: customer/customer_status
+    synonyms: [New Logo, New Account, New Signup, Acquisition]
+    related_terms: [customer, active_customer, new_arr, total_customers]
+    owner: sales-team@company.com
+    disambiguation_note: >
+      "New customer" varies by definition:
+      1. First subscription month (int_arr__movements.is_new_customer = LAG(mrr) IS NULL)
+      2. Account creation date in period (dim_customers.customer_created_at)
+      3. First product login in period (dim_users.user_first_seen_at)
+      4. Won opportunity in period (dim_accounts WHERE won_opportunities increased)
+      Sales counts new logos from SFDC. Finance counts from Stripe subscription start.
+      Product counts from Segment first-seen. These dates often differ by days/weeks.
+    dbt_table: int_arr__movements, dim_customers, dim_users
+    source_system: stripe + segment + salesforce
+
+  - id: total_customers
+    display_name: Total Customers
+    description: Count of customers — but which entity and which filter?
+    category: customer/customer_status
+    synonyms: [Customer Count, Number of Customers, Customer Base]
+    related_terms: [customer, active_customer, paying_customer, account, user]
+    owner: finance-team@company.com
+    disambiguation_note: >
+      "How many customers?" produces wildly different numbers:
+      1. Stripe customers total: COUNT(dim_customers) = ~10,000 (includes churned)
+      2. Active Stripe customers: COUNT(dim_customers WHERE is_active AND is_current) ≈ subset
+      3. SFDC organizations: COUNT(dim_accounts) = ~500 (company-level, not individual)
+      4. Segment product users: COUNT(dim_users) = ~10,000 (individuals, not billing entities)
+      5. Current-period paying: COUNT(dim_customers WHERE is_current AND plan_tier != 'Free')
+      Board reports use active Stripe customers. Sales uses SFDC accounts.
+      Product uses Segment users. ALWAYS specify which entity and which filter.
+    dbt_table: dim_customers, dim_accounts, dim_users
+    source_system: stripe + salesforce + segment
+
+  - id: seat_utilization
+    display_name: Seat Utilization
+    description: Ratio of active product users to purchased subscription seats
+    category: customer/customer_health
+    formula: "COUNT(dim_users WHERE is_active_30d) / SUM(stg_stripe__subscriptions.quantity) per customer"
+    synonyms: [License Utilization, Seat Usage, User Utilization]
+    related_terms: [active_customer, active_users, plan_tier, health_score]
+    owner: customer-success@company.com
+    disambiguation_note: "Low seat utilization (active users << purchased seats) is a leading churn indicator. Requires cross-system join: Stripe seats × Segment active users."
+    dbt_table: dim_users + stg_stripe__subscriptions
+    source_system: stripe + segment
+    cross_system_note: "Seats are in Stripe (subscription quantity). Active users are in Segment. Must join via user_id = customer_id."
 
   - id: segment_enterprise
     display_name: Enterprise Segment

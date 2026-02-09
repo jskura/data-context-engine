@@ -16,6 +16,12 @@ synonyms:
   - terms: [deal_size, acv]
     notes: Average Deal Size often called ACV in sales context
 
+  - terms: [activation, onboarding, time_to_value]
+    notes: "Activation, onboarding, and time-to-value all refer to getting users to first meaningful product use"
+
+  - terms: [active_customer, active_account, live_customer]
+    notes: "Active customer used interchangeably with active account — but definition varies by team"
+
   - terms: [first_response_time, frt]
     notes: First Response Time abbreviated FRT
 
@@ -55,8 +61,12 @@ related_terms:
     notes: Upsell/upgrade component
 
   - source: churned_arr
-    targets: [logo_churn, revenue_churn_rate, ndr]
+    targets: [logo_churn, revenue_churn_rate, ndr, contraction_arr]
     notes: Lost ARR from cancellations
+
+  - source: contraction_arr
+    targets: [expansion_arr, churned_arr, ndr]
+    notes: "Contraction = downgrade (still paying less). Different from churn (stopped paying). Gross churn = contraction + churn."
 
   # === Unit economics ===
   - source: ndr
@@ -82,6 +92,30 @@ related_terms:
   - source: user
     targets: [customer, account, active_users, dau, mau]
     notes: "Segment user.id == Stripe customer.id (critical cross-system join key)"
+
+  # === Customer status (new ambiguous terms) ===
+  - source: active_customer
+    targets: [customer, paying_customer, active_users, health_score, seat_utilization]
+    notes: >
+      5+ definitions: subscription-active (Stripe), product-active-30d (Segment),
+      product-active-90d (Segment), health-active (composite), usage-active (daily events).
+      Sales defaults to subscription-active. Product defaults to 30d-active.
+
+  - source: paying_customer
+    targets: [active_customer, customer, mrr, plan_tier, new_customer]
+    notes: "Paying = non-zero MRR and plan_tier != 'Free'. Differs from active (free users can be active)."
+
+  - source: new_customer
+    targets: [customer, active_customer, new_arr, total_customers]
+    notes: "New = first subscription month (Stripe), first login (Segment), or won opportunity (SFDC). Different dates."
+
+  - source: total_customers
+    targets: [customer, active_customer, paying_customer, account, user]
+    notes: "Count varies 10x: 500 SFDC accounts vs 10K Stripe customers vs 10K Segment users"
+
+  - source: seat_utilization
+    targets: [active_customer, active_users, plan_tier, health_score]
+    notes: "Active users / purchased seats. Low utilization = churn risk. Requires Stripe × Segment join."
 
   # === Customer segments ===
   - source: segment_enterprise
@@ -133,6 +167,19 @@ related_terms:
 
   - source: page_views
     targets: [session_duration, engagement_score, active_users]
+
+  # === Power users & activation ===
+  - source: power_user
+    targets: [features_adopted_count, engagement_score, active_users, activation]
+    notes: >
+      Multiple definitions: 4+ features adopted, top 10% lifetime events,
+      60%+ daily activity rate, top quartile engagement score
+
+  - source: activation
+    targets: [time_to_adoption, features_adopted_count, new_customer, active_customer]
+    notes: >
+      One-time milestone, not ongoing status. Could be first login, first feature use,
+      2+ features adopted, or time-based threshold within first 14 days.
 
   # === Feature adoption ===
   - source: feature_adoption_rate
@@ -238,6 +285,11 @@ calculations:
     formula: users_using_feature / total_active_users
     inputs: [active_users]
 
+  - result: seat_utilization
+    formula: active_users_per_customer / purchased_seats
+    inputs: [active_users, customer]
+    notes: "Requires Stripe subscription quantity × Segment active users per customer"
+
   - result: net_revenue
     formula: gross_revenue - refunds
     inputs: [gross_revenue]
@@ -267,9 +319,13 @@ hierarchies:
     children: [dau, mau]
     notes: Time-window variants of the same metric
 
+  - parent: customer_status
+    children: [active_customer, paying_customer, new_customer, total_customers]
+    notes: "4 customer status concepts — each has multiple definitions across systems"
+
   - parent: churn
-    children: [logo_churn, revenue_churn_rate, churned_arr]
-    notes: "3 churn definitions: customer count, revenue %, ARR amount"
+    children: [logo_churn, revenue_churn_rate, churned_arr, contraction_arr]
+    notes: "4 churn/contraction definitions: customer count, revenue %, ARR lost, ARR downgraded"
 
   - parent: support_metrics
     children: [csat, first_response_time, resolution_time, sla_compliance, support_health_score]
@@ -278,7 +334,8 @@ hierarchies:
     children: [stickiness, engagement_score, session_duration, page_views]
 
   - parent: adoption
-    children: [feature_adoption_rate, time_to_adoption, features_adopted_count]
+    children: [feature_adoption_rate, time_to_adoption, features_adopted_count, activation, power_user]
+    notes: "Adoption lifecycle: activation (onboarding) → feature adoption → power user status"
 
   - parent: sales_pipeline
     children: [opportunity, win_rate, deal_size, pipeline_value]
@@ -305,6 +362,30 @@ cross_system_links:
     description: Support metrics are in Zendesk, plan info is in Stripe
     path: zendesk.tickets → zendesk.users.email → stripe.customers → subscriptions.plan_id
     join: email match across systems
+
+  - name: active_customer_disambiguation
+    description: "'Active customer' means different things to every team"
+    variants:
+      - team: sales
+        term: active_customer
+        definition: "dim_customers.is_active = has active Stripe subscription"
+        column: dim_customers.is_active
+      - team: product
+        term: active_customer
+        definition: "dim_users.is_active_30d = logged in within 30 days (Segment)"
+        column: dim_users.is_active_30d
+      - team: customer_success
+        term: active_customer
+        definition: "fct_customer_health.risk_category != 'Churned' (health-based)"
+        column: fct_customer_health.risk_category
+      - team: finance
+        term: paying_customer
+        definition: "dim_customers.is_active AND plan_tier != 'Free' (paying subscribers)"
+        column: dim_customers.plan_tier
+      - team: executive
+        term: total_customers
+        definition: "COUNT(dim_customers WHERE is_current AND is_active) (current billing entities)"
+        column: dim_customers.is_current
 
   - name: conversion_disambiguation
     description: "'Conversion rate' means different things to different teams"

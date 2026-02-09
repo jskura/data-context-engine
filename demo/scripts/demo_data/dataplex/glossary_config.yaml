@@ -33,6 +33,9 @@ categories:
       - id: customer_identity
         display_name: Customer Identity
         description: The 3 customer entity types across systems
+      - id: customer_status
+        display_name: Customer Status
+        description: Active, paying, new, total — each with multiple definitions
       - id: customer_segments
         display_name: Customer Segments
         description: MRR-based customer classification

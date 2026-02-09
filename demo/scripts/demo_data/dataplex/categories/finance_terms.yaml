@@ -110,6 +110,23 @@ terms:
     dbt_table: rpt_revenue_waterfall
     source_system: stripe
 
+  - id: contraction_arr
+    display_name: Contraction ARR
+    description: ARR lost from existing customers downgrading (not fully canceling)
+    category: finance/arr_movements
+    formula: rpt_revenue_waterfall.contraction_arr
+    synonyms: [Downgrade ARR, Contraction, Revenue Contraction, Downgrade Revenue]
+    related_terms: [expansion_arr, churned_arr, ndr, logo_churn]
+    owner: customer-success@company.com
+    disambiguation_note: >
+      "Contraction" differs from "churn":
+      - Contraction = customer still paying, but LESS (downgrade). movement_type = 'Contraction' in int_arr__movements.
+      - Churn = customer stops paying entirely (cancellation). movement_type = 'Churn'.
+      - Gross churn = contraction + churn combined (rpt_revenue_waterfall.gross_churn_arr).
+      Finance often lumps them together as "gross churn." CS team tracks them separately.
+    dbt_table: rpt_revenue_waterfall, int_arr__movements
+    source_system: stripe
+
   - id: ndr
     display_name: Net Dollar Retention
     abbreviation: NDR

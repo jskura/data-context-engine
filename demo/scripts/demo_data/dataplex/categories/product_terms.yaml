@@ -107,6 +107,43 @@ terms:
     dbt_table: fct_adoption
     source_system: segment
 
+  - id: power_user
+    display_name: Power User
+    description: A highly engaged user who has adopted most product features
+    category: product/engagement_metrics
+    synonyms: [Super User, Heavy User, Champion, Key User]
+    related_terms: [features_adopted_count, engagement_score, active_users, activation]
+    owner: product-team@company.com
+    disambiguation_note: >
+      "Power user" has multiple definitions:
+      1. Feature breadth: fct_adoption.features_adopted_count >= 4 (adopted 4+ of 5 features)
+      2. Activity volume: dim_users.lifetime_events in top 10% of users
+      3. Daily frequency: dim_users.total_active_days / tenure_days > 0.6 (active 60%+ of days)
+      4. Engagement score: rpt_product_engagement.engagement_score in top quartile
+      5. Session depth: rpt_product_engagement.avg_events_per_session > threshold
+      Product team typically uses feature breadth (4+ features). CS team uses engagement composite.
+    dbt_table: fct_adoption, dim_users, rpt_product_engagement
+    source_system: segment
+
+  - id: activation
+    display_name: User Activation
+    description: The moment a user first achieves value from the product (completes key onboarding actions)
+    category: product/feature_adoption
+    synonyms: [Onboarding, Time to Value, First Value, Aha Moment, TTV]
+    related_terms: [time_to_adoption, features_adopted_count, new_customer, active_customer]
+    owner: product-team@company.com
+    disambiguation_note: >
+      "Activation" / "Onboarding" has different meanings:
+      1. First login: dim_users.user_first_seen_at (Segment first event)
+      2. First feature use: fct_adoption.*_first_used (first use of any tracked feature)
+      3. Feature threshold: fct_adoption.features_adopted_count >= 2 (adopted 2+ features)
+      4. Time-based: dim_users.is_active_30d within first 14 days of signup
+      5. Value milestone: first report generated OR first API call made
+      Product team often defines "activated" as "adopted 2+ features within 14 days."
+      Different from "active" (ongoing) — activation is a one-time milestone.
+    dbt_table: fct_adoption, dim_users
+    source_system: segment
+
   - id: page_views
     display_name: Page Views
     description: Number of page view events from Segment page tracking
