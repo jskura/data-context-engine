@@ -4,8 +4,8 @@ modern_saas:
     dev:
       type: bigquery
       method: oauth
-      project: mock-project
-      dataset: mock_dataset
+      project: jsk-dataplex-demo-380508
+      dataset: analytics
       location: US
       threads: 4
       timeout_seconds: 300
