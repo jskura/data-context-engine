@@ -8,8 +8,19 @@ import LayerBadge from './LayerBadge.tsx';
 import ConfidenceIndicator from './ConfidenceIndicator.tsx';
 import type { Entity, EntityWithRelationships, Relationship } from '../../api/types.ts';
 
+const HIDDEN_PROPERTY_PATTERNS = [
+  'embedding', 'embedding_text', 'embedding_model', 'embedding_updated',
+];
+
+function isHiddenProperty(key: string): boolean {
+  const k = key.toLowerCase();
+  return HIDDEN_PROPERTY_PATTERNS.some(p => k.includes(p));
+}
+
 function PropertyList({ properties }: { properties: Record<string, unknown> }) {
-  const entries = Object.entries(properties).filter(([, v]) => v != null && v !== '');
+  const entries = Object.entries(properties).filter(
+    ([k, v]) => v != null && v !== '' && !isHiddenProperty(k)
+  );
   if (entries.length === 0) return <p className="text-sm text-[var(--text-muted)]">No properties</p>;
   return (
     <dl className="space-y-1">
@@ -23,22 +34,27 @@ function PropertyList({ properties }: { properties: Record<string, unknown> }) {
   );
 }
 
-function RelationshipGroup({ type, rels, onEntityClick }: { type: string; rels: Relationship[]; onEntityClick: (id: string) => void }) {
+function RelationshipGroup({ type, rels, currentEntityId, onEntityClick }: { type: string; rels: Relationship[]; currentEntityId: string; onEntityClick: (id: string) => void }) {
   return (
     <div>
       <h4 className="text-xs font-medium text-[var(--text-muted)] uppercase tracking-wide mb-1">{type}</h4>
       <div className="space-y-1">
-        {rels.map((r, i) => (
-          <div key={i} className="flex items-center justify-between gap-2 py-1">
-            <button
-              onClick={() => onEntityClick(r.target_id === '' ? r.source_id : r.target_id)}
-              className="text-sm text-blue-500 hover:underline font-mono truncate"
-            >
-              {r.target_id || r.source_id}
-            </button>
-            <ConfidenceIndicator value={r.confidence} size="sm" />
-          </div>
-        ))}
+        {rels.map((r, i) => {
+          // Navigate to the OTHER entity, not back to the current one
+          const otherId = r.target_id === currentEntityId ? r.source_id : r.target_id;
+          return (
+            <div key={i} className="flex items-center justify-between gap-2 py-1">
+              <button
+                onClick={() => onEntityClick(otherId)}
+                title={otherId}
+                className="text-sm text-blue-500 hover:underline font-mono truncate text-left"
+              >
+                {otherId}
+              </button>
+              <ConfidenceIndicator value={r.confidence} size="sm" />
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -143,7 +159,7 @@ export default function EntityDetailPanel() {
                 ) : (
                   <div className="space-y-3">
                     {Object.entries(grouped).map(([type, rels]) => (
-                      <RelationshipGroup key={type} type={type} rels={rels} onEntityClick={open} />
+                      <RelationshipGroup key={type} type={type} rels={rels} currentEntityId={entityId!} onEntityClick={open} />
                     ))}
                   </div>
                 )}
