@@ -475,26 +475,22 @@ def run_entity_resolution(adapter):
 
 
 def run_relationship_discovery(adapter):
-    """Run relationship discovery (structural similarity, patterns, co-occurrence)."""
+    """Run relationship discovery (co-occurrence)."""
     from knowledge_extraction.discovery.engine import RelationshipDiscoveryEngine
     from knowledge_extraction.discovery.config import DiscoveryConfig
-    from knowledge_extraction.discovery.strategies import (
-        StructuralSimilarityStrategy,
+    from knowledge_extraction.discovery.strategies.co_occurrence import (
         CoOccurrenceStrategy,
-        PatternMatchingStrategy,
     )
     from knowledge_extraction.discovery.collectors import SchemaCollector
 
     config = DiscoveryConfig(
         min_confidence=0.5,
-        enabled_strategies=["structural_similarity", "co_occurrence", "pattern_matching"],
+        enabled_strategies=["co_occurrence"],
         dry_run=False,
     )
     engine = RelationshipDiscoveryEngine(storage=adapter, config=config)
     engine.add_collector(SchemaCollector(adapter))
-    engine.add_strategy(StructuralSimilarityStrategy())
     engine.add_strategy(CoOccurrenceStrategy())
-    engine.add_strategy(PatternMatchingStrategy())
 
     result = asyncio.run(engine.discover(dry_run=False))
     print(f"  Entities analyzed:  {result.entities_analyzed}")

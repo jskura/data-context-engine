@@ -101,7 +101,7 @@ fi
 # --- Step 3: Discovery ---
 log "Step 3/6: Running relationship discovery..."
 knowledge-extract -c "$CONFIG" discover \
-    --strategy all \
+    --strategy co_occurrence \
     2>&1 | tee -a "$LOG_FILE"
 log "Step 3 complete: Discovery finished"
 
