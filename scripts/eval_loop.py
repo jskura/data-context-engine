@@ -14,6 +14,7 @@ from knowledge_extraction.eval.models import PersonaRole, QuestionCategory
 from knowledge_extraction.eval.questions import QuestionLoader
 from knowledge_extraction.eval.reporter import ReportGenerator
 from knowledge_extraction.eval.runner import EvalRunner
+from knowledge_extraction.eval.tracker import ScoreTracker
 
 
 @click.group()
@@ -203,6 +204,32 @@ async def _run_eval(**kwargs):
     click.echo(f"  Avg Confidence: {s['avg_confidence']:.2f}")
     click.echo(f"  Avg Latency:    {s['avg_latency_ms']:.0f}ms")
     click.echo(f"{'=' * 60}")
+
+
+@cli.command()
+@click.option(
+    "--output-dir",
+    type=str,
+    default="reports/eval",
+    help="Reports directory",
+)
+def history(output_dir):
+    """Show score history across all evaluation runs."""
+    tracker = ScoreTracker(reports_dir=output_dir)
+    click.echo(tracker.format_history_table())
+
+
+@cli.command()
+@click.option(
+    "--output-dir",
+    type=str,
+    default="reports/eval",
+    help="Reports directory",
+)
+def scores(output_dir):
+    """Show latest scorecard with delta from previous run."""
+    tracker = ScoreTracker(reports_dir=output_dir)
+    click.echo(tracker.format_latest_scorecard())
 
 
 @cli.command()
