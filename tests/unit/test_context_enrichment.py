@@ -28,6 +28,7 @@ from knowledge_extraction.context.models import (
     ExampleQuery,
     GlossaryTermMatch,
     IntentType,
+    JoinCondition,
     JoinPath,
     MatchType,
     MeasureInfo,
@@ -720,18 +721,22 @@ class TestPromptContextEnriched:
                     ColumnInfo(
                         canonical_id="c1", name="amount", data_type="NUMERIC",
                         role=ColumnRole.MEASURE, measure_agg="sum",
+                        is_relevant=True,
                     ),
                     ColumnInfo(
                         canonical_id="c2", name="order_date", data_type="DATE",
                         role=ColumnRole.TEMPORAL,
+                        is_relevant=True,
                     ),
                     ColumnInfo(
                         canonical_id="c3", name="customer_id", data_type="STRING",
                         role=ColumnRole.KEY,
+                        is_relevant=True,
                     ),
                     ColumnInfo(
                         canonical_id="c4", name="segment", data_type="STRING",
                         role=ColumnRole.DIMENSION,
+                        is_relevant=True,
                     ),
                 ],
             ),
@@ -825,6 +830,7 @@ class TestPromptContextEnriched:
                     ColumnInfo(
                         canonical_id="c1", name="description", data_type="STRING",
                         role=ColumnRole.ATTRIBUTE,
+                        is_relevant=True,
                     ),
                 ],
             ),
@@ -1232,3 +1238,365 @@ class TestDiscoverJoinPathsIntegration:
         t1 = _make_table("a", "t1", ["x"])
         joins = await traverser._discover_join_paths([t1])
         assert len(joins) == 0
+
+
+# ==============================================================================
+# Test Column Pruning (Phase B)
+# ==============================================================================
+
+class TestColumnRelevanceMarking:
+    """Tests for _mark_relevant_columns."""
+
+    def _make_packager(self, **kwargs):
+        return ContextPackager(PackagingConfig(**kwargs))
+
+    def test_concept_match_marks_relevant(self):
+        """Column name matching a concept is marked relevant."""
+        packager = self._make_packager()
+        tables = [_make_table("t", "t1", ["revenue", "created_at", "misc"])]
+        concepts = [BusinessConcept(
+            concept="revenue", original_text="revenue",
+            position=0, type=ConceptType.METRIC,
+        )]
+        packager._mark_relevant_columns(tables, concepts, [], None)
+        cols = {c.name: c for c in tables[0].columns}
+        assert cols["revenue"].is_relevant is True
+        assert cols["misc"].is_relevant is False
+
+    def test_concept_synonym_match(self):
+        """Column matching a concept synonym is marked relevant."""
+        packager = self._make_packager()
+        tables = [_make_table("t", "t1", ["mrr_amount", "other"])]
+        concepts = [BusinessConcept(
+            concept="mrr", original_text="MRR",
+            position=0, type=ConceptType.METRIC,
+            synonyms=["monthly recurring revenue"],
+        )]
+        packager._mark_relevant_columns(tables, concepts, [], None)
+        cols = {c.name: c for c in tables[0].columns}
+        assert cols["mrr_amount"].is_relevant is True
+
+    def test_semantic_role_marks_relevant(self):
+        """Columns with non-ATTRIBUTE roles are marked relevant."""
+        packager = self._make_packager()
+        tables = [TableRecommendation(
+            canonical_id="t1", name="t", description=None,
+            relevance_score=0.9, relevance_reason="test",
+            columns=[
+                ColumnInfo(canonical_id="c1", name="amount", data_type="NUMERIC",
+                           role=ColumnRole.MEASURE, measure_agg="sum"),
+                ColumnInfo(canonical_id="c2", name="order_date", data_type="DATE",
+                           role=ColumnRole.TEMPORAL),
+                ColumnInfo(canonical_id="c3", name="segment", data_type="STRING",
+                           role=ColumnRole.DIMENSION),
+                ColumnInfo(canonical_id="c4", name="notes", data_type="STRING",
+                           role=ColumnRole.ATTRIBUTE),
+            ],
+        )]
+        packager._mark_relevant_columns(tables, [], [], None)
+        cols = {c.name: c for c in tables[0].columns}
+        assert cols["amount"].is_relevant is True
+        assert cols["order_date"].is_relevant is True
+        assert cols["segment"].is_relevant is True
+        assert cols["notes"].is_relevant is False
+
+    def test_pk_fk_marks_relevant(self):
+        """PK and FK columns are always marked relevant."""
+        packager = self._make_packager()
+        tables = [TableRecommendation(
+            canonical_id="t1", name="t", description=None,
+            relevance_score=0.9, relevance_reason="test",
+            columns=[
+                ColumnInfo(canonical_id="c1", name="order_id", data_type="STRING",
+                           is_primary_key=True),
+                ColumnInfo(canonical_id="c2", name="customer_id", data_type="STRING",
+                           is_foreign_key=True),
+                ColumnInfo(canonical_id="c3", name="misc_col", data_type="STRING"),
+            ],
+        )]
+        packager._mark_relevant_columns(tables, [], [], None)
+        cols = {c.name: c for c in tables[0].columns}
+        assert cols["order_id"].is_relevant is True
+        assert cols["customer_id"].is_relevant is True
+        assert cols["misc_col"].is_relevant is False
+
+    def test_join_column_marks_relevant(self):
+        """Columns used in join conditions are marked relevant."""
+        packager = self._make_packager()
+        tables = [_make_table("t", "t1", ["customer_id", "amount", "misc"])]
+        join_paths = [JoinPath(
+            tables=["t1", "t2"],
+            table_names=["t", "other"],
+            conditions=[JoinCondition(
+                left_column="t1:customer_id",
+                right_column="t2:customer_id",
+                left_column_name="customer_id",
+                right_column_name="customer_id",
+            )],
+            path_confidence=0.85,
+            path_length=1,
+        )]
+        packager._mark_relevant_columns(tables, [], join_paths, None)
+        cols = {c.name: c for c in tables[0].columns}
+        assert cols["customer_id"].is_relevant is True
+        assert cols["misc"].is_relevant is False
+
+    def test_glossary_match_marks_relevant(self):
+        """Columns matching glossary terms are marked relevant."""
+        packager = self._make_packager()
+        tables = [_make_table("t", "t1", ["revenue", "misc", "churn"])]
+        glossary = [
+            GlossaryTermMatch(
+                term_id="g1", term_name="revenue",
+                definition="Total revenue", match_type=MatchType.EXACT,
+                match_confidence=1.0,
+            ),
+            GlossaryTermMatch(
+                term_id="g2", term_name="churn",
+                definition="Customer churn", match_type=MatchType.EXACT,
+                match_confidence=1.0,
+            ),
+        ]
+        packager._mark_relevant_columns(tables, [], [], glossary)
+        cols = {c.name: c for c in tables[0].columns}
+        assert cols["revenue"].is_relevant is True
+        assert cols["churn"].is_relevant is True
+        assert cols["misc"].is_relevant is False
+
+    def test_empty_inputs_no_crash(self):
+        """Empty inputs don't crash."""
+        packager = self._make_packager()
+        packager._mark_relevant_columns([], [], [], None)
+
+    def test_combined_rules(self):
+        """Multiple rules combine to mark all relevant columns."""
+        packager = self._make_packager()
+        tables = [TableRecommendation(
+            canonical_id="t1", name="fct_orders", description=None,
+            relevance_score=0.9, relevance_reason="test",
+            columns=[
+                ColumnInfo(canonical_id="c1", name="order_id", data_type="STRING",
+                           is_primary_key=True),
+                ColumnInfo(canonical_id="c2", name="amount", data_type="NUMERIC",
+                           role=ColumnRole.MEASURE, measure_agg="sum"),
+                ColumnInfo(canonical_id="c3", name="customer_id", data_type="STRING",
+                           is_foreign_key=True),
+                ColumnInfo(canonical_id="c4", name="status", data_type="STRING"),
+                ColumnInfo(canonical_id="c5", name="internal_flag", data_type="BOOLEAN"),
+            ],
+        )]
+        concepts = [BusinessConcept(
+            concept="status", original_text="status",
+            position=0, type=ConceptType.DIMENSION,
+        )]
+        packager._mark_relevant_columns(tables, concepts, [], None)
+        cols = {c.name: c for c in tables[0].columns}
+        assert cols["order_id"].is_relevant is True     # PK
+        assert cols["amount"].is_relevant is True       # MEASURE role
+        assert cols["customer_id"].is_relevant is True  # FK
+        assert cols["status"].is_relevant is True       # concept match
+        assert cols["internal_flag"].is_relevant is False
+
+
+class TestTwoTierColumnRendering:
+    """Tests for two-tier column display in prompt context."""
+
+    def test_relevant_columns_shown_in_full(self):
+        """Relevant columns are rendered with full detail."""
+        tables = [TableRecommendation(
+            canonical_id="t1", name="fct_orders", description=None,
+            relevance_score=0.9, relevance_reason="test",
+            columns=[
+                ColumnInfo(canonical_id="c1", name="amount", data_type="NUMERIC",
+                           role=ColumnRole.MEASURE, measure_agg="sum",
+                           description="Order amount", is_relevant=True),
+                ColumnInfo(canonical_id="c2", name="misc", data_type="STRING",
+                           is_relevant=False),
+            ],
+        )]
+        packager = ContextPackager()
+        prompt = packager._generate_prompt_context(
+            question="test", concepts=[], intents=[], mappings=[],
+            tables=tables, join_paths=[], examples=[], user_context=None,
+        )
+        assert "- amount (NUMERIC) [MEASURE: SUM]" in prompt
+        assert "Order amount" in prompt
+
+    def test_background_columns_shown_compact(self):
+        """Non-relevant columns are shown in compact list."""
+        tables = [TableRecommendation(
+            canonical_id="t1", name="fct_orders", description=None,
+            relevance_score=0.9, relevance_reason="test",
+            columns=[
+                ColumnInfo(canonical_id="c1", name="amount", data_type="NUMERIC",
+                           role=ColumnRole.MEASURE, measure_agg="sum",
+                           is_relevant=True),
+                ColumnInfo(canonical_id="c2", name="internal_flag", data_type="BOOLEAN",
+                           is_relevant=False),
+                ColumnInfo(canonical_id="c3", name="created_at", data_type="TIMESTAMP",
+                           is_relevant=False),
+            ],
+        )]
+        packager = ContextPackager()
+        prompt = packager._generate_prompt_context(
+            question="test", concepts=[], intents=[], mappings=[],
+            tables=tables, join_paths=[], examples=[], user_context=None,
+        )
+        assert "Other columns: internal_flag (BOOLEAN), created_at (TIMESTAMP)" in prompt
+
+    def test_no_background_when_disabled(self):
+        """Background columns hidden when show_background_columns=False."""
+        tables = [TableRecommendation(
+            canonical_id="t1", name="fct_orders", description=None,
+            relevance_score=0.9, relevance_reason="test",
+            columns=[
+                ColumnInfo(canonical_id="c1", name="amount", data_type="NUMERIC",
+                           is_relevant=True),
+                ColumnInfo(canonical_id="c2", name="misc", data_type="STRING",
+                           is_relevant=False),
+            ],
+        )]
+        packager = ContextPackager(PackagingConfig(show_background_columns=False))
+        prompt = packager._generate_prompt_context(
+            question="test", concepts=[], intents=[], mappings=[],
+            tables=tables, join_paths=[], examples=[], user_context=None,
+        )
+        assert "Other columns" not in prompt
+        assert "misc" not in prompt
+
+    def test_pruning_disabled_shows_all(self):
+        """With prune_columns=False, all columns shown in full."""
+        tables = [TableRecommendation(
+            canonical_id="t1", name="fct_orders", description=None,
+            relevance_score=0.9, relevance_reason="test",
+            columns=[
+                ColumnInfo(canonical_id="c1", name="amount", data_type="NUMERIC",
+                           role=ColumnRole.MEASURE, measure_agg="sum"),
+                ColumnInfo(canonical_id="c2", name="misc", data_type="STRING"),
+            ],
+        )]
+        packager = ContextPackager(PackagingConfig(prune_columns=False))
+        prompt = packager._generate_prompt_context(
+            question="test", concepts=[], intents=[], mappings=[],
+            tables=tables, join_paths=[], examples=[], user_context=None,
+        )
+        assert "- amount (NUMERIC) [MEASURE: SUM]" in prompt
+        assert "- misc (STRING)" in prompt
+        assert "Other columns" not in prompt
+
+    def test_max_relevant_columns_enforced(self):
+        """Only max_relevant_columns are shown in full detail."""
+        columns = [
+            ColumnInfo(canonical_id=f"c{i}", name=f"col_{i}", data_type="STRING",
+                       is_relevant=True)
+            for i in range(20)
+        ]
+        tables = [TableRecommendation(
+            canonical_id="t1", name="wide_table", description=None,
+            relevance_score=0.9, relevance_reason="test",
+            columns=columns,
+        )]
+        packager = ContextPackager(PackagingConfig(max_relevant_columns=5))
+        prompt = packager._generate_prompt_context(
+            question="test", concepts=[], intents=[], mappings=[],
+            tables=tables, join_paths=[], examples=[], user_context=None,
+        )
+        # Only first 5 should appear in full format
+        assert "- col_0 (STRING)" in prompt
+        assert "- col_4 (STRING)" in prompt
+        # col_5 through col_19 should NOT appear in full format
+        assert "- col_5 (STRING)" not in prompt
+
+    def test_all_irrelevant_columns_go_to_background(self):
+        """When no columns are relevant, all go to background."""
+        tables = [TableRecommendation(
+            canonical_id="t1", name="t", description=None,
+            relevance_score=0.9, relevance_reason="test",
+            columns=[
+                ColumnInfo(canonical_id="c1", name="a", data_type="STRING"),
+                ColumnInfo(canonical_id="c2", name="b", data_type="INT64"),
+            ],
+        )]
+        packager = ContextPackager()
+        prompt = packager._generate_prompt_context(
+            question="test", concepts=[], intents=[], mappings=[],
+            tables=tables, join_paths=[], examples=[], user_context=None,
+        )
+        assert "Columns:" not in prompt
+        assert "Other columns: a (STRING), b (INT64)" in prompt
+
+    def test_format_column_full_pk(self):
+        """PK column without semantic role gets [PK] annotation."""
+        packager = ContextPackager()
+        col = ColumnInfo(canonical_id="c1", name="order_id", data_type="STRING",
+                         is_primary_key=True)
+        result = packager._format_column_full(col)
+        assert result == "- order_id (STRING) [PK]"
+
+    def test_format_column_full_fk(self):
+        """FK column without semantic role gets [FK] annotation."""
+        packager = ContextPackager()
+        col = ColumnInfo(canonical_id="c1", name="customer_id", data_type="STRING",
+                         is_foreign_key=True)
+        result = packager._format_column_full(col)
+        assert result == "- customer_id (STRING) [FK]"
+
+    def test_format_column_full_measure(self):
+        """MEASURE role gets [MEASURE: AGG] annotation."""
+        packager = ContextPackager()
+        col = ColumnInfo(canonical_id="c1", name="amount", data_type="NUMERIC",
+                         role=ColumnRole.MEASURE, measure_agg="sum")
+        result = packager._format_column_full(col)
+        assert result == "- amount (NUMERIC) [MEASURE: SUM]"
+
+    def test_format_column_full_with_description(self):
+        """Column with description includes it."""
+        packager = ContextPackager()
+        col = ColumnInfo(canonical_id="c1", name="amount", data_type="NUMERIC",
+                         description="Invoice amount")
+        result = packager._format_column_full(col)
+        assert "Invoice amount" in result
+
+    def test_format_column_full_key_role_over_pk_flag(self):
+        """KEY role takes precedence over PK flag (no double annotation)."""
+        packager = ContextPackager()
+        col = ColumnInfo(canonical_id="c1", name="order_id", data_type="STRING",
+                         role=ColumnRole.KEY, is_primary_key=True)
+        result = packager._format_column_full(col)
+        assert "[KEY]" in result
+        assert "[PK]" not in result
+
+
+class TestColumnPruningIntegration:
+    """Tests for column pruning through the full package() pipeline."""
+
+    def test_package_marks_relevant_columns(self):
+        """package() marks relevant columns before rendering."""
+        packager = ContextPackager()
+        traversal_result = TraversalResult(
+            recommended_tables=[
+                TableRecommendation(
+                    canonical_id="t1", name="fct_orders", description=None,
+                    relevance_score=0.9, relevance_reason="test",
+                    columns=[
+                        ColumnInfo(canonical_id="c1", name="revenue", data_type="NUMERIC",
+                                   role=ColumnRole.MEASURE, measure_agg="sum"),
+                        ColumnInfo(canonical_id="c2", name="internal_flag", data_type="BOOLEAN"),
+                    ],
+                ),
+            ],
+        )
+        pkg = packager.package(
+            question="What is our revenue?",
+            concepts=[BusinessConcept(
+                concept="revenue", original_text="revenue",
+                position=0, type=ConceptType.METRIC,
+            )],
+            intents=[IntentType.AGGREGATE],
+            traversal_result=traversal_result,
+            example_queries=[],
+        )
+        # revenue should be in full detail (concept match + MEASURE role)
+        assert "- revenue (NUMERIC) [MEASURE: SUM]" in pkg.prompt_context
+        # internal_flag should be in compact form
+        assert "Other columns: internal_flag (BOOLEAN)" in pkg.prompt_context

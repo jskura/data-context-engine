@@ -285,6 +285,7 @@ class ColumnInfo:
     role: "ColumnRole" = None  # type: ignore[assignment]  # set in __post_init__
     measure_agg: Optional[str] = None   # if role=MEASURE: "sum", "count", etc.
     measure_expr: Optional[str] = None  # if role=MEASURE: SQL expression
+    is_relevant: bool = False           # Set during column pruning (Phase B)
 
     def __post_init__(self):
         if self.role is None:
@@ -487,6 +488,7 @@ class ContextPackage:
     metric_definitions: List[MetricDefinition] = field(default_factory=list)
     saved_queries: List[SavedQueryInfo] = field(default_factory=list)
     sql_guidance: Dict[str, Any] = field(default_factory=dict)
+    subgraph: Optional[Dict[str, Any]] = None  # {nodes: [...], edges: [...]}
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -507,6 +509,7 @@ class ContextPackage:
             "metric_definitions": [m.to_dict() for m in self.metric_definitions],
             "saved_queries": [s.to_dict() for s in self.saved_queries],
             "sql_guidance": self.sql_guidance,
+            "subgraph": self.subgraph,
         }
 
     def to_json(self) -> str:

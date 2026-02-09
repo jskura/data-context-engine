@@ -95,6 +95,14 @@ from .packaging import (
     PromptFormatter,
 )
 
+# Subgraph
+from .subgraph import (
+    SubgraphNode,
+    SubgraphEdge,
+    ContextSubgraph,
+    SubgraphExtractor,
+)
+
 # Generator
 from .generator import (
     ContextGeneratorConfig,
@@ -155,6 +163,11 @@ __all__ = [
     "ContextGeneratorConfig",
     "ContextGenerator",
     "ContextGeneratorFactory",
+    # Subgraph
+    "SubgraphNode",
+    "SubgraphEdge",
+    "ContextSubgraph",
+    "SubgraphExtractor",
     # Formatters
     "GoogleCAFormatter",
     "OpenAIFormatter",

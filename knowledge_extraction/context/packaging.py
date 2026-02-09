@@ -32,6 +32,7 @@ from .models import (
     TableRecommendation,
     UserContext,
 )
+from .subgraph import SubgraphExtractor
 from .traversal import TraversalResult
 
 
@@ -53,6 +54,11 @@ class PackagingConfig:
 
     # Maximum sample values per column
     max_sample_values: int = 5
+
+    # Column pruning (Phase B)
+    prune_columns: bool = True           # Enable two-tier column rendering
+    max_relevant_columns: int = 15       # Max relevant columns shown in full
+    show_background_columns: bool = True # Show compact list of remaining
 
     # Include column statistics
     include_statistics: bool = True
@@ -80,6 +86,7 @@ class ContextPackager:
             config: Packaging configuration
         """
         self._config = config or PackagingConfig()
+        self._subgraph_extractor = SubgraphExtractor()
 
     def package(
         self,
@@ -142,6 +149,24 @@ class ContextPackager:
             traversal_result.glossary_matches,
         )
 
+        # Mark relevant columns for pruning (Phase B)
+        if self._config.prune_columns:
+            self._mark_relevant_columns(
+                tables,
+                concepts,
+                traversal_result.join_paths,
+                traversal_result.glossary_matches,
+            )
+
+        # Extract subgraph and render graph triples (Phase C)
+        subgraph = self._subgraph_extractor.extract(
+            tables=tables,
+            join_paths=traversal_result.join_paths,
+            metric_definitions=traversal_result.metric_definitions,
+            concepts=concepts,
+        )
+        graph_triples = self._subgraph_extractor.render_triples(subgraph)
+
         # Generate prompt context string
         prompt_context = self._generate_prompt_context(
             question,
@@ -157,6 +182,7 @@ class ContextPackager:
             metric_definitions=traversal_result.metric_definitions,
             saved_queries=traversal_result.saved_queries,
             sql_guidance=sql_guidance,
+            graph_triples=graph_triples,
         )
 
         # Build metadata
@@ -185,6 +211,7 @@ class ContextPackager:
             metric_definitions=traversal_result.metric_definitions,
             saved_queries=traversal_result.saved_queries,
             sql_guidance=sql_guidance,
+            subgraph=subgraph.to_dict() if subgraph.nodes else None,
         )
 
     def _prioritize_tables(
@@ -461,6 +488,92 @@ class ContextPackager:
 
         return guidance
 
+    def _mark_relevant_columns(
+        self,
+        tables: List[TableRecommendation],
+        concepts: List[BusinessConcept],
+        join_paths: List[JoinPath],
+        glossary_matches: Optional[List[GlossaryTermMatch]] = None,
+    ) -> None:
+        """
+        Mark columns as relevant based on concepts, roles, and joins.
+
+        Relevant columns get full detail in the prompt; others get compact
+        name-only rendering. This reduces prompt clutter significantly.
+        """
+        # Build sets for fast lookup
+        concept_terms: set = set()
+        for c in concepts:
+            concept_terms.add(c.concept.lower())
+            for syn in c.synonyms:
+                concept_terms.add(syn.lower())
+
+        join_columns: set = set()
+        for jp in join_paths:
+            for cond in jp.conditions:
+                if cond.left_column_name:
+                    join_columns.add(cond.left_column_name.lower())
+                if cond.right_column_name:
+                    join_columns.add(cond.right_column_name.lower())
+
+        glossary_terms: set = set()
+        if glossary_matches:
+            for g in glossary_matches:
+                glossary_terms.add(g.term_name.lower())
+
+        for table in tables:
+            for col in table.columns:
+                col_lower = col.name.lower()
+
+                # Rule 1: Column name matches a concept (substring in either direction)
+                if any(term in col_lower or col_lower in term for term in concept_terms):
+                    col.is_relevant = True
+                    continue
+
+                # Rule 2: Column has a semantic role (measure, dimension, key, temporal)
+                if col.role and col.role != ColumnRole.ATTRIBUTE:
+                    col.is_relevant = True
+                    continue
+
+                # Rule 3: Column is PK or FK
+                if col.is_primary_key or col.is_foreign_key:
+                    col.is_relevant = True
+                    continue
+
+                # Rule 4: Column is in a join condition
+                if col_lower in join_columns:
+                    col.is_relevant = True
+                    continue
+
+                # Rule 5: Column matches a glossary term
+                if col_lower in glossary_terms:
+                    col.is_relevant = True
+                    continue
+
+    def _format_column_full(self, col: ColumnInfo) -> str:
+        """Format a column with full detail including role annotation."""
+        col_desc = f"- {col.name} ({col.data_type})"
+
+        # Role annotations (skip ATTRIBUTE — it's the default)
+        role = col.role
+        if role == ColumnRole.MEASURE and col.measure_agg:
+            col_desc += f" [MEASURE: {col.measure_agg.upper()}]"
+        elif role == ColumnRole.TEMPORAL:
+            col_desc += " [TEMPORAL]"
+        elif role == ColumnRole.KEY:
+            col_desc += " [KEY]"
+        elif role == ColumnRole.DIMENSION:
+            col_desc += " [DIMENSION]"
+        elif col.is_primary_key:
+            col_desc += " [PK]"
+        elif col.is_foreign_key:
+            col_desc += " [FK]"
+
+        if col.description:
+            col_desc += f" — {col.description}"
+
+        return col_desc
+
     def _generate_prompt_context(
         self,
         question: str,
@@ -476,6 +589,7 @@ class ContextPackager:
         metric_definitions: Optional[List[MetricDefinition]] = None,
         saved_queries: Optional[List[SavedQueryInfo]] = None,
         sql_guidance: Optional[Dict[str, Any]] = None,
+        graph_triples: Optional[str] = None,
     ) -> str:
         """Generate a formatted prompt context string for LLMs."""
         sections = []
@@ -560,6 +674,10 @@ class ContextPackager:
             if metric_lines:
                 sections.append("# Metric Definitions\n" + "\n".join(metric_lines))
 
+        # Schema Graph section (Phase C — before tables)
+        if graph_triples:
+            sections.append(f"# Schema Graph\n{graph_triples}")
+
         # Tables section
         if tables:
             table_sections = []
@@ -579,34 +697,33 @@ class ContextPackager:
                 if t.row_count:
                     table_lines.append(f"Rows: {t.row_count:,}")
 
-                # Columns
-                table_lines.append("\nColumns:")
-                for col in t.columns:
-                    col_desc = f"- {col.name} ({col.data_type})"
-                    # Add role annotation
-                    role = getattr(col, 'role', None)
-                    if role and role != ColumnRole.ATTRIBUTE:
-                        if role == ColumnRole.MEASURE and col.measure_agg:
-                            col_desc += f" [MEASURE: {col.measure_agg.upper()}]"
-                        elif role == ColumnRole.KEY:
-                            col_desc += " [KEY]"
-                        elif role == ColumnRole.TEMPORAL:
-                            col_desc += " [TEMPORAL]"
-                        elif role == ColumnRole.DIMENSION:
-                            col_desc += " [DIMENSION]"
-                        elif role == ColumnRole.MEASURE:
-                            col_desc += " [MEASURE]"
-                    elif col.is_primary_key:
-                        col_desc += " [PK]"
-                    elif col.is_foreign_key:
-                        col_desc += f" [FK -> {col.foreign_key_target}]"
-                    if col.description:
-                        col_desc += f": {col.description}"
-                    table_lines.append(col_desc)
+                # Columns — two-tier rendering when pruning is enabled
+                if self._config.prune_columns:
+                    relevant = [c for c in t.columns if c.is_relevant]
+                    background = [c for c in t.columns if not c.is_relevant]
 
-                    if self._config.include_sample_values and col.sample_values:
-                        samples = ", ".join(str(v) for v in col.sample_values[:3])
-                        table_lines.append(f"  Examples: {samples}")
+                    # Cap relevant columns
+                    relevant = relevant[:self._config.max_relevant_columns]
+
+                    if relevant:
+                        table_lines.append("\nColumns:")
+                        for col in relevant:
+                            table_lines.append(self._format_column_full(col))
+                            if self._config.include_sample_values and col.sample_values:
+                                samples = ", ".join(str(v) for v in col.sample_values[:3])
+                                table_lines.append(f"  Examples: {samples}")
+
+                    if background and self._config.show_background_columns:
+                        names = ", ".join(f"{c.name} ({c.data_type})" for c in background)
+                        table_lines.append(f"\nOther columns: {names}")
+                else:
+                    # Legacy: show all columns in full detail
+                    table_lines.append("\nColumns:")
+                    for col in t.columns:
+                        table_lines.append(self._format_column_full(col))
+                        if self._config.include_sample_values and col.sample_values:
+                            samples = ", ".join(str(v) for v in col.sample_values[:3])
+                            table_lines.append(f"  Examples: {samples}")
 
                 table_sections.append("\n".join(table_lines))
 
