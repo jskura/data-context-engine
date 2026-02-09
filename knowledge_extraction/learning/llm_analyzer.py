@@ -47,7 +47,7 @@ class LLMAnalyzer:
 
     Configuration via environment variables:
     - LLM_PROVIDER: Provider name (default: vertex_ai)
-    - LLM_MODEL: Model name (default: gemini-2.0-flash)
+    - LLM_MODEL: Model name (default: gemini-2.5-flash)
     - LLM_API_KEY: API key for the provider
     """
 
@@ -61,7 +61,7 @@ class LLMAnalyzer:
         self._storage = storage
         self._feedback_processor = FeedbackProcessor(storage)
         self._provider = provider or os.environ.get("LLM_PROVIDER", "vertex_ai")
-        self._model = model or os.environ.get("LLM_MODEL", "gemini-2.0-flash")
+        self._model = model or os.environ.get("LLM_MODEL", "gemini-2.5-flash")
         self._api_key = api_key or os.environ.get("LLM_API_KEY")
 
     def _validate_config(self) -> None:

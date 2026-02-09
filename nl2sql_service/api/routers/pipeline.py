@@ -1,8 +1,8 @@
 """
 Pipeline Endpoint - Full NL2SQL pipeline in one call
 
-Orchestrates all 5 stages: parse → traverse → context → generate → validate
-Provides full transparency with results from each stage.
+Orchestrates: parse → context (Graph API) → generate → validate
+Uses the Knowledge Graph context service for real graph-informed context.
 Phase 23.5: Emits reasoning events after each stage for adaptive learning.
 """
 
@@ -10,15 +10,13 @@ import time
 import uuid as uuid_mod
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 
-from ..models.requests import PipelineRequest, ParseRequest, TraverseRequest, ContextRequest, GenerateRequest, ValidateRequest, TraversalStrategy
+from ..models.requests import PipelineRequest, ParseRequest, GenerateRequest, ValidateRequest
 from ..models.responses import (
     PipelineResponse,
     ResponseStatus,
     ClarificationNeeded,
 )
 from .parse import parse_question
-from .traverse import traverse_graph
-from .context import build_context
 from .generate import generate_sql
 from .validate import validate_sql
 from ..dependencies import get_graph_api_client
@@ -37,10 +35,9 @@ async def run_pipeline(
 
     Stages:
     1. Parse - Extract concepts from question
-    2. Traverse - Find relevant tables in graph
-    3. Context - Build rich context package
-    4. Generate - Create SQL with Gemini
-    5. Validate - Dry-run against BigQuery (optional)
+    2. Context - Call Graph API context service (traversal + assembly)
+    3. Generate - Create SQL with Gemini using graph-informed context
+    4. Validate - Dry-run against BigQuery (optional)
 
     If clarification is needed during parsing, the pipeline pauses
     and returns with status CLARIFICATION_NEEDED.
@@ -96,37 +93,67 @@ async def run_pipeline(
             total_time_ms=int((time.time() - start_time) * 1000)
         )
 
-    # Stage 2: Traverse
-    traverse_request = TraverseRequest(
-        request_id=parse_result.request_id,
-        question=request.question,
-        user_id=request.user_id,
-        concepts=[
-            {"text": c.text, "type": c.type.value, "confidence": c.confidence}
-            for c in parse_result.concepts
-        ],
-        strategy=TraversalStrategy.SEMANTIC_FIRST
-    )
-    traverse_result = await traverse_graph(traverse_request)
+    # Stage 2: Context — call Graph API context service
+    # This replaces the old mock traverse + context steps with a real call
+    # to POST /api/v1/deep/context/generate which runs the full 7-step
+    # pipeline: concept extraction, glossary matching, semantic discovery,
+    # metric resolution, table discovery, join inference, column pruning,
+    # subgraph extraction, and packaging.
+    graph_client = get_graph_api_client()
 
-    chosen_ids = [t.id for t in traverse_result.tables_found]
+    # Extract user role from preferences for personalization
+    user_role = None
+    if request.preferences and isinstance(request.preferences, dict):
+        user_role = request.preferences.get("role")
+
+    try:
+        context_response = await graph_client.generate_context(
+            question=request.question,
+            user_id=request.user_id,
+            user_role=user_role,
+        )
+        context_package = context_response.get("context_package", {})
+        prompt_context = context_package.get("prompt_context", "")
+        tables_included = context_response.get("tables_included", 0)
+
+        # Extract table IDs for reasoning events
+        recommended_tables = context_package.get("recommended_tables", [])
+        chosen_ids = [t.get("canonical_id", t.get("name", "")) for t in recommended_tables]
+        join_paths = context_package.get("join_paths", [])
+
+    except Exception as e:
+        # If Graph API is unavailable, return low confidence
+        background_tasks.add_task(emit_events, graph_client, reasoning_events)
+        return PipelineResponse(
+            request_id=request_id,
+            status=ResponseStatus.LOW_CONFIDENCE,
+            sql=None,
+            explanation=f"Context service unavailable: {e}",
+            confidence=0.0,
+            parse_result=parse_result,
+            total_time_ms=int((time.time() - start_time) * 1000)
+        )
+
     reasoning_events.append(build_reasoning_event(
         event_type="entity_selection",
         chosen_entity_ids=chosen_ids,
-        confidence=max((t.relevance_score for t in traverse_result.tables_found), default=0.0),
-        rationale=f"Selected {len(chosen_ids)} tables via graph traversal",
+        confidence=max(
+            (t.get("relevance_score", 0) for t in recommended_tables),
+            default=0.0,
+        ),
+        rationale=f"Graph API returned {tables_included} tables, {len(join_paths)} join paths",
         session_id=request.session_id,
         user_id=request.user_id,
         context_snapshot={
-            "stage": "traverse",
-            "tables_found": len(chosen_ids),
-            "strategy": TraversalStrategy.SEMANTIC_FIRST.value,
+            "stage": "context",
+            "tables_found": tables_included,
+            "join_path_count": len(join_paths),
+            "source": "graph_api",
         },
     ))
 
     # Check if no tables found
-    if not traverse_result.tables_found:
-        graph_client = get_graph_api_client()
+    if tables_included == 0:
         background_tasks.add_task(emit_events, graph_client, reasoning_events)
         return PipelineResponse(
             request_id=request_id,
@@ -135,57 +162,16 @@ async def run_pipeline(
             explanation="Could not find relevant tables for this question",
             confidence=0.0,
             parse_result=parse_result,
-            traverse_result=traverse_result,
             total_time_ms=int((time.time() - start_time) * 1000)
         )
 
-    # Stage 3: Context
-    context_request = ContextRequest(
-        request_id=traverse_result.request_id,
-        tables=[
-            {
-                "id": t.id,
-                "name": t.name,
-                "relevance_score": t.relevance_score,
-                "columns": t.columns
-            }
-            for t in traverse_result.tables_found
-        ],
-        join_paths=[
-            {
-                "tables": j.tables,
-                "condition": j.condition,
-                "type": j.type,
-                "confidence": j.confidence
-            }
-            for j in traverse_result.join_paths
-        ],
-        user_preferences=request.preferences
-    )
-    context_result = await build_context(context_request)
-
-    relationship_ids = [
-        j.condition for j in traverse_result.join_paths if j.condition
-    ]
-    reasoning_events.append(build_reasoning_event(
-        event_type="relationship_traversal",
-        chosen_entity_ids=chosen_ids,
-        relationship_ids_used=relationship_ids,
-        confidence=0.7,
-        rationale=f"Built context with {len(traverse_result.join_paths)} join paths",
-        session_id=request.session_id,
-        user_id=request.user_id,
-        context_snapshot={
-            "stage": "context",
-            "join_path_count": len(traverse_result.join_paths),
-        },
-    ))
-
-    # Stage 4: Generate
+    # Stage 3: Generate SQL with Gemini using graph-informed context
+    # Pass the prompt_context from the Graph API directly — it already
+    # contains schema graph triples, pruned columns, metrics, etc.
     generate_request = GenerateRequest(
-        request_id=context_result.request_id,
+        request_id=request_id,
         question=request.question,
-        context_package=context_result.context_package.model_dump()
+        context_package={"prompt_context": prompt_context, **context_package},
     )
     generate_result = await generate_sql(generate_request)
 
@@ -202,7 +188,7 @@ async def run_pipeline(
         },
     ))
 
-    # Stage 5: Validate (optional)
+    # Stage 4: Validate (optional)
     validate_result = None
     if request.validate_sql and generate_result.sql:
         validate_request = ValidateRequest(
@@ -212,7 +198,6 @@ async def run_pipeline(
         validate_result = await validate_sql(validate_request)
 
     # Emit all reasoning events (fire-and-forget)
-    graph_client = get_graph_api_client()
     background_tasks.add_task(emit_events, graph_client, reasoning_events)
 
     # Build follow-up suggestions
@@ -227,8 +212,6 @@ async def run_pipeline(
         explanation=generate_result.explanation,
         confidence=generate_result.confidence,
         parse_result=parse_result if request.include_trace else None,
-        traverse_result=traverse_result if request.include_trace else None,
-        context_result=context_result if request.include_trace else None,
         generate_result=generate_result,
         validate_result=validate_result,
         follow_up_suggestions=follow_up_suggestions,

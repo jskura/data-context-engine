@@ -110,13 +110,19 @@ def _convert_context_package(context: dict) -> Dict[str, Any]:
     """
     Convert the request context package to the format expected by Gemini client.
 
-    Handles both dict and Pydantic model formats.
+    Handles both:
+    - Graph API context package (has 'prompt_context' key)
+    - Legacy NL2SQL format (has 'schema', 'semantic', etc.)
     """
     if hasattr(context, 'model_dump'):
         # It's a Pydantic model
         context = context.model_dump(by_alias=True)
 
-    # Ensure we have the expected structure
+    # If this is a Graph API context package, pass through prompt_context
+    if "prompt_context" in context:
+        return {"prompt_context": context["prompt_context"]}
+
+    # Legacy format — ensure we have the expected structure
     result = {
         "schema": context.get("schema", context.get("schema_context", {})),
         "semantic": context.get("semantic", {}),
@@ -333,7 +339,7 @@ def _build_mock_trace(question: str, context: dict, sql: str) -> LLMTrace:
     output_tokens = total_tokens - input_tokens
 
     return LLMTrace(
-        model="gemini-1.5-pro (mock)",
+        model="gemini-2.5-flash (mock)",
         turns=turns,
         total_tokens=total_tokens,
         input_tokens=input_tokens,

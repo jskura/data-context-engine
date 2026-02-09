@@ -88,6 +88,39 @@ class GraphAPIClient:
         response.raise_for_status()
         return response.json()
 
+    async def generate_context(
+        self,
+        question: str,
+        user_id: str = None,
+        user_role: str = None,
+        user_department: str = None,
+    ) -> dict:
+        """
+        Call the Graph API context generation endpoint.
+
+        Calls POST /api/v1/deep/context/generate which runs the full
+        7-step context pipeline: concept extraction, glossary matching,
+        semantic discovery, metric resolution, table discovery, join
+        inference, column pruning, subgraph extraction, and packaging.
+
+        Returns:
+            Full context package dict including prompt_context string.
+        """
+        payload = {"question": question}
+        if user_id:
+            payload["user_id"] = user_id
+        if user_role:
+            payload["user_role"] = user_role
+        if user_department:
+            payload["user_department"] = user_department
+
+        response = await self._client.post(
+            "/api/v1/deep/context/generate",
+            json=payload,
+        )
+        response.raise_for_status()
+        return response.json()
+
     async def emit_reasoning_events(self, events: list[dict]) -> None:
         """Fire-and-forget: emit reasoning events to the Graph API."""
         if not self._reasoning_enabled or not events:

@@ -24,10 +24,13 @@ except ImportError:
 @dataclass
 class GeminiConfig:
     """Google Gemini API configuration."""
-    model: str = "gemini-3-flash-preview"  # Fast, efficient model for SQL generation
+    model: str = "gemini-2.5-flash"
     temperature: float = 0.1  # Low temperature for SQL precision
     max_output_tokens: int = 4096
     top_p: float = 0.95
+    # Vertex AI settings
+    project_id: str = ""
+    location: str = "us-central1"
     # Multi-turn refinement settings
     enable_critique: bool = True
     max_refinement_rounds: int = 2
@@ -104,9 +107,11 @@ def get_config() -> NL2SQLConfig:
         debug=os.getenv("NL2SQL_DEBUG", "false").lower() == "true",
 
         gemini=GeminiConfig(
-            model=os.getenv("GEMINI_MODEL", "gemini-3-flash-preview"),
+            model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
             temperature=float(os.getenv("GEMINI_TEMPERATURE", "0.1")),
             max_output_tokens=int(os.getenv("GEMINI_MAX_TOKENS", "4096")),
+            project_id=os.getenv("GOOGLE_CLOUD_PROJECT", os.getenv("GCP_PROJECT", "jsk-dataplex-demo-380508")),
+            location=os.getenv("VERTEX_AI_LOCATION", "us-central1"),
         ),
 
         bigquery=BigQueryConfig(

@@ -1,11 +1,10 @@
 """
-Gemini Client - Google Gemini API integration
+Gemini Client - Google Gemini API integration via Vertex AI
 
-Uses GCP Application Default Credentials for authentication.
+Uses google-genai SDK with Vertex AI and Application Default Credentials.
 Implements multi-turn chat for draft → critique → refine SQL generation.
 """
 
-import asyncio
 import time
 from dataclasses import dataclass, field
 from typing import Optional, List, Dict, Any
@@ -53,60 +52,41 @@ class MultiTurnResult:
 
 class GeminiClient:
     """
-    Client for Google Gemini API.
+    Client for Google Gemini API via Vertex AI.
 
-    Uses GCP Application Default Credentials (no API key needed).
+    Uses google-genai SDK with GCP Application Default Credentials.
     Supports both single-shot and multi-turn chat.
     """
 
     def __init__(self, config: Optional[GeminiConfig] = None):
         self.config = config or get_config().gemini
-        self._model = None
+        self._client = None
         self._initialized = False
         self._initialization_error: Optional[str] = None
 
     async def initialize(self) -> bool:
         """
-        Initialize Gemini client using ADC.
+        Initialize Gemini client using Vertex AI with ADC.
 
         Returns:
             True if initialization successful, False otherwise.
         """
         try:
-            import google.generativeai as genai
-            import os
+            from google import genai
 
-            # Configure with API key if available, otherwise use ADC
-            api_key = os.getenv("GOOGLE_API_KEY")
-            if api_key:
-                genai.configure(api_key=api_key)
-                print(f"Gemini configured with API key")
-            else:
-                genai.configure()
-                print(f"Gemini configured with ADC")
-
-            # Create model with generation config
-            self._model = genai.GenerativeModel(
-                model_name=self.config.model,
-                generation_config=genai.GenerationConfig(
-                    temperature=self.config.temperature,
-                    max_output_tokens=self.config.max_output_tokens,
-                    top_p=self.config.top_p,
-                ),
-                safety_settings={
-                    "HARM_CATEGORY_HARASSMENT": "BLOCK_NONE",
-                    "HARM_CATEGORY_HATE_SPEECH": "BLOCK_NONE",
-                    "HARM_CATEGORY_SEXUALLY_EXPLICIT": "BLOCK_NONE",
-                    "HARM_CATEGORY_DANGEROUS_CONTENT": "BLOCK_NONE",
-                }
+            self._client = genai.Client(
+                vertexai=True,
+                project=self.config.project_id,
+                location=self.config.location,
             )
 
             self._initialized = True
-            print(f"Gemini client initialized with model: {self.config.model}")
+            print(f"Gemini client initialized with Vertex AI model: {self.config.model} "
+                  f"(project={self.config.project_id}, location={self.config.location})")
             return True
 
         except ImportError:
-            self._initialization_error = "google-generativeai package not installed"
+            self._initialization_error = "google-genai package not installed"
             print(f"Warning: {self._initialization_error}")
             return False
 
@@ -118,7 +98,7 @@ class GeminiClient:
     @property
     def is_available(self) -> bool:
         """Check if Gemini is available."""
-        return self._initialized and self._model is not None
+        return self._initialized and self._client is not None
 
     async def generate(self, prompt: str) -> GenerationResult:
         """
@@ -136,7 +116,17 @@ class GeminiClient:
         start_time = time.time()
 
         try:
-            response = await self._model.generate_content_async(prompt)
+            from google.genai import types
+
+            response = await self._client.aio.models.generate_content(
+                model=self.config.model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    temperature=self.config.temperature,
+                    max_output_tokens=self.config.max_output_tokens,
+                    top_p=self.config.top_p,
+                ),
+            )
 
             # Extract token counts
             usage = response.usage_metadata
@@ -172,19 +162,25 @@ class GeminiClient:
         start_time = time.time()
 
         try:
-            # Convert to Gemini format
-            history = []
-            for msg in messages[:-1]:  # All but last message
-                history.append({
-                    "role": msg.role.value,
-                    "parts": [msg.content]
-                })
+            from google.genai import types
 
-            # Start chat with history
-            chat = self._model.start_chat(history=history)
+            # Build multi-turn history as Content objects
+            contents = []
+            for msg in messages:
+                contents.append(types.Content(
+                    role=msg.role.value,
+                    parts=[types.Part(text=msg.content)],
+                ))
 
-            # Send last message
-            response = await chat.send_message_async(messages[-1].content)
+            response = await self._client.aio.models.generate_content(
+                model=self.config.model,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    temperature=self.config.temperature,
+                    max_output_tokens=self.config.max_output_tokens,
+                    top_p=self.config.top_p,
+                ),
+            )
 
             # Extract token counts
             usage = response.usage_metadata
@@ -355,7 +351,18 @@ Apply the necessary fixes and improvements. Provide the corrected query in the s
         )
 
     def _build_system_prompt(self, context_package: Dict[str, Any]) -> str:
-        """Build system prompt with context."""
+        """Build system prompt with context.
+
+        If the context_package contains a 'prompt_context' key (from the
+        Graph API context service), use it directly — it already contains
+        schema graph triples, pruned columns, metrics, and join paths.
+        Otherwise fall back to building from structured data.
+        """
+        # Use Graph API prompt_context if available
+        prompt_context = context_package.get("prompt_context")
+        if prompt_context:
+            return f"# SQL Generation Context\n\n{prompt_context}"
+
         schema = context_package.get("schema", {})
         semantic = context_package.get("semantic", {})
         temporal = context_package.get("temporal", {})

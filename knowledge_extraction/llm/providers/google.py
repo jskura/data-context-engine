@@ -51,7 +51,7 @@ class GoogleClient(BaseLLMClient):
     # Model name mapping for API
     MODEL_NAMES = {
         LLMModel.GEMINI_PRO: "gemini-pro",
-        LLMModel.GEMINI_FLASH: "gemini-1.5-flash",
+        LLMModel.GEMINI_FLASH: "gemini-2.5-flash",
         LLMModel.GEMINI_PRO_15: "gemini-1.5-pro",
     }
 

@@ -39,7 +39,7 @@ class LLMModel(str, Enum):
 
     # Google models
     GEMINI_PRO = "gemini-pro"
-    GEMINI_FLASH = "gemini-1.5-flash"
+    GEMINI_FLASH = "gemini-2.5-flash"
     GEMINI_PRO_15 = "gemini-1.5-pro"
 
     # Demo mode
