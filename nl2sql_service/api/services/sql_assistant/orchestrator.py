@@ -30,6 +30,7 @@ from .join_finder import JoinFinderService
 from .security_checker import SecurityCheckerService
 from .perf_analyzer import PerfAnalyzerService
 from .disambiguator import DisambiguatorService
+from .metric_suggester import MetricSuggesterService
 
 
 class SqlAssistantOrchestrator:
@@ -43,6 +44,7 @@ class SqlAssistantOrchestrator:
         security_checker: Optional[SecurityCheckerService] = None,
         perf_analyzer: Optional[PerfAnalyzerService] = None,
         disambiguator: Optional[DisambiguatorService] = None,
+        metric_suggester: Optional[MetricSuggesterService] = None,
         logger=None,
     ):
         """
@@ -55,6 +57,7 @@ class SqlAssistantOrchestrator:
             security_checker: Service for security analysis
             perf_analyzer: Service for performance analysis
             disambiguator: Service for term disambiguation
+            metric_suggester: Service for metric suggestions
             logger: Optional logger instance
         """
         self._sql_parser = sql_parser or SqlParserService()
@@ -63,6 +66,7 @@ class SqlAssistantOrchestrator:
         self._security_checker = security_checker or SecurityCheckerService()
         self._perf_analyzer = perf_analyzer or PerfAnalyzerService()
         self._disambiguator = disambiguator or DisambiguatorService()
+        self._metric_suggester = metric_suggester or MetricSuggesterService()
         self._logger = logger
 
     async def analyze(
@@ -141,6 +145,13 @@ class SqlAssistantOrchestrator:
                 use_llm=request.options.use_llm_disambiguation,
             )
 
+        if AnalysisComponent.METRICS in request.include:
+            tasks["metrics"] = self._metric_suggester.suggest(
+                sql_analysis=sql_analysis,
+                role=role,
+                options=request.options,
+            )
+
         # Execute all tasks in parallel
         results: Dict[str, Any] = {}
         if tasks:
@@ -172,6 +183,7 @@ class SqlAssistantOrchestrator:
             security_warnings=results.get("security"),
             performance_warnings=results.get("performance"),
             disambiguations=results.get("disambiguation"),
+            metric_suggestions=results.get("metrics"),
         )
 
     async def analyze_sql_only(

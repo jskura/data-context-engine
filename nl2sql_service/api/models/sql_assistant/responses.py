@@ -173,6 +173,32 @@ class Disambiguation(BaseModel):
     role_default: Optional[RoleDefault] = None
 
 
+# --- Metric Suggestions ---
+
+class MetricMeasure(BaseModel):
+    """A measure used by a metric."""
+    name: str
+    agg: str          # sum, count, count_distinct, average, min, max
+    expr: str          # SQL expression
+    description: str = ""
+
+
+class MetricSuggestion(BaseModel):
+    """A suggested metric from the semantic layer."""
+    metric_id: str
+    name: str
+    label: str
+    description: str
+    metric_type: str   # simple, derived, cumulative, ratio
+    sql_snippet: str   # Ready-to-use SQL expression (e.g. "SUM(mrr_amount)")
+    confidence: int = Field(ge=0, le=100)
+    reasons: List[str]
+    measures: List[MetricMeasure] = Field(default_factory=list)
+    dimensions: List[str] = Field(default_factory=list)
+    filters: List[str] = Field(default_factory=list)
+    group_name: Optional[str] = None  # finance, customers, product
+
+
 # --- Unified Response ---
 
 class SqlAssistantResponse(BaseModel):
@@ -185,6 +211,7 @@ class SqlAssistantResponse(BaseModel):
     security_warnings: Optional[List[SecurityWarning]] = None
     performance_warnings: Optional[List[PerformanceWarning]] = None
     disambiguations: Optional[List[Disambiguation]] = None
+    metric_suggestions: Optional[List[MetricSuggestion]] = None
 
 
 # --- Session Response ---

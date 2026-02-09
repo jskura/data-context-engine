@@ -3,6 +3,7 @@ import type {
   JoinSuggestion,
   SecurityWarning,
   TermDisambiguation,
+  MetricSuggestion,
 } from '../api/types.ts';
 
 export interface RewriteResult {
@@ -125,6 +126,55 @@ export function applyTermReplacement(
   return {
     sql: newSql,
     description: `Resolved "${term}" → ${interpretation.label}`,
+  };
+}
+
+/** Insert a metric expression into the SELECT clause. */
+export function insertMetric(sql: string, metric: MetricSuggestion): RewriteResult {
+  const expr = `${metric.sql_snippet} AS ${metric.name}`;
+
+  // Check if metric is already in the query
+  if (sql.toLowerCase().includes(metric.sql_snippet.toLowerCase())) {
+    return { sql: null, description: `${metric.label} is already in the query` };
+  }
+
+  // Find SELECT clause
+  const selectMatch = sql.match(/\bSELECT\b/i);
+  if (!selectMatch || selectMatch.index == null) {
+    // No SELECT — prepend one
+    return {
+      sql: `SELECT\n  ${expr}\n${sql}`,
+      description: `Added ${metric.label}`,
+    };
+  }
+
+  // If SELECT *, replace it
+  const selectStarMatch = sql.match(/\bSELECT\s+\*/i);
+  if (selectStarMatch && selectStarMatch.index != null) {
+    const newSql = sql.replace(/\bSELECT\s+\*/i, `SELECT\n  ${expr}`);
+    return {
+      sql: newSql,
+      description: `Replaced SELECT * with ${metric.label}`,
+    };
+  }
+
+  // Find where to insert: after SELECT keyword, before FROM
+  const fromMatch = sql.match(/\bFROM\b/i);
+  if (fromMatch && fromMatch.index != null) {
+    // Insert before FROM, after the last column
+    const beforeFrom = sql.slice(0, fromMatch.index).trimEnd();
+    const afterFrom = sql.slice(fromMatch.index);
+    return {
+      sql: `${beforeFrom},\n  ${expr}\n${afterFrom}`,
+      description: `Added ${metric.label} to SELECT`,
+    };
+  }
+
+  // No FROM clause — append after SELECT columns
+  const trimmed = sql.trimEnd();
+  return {
+    sql: `${trimmed},\n  ${expr}`,
+    description: `Added ${metric.label} to SELECT`,
   };
 }
 

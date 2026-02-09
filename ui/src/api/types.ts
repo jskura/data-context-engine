@@ -660,6 +660,12 @@ export interface ClarificationNeeded {
   max_rounds: number;
 }
 
+/** A resolved clarification from a previous round. */
+export interface Clarification {
+  concept: string;
+  resolved_to: string;
+}
+
 export interface ParseResponse {
   request_id: string;
   status: 'SUCCESS' | 'CLARIFICATION_NEEDED' | 'LOW_CONFIDENCE' | 'ERROR' | 'PARTIAL';
@@ -866,12 +872,28 @@ export interface TermDisambiguation {
   }[];
 }
 
+export interface MetricSuggestion {
+  metric_id: string;
+  name: string;
+  label: string;
+  description: string;
+  metric_type: string; // simple, derived, cumulative, ratio
+  sql_snippet: string; // Ready-to-use SQL expression (e.g. "SUM(mrr_amount)")
+  confidence: number;  // 0-1
+  reasons: string[];
+  measures: { name: string; agg: string; expr: string; description?: string }[];
+  dimensions: string[];
+  filters: string[];
+  group_name?: string;
+}
+
 export interface SqlAnalysisResponse {
   tables?: TableSuggestion[];
   joins?: JoinSuggestion[];
   security?: SecurityWarning[];
   performance?: PerformanceWarning[];
   disambiguation?: TermDisambiguation[];
+  metrics?: MetricSuggestion[];
 }
 
 // --- NL2 Metadata Chat Types ---

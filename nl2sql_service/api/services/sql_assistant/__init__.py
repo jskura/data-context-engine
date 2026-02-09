@@ -10,6 +10,7 @@ from .join_finder import JoinFinderService
 from .security_checker import SecurityCheckerService
 from .perf_analyzer import PerfAnalyzerService
 from .disambiguator import DisambiguatorService
+from .metric_suggester import MetricSuggesterService
 from .ontology_adapter import OntologyGlossaryAdapter
 from .orchestrator import SqlAssistantOrchestrator
 
@@ -20,6 +21,7 @@ __all__ = [
     "SecurityCheckerService",
     "PerfAnalyzerService",
     "DisambiguatorService",
+    "MetricSuggesterService",
     "OntologyGlossaryAdapter",
     "SqlAssistantOrchestrator",
 ]

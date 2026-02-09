@@ -5,7 +5,7 @@ import SqlEditor from '../components/demos/sql-assistant/SqlEditor.tsx';
 import RecommendationStack from '../components/demos/sql-assistant/RecommendationStack.tsx';
 import FeedbackBar from '../components/demos/shared/FeedbackBar.tsx';
 import { createReasoningEvent, emitEvents } from '../components/demos/shared/ReasoningEmitter.ts';
-import { insertTable, insertJoin, applySecurityFix, applyTermReplacement } from '../lib/queryRewriter.ts';
+import { insertTable, insertJoin, insertMetric, applySecurityFix, applyTermReplacement } from '../lib/queryRewriter.ts';
 import type { RewriteResult } from '../lib/queryRewriter.ts';
 import type {
   TableSuggestion as TableSuggestionType,
@@ -13,6 +13,7 @@ import type {
   SecurityWarning as SecurityWarningType,
   PerformanceWarning as PerformanceWarningType,
   TermDisambiguation,
+  MetricSuggestion as MetricSuggestionType,
 } from '../api/types.ts';
 
 const EXAMPLE_SQLS = [
@@ -157,6 +158,27 @@ export default function DemoSqlAssistant() {
     // Performance warnings are informational — no auto-fix
   }, []);
 
+  const handleAcceptMetric = useCallback((metric: MetricSuggestionType) => {
+    const rewrite = insertMetric(sql, metric);
+    applyRewrite(rewrite, metric.metric_id);
+
+    emitEvents([
+      createReasoningEvent({
+        event_type: 'metric_selection',
+        agent_id: 'demo_sql_assistant_v1',
+        session_id: sessionId.current,
+        user_role: role,
+        chosen_entity_ids: [metric.metric_id],
+        rejected_entity_ids: (result?.metrics ?? [])
+          .filter(m => m.metric_id !== metric.metric_id)
+          .map(m => m.metric_id),
+        confidence: metric.confidence,
+        rationale: `User applied metric: ${metric.label} (${metric.sql_snippet})`,
+        context_snapshot: { sql, metric_type: metric.metric_type },
+      }),
+    ]);
+  }, [sql, applyRewrite, role, result]);
+
   const handleDisambiguationSelect = useCallback((term: string, interp: TermDisambiguation['interpretations'][0]) => {
     const rewrite = applyTermReplacement(sql, term, interp);
     applyRewrite(rewrite);
@@ -212,6 +234,7 @@ export default function DemoSqlAssistant() {
             onApplySecurityFix={handleApplySecurityFix}
             onApplyPerfFix={handleApplyPerfFix}
             onSelectTerm={handleDisambiguationSelect}
+            onApplyMetric={handleAcceptMetric}
           />
         </div>
       </div>

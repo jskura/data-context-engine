@@ -12,6 +12,7 @@ class SqlAssistantOptions(BaseModel):
     """Options for SQL Assistant analysis."""
     max_table_suggestions: int = Field(default=10, ge=1, le=50)
     max_join_suggestions: int = Field(default=5, ge=1, le=20)
+    max_metric_suggestions: int = Field(default=5, ge=1, le=20)
     include_columns: bool = Field(default=True)
     use_llm_disambiguation: bool = Field(default=False)
     perf_warning_row_threshold: int = Field(default=100000)

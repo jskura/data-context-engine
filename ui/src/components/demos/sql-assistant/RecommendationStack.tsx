@@ -1,10 +1,11 @@
-import { ShieldAlert, Table2, GitBranch, Gauge, HelpCircle } from 'lucide-react';
+import { ShieldAlert, Table2, GitBranch, Gauge, HelpCircle, BarChart3 } from 'lucide-react';
 import RecommendationSection from './RecommendationSection.tsx';
 import TableCard from './cards/TableCard.tsx';
 import JoinCard from './cards/JoinCard.tsx';
 import SecurityCard from './cards/SecurityCard.tsx';
 import PerformanceCard from './cards/PerformanceCard.tsx';
 import TermCard from './cards/TermCard.tsx';
+import MetricCard from './cards/MetricCard.tsx';
 import type {
   SqlAnalysisResponse,
   TableSuggestion,
@@ -12,6 +13,7 @@ import type {
   SecurityWarning,
   PerformanceWarning,
   TermDisambiguation,
+  MetricSuggestion,
 } from '../../../api/types.ts';
 
 interface RecommendationStackProps {
@@ -24,6 +26,7 @@ interface RecommendationStackProps {
   onApplySecurityFix: (warning: SecurityWarning) => void;
   onApplyPerfFix: (warning: PerformanceWarning) => void;
   onSelectTerm: (term: string, interpretation: TermDisambiguation['interpretations'][0]) => void;
+  onApplyMetric: (metric: MetricSuggestion) => void;
 }
 
 export default function RecommendationStack({
@@ -35,14 +38,16 @@ export default function RecommendationStack({
   onApplySecurityFix,
   onApplyPerfFix,
   onSelectTerm,
+  onApplyMetric,
 }: RecommendationStackProps) {
   const security = result?.security ?? [];
   const tables = result?.tables ?? [];
   const joins = result?.joins ?? [];
   const performance = result?.performance ?? [];
   const terms = result?.disambiguation ?? [];
+  const metrics = result?.metrics ?? [];
 
-  const hasAnyResults = security.length + tables.length + joins.length + performance.length + terms.length > 0;
+  const hasAnyResults = security.length + tables.length + joins.length + performance.length + terms.length + metrics.length > 0;
 
   return (
     <div className="h-full flex flex-col">
@@ -75,6 +80,14 @@ export default function RecommendationStack({
           <RecommendationSection id="tables" title="Table Suggestions" count={tables.length} icon={<Table2 size={14} />}>
             {tables.map((s, i) => (
               <TableCard key={i} suggestion={s} currentSql={currentSql} onAccept={onAcceptTable} />
+            ))}
+          </RecommendationSection>
+        )}
+
+        {metrics.length > 0 && (
+          <RecommendationSection id="metrics" title="Metric Suggestions" count={metrics.length} icon={<BarChart3 size={14} />}>
+            {metrics.map((m, i) => (
+              <MetricCard key={i} metric={m} currentSql={currentSql} onApply={onApplyMetric} />
             ))}
           </RecommendationSection>
         )}

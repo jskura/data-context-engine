@@ -7,9 +7,10 @@ import type {
   SecurityWarning,
   PerformanceWarning,
   TermDisambiguation,
+  MetricSuggestion,
 } from './types.ts';
 
-export type AnalysisComponent = 'tables' | 'joins' | 'security' | 'performance' | 'disambiguation';
+export type AnalysisComponent = 'tables' | 'joins' | 'security' | 'performance' | 'disambiguation' | 'metrics';
 
 // --- Backend response shapes (differ from frontend types) ---
 
@@ -71,6 +72,21 @@ interface BackendDisambiguation {
   }[];
 }
 
+interface BackendMetricSuggestion {
+  metric_id: string;
+  name: string;
+  label: string;
+  description: string;
+  metric_type: string;
+  sql_snippet: string;
+  confidence: number; // 0-100
+  reasons: string[];
+  measures: { name: string; agg: string; expr: string; description?: string }[];
+  dimensions: string[];
+  filters: string[];
+  group_name?: string;
+}
+
 interface BackendAnalysisResponse {
   request_id: string;
   processing_time_ms: number;
@@ -80,6 +96,7 @@ interface BackendAnalysisResponse {
   security_warnings?: BackendSecurityWarning[];
   performance_warnings?: BackendPerformanceWarning[];
   disambiguations?: BackendDisambiguation[];
+  metric_suggestions?: BackendMetricSuggestion[];
 }
 
 // --- Mapping functions ---
@@ -134,6 +151,28 @@ function mapPerformance(b: BackendPerformanceWarning): PerformanceWarning {
   };
 }
 
+function mapMetric(b: BackendMetricSuggestion): MetricSuggestion {
+  return {
+    metric_id: b.metric_id,
+    name: b.name,
+    label: b.label,
+    description: b.description,
+    metric_type: b.metric_type,
+    sql_snippet: b.sql_snippet,
+    confidence: b.confidence / 100,
+    reasons: b.reasons ?? [],
+    measures: (b.measures ?? []).map(m => ({
+      name: m.name,
+      agg: m.agg,
+      expr: m.expr,
+      description: m.description,
+    })),
+    dimensions: b.dimensions ?? [],
+    filters: b.filters ?? [],
+    group_name: b.group_name,
+  };
+}
+
 function mapResponse(data: BackendAnalysisResponse): SqlAnalysisResponse {
   return {
     tables: data.table_suggestions?.map(mapTable),
@@ -141,6 +180,7 @@ function mapResponse(data: BackendAnalysisResponse): SqlAnalysisResponse {
     security: data.security_warnings?.map(mapSecurity),
     performance: data.performance_warnings?.map(mapPerformance),
     disambiguation: data.disambiguations as TermDisambiguation[] | undefined,
+    metrics: data.metric_suggestions?.map(mapMetric),
   };
 }
 
@@ -156,7 +196,7 @@ export async function analyzeSql(
   const { data } = await client.post('/sql-assistant/analyze', {
     sql,
     user_role: role,
-    include: include ?? ['tables', 'joins', 'security', 'performance', 'disambiguation'],
+    include: include ?? ['tables', 'joins', 'security', 'performance', 'disambiguation', 'metrics'],
     dialect: dialect ?? 'bigquery',
   }, { signal });
   return mapResponse(data);

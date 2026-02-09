@@ -43,6 +43,8 @@ from .responses import (
     Interpretation,
     RoleDefault,
     Disambiguation,
+    MetricMeasure,
+    MetricSuggestion,
     SqlAssistantResponse,
     SessionRoleResponse,
 )
@@ -83,6 +85,8 @@ __all__ = [
     "Interpretation",
     "RoleDefault",
     "Disambiguation",
+    "MetricMeasure",
+    "MetricSuggestion",
     "SqlAssistantResponse",
     "SessionRoleResponse",
 ]

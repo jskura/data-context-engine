@@ -68,6 +68,36 @@ const MOCK_ANALYSIS = {
       ],
     },
   ],
+  metric_suggestions: [
+    {
+      metric_id: 'dbt_metric:modern_saas.total_mrr',
+      name: 'total_mrr',
+      label: 'Total MRR',
+      description: 'Total Monthly Recurring Revenue across all active subscriptions',
+      metric_type: 'simple',
+      sql_snippet: 'SUM(mrr_amount)',
+      confidence: 90,
+      reasons: ['matches revenue-related columns in query'],
+      measures: [{ name: 'mrr_amount', agg: 'sum', expr: 'mrr_amount', description: 'Monthly recurring revenue' }],
+      dimensions: ['date_month', 'customer_segment', 'plan_tier'],
+      filters: [],
+      group_name: 'finance',
+    },
+    {
+      metric_id: 'dbt_metric:modern_saas.total_customers',
+      name: 'total_customers',
+      label: 'Total Customers',
+      description: 'Count of unique paying customers',
+      metric_type: 'simple',
+      sql_snippet: 'COUNT(DISTINCT customer_id)',
+      confidence: 70,
+      reasons: ['matches customer_id column'],
+      measures: [{ name: 'customer_count', agg: 'count_distinct', expr: 'customer_id' }],
+      dimensions: ['lifecycle_stage'],
+      filters: [],
+      group_name: 'customers',
+    },
+  ],
 };
 
 function setupMockRoutes(page: import('@playwright/test').Page) {
@@ -146,6 +176,9 @@ test.describe('SQL Assistant Demo Page', () => {
 
     // Disambiguation section
     await expect(page.getByText('Disambiguation')).toBeVisible();
+
+    // Metric Suggestions section
+    await expect(page.getByText('Metric Suggestions')).toBeVisible();
   });
 
   test('security card shows warning details', async ({ page }) => {
@@ -233,5 +266,64 @@ test.describe('SQL Assistant Demo Page', () => {
     // Wait for performance section
     await expect(page.getByText('Full Table Scan')).toBeVisible({ timeout: 5000 });
     await expect(page.getByText('medium')).toBeVisible();
+  });
+
+  test('metric suggestions section shows metric cards', async ({ page }) => {
+    await page.goto('/demo/sql-assistant');
+
+    await page.getByPlaceholder('Write your SQL query here...').fill(
+      'SELECT SUM(revenue) FROM fct_orders'
+    );
+
+    // Wait for metric suggestions
+    await expect(page.getByText('Metric Suggestions')).toBeVisible({ timeout: 5000 });
+
+    // Total MRR card should be visible
+    await expect(page.getByText('Total MRR')).toBeVisible();
+    // Confidence is mapped from 90 → 0.90
+    await expect(page.getByText('0.90')).toBeVisible();
+    // Metric type badge
+    await expect(page.getByText('simple').first()).toBeVisible();
+  });
+
+  test('apply metric inserts SQL expression into SELECT clause', async ({ page }) => {
+    await page.goto('/demo/sql-assistant');
+
+    await page.getByPlaceholder('Write your SQL query here...').fill(
+      'SELECT c.segment\nFROM fct_mrr m\nJOIN dim_customers c ON m.customer_id = c.customer_id'
+    );
+
+    // Wait for metric suggestions
+    await expect(page.getByText('Total MRR')).toBeVisible({ timeout: 5000 });
+
+    // Click Apply button for Total MRR
+    const applyButtons = page.getByRole('button', { name: 'Apply' });
+    await applyButtons.first().click();
+
+    // Editor should now contain the metric expression
+    const editor = page.getByPlaceholder('Write your SQL query here...');
+    await expect(editor).toHaveValue(/SUM\(mrr_amount\) AS total_mrr/);
+  });
+
+  test('metric card expands to show details', async ({ page }) => {
+    await page.goto('/demo/sql-assistant');
+
+    await page.getByPlaceholder('Write your SQL query here...').fill(
+      'SELECT revenue FROM fct_orders'
+    );
+
+    // Wait for metric suggestions
+    await expect(page.getByText('Total MRR')).toBeVisible({ timeout: 5000 });
+
+    // Click to expand the Total MRR card
+    await page.getByText('Total MRR').click();
+
+    // Expanded details should show description and SQL snippet
+    await expect(page.getByText('Total Monthly Recurring Revenue')).toBeVisible();
+    await expect(page.getByText('SUM(mrr_amount)')).toBeVisible();
+
+    // Valid dimensions should be listed
+    await expect(page.getByText('date_month')).toBeVisible();
+    await expect(page.getByText('customer_segment')).toBeVisible();
   });
 });

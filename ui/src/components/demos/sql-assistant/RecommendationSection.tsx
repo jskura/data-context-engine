@@ -9,7 +9,8 @@ import { ChevronDown } from 'lucide-react';
 const ACCENT_CLASSES = {
   security:    { border: 'border-l-red-500',    text: 'text-red-500',    bg: 'bg-red-500/10' },
   tables:      { border: 'border-l-blue-500',   text: 'text-blue-500',   bg: 'bg-blue-500/10' },
-  joins:       { border: 'border-l-purple-500', text: 'text-purple-500', bg: 'bg-purple-500/10' },
+  metrics:     { border: 'border-l-purple-500', text: 'text-purple-500', bg: 'bg-purple-500/10' },
+  joins:       { border: 'border-l-indigo-500', text: 'text-indigo-500', bg: 'bg-indigo-500/10' },
   performance: { border: 'border-l-amber-500',  text: 'text-amber-500',  bg: 'bg-amber-500/10' },
   terms:       { border: 'border-l-teal-500',   text: 'text-teal-500',   bg: 'bg-teal-500/10' },
 } as const;

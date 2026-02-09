@@ -32,6 +32,7 @@ class AnalysisComponent(str, Enum):
     SECURITY = "security"
     PERFORMANCE = "performance"
     DISAMBIGUATION = "disambiguation"
+    METRICS = "metrics"
 
 
 class JoinSource(str, Enum):

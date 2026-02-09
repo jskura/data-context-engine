@@ -9,7 +9,7 @@ const FAST_COMPONENTS: AnalysisComponent[] = ['tables', 'joins'];
 
 /** Full tier: all 5 components. Fires after a longer pause. */
 const FULL_DEBOUNCE_MS = 800;
-const FULL_COMPONENTS: AnalysisComponent[] = ['tables', 'joins', 'security', 'performance', 'disambiguation'];
+const FULL_COMPONENTS: AnalysisComponent[] = ['tables', 'joins', 'security', 'performance', 'disambiguation', 'metrics'];
 
 /** Hard timeout: abort requests that take longer than this. */
 const TIMEOUT_MS = 3000;
