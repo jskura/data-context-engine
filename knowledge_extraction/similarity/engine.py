@@ -666,10 +666,10 @@ class SimilarityEngine:
 
         # Use the embedding engine to find similar entities
         try:
-            similar_entities = await self._embedding_engine.find_similar(
+            search_result = await self._embedding_engine.find_similar(
                 entity_id=entity_id,
                 mode=embedding_mode,
-                min_score=min_score,
+                min_similarity=min_score,
                 limit=limit,
             )
         except Exception as e:
@@ -678,7 +678,7 @@ class SimilarityEngine:
 
         # Convert to SimilarityScore format
         results = []
-        for match in similar_entities:
+        for match in search_result.matches:
             results.append(SimilarityScore(
                 entity_a_id=entity_id,
                 entity_b_id=match.entity_id,
@@ -724,9 +724,9 @@ class SimilarityEngine:
         logger.debug(f"Finding entities by text: {text_query[:50]}...")
 
         try:
-            results = await self._embedding_engine.find_similar_by_text(
-                text=text_query,
-                min_score=min_score,
+            search_result = await self._embedding_engine.find_similar_by_text(
+                query_text=text_query,
+                min_similarity=min_score,
                 limit=limit,
                 entity_types=entity_types,
             )
@@ -740,7 +740,7 @@ class SimilarityEngine:
                 "name": match.name,
                 "entity_type": match.entity_type,
                 "similarity_score": match.similarity_score,
-                "match_reason": match.match_reason,
+                "match_reason": f"{match.match_source.value} match (score: {match.similarity_score:.2f})",
             }
-            for match in results
+            for match in search_result.matches
         ]
