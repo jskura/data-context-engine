@@ -61,6 +61,7 @@ nul
 
 # Output directories
 output/
+reports/eval/
 
 # Claude settings
 .claude/settings.local.json
