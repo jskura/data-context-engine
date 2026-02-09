@@ -65,8 +65,8 @@ final AS (
   FROM churn_events ce
   LEFT JOIN customers c
     ON ce.customer_id = c.customer_id
-    AND ce.churn_date >= c.valid_from
-    AND ce.churn_date < COALESCE(c.valid_to, DATE('2099-12-31'))
+    AND CAST(ce.churn_date AS DATE) >= CAST(c.valid_from AS DATE)
+    AND CAST(ce.churn_date AS DATE) < COALESCE(CAST(c.valid_to AS DATE), DATE('2099-12-31'))
 )
 
 SELECT * FROM final

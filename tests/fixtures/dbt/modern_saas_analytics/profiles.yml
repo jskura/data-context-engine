@@ -6,6 +6,6 @@ modern_saas:
       method: oauth
       project: jsk-dataplex-demo-380508
       dataset: analytics
-      location: US
+      location: us-central1
       threads: 4
       timeout_seconds: 300

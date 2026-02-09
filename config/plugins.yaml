@@ -43,12 +43,15 @@ plugins:
       # Optional: Service account key file path (if using SERVICE_ACCOUNT)
       # service_account_key: ${GOOGLE_APPLICATION_CREDENTIALS}
 
-      # Filter to our 4 demo datasets
+      # Filter to our 7 demo datasets (4 source + 3 dbt output)
       datasets:
         - salesforce
         - stripe
         - segment
         - zendesk
+        - staging
+        - intermediate
+        - analytics
 
       # Optional: Exclude datasets by pattern (regex)
       # exclude_patterns:

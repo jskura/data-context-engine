@@ -61,7 +61,7 @@ final AS (
     END AS is_active_90d,
 
     -- User lifetime (days)
-    DATE_DIFF(COALESCE(m.last_active_date, u.user_first_seen_at), u.user_first_seen_at, DAY) AS user_lifetime_days,
+    DATE_DIFF(COALESCE(m.last_active_date, DATE(u.user_first_seen_at)), DATE(u.user_first_seen_at), DAY) AS user_lifetime_days,
 
     -- Timestamps
     u.user_first_seen_at AS user_created_at,

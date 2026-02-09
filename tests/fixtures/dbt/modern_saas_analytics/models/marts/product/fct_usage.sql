@@ -33,7 +33,6 @@ final AS (
     du.activity_date,
 
     -- Join to user dimension
-    u.user_id,
     u.user_email,
 
     -- Usage metrics

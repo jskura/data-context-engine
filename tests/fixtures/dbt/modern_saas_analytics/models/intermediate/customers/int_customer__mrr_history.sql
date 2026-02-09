@@ -44,8 +44,8 @@ subscription_periods AS (
       ELSE 0
     END AS mrr_amount,
 
-    DATE_TRUNC(period_start_date, MONTH) AS start_month,
-    COALESCE(DATE_TRUNC(period_end_date, MONTH), DATE('2099-12-31')) AS end_month,
+    DATE_TRUNC(CAST(period_start_date AS DATE), MONTH) AS start_month,
+    COALESCE(DATE_TRUNC(CAST(period_end_date AS DATE), MONTH), DATE('2099-12-31')) AS end_month,
     is_active
 
   FROM subscriptions

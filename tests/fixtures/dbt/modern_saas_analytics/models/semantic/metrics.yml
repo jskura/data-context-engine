@@ -220,8 +220,6 @@ metrics:
     type: cumulative
     type_params:
       measure: customer_count
-      cumulative_type_params:
-        grain_to_date: true
     config:
       group: customers
 
@@ -230,23 +228,13 @@ metrics:
   # PRODUCT METRICS - Usage and engagement
   # ==========================================================================
 
-  - name: daily_active_users
-    label: DAU (Daily Active Users)
-    description: Count of unique users active on a given day
-    type: simple
-    type_params:
-      measure: daily_active_users
-    config:
-      group: product
-
   - name: weekly_active_users
     label: WAU (Weekly Active Users)
     description: Count of unique users active in the last 7 days
     type: cumulative
     type_params:
       measure: daily_active_users
-      cumulative_type_params:
-        window: 7 days
+      window: 7 days
     config:
       group: product
 
@@ -256,8 +244,7 @@ metrics:
     type: cumulative
     type_params:
       measure: daily_active_users
-      cumulative_type_params:
-        window: 30 days
+      window: 30 days
     config:
       group: product
 

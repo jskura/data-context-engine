@@ -70,8 +70,8 @@ final AS (
   FROM expansion_events ee
   LEFT JOIN customers c
     ON ee.customer_id = c.customer_id
-    AND ee.expansion_date >= c.valid_from
-    AND ee.expansion_date < COALESCE(c.valid_to, DATE('2099-12-31'))
+    AND CAST(ee.expansion_date AS DATE) >= CAST(c.valid_from AS DATE)
+    AND CAST(ee.expansion_date AS DATE) < COALESCE(CAST(c.valid_to AS DATE), DATE('2099-12-31'))
 )
 
 SELECT * FROM final

@@ -32,7 +32,6 @@ mrr_changes AS (
     END AS is_new_customer
 
   FROM mrr_history
-  WHERE mrr_amount > 0 OR prior_mrr > 0  -- Only months with activity
 ),
 
 -- Classify ARR movements

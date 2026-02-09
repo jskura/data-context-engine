@@ -43,12 +43,12 @@ monthly_ticket_metrics AS (
     -- Response time metrics
     AVG(first_response_time_hours) AS avg_first_response_hours,
     AVG(CASE WHEN is_high_priority THEN first_response_time_hours END) AS avg_first_response_high_priority,
-    PERCENTILE_CONT(first_response_time_hours, 0.95) OVER() AS p95_first_response_hours,
+    APPROX_QUANTILES(first_response_time_hours, 20)[OFFSET(19)] AS p95_first_response_hours,
 
     -- Resolution time metrics
     AVG(resolution_time_hours) AS avg_resolution_hours,
     AVG(CASE WHEN is_high_priority THEN resolution_time_hours END) AS avg_resolution_high_priority,
-    PERCENTILE_CONT(resolution_time_hours, 0.95) OVER() AS p95_resolution_hours,
+    APPROX_QUANTILES(resolution_time_hours, 20)[OFFSET(19)] AS p95_resolution_hours,
 
     -- SLA compliance
     SUM(CASE WHEN met_response_sla THEN 1 ELSE 0 END) / COUNT(ticket_id) AS response_sla_compliance_rate,
@@ -102,7 +102,7 @@ final AS (
 
   FROM monthly_ticket_metrics tm
   LEFT JOIN csat_scores cs
-    ON tm.month_date = cs.period_start
+    ON DATE(tm.month_date) = cs.period_start
 )
 
 SELECT * FROM final

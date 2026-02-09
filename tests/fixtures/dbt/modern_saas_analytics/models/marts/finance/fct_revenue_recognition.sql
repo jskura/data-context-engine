@@ -81,8 +81,8 @@ final AS (
   FROM revenue_recognition r
   LEFT JOIN customers c
     ON r.customer_id = c.customer_id
-    AND r.month_date >= c.valid_from
-    AND r.month_date < COALESCE(c.valid_to, DATE('2099-12-31'))
+    AND CAST(r.month_date AS DATE) >= CAST(c.valid_from AS DATE)
+    AND CAST(r.month_date AS DATE) < COALESCE(CAST(c.valid_to AS DATE), DATE('2099-12-31'))
 )
 
 SELECT * FROM final

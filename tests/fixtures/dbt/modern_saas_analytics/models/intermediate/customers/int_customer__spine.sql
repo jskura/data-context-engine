@@ -95,7 +95,7 @@ customer_spine AS (
 
     -- Timestamps for SCD
     c.customer_created_at AS valid_from,
-    NULL AS valid_to,  -- NULL means current record
+    CAST(NULL AS TIMESTAMP) AS valid_to,  -- NULL means current record
     TRUE AS is_current
 
   FROM stripe_customers c

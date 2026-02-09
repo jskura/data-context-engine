@@ -63,12 +63,12 @@ monthly_engagement AS (
 -- Session metrics
 monthly_sessions AS (
   SELECT
-    DATE_TRUNC(session_start, MONTH) AS month_date,
+    DATE_TRUNC(DATE(session_start), MONTH) AS month_date,
     COUNT(session_id) AS total_sessions,
     AVG(session_duration_seconds) AS avg_session_duration_seconds,
     AVG(total_events) AS avg_events_per_session
   FROM session_facts
-  GROUP BY DATE_TRUNC(session_start, MONTH)
+  GROUP BY 1
 ),
 
 final AS (
