@@ -1,21 +1,15 @@
 """
 Discovery strategies for relationship discovery.
 
-Each strategy implements a specific approach to finding implicit
-relationships between entities.
+The default strategy is co_occurrence (usage-based).
+Other strategies (structural_similarity, pattern_matching) remain on disk
+and can be imported directly from their modules if needed.
 """
 
 from .base import DiscoveryStrategy
-from .structural_similarity import StructuralSimilarityStrategy, StructuralSimilarityConfig
-from .pattern_matching import PatternMatchingStrategy, NamingPattern, DEFAULT_PATTERNS
 from .co_occurrence import CoOccurrenceStrategy
 
 __all__ = [
     "DiscoveryStrategy",
-    "StructuralSimilarityStrategy",
-    "StructuralSimilarityConfig",
-    "PatternMatchingStrategy",
-    "NamingPattern",
-    "DEFAULT_PATTERNS",
     "CoOccurrenceStrategy",
 ]

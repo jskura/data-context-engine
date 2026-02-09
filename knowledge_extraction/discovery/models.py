@@ -16,23 +16,19 @@ class DiscoveredRelationshipType(Enum):
     """
     Types of relationships that can be discovered.
 
-    Consolidated to 4 core types for MVP:
-    - SIMILAR_TO: Structural equivalence (symmetric)
-    - USED_WITH: Usage correlation (symmetric)
-    - FOLLOWS_PATTERN: Naming pattern membership (symmetric)
+    Core types:
+    - SIMILAR_TO: Structural equivalence (symmetric) -- used by similarity engine
+    - USED_WITH: Usage correlation (symmetric) -- default discovery strategy
     - PREFERRED_OVER: Directional preference (asymmetric)
     """
 
     # Structural equivalence (symmetric)
-    # Consolidates: STRUCTURALLY_SIMILAR, SUBSTITUTABLE_FOR
+    # Used by the similarity engine (knowledge_extraction/similarity/)
     SIMILAR_TO = "similar_to"
 
     # Usage correlation (symmetric)
     # Consolidates: QUERIED_TOGETHER, JOINED_ON
     USED_WITH = "used_with"
-
-    # Naming pattern membership (symmetric)
-    FOLLOWS_PATTERN = "follows_pattern"
 
     # Directional preference (asymmetric)
     PREFERRED_OVER = "preferred_over"

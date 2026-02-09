@@ -6,7 +6,7 @@ Full pipeline:
   1. Extract dbt data (models, sources, columns, semantic layer)
   2. Load Dataplex glossary terms and catalog entries
   3. Run entity resolution (SAME_AS cross-system links)
-  4. Run relationship discovery (structural similarity, patterns)
+  4. Run relationship discovery (co-occurrence)
   5. Take health snapshot
 
 Idempotent: clears existing entities before loading.

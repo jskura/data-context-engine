@@ -25,7 +25,6 @@ class TestDiscoveryConfig:
         assert config.scope == DiscoveryScope.FULL
         assert config.time_window_days == 30
         assert config.min_confidence == 0.5
-        assert config.structural_similarity_threshold == 0.7
         assert config.co_occurrence_min_support == 5
         assert config.dry_run is False
 
@@ -53,9 +52,7 @@ class TestDiscoveryConfig:
         """Test default enabled strategies."""
         config = DiscoveryConfig()
 
-        assert "structural_similarity" in config.enabled_strategies
-        assert "pattern_matching" in config.enabled_strategies
-        assert "co_occurrence" in config.enabled_strategies
+        assert config.enabled_strategies == ["co_occurrence"]
 
     def test_is_strategy_enabled(self):
         """Test strategy enabled check."""
@@ -69,12 +66,12 @@ class TestDiscoveryConfig:
     def test_is_relationship_type_enabled(self):
         """Test relationship type enabled check."""
         config = DiscoveryConfig(
-            enabled_relationship_types=["similar_to", "follows_pattern"]
+            enabled_relationship_types=["similar_to", "used_with"]
         )
 
         assert config.is_relationship_type_enabled("similar_to") is True
-        assert config.is_relationship_type_enabled("follows_pattern") is True
-        assert config.is_relationship_type_enabled("used_with") is False
+        assert config.is_relationship_type_enabled("used_with") is True
+        assert config.is_relationship_type_enabled("preferred_over") is False
 
     def test_is_entity_type_included(self):
         """Test entity type inclusion check."""
@@ -84,29 +81,6 @@ class TestDiscoveryConfig:
 
         assert config.is_entity_type_included("table") is True
         assert config.is_entity_type_included("dbt_model") is False
-
-    def test_should_ignore_column(self):
-        """Test column ignore check."""
-        config = DiscoveryConfig()
-
-        # Default ignored columns
-        assert config.should_ignore_column("_metadata") is True
-        assert config.should_ignore_column("updated_at") is True
-        assert config.should_ignore_column("UPDATED_AT") is True  # Case insensitive
-
-        # Normal columns not ignored
-        assert config.should_ignore_column("user_id") is False
-        assert config.should_ignore_column("email") is False
-
-    def test_custom_ignore_columns(self):
-        """Test custom ignore column set."""
-        config = DiscoveryConfig(
-            ignore_columns={"custom_meta", "load_date"}
-        )
-
-        assert config.should_ignore_column("custom_meta") is True
-        assert config.should_ignore_column("load_date") is True
-        assert config.should_ignore_column("_metadata") is False  # Not in custom set
 
     def test_to_dict(self):
         """Test configuration serialization."""

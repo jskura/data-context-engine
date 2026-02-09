@@ -2,12 +2,12 @@
 Relationship Discovery Engine for Knowledge Extraction.
 
 This module discovers implicit relationships between entities in the knowledge graph
-based on structural similarity, naming patterns, and usage co-occurrence.
+based on usage co-occurrence signals.
 
 Key Components:
     - RelationshipDiscoveryEngine: Main orchestration engine
     - DiscoveryConfig: Configuration for discovery behavior
-    - Discovery Strategies: StructuralSimilarity, PatternMatching, CoOccurrence
+    - Discovery Strategies: CoOccurrence (default)
     - Blocking Strategies: Reduce O(n^2) comparisons via entity grouping
 
 Example:
@@ -15,8 +15,7 @@ Example:
     from knowledge_extraction.discovery import (
         RelationshipDiscoveryEngine,
         DiscoveryConfig,
-        StructuralSimilarityStrategy,
-        PatternMatchingStrategy,
+        CoOccurrenceStrategy,
         DatasetBlocking,
     )
 
@@ -25,8 +24,7 @@ Example:
     engine = RelationshipDiscoveryEngine(storage=neo4j_adapter, config=config)
 
     # Add strategies
-    engine.add_strategy(StructuralSimilarityStrategy())
-    engine.add_strategy(PatternMatchingStrategy())
+    engine.add_strategy(CoOccurrenceStrategy())
 
     # Run discovery
     result = await engine.discover(entity_types=["table", "view", "dbt_model"])
@@ -46,15 +44,6 @@ from .engine import RelationshipDiscoveryEngine, DiscoveryResult
 
 # Strategy imports
 from .strategies.base import DiscoveryStrategy
-from .strategies.structural_similarity import (
-    StructuralSimilarityStrategy,
-    StructuralSimilarityConfig,
-)
-from .strategies.pattern_matching import (
-    PatternMatchingStrategy,
-    NamingPattern,
-    DEFAULT_PATTERNS,
-)
 from .strategies.co_occurrence import CoOccurrenceStrategy
 
 # Blocking imports
@@ -82,11 +71,6 @@ __all__ = [
     "DiscoveryResult",
     # Strategies
     "DiscoveryStrategy",
-    "StructuralSimilarityStrategy",
-    "StructuralSimilarityConfig",
-    "PatternMatchingStrategy",
-    "NamingPattern",
-    "DEFAULT_PATTERNS",
     "CoOccurrenceStrategy",
     # Blocking
     "DiscoveryBlockingStrategy",

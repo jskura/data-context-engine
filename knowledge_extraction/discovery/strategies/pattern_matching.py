@@ -159,7 +159,7 @@ class PatternMatchingStrategy(DiscoveryStrategy):
     @property
     def relationship_types(self) -> List[DiscoveredRelationshipType]:
         """Return discoverable relationship types."""
-        return [DiscoveredRelationshipType.FOLLOWS_PATTERN]
+        return [DiscoveredRelationshipType.SIMILAR_TO]
 
     @property
     def requires_usage_data(self) -> bool:
@@ -202,7 +202,7 @@ class PatternMatchingStrategy(DiscoveryStrategy):
                     break  # Only match first pattern
 
         # Get minimum members from config or instance
-        min_members = config.pattern_matching_min_members or self.min_pattern_members
+        min_members = getattr(config, "pattern_matching_min_members", None) or self.min_pattern_members
 
         # Generate relationships within pattern groups
         for pattern_name, members in pattern_groups.items():
@@ -218,7 +218,7 @@ class PatternMatchingStrategy(DiscoveryStrategy):
                     yield DiscoveredRelationship(
                         source_entity_id=eid1,
                         target_entity_id=eid2,
-                        relationship_type=DiscoveredRelationshipType.FOLLOWS_PATTERN,
+                        relationship_type=DiscoveredRelationshipType.SIMILAR_TO,
                         confidence=0.95,  # High confidence for pattern match
                         evidence=[DiscoveryEvidence(
                             evidence_type="pattern_match",

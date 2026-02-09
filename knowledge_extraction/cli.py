@@ -651,7 +651,7 @@ def resolve(ctx: click.Context, rule: str, dry_run: bool, output: str) -> None:
 @click.option(
     "--strategy",
     "-s",
-    type=click.Choice(["structural_similarity", "co_occurrence", "pattern_matching", "all"]),
+    type=click.Choice(["co_occurrence", "all"]),
     default="all",
     help="Discovery strategy to run",
 )
@@ -699,16 +699,14 @@ def discover(ctx: click.Context, strategy: str, min_confidence: float,
 
         from knowledge_extraction.discovery.engine import RelationshipDiscoveryEngine
         from knowledge_extraction.discovery.config import DiscoveryConfig
-        from knowledge_extraction.discovery.strategies import (
-            StructuralSimilarityStrategy,
+        from knowledge_extraction.discovery.strategies.co_occurrence import (
             CoOccurrenceStrategy,
-            PatternMatchingStrategy,
         )
         from knowledge_extraction.discovery.collectors import SchemaCollector
 
         # Build enabled strategies list based on selection
         if strategy == "all":
-            enabled_strategies = ["structural_similarity", "co_occurrence", "pattern_matching"]
+            enabled_strategies = ["co_occurrence"]
         else:
             enabled_strategies = [strategy]
 
@@ -725,9 +723,7 @@ def discover(ctx: click.Context, strategy: str, min_confidence: float,
 
         # Add selected strategies
         strategy_map = {
-            "structural_similarity": StructuralSimilarityStrategy,
             "co_occurrence": CoOccurrenceStrategy,
-            "pattern_matching": PatternMatchingStrategy,
         }
         for name in enabled_strategies:
             engine.add_strategy(strategy_map[name]())

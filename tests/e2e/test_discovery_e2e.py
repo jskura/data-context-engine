@@ -1,8 +1,10 @@
 """
 E2E tests for RelationshipDiscoveryEngine against real Neo4j.
 
-Tests structural similarity, pattern matching, result statistics,
-blocking, and idempotent re-discovery on real dbt-extracted entities.
+Tests explicitly-instantiated strategies (structural similarity, pattern
+matching), result statistics, blocking, and idempotent re-discovery on
+real dbt-extracted entities.  These strategies are not default -- they are
+kept on disk and can be used when explicitly wired in.
 """
 
 import asyncio
@@ -14,10 +16,14 @@ from knowledge_extraction.discovery import (
     RelationshipDiscoveryEngine,
     DiscoveryConfig,
     DiscoveryResult,
-    StructuralSimilarityStrategy,
-    PatternMatchingStrategy,
     EntityTypeBlocking,
     SchemaCollector,
+)
+from knowledge_extraction.discovery.strategies.structural_similarity import (
+    StructuralSimilarityStrategy,
+)
+from knowledge_extraction.discovery.strategies.pattern_matching import (
+    PatternMatchingStrategy,
 )
 
 
@@ -43,7 +49,12 @@ class TestDiscoveryE2E:
 
     def _make_engine(self, async_storage, sync_storage, min_confidence=0.3, dry_run=True):
         """Helper to build a RelationshipDiscoveryEngine."""
-        config = DiscoveryConfig(min_confidence=min_confidence, dry_run=dry_run)
+        config = DiscoveryConfig(
+            min_confidence=min_confidence,
+            dry_run=dry_run,
+            enabled_strategies=["structural_similarity", "pattern_matching"],
+            enabled_relationship_types=["similar_to"],
+        )
         engine = RelationshipDiscoveryEngine(storage=async_storage, config=config)
         engine.add_collector(SchemaCollector(storage=sync_storage))
         engine.add_strategy(StructuralSimilarityStrategy())
@@ -63,7 +74,12 @@ class TestDiscoveryE2E:
 
     def test_pattern_matching(self, async_storage, graph_e2e_storage, entity_ids, event_loop):
         """Naming patterns (stg_, int_, dim_, fct_, rpt_) are detected."""
-        config = DiscoveryConfig(min_confidence=0.3, dry_run=True)
+        config = DiscoveryConfig(
+            min_confidence=0.3,
+            dry_run=True,
+            enabled_strategies=["pattern_matching"],
+            enabled_relationship_types=["similar_to"],
+        )
         engine = RelationshipDiscoveryEngine(storage=async_storage, config=config)
         engine.add_collector(SchemaCollector(storage=graph_e2e_storage))
         engine.add_strategy(PatternMatchingStrategy())
@@ -89,7 +105,12 @@ class TestDiscoveryE2E:
 
     def test_discovery_with_blocking(self, async_storage, graph_e2e_storage, entity_ids, event_loop):
         """EntityTypeBlocking reduces comparison space."""
-        config = DiscoveryConfig(min_confidence=0.3, dry_run=True)
+        config = DiscoveryConfig(
+            min_confidence=0.3,
+            dry_run=True,
+            enabled_strategies=["structural_similarity"],
+            enabled_relationship_types=["similar_to"],
+        )
         engine = RelationshipDiscoveryEngine(storage=async_storage, config=config)
         engine.add_collector(SchemaCollector(storage=graph_e2e_storage))
         engine.add_strategy(StructuralSimilarityStrategy())
@@ -102,7 +123,12 @@ class TestDiscoveryE2E:
 
     def test_no_duplicate_discoveries(self, async_storage, graph_e2e_storage, entity_ids, event_loop):
         """Re-running discovery doesn't create duplicate edges."""
-        config = DiscoveryConfig(min_confidence=0.3, dry_run=False)
+        config = DiscoveryConfig(
+            min_confidence=0.3,
+            dry_run=False,
+            enabled_strategies=["structural_similarity"],
+            enabled_relationship_types=["similar_to"],
+        )
         engine = RelationshipDiscoveryEngine(storage=async_storage, config=config)
         engine.add_collector(SchemaCollector(storage=graph_e2e_storage))
         engine.add_strategy(StructuralSimilarityStrategy())

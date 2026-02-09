@@ -169,10 +169,8 @@ def discovery_config():
     """Create discovery configuration for testing."""
     return DiscoveryConfig(
         min_confidence=0.5,
-        structural_similarity_threshold=0.7,
         co_occurrence_min_support=3,
         co_occurrence_min_confidence=0.3,
-        pattern_matching_min_members=2,
     )
 
 
@@ -317,7 +315,7 @@ class TestPatternMatchingStrategy:
         strategy = PatternMatchingStrategy()
 
         assert strategy.name == "pattern_matching"
-        assert DiscoveredRelationshipType.FOLLOWS_PATTERN in strategy.relationship_types
+        assert DiscoveredRelationshipType.SIMILAR_TO in strategy.relationship_types
         assert strategy.requires_usage_data is False
 
     def test_default_patterns(self):
@@ -361,8 +359,7 @@ class TestPatternMatchingStrategy:
     @pytest.mark.asyncio
     async def test_respects_min_members(self):
         """Test minimum members requirement."""
-        # Use config with high min_members to enforce threshold
-        config = DiscoveryConfig(pattern_matching_min_members=3)
+        config = DiscoveryConfig()
         strategy = PatternMatchingStrategy(min_pattern_members=3)
 
         entity_data = {

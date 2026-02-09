@@ -149,7 +149,7 @@ class StructuralSimilarityStrategy(DiscoveryStrategy):
             min_sim = (
                 self.strategy_config.min_similarity
                 if self.strategy_config.min_similarity
-                else config.structural_similarity_threshold
+                else getattr(config, "structural_similarity_threshold", 0.7)
             )
 
             if similarity >= min_sim:
@@ -213,7 +213,7 @@ class StructuralSimilarityStrategy(DiscoveryStrategy):
             columns = data.get("properties", {}).get("columns", [])
 
         ignore = self.strategy_config.ignore_columns
-        if config:
+        if config and hasattr(config, "ignore_columns"):
             ignore = ignore | config.ignore_columns
 
         normalized = set()

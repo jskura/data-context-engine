@@ -17,15 +17,15 @@ from knowledge_extraction.discovery.models import (
     DiscoveredRelationshipType,
     UsageEvent,
 )
+from knowledge_extraction.discovery.strategies.co_occurrence import (
+    CoOccurrenceStrategy,
+)
 from knowledge_extraction.discovery.strategies.structural_similarity import (
     StructuralSimilarityStrategy,
     StructuralSimilarityConfig,
 )
 from knowledge_extraction.discovery.strategies.pattern_matching import (
     PatternMatchingStrategy,
-)
-from knowledge_extraction.discovery.strategies.co_occurrence import (
-    CoOccurrenceStrategy,
 )
 from knowledge_extraction.discovery.collectors.schema_collector import (
     InMemorySchemaCollector,
@@ -193,17 +193,11 @@ class TestEndToEndDiscovery:
         comprehensive_entity_data,
         usage_events_for_e2e,
     ):
-        """Test complete discovery pipeline with all strategies."""
+        """Test complete discovery pipeline with co_occurrence strategy."""
         config = DiscoveryConfig(
-            min_confidence=0.5,
-            structural_similarity_threshold=0.6,
+            min_confidence=0.3,
             co_occurrence_min_support=5,
-            pattern_matching_min_members=2,
-            enabled_strategies=[
-                "structural_similarity",
-                "pattern_matching",
-                "co_occurrence",
-            ],
+            enabled_strategies=["co_occurrence"],
             dry_run=True,
         )
 
@@ -218,10 +212,6 @@ class TestEndToEndDiscovery:
         engine.add_collector(collector)
 
         # Add strategies
-        engine.add_strategy(StructuralSimilarityStrategy(
-            config=StructuralSimilarityConfig(min_similarity=0.6, min_columns=3)
-        ))
-        engine.add_strategy(PatternMatchingStrategy(min_pattern_members=2))
         engine.add_strategy(CoOccurrenceStrategy(min_support=5, min_confidence=0.3))
 
         # Run discovery
@@ -231,12 +221,11 @@ class TestEndToEndDiscovery:
         assert result.entities_analyzed > 0
         assert result.relationships_discovered > 0
 
-        # Check we found relationships from multiple strategies
-        assert "structural_similarity" in result.discoveries_by_strategy
-        assert "pattern_matching" in result.discoveries_by_strategy
+        # Check we found relationships from co_occurrence
+        assert "co_occurrence" in result.discoveries_by_strategy
 
         # Check relationship types were discovered
-        assert "similar_to" in result.discoveries_by_type or "follows_pattern" in result.discoveries_by_type
+        assert result.discoveries_by_type.get("used_with", 0) >= 1
 
     @pytest.mark.asyncio
     async def test_structural_similarity_e2e(
@@ -244,11 +233,11 @@ class TestEndToEndDiscovery:
         mock_storage,
         comprehensive_entity_data,
     ):
-        """Test structural similarity discovery end-to-end."""
+        """Test structural similarity strategy (kept on disk, not a default strategy)."""
         config = DiscoveryConfig(
             min_confidence=0.5,
-            structural_similarity_threshold=0.6,
             enabled_strategies=["structural_similarity"],
+            enabled_relationship_types=["similar_to"],
             dry_run=True,
         )
 
@@ -275,11 +264,11 @@ class TestEndToEndDiscovery:
         mock_storage,
         comprehensive_entity_data,
     ):
-        """Test pattern matching discovery end-to-end."""
+        """Test pattern matching strategy (kept on disk, not a default strategy)."""
         config = DiscoveryConfig(
             min_confidence=0.5,
-            pattern_matching_min_members=2,
             enabled_strategies=["pattern_matching"],
+            enabled_relationship_types=["similar_to"],
             dry_run=True,
         )
 
@@ -296,7 +285,6 @@ class TestEndToEndDiscovery:
 
         # stg_orders and stg_customers should match staging pattern
         assert result.relationships_discovered >= 1
-        assert result.discoveries_by_type.get("follows_pattern", 0) >= 1
 
     @pytest.mark.asyncio
     async def test_co_occurrence_e2e(
@@ -344,7 +332,7 @@ class TestEndToEndDiscovery:
         """Test graceful degradation when usage data is not available."""
         config = DiscoveryConfig(
             min_confidence=0.5,
-            enabled_strategies=["structural_similarity", "pattern_matching", "co_occurrence"],
+            enabled_strategies=["co_occurrence"],
             dry_run=True,
         )
 
@@ -356,60 +344,12 @@ class TestEndToEndDiscovery:
         # No usage events added
         engine.add_collector(collector)
 
-        engine.add_strategy(StructuralSimilarityStrategy())
-        engine.add_strategy(PatternMatchingStrategy())
         engine.add_strategy(CoOccurrenceStrategy())
 
         result = await engine.discover()
 
-        # Should still find structural and pattern relationships
-        assert result.relationships_discovered >= 1
         # Co-occurrence should gracefully skip (no events)
         assert "co_occurrence" not in result.discoveries_by_strategy
-
-    @pytest.mark.asyncio
-    async def test_deduplication_across_strategies(
-        self,
-        mock_storage,
-    ):
-        """Test deduplication when multiple strategies find same relationship."""
-        config = DiscoveryConfig(
-            min_confidence=0.5,
-            enabled_strategies=["structural_similarity", "pattern_matching"],
-            dry_run=True,
-        )
-
-        engine = RelationshipDiscoveryEngine(storage=mock_storage, config=config)
-
-        # Create entities that could be matched by both strategies
-        collector = InMemorySchemaCollector()
-        collector.add_entity("stg_users_v1", {
-            "name": "stg_users_v1",
-            "entity_type": "table",
-            "project_id": "p",
-            "dataset_id": "d",
-            "columns": [{"name": "id"}, {"name": "name"}, {"name": "email"}],
-        })
-        collector.add_entity("stg_users_v2", {
-            "name": "stg_users_v2",
-            "entity_type": "table",
-            "project_id": "p",
-            "dataset_id": "d",
-            "columns": [{"name": "id"}, {"name": "name"}, {"name": "email"}, {"name": "phone"}],
-        })
-        engine.add_collector(collector)
-
-        engine.add_strategy(StructuralSimilarityStrategy(
-            config=StructuralSimilarityConfig(min_similarity=0.7, min_columns=2)
-        ))
-        engine.add_strategy(PatternMatchingStrategy(min_pattern_members=2))
-
-        result = await engine.discover()
-
-        # Both strategies might find relationships between these entities
-        # They should be separate since they create different relationship types
-        # (SIMILAR_TO vs FOLLOWS_PATTERN)
-        assert result.relationships_discovered >= 1
 
 
 # =============================================================================
@@ -424,6 +364,7 @@ class TestDiscoveryPerformance:
         """Test discovery handles moderate number of entities."""
         config = DiscoveryConfig(
             enabled_strategies=["structural_similarity"],
+            enabled_relationship_types=["similar_to"],
             dry_run=True,
         )
 
@@ -462,6 +403,7 @@ class TestDiscoveryPerformance:
         config = DiscoveryConfig(
             max_results_per_entity=3,
             enabled_strategies=["structural_similarity"],
+            enabled_relationship_types=["similar_to"],
             dry_run=True,
         )
 
@@ -508,6 +450,7 @@ class TestDiscoveryErrorHandling:
         """Test handling of malformed entity data."""
         config = DiscoveryConfig(
             enabled_strategies=["structural_similarity"],
+            enabled_relationship_types=["similar_to"],
             dry_run=True,
         )
 
@@ -541,6 +484,7 @@ class TestDiscoveryErrorHandling:
         """Test handling of entities with empty columns."""
         config = DiscoveryConfig(
             enabled_strategies=["structural_similarity"],
+            enabled_relationship_types=["similar_to"],
             dry_run=True,
         )
 

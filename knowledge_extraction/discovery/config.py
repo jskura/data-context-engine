@@ -6,7 +6,7 @@ of the relationship discovery process.
 """
 
 from dataclasses import dataclass, field
-from typing import List, Optional, Set
+from typing import List, Optional
 from enum import Enum
 
 
@@ -43,7 +43,7 @@ class DiscoveryConfig:
         ```python
         config = DiscoveryConfig(
             min_confidence=0.7,
-            enabled_strategies=["structural_similarity", "pattern_matching"],
+            enabled_strategies=["co_occurrence"],
             entity_types=["table", "view", "dbt_model"],
         )
         ```
@@ -55,10 +55,8 @@ class DiscoveryConfig:
     min_confidence: float = 0.5
 
     # Strategy-specific thresholds
-    structural_similarity_threshold: float = 0.7
     co_occurrence_min_support: int = 5
     co_occurrence_min_confidence: float = 0.3
-    pattern_matching_min_members: int = 2
 
     # Entity filtering
     entity_types: List[str] = field(default_factory=lambda: [
@@ -70,16 +68,11 @@ class DiscoveryConfig:
 
     # Relationship types to discover
     enabled_relationship_types: List[str] = field(default_factory=lambda: [
-        "similar_to",
         "used_with",
-        "follows_pattern",
-        "preferred_over",
     ])
 
     # Strategies to run
     enabled_strategies: List[str] = field(default_factory=lambda: [
-        "structural_similarity",
-        "pattern_matching",
         "co_occurrence",
     ])
 
@@ -95,21 +88,6 @@ class DiscoveryConfig:
     # Time decay for usage events
     time_decay_enabled: bool = True
     time_decay_half_life_days: int = 30
-
-    # Columns to ignore in structural similarity
-    ignore_columns: Set[str] = field(default_factory=lambda: {
-        "_metadata",
-        "_ingested_at",
-        "_loaded_at",
-        "_row_id",
-        "_updated_at",
-        "created_at",
-        "updated_at",
-        "etl_timestamp",
-        "load_timestamp",
-        "dw_insert_timestamp",
-        "dw_update_timestamp",
-    })
 
     def is_strategy_enabled(self, strategy_name: str) -> bool:
         """
@@ -147,28 +125,14 @@ class DiscoveryConfig:
         """
         return entity_type in self.entity_types
 
-    def should_ignore_column(self, column_name: str) -> bool:
-        """
-        Check if a column should be ignored in structural comparison.
-
-        Args:
-            column_name: Column name to check
-
-        Returns:
-            True if the column should be ignored
-        """
-        return column_name.lower() in self.ignore_columns
-
     def to_dict(self) -> dict:
         """Convert configuration to dictionary."""
         return {
             "scope": self.scope.value,
             "time_window_days": self.time_window_days,
             "min_confidence": self.min_confidence,
-            "structural_similarity_threshold": self.structural_similarity_threshold,
             "co_occurrence_min_support": self.co_occurrence_min_support,
             "co_occurrence_min_confidence": self.co_occurrence_min_confidence,
-            "pattern_matching_min_members": self.pattern_matching_min_members,
             "entity_types": self.entity_types,
             "enabled_relationship_types": self.enabled_relationship_types,
             "enabled_strategies": self.enabled_strategies,

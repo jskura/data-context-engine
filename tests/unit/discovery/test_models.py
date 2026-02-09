@@ -440,7 +440,6 @@ class TestDiscoveredRelationshipType:
         """Test all relationship types have string values."""
         assert DiscoveredRelationshipType.SIMILAR_TO.value == "similar_to"
         assert DiscoveredRelationshipType.USED_WITH.value == "used_with"
-        assert DiscoveredRelationshipType.FOLLOWS_PATTERN.value == "follows_pattern"
         assert DiscoveredRelationshipType.PREFERRED_OVER.value == "preferred_over"
 
     def test_type_from_value(self):

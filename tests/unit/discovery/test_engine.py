@@ -44,7 +44,7 @@ def discovery_config():
     """Create discovery configuration for testing."""
     return DiscoveryConfig(
         min_confidence=0.5,
-        enabled_strategies=["structural_similarity", "pattern_matching"],
+        enabled_strategies=["co_occurrence"],
         dry_run=True,
     )
 
@@ -79,7 +79,7 @@ class MockStrategy(DiscoveryStrategy):
 
     @property
     def relationship_types(self):
-        return [DiscoveredRelationshipType.SIMILAR_TO]
+        return [DiscoveredRelationshipType.USED_WITH]
 
     async def discover(self, usage_events, entity_data, config):
         for rel in self._relationships:
@@ -210,24 +210,24 @@ class TestRelationshipDiscoveryEngine:
         relationship = DiscoveredRelationship(
             source_entity_id="table:a",
             target_entity_id="table:b",
-            relationship_type=DiscoveredRelationshipType.SIMILAR_TO,
+            relationship_type=DiscoveredRelationshipType.USED_WITH,
             confidence=0.8,
             evidence=[DiscoveryEvidence("test", 0.8, "Test evidence")],
         )
-        strategy = MockStrategy("structural_similarity", [relationship])
+        strategy = MockStrategy("co_occurrence", [relationship])
         engine.add_strategy(strategy)
 
         result = await engine.discover()
 
         assert result.entities_analyzed == 2
         assert result.relationships_discovered == 1
-        assert result.discoveries_by_strategy["structural_similarity"] == 1
+        assert result.discoveries_by_strategy["co_occurrence"] == 1
 
     @pytest.mark.asyncio
     async def test_discover_skips_disabled_strategies(self, mock_storage):
         """Test that disabled strategies are skipped."""
         config = DiscoveryConfig(
-            enabled_strategies=["pattern_matching"],  # structural_similarity disabled
+            enabled_strategies=["co_occurrence"],  # other_strategy disabled
             dry_run=True,
         )
 
@@ -240,21 +240,21 @@ class TestRelationshipDiscoveryEngine:
         collector.add_entity("table:a", {"name": "a", "entity_type": "table"})
         engine.add_collector(collector)
 
-        # This strategy is named "structural_similarity" which is disabled
+        # This strategy is named "other_strategy" which is disabled
         relationship = DiscoveredRelationship(
             source_entity_id="table:a",
             target_entity_id="table:b",
-            relationship_type=DiscoveredRelationshipType.SIMILAR_TO,
+            relationship_type=DiscoveredRelationshipType.USED_WITH,
             confidence=0.8,
             evidence=[],
         )
-        strategy = MockStrategy("structural_similarity", [relationship])
+        strategy = MockStrategy("other_strategy", [relationship])
         engine.add_strategy(strategy)
 
         result = await engine.discover()
 
         # Strategy should be skipped
-        assert "structural_similarity" not in result.discoveries_by_strategy
+        assert "other_strategy" not in result.discoveries_by_strategy
 
     @pytest.mark.asyncio
     async def test_discover_filters_low_confidence(self, mock_storage):
@@ -278,7 +278,7 @@ class TestRelationshipDiscoveryEngine:
         relationship = DiscoveredRelationship(
             source_entity_id="table:a",
             target_entity_id="table:b",
-            relationship_type=DiscoveredRelationshipType.SIMILAR_TO,
+            relationship_type=DiscoveredRelationshipType.USED_WITH,
             confidence=0.5,  # Below threshold
             evidence=[],
         )
@@ -307,19 +307,19 @@ class TestRelationshipDiscoveryEngine:
         rel1 = DiscoveredRelationship(
             source_entity_id="table:a",
             target_entity_id="table:b",
-            relationship_type=DiscoveredRelationshipType.SIMILAR_TO,
+            relationship_type=DiscoveredRelationshipType.USED_WITH,
             confidence=0.8,
             evidence=[],
         )
         rel2 = DiscoveredRelationship(
             source_entity_id="table:b",  # Reversed order
             target_entity_id="table:a",
-            relationship_type=DiscoveredRelationshipType.SIMILAR_TO,
+            relationship_type=DiscoveredRelationshipType.USED_WITH,
             confidence=0.7,  # Lower confidence
             evidence=[],
         )
 
-        strategy = MockStrategy("structural_similarity", [rel1, rel2])
+        strategy = MockStrategy("co_occurrence", [rel1, rel2])
         engine.add_strategy(strategy)
 
         result = await engine.discover()
@@ -345,11 +345,11 @@ class TestRelationshipDiscoveryEngine:
         relationship = DiscoveredRelationship(
             source_entity_id="table:a",
             target_entity_id="table:b",
-            relationship_type=DiscoveredRelationshipType.SIMILAR_TO,
+            relationship_type=DiscoveredRelationshipType.USED_WITH,
             confidence=0.8,
             evidence=[],
         )
-        strategy = MockStrategy("structural_similarity", [relationship])
+        strategy = MockStrategy("co_occurrence", [relationship])
         engine.add_strategy(strategy)
 
         result = await engine.discover()
@@ -372,7 +372,7 @@ class TestRelationshipDiscoveryEngine:
 
             @property
             def relationship_types(self):
-                return [DiscoveredRelationshipType.SIMILAR_TO]
+                return [DiscoveredRelationshipType.USED_WITH]
 
             async def discover(self, events, data, config):
                 raise RuntimeError("Strategy failed!")
@@ -470,7 +470,7 @@ class TestRelationshipFiltering:
         class UsedWithStrategy(DiscoveryStrategy):
             @property
             def name(self):
-                return "structural_similarity"
+                return "co_occurrence"
 
             @property
             def relationship_types(self):
@@ -510,20 +510,20 @@ class TestRelationshipFiltering:
             DiscoveredRelationship(
                 source_entity_id="table:a",
                 target_entity_id="table:b",
-                relationship_type=DiscoveredRelationshipType.SIMILAR_TO,
+                relationship_type=DiscoveredRelationshipType.USED_WITH,
                 confidence=0.9,  # Higher
                 evidence=[DiscoveryEvidence("test", 0.9, "Better evidence")],
             ),
             DiscoveredRelationship(
                 source_entity_id="table:a",
                 target_entity_id="table:b",
-                relationship_type=DiscoveredRelationshipType.SIMILAR_TO,
+                relationship_type=DiscoveredRelationshipType.USED_WITH,
                 confidence=0.6,  # Lower
                 evidence=[DiscoveryEvidence("test", 0.6, "Weaker evidence")],
             ),
         ]
 
-        strategy = MockStrategy("structural_similarity", relationships)
+        strategy = MockStrategy("co_occurrence", relationships)
         engine.add_strategy(strategy)
 
         result = await engine.discover()
