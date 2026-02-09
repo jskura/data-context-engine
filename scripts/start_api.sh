@@ -29,6 +29,12 @@ export API_NEO4J_PASSWORD="${NEO4J_PASSWORD:-knowledge_graph_password}"
 export API_NEO4J_DATABASE="${NEO4J_DATABASE:-neo4j}"
 export API_NEO4J_ENCRYPTED="${NEO4J_ENCRYPTED:-false}"
 
+# --- export GCP project for Vertex AI embeddings (ADC) ---
+if [[ -z "${GOOGLE_CLOUD_PROJECT:-}" ]]; then
+    GOOGLE_CLOUD_PROJECT="$(gcloud config get-value project 2>/dev/null || true)"
+    export GOOGLE_CLOUD_PROJECT
+fi
+
 # --- handle --stop ---
 if [[ "${1:-}" == "--stop" ]]; then
     if [[ -f "$PID_FILE" ]]; then

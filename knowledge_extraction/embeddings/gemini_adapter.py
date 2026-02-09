@@ -1,11 +1,17 @@
 """
 Gemini Embedding Adapter for Semantic Similarity.
 
-This adapter integrates with Google's Generative AI API to generate
-text embeddings using Gemini models for semantic similarity search.
+Supports two backends:
+  1. Vertex AI (preferred) — uses Application Default Credentials (ADC)
+  2. google-generativeai — uses GOOGLE_API_KEY
+
+Vertex AI is used when google-cloud-aiplatform is installed and the
+environment has valid ADC (e.g. on GCP VMs, Cloud Run, or after
+`gcloud auth application-default login`).
 """
 
 import asyncio
+import hashlib
 import logging
 import os
 import time
@@ -21,77 +27,118 @@ from .models import (
 
 logger = logging.getLogger(__name__)
 
-# Check if google-generativeai package is available
+# --- Backend availability ---
+
+try:
+    import vertexai
+    from vertexai.language_models import TextEmbeddingInput, TextEmbeddingModel
+    VERTEXAI_AVAILABLE = True
+except ImportError:
+    VERTEXAI_AVAILABLE = False
+
 try:
     import google.generativeai as genai
-    GOOGLE_AVAILABLE = True
+    GENAI_AVAILABLE = True
 except ImportError:
-    GOOGLE_AVAILABLE = False
+    GENAI_AVAILABLE = False
     genai = None
 
 
 class GeminiEmbeddingAdapter:
     """
-    Adapter for generating semantic embeddings using Google Gemini.
+    Adapter for generating semantic embeddings using Google embedding models.
 
-    Uses the text-embedding-004 model by default for high-quality
-    semantic representations.
+    Tries Vertex AI (ADC) first, falls back to google-generativeai (API key).
     """
 
     def __init__(self, config: Optional[GeminiConfig] = None):
-        """
-        Initialize the Gemini embedding adapter.
-
-        Args:
-            config: Gemini configuration. Falls back to defaults.
-
-        Raises:
-            ImportError: If google-generativeai package not installed.
-            ValueError: If no API key available.
-        """
-        if not GOOGLE_AVAILABLE:
-            raise ImportError(
-                "google-generativeai package not installed. "
-                "Install with: pip install google-generativeai"
-            )
-
         self._config = config or GeminiConfig()
+        self._backend: str = "none"
 
-        api_key = self._config.api_key or os.environ.get("GOOGLE_API_KEY")
-        if not api_key:
-            raise ValueError(
-                "GOOGLE_API_KEY not set. "
-                "Set environment variable or pass api_key in config."
-            )
+        # Try Vertex AI first (ADC — no API key needed)
+        if VERTEXAI_AVAILABLE:
+            try:
+                project = os.environ.get("GOOGLE_CLOUD_PROJECT") or os.environ.get("GCLOUD_PROJECT")
+                location = os.environ.get("GOOGLE_CLOUD_LOCATION", "us-central1")
+                vertexai.init(project=project, location=location)
+                # Use text-embedding-005 via Vertex AI
+                vertex_model_name = self._config.vertex_model_name or "text-embedding-005"
+                self._vertex_model = TextEmbeddingModel.from_pretrained(vertex_model_name)
+                self._backend = "vertexai"
+                logger.info(
+                    f"Gemini adapter using Vertex AI ({vertex_model_name}) "
+                    f"project={project} location={location}"
+                )
+                return
+            except Exception as e:
+                logger.warning(f"Vertex AI init failed, trying google-generativeai: {e}")
 
-        genai.configure(api_key=api_key)
-        self._api_key = api_key
+        # Fall back to google-generativeai + API key
+        if GENAI_AVAILABLE:
+            api_key = self._config.api_key or os.environ.get("GOOGLE_API_KEY")
+            if api_key:
+                genai.configure(api_key=api_key)
+                self._backend = "genai"
+                logger.info("Gemini adapter using google-generativeai (API key)")
+                return
+
+        raise ValueError(
+            "No embedding backend available. Either:\n"
+            "  - Install google-cloud-aiplatform and set up ADC, or\n"
+            "  - Install google-generativeai and set GOOGLE_API_KEY"
+        )
+
+    # ------------------------------------------------------------------
+    # Single embedding
+    # ------------------------------------------------------------------
 
     async def generate_embedding(
         self,
         text: str,
         task_type: str = "RETRIEVAL_DOCUMENT",
     ) -> EmbeddingVector:
-        """
-        Generate embedding for a single text.
+        """Generate embedding for a single text."""
+        if self._backend == "vertexai":
+            return await self._generate_vertexai(text, task_type)
+        else:
+            return await self._generate_genai(text, task_type)
 
-        Args:
-            text: Text to embed
-            task_type: Embedding task type:
-                - RETRIEVAL_DOCUMENT: For documents to be retrieved
-                - RETRIEVAL_QUERY: For search queries
-                - SEMANTIC_SIMILARITY: For comparing similarity
-                - CLASSIFICATION: For text classification
-
-        Returns:
-            EmbeddingVector with the generated embedding
-        """
-        start_time = time.time()
-
-        # Run in executor since the API is synchronous
+    async def _generate_vertexai(self, text: str, task_type: str) -> EmbeddingVector:
         loop = asyncio.get_event_loop()
 
-        def _generate():
+        def _call():
+            inputs = [TextEmbeddingInput(text, task_type)]
+            embeddings = self._vertex_model.get_embeddings(inputs)
+            return embeddings[0].values
+
+        for attempt in range(self._config.retry_attempts):
+            try:
+                vector = await asyncio.wait_for(
+                    loop.run_in_executor(None, _call),
+                    timeout=self._config.timeout_seconds,
+                )
+                return EmbeddingVector(
+                    vector=vector,
+                    dimension=len(vector),
+                    source=EmbeddingSource.GEMINI,
+                    model_name=self._config.vertex_model_name or "text-embedding-005",
+                )
+            except asyncio.TimeoutError:
+                logger.warning(f"Vertex AI embedding timed out (attempt {attempt + 1})")
+                if attempt == self._config.retry_attempts - 1:
+                    raise
+            except Exception as e:
+                logger.warning(f"Vertex AI embedding failed (attempt {attempt + 1}): {e}")
+                if attempt == self._config.retry_attempts - 1:
+                    raise
+                await asyncio.sleep(1 * (attempt + 1))
+
+        raise RuntimeError("Failed to generate embedding after retries")
+
+    async def _generate_genai(self, text: str, task_type: str) -> EmbeddingVector:
+        loop = asyncio.get_event_loop()
+
+        def _call():
             result = genai.embed_content(
                 model=self._config.model_name,
                 content=text,
@@ -101,74 +148,90 @@ class GeminiEmbeddingAdapter:
 
         for attempt in range(self._config.retry_attempts):
             try:
-                embedding = await asyncio.wait_for(
-                    loop.run_in_executor(None, _generate),
+                vector = await asyncio.wait_for(
+                    loop.run_in_executor(None, _call),
                     timeout=self._config.timeout_seconds,
                 )
-
                 return EmbeddingVector(
-                    vector=embedding,
-                    dimension=len(embedding),
+                    vector=vector,
+                    dimension=len(vector),
                     source=EmbeddingSource.GEMINI,
                     model_name=self._config.model_name,
                 )
-
             except asyncio.TimeoutError:
-                logger.warning(
-                    f"Embedding generation timed out (attempt {attempt + 1})"
-                )
+                logger.warning(f"genai embedding timed out (attempt {attempt + 1})")
                 if attempt == self._config.retry_attempts - 1:
                     raise
             except Exception as e:
-                logger.warning(
-                    f"Embedding generation failed (attempt {attempt + 1}): {e}"
-                )
+                logger.warning(f"genai embedding failed (attempt {attempt + 1}): {e}")
                 if attempt == self._config.retry_attempts - 1:
                     raise
-                await asyncio.sleep(1 * (attempt + 1))  # Backoff
+                await asyncio.sleep(1 * (attempt + 1))
 
         raise RuntimeError("Failed to generate embedding after retries")
+
+    # ------------------------------------------------------------------
+    # Batch embedding
+    # ------------------------------------------------------------------
 
     async def generate_batch_embeddings(
         self,
         texts: List[str],
         task_type: str = "RETRIEVAL_DOCUMENT",
     ) -> List[EmbeddingVector]:
-        """
-        Generate embeddings for multiple texts in batches.
-
-        Args:
-            texts: List of texts to embed
-            task_type: Embedding task type
-
-        Returns:
-            List of EmbeddingVectors
-        """
+        """Generate embeddings for multiple texts in batches."""
         results: List[EmbeddingVector] = []
 
-        # Process in batches
         for i in range(0, len(texts), self._config.batch_size):
             batch = texts[i:i + self._config.batch_size]
 
-            # Generate embeddings for batch
-            batch_embeddings = await self._generate_batch(batch, task_type)
-            results.extend(batch_embeddings)
+            if self._backend == "vertexai":
+                batch_results = await self._batch_vertexai(batch, task_type)
+            else:
+                batch_results = await self._batch_genai(batch, task_type)
 
-            # Small delay between batches to avoid rate limiting
+            results.extend(batch_results)
+
             if i + self._config.batch_size < len(texts):
                 await asyncio.sleep(0.1)
 
         return results
 
-    async def _generate_batch(
-        self,
-        texts: List[str],
-        task_type: str,
-    ) -> List[EmbeddingVector]:
-        """Generate embeddings for a single batch."""
+    async def _batch_vertexai(self, texts: List[str], task_type: str) -> List[EmbeddingVector]:
+        loop = asyncio.get_event_loop()
+        model_name = self._config.vertex_model_name or "text-embedding-005"
+
+        def _call():
+            inputs = [TextEmbeddingInput(t, task_type) for t in texts]
+            return self._vertex_model.get_embeddings(inputs)
+
+        for attempt in range(self._config.retry_attempts):
+            try:
+                embeddings = await asyncio.wait_for(
+                    loop.run_in_executor(None, _call),
+                    timeout=self._config.timeout_seconds,
+                )
+                return [
+                    EmbeddingVector(
+                        vector=emb.values,
+                        dimension=len(emb.values),
+                        source=EmbeddingSource.GEMINI,
+                        model_name=model_name,
+                    )
+                    for emb in embeddings
+                ]
+            except Exception as e:
+                logger.warning(f"Vertex AI batch failed (attempt {attempt + 1}): {e}")
+                if attempt == self._config.retry_attempts - 1:
+                    raise
+                await asyncio.sleep(1 * (attempt + 1))
+
+        raise RuntimeError("Failed to generate batch embeddings after retries")
+
+    async def _batch_genai(self, texts: List[str], task_type: str) -> List[EmbeddingVector]:
         loop = asyncio.get_event_loop()
 
-        def _generate():
+        def _call():
             result = genai.embed_content(
                 model=self._config.model_name,
                 content=texts,
@@ -179,10 +242,9 @@ class GeminiEmbeddingAdapter:
         for attempt in range(self._config.retry_attempts):
             try:
                 embeddings = await asyncio.wait_for(
-                    loop.run_in_executor(None, _generate),
+                    loop.run_in_executor(None, _call),
                     timeout=self._config.timeout_seconds,
                 )
-
                 return [
                     EmbeddingVector(
                         vector=emb,
@@ -192,30 +254,24 @@ class GeminiEmbeddingAdapter:
                     )
                     for emb in embeddings
                 ]
-
             except Exception as e:
-                logger.warning(f"Batch embedding failed (attempt {attempt + 1}): {e}")
+                logger.warning(f"genai batch failed (attempt {attempt + 1}): {e}")
                 if attempt == self._config.retry_attempts - 1:
                     raise
                 await asyncio.sleep(1 * (attempt + 1))
 
         raise RuntimeError("Failed to generate batch embeddings after retries")
 
+    # ------------------------------------------------------------------
+    # Similarity helpers (pure math, backend-agnostic)
+    # ------------------------------------------------------------------
+
     async def compute_similarity(
         self,
         embedding1: EmbeddingVector,
         embedding2: EmbeddingVector,
     ) -> float:
-        """
-        Compute cosine similarity between two embeddings.
-
-        Args:
-            embedding1: First embedding
-            embedding2: Second embedding
-
-        Returns:
-            Cosine similarity score (0.0 to 1.0)
-        """
+        """Compute cosine similarity between two embeddings."""
         return self._cosine_similarity(embedding1.vector, embedding2.vector)
 
     async def find_similar_by_embedding(
@@ -225,18 +281,7 @@ class GeminiEmbeddingAdapter:
         min_similarity: float = 0.3,
         limit: int = 10,
     ) -> List[SimilarityMatch]:
-        """
-        Find similar entities by comparing embeddings.
-
-        Args:
-            query_embedding: Embedding to compare against
-            candidate_embeddings: List of entity embeddings to search
-            min_similarity: Minimum similarity threshold
-            limit: Maximum results to return
-
-        Returns:
-            List of SimilarityMatch results sorted by similarity
-        """
+        """Find similar entities by comparing embeddings."""
         matches: List[SimilarityMatch] = []
 
         for entity_emb in candidate_embeddings:
@@ -259,9 +304,7 @@ class GeminiEmbeddingAdapter:
                     properties=entity_emb.properties,
                 ))
 
-        # Sort by similarity descending
         matches.sort(key=lambda m: m.similarity_score, reverse=True)
-
         return matches[:limit]
 
     async def find_similar_by_text(
@@ -271,19 +314,7 @@ class GeminiEmbeddingAdapter:
         min_similarity: float = 0.3,
         limit: int = 10,
     ) -> List[SimilarityMatch]:
-        """
-        Find similar entities by generating embedding for query text.
-
-        Args:
-            query_text: Text to find similar entities for
-            candidate_embeddings: List of entity embeddings to search
-            min_similarity: Minimum similarity threshold
-            limit: Maximum results to return
-
-        Returns:
-            List of SimilarityMatch results sorted by similarity
-        """
-        # Generate embedding for query
+        """Find similar entities by generating embedding for query text."""
         query_embedding = await self.generate_embedding(
             query_text,
             task_type="RETRIEVAL_QUERY",
@@ -303,34 +334,20 @@ class GeminiEmbeddingAdapter:
         include_description: bool = True,
         include_tags: bool = True,
     ) -> str:
-        """
-        Build text representation of an entity for embedding.
-
-        Args:
-            entity: Entity data dictionary
-            include_columns: Include column names for tables
-            include_description: Include description if available
-            include_tags: Include tags/labels
-
-        Returns:
-            Text string suitable for embedding
-        """
+        """Build text representation of an entity for embedding."""
         parts = []
 
-        # Entity name and type
         name = entity.get("name", "")
         entity_type = entity.get("entity_type", entity.get("type", ""))
 
         if name:
             parts.append(f"{entity_type}: {name}" if entity_type else name)
 
-        # Description
         if include_description:
             description = entity.get("description")
             if description:
                 parts.append(f"Description: {description}")
 
-        # Column names for tables
         if include_columns:
             columns = entity.get("columns", entity.get("column_names", []))
             if columns:
@@ -340,13 +357,11 @@ class GeminiEmbeddingAdapter:
                     column_names = columns
                 parts.append(f"Columns: {', '.join(column_names[:20])}")
 
-        # Tags
         if include_tags:
             tags = entity.get("tags", entity.get("labels", []))
             if tags:
                 parts.append(f"Tags: {', '.join(tags[:10])}")
 
-        # Domain/category
         domain = entity.get("domain", entity.get("category"))
         if domain:
             parts.append(f"Domain: {domain}")
@@ -378,7 +393,7 @@ class MockGeminiEmbeddingAdapter(GeminiEmbeddingAdapter):
     def __init__(self, config: Optional[GeminiConfig] = None):
         """Initialize mock adapter (no API key required)."""
         self._config = config or GeminiConfig()
-        # Don't call parent __init__ to avoid API key check
+        self._backend = "mock"
 
     async def generate_embedding(
         self,
@@ -386,22 +401,15 @@ class MockGeminiEmbeddingAdapter(GeminiEmbeddingAdapter):
         task_type: str = "RETRIEVAL_DOCUMENT",
     ) -> EmbeddingVector:
         """Generate mock embedding based on text hash."""
-        import hashlib
-
-        # Create deterministic embedding from text hash
         hash_bytes = hashlib.sha256(text.encode()).digest()
 
-        # Convert to float vector
         dimension = self._config.dimension
         vector = []
         for i in range(dimension):
-            # Use bytes cyclically if dimension > hash length
             byte_idx = i % len(hash_bytes)
-            # Normalize to [-1, 1]
             value = (hash_bytes[byte_idx] / 255.0) * 2 - 1
             vector.append(value)
 
-        # Normalize vector length
         norm = sum(v * v for v in vector) ** 0.5
         if norm > 0:
             vector = [v / norm for v in vector]

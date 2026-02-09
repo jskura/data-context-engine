@@ -208,7 +208,7 @@ def get_similarity_engine(
         try:
             from ..embeddings import DualEmbeddingEngine, EmbeddingConfig
             embedding_engine = DualEmbeddingEngine(
-                neo4j_adapter, EmbeddingConfig(), use_mock_gemini=True
+                neo4j_adapter, EmbeddingConfig(), use_mock_gemini=False
             )
         except Exception as e:
             logger.warning(f"Embedding engine unavailable for similarity: {e}")

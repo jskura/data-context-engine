@@ -184,7 +184,11 @@ class GeminiConfig(BaseModel):
     )
     model_name: str = Field(
         default="models/text-embedding-004",
-        description="Gemini embedding model to use"
+        description="Gemini embedding model (google-generativeai backend)"
+    )
+    vertex_model_name: Optional[str] = Field(
+        default="text-embedding-005",
+        description="Vertex AI embedding model name (ADC backend)"
     )
     dimension: int = Field(
         default=768,

@@ -21,10 +21,19 @@ def _strip_relationship_prefix(rel_type: str) -> str:
     return rel_type
 
 
+_EMBEDDING_KEYS = frozenset({
+    "semantic_embedding", "structural_embedding",
+    "semantic_embedding_model", "structural_embedding_model",
+    "embedding_text", "embedding_updated",
+})
+
+
 def _sanitize_properties(props: Dict[str, Any]) -> Dict[str, Any]:
-    """Convert Neo4j-specific types (e.g. neo4j.time.DateTime) to Python equivalents."""
+    """Convert Neo4j-specific types and strip internal embedding vectors."""
     sanitized = {}
     for k, v in props.items():
+        if k in _EMBEDDING_KEYS:
+            continue
         if hasattr(v, 'to_native'):
             sanitized[k] = v.to_native().isoformat()
         elif isinstance(v, datetime):

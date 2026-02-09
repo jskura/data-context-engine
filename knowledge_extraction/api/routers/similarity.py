@@ -39,6 +39,7 @@ from ...similarity import (
 
 logger = logging.getLogger(__name__)
 
+
 router = APIRouter(
     prefix="/similarity",
     tags=["similarity"],
@@ -175,7 +176,7 @@ async def find_similar_entities(
                         name=entity_data.name,
                         source_system=entity_data.source_system,
                         extracted_at=entity_data.properties.get("extracted_at", ""),
-                        properties=entity_data.properties
+                        properties=entity_data.properties,
                     )
 
                     result = SimilarEntityResult(

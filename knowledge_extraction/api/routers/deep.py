@@ -198,7 +198,7 @@ def get_context_generator(
     config = ContextGeneratorConfig()
     embedding_engine = None
     try:
-        embedding_engine = DualEmbeddingEngine(storage, EmbeddingConfig(), use_mock_gemini=True)
+        embedding_engine = DualEmbeddingEngine(storage, EmbeddingConfig(), use_mock_gemini=False)
     except Exception:
         pass  # Graceful degradation - works without embeddings
     return ContextGenerator(storage, config=config, embedding_engine=embedding_engine)
@@ -224,7 +224,7 @@ def get_embedding_engine(
 ) -> DualEmbeddingEngine:
     """Get dual embedding engine."""
     config = EmbeddingConfig()
-    return DualEmbeddingEngine(storage, config, use_mock_gemini=True)
+    return DualEmbeddingEngine(storage, config, use_mock_gemini=False)
 
 
 def get_explainability_engine(
@@ -649,7 +649,7 @@ async def health_check(
     # Check embedding engine (just initialization)
     try:
         config = EmbeddingConfig()
-        engine = DualEmbeddingEngine(storage, config, use_mock_gemini=True)
+        engine = DualEmbeddingEngine(storage, config, use_mock_gemini=False)
         components["embedding_engine"] = True
     except Exception:
         pass
