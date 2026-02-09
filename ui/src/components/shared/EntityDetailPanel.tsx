@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { X, ExternalLink } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { X, ExternalLink, Network } from 'lucide-react';
 import { useEntityDetail } from '../../hooks/useEntityDetail.ts';
 import { useApi } from '../../hooks/useApi.ts';
 import { getEntity } from '../../api/entities.ts';
@@ -62,6 +63,7 @@ function RelationshipGroup({ type, rels, currentEntityId, onEntityClick }: { typ
 
 export default function EntityDetailPanel() {
   const { entityId, isOpen, close, open } = useEntityDetail();
+  const navigate = useNavigate();
 
   const { data: entity, loading: loadingEntity, error: entityError } = useApi<Entity>(
     () => entityId ? getEntity(entityId) : Promise.reject(new Error('no id')),
@@ -169,6 +171,16 @@ export default function EntityDetailPanel() {
               <div>
                 <h3 className="text-xs font-medium text-[var(--text-muted)] uppercase tracking-wide mb-2">Actions</h3>
                 <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={() => {
+                      navigate('/graph?entity=' + encodeURIComponent(entityId!));
+                      close();
+                    }}
+                    className="flex items-center gap-1 px-3 py-1.5 text-sm rounded-lg border border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-card)]"
+                  >
+                    <Network size={12} />
+                    Show in Graph
+                  </button>
                   {[
                     { label: 'View Lineage', path: '/lineage', enabled: false },
                     { label: 'View Impact', path: '/governance', enabled: false },

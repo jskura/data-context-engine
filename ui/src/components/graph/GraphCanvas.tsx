@@ -144,14 +144,22 @@ export default function GraphCanvas({
           selector: 'node.selected',
           style: {
             'border-width': 3,
-            'border-color': '#3B82F6',
+            'border-color': '#60A5FA',
+            'border-opacity': 1,
+            'overlay-color': '#3B82F6',
+            'overlay-opacity': 0.12,
+            'overlay-padding': 10,
+            'underlay-color': '#3B82F6',
+            'underlay-opacity': 0.06,
+            'underlay-padding': 18,
+            'z-index': 999,
             width: (el: cytoscape.NodeSingular) => {
               const rc = (el.data('relationship_count') as number) || 0;
-              return (30 + (rc / maxRels) * 30) * 1.1;
+              return (30 + (rc / maxRels) * 30) * 1.12;
             },
             height: (el: cytoscape.NodeSingular) => {
               const rc = (el.data('relationship_count') as number) || 0;
-              return (30 + (rc / maxRels) * 30) * 1.1;
+              return (30 + (rc / maxRels) * 30) * 1.12;
             },
           } as cytoscape.Css.Node,
         },
@@ -256,6 +264,10 @@ export default function GraphCanvas({
       const node = evt.target;
       const nodeId = node.id();
 
+      // Select clicked node
+      cy.nodes().removeClass('selected');
+      node.addClass('selected');
+
       // Clear previous sibling highlights
       cy.elements().removeClass('sibling').removeClass('sibling-edge');
 
@@ -282,6 +294,7 @@ export default function GraphCanvas({
 
     cy.on('tap', (evt) => {
       if (evt.target === cy) {
+        cy.nodes().removeClass('selected');
         cy.elements().removeClass('sibling').removeClass('sibling-edge');
       }
     });

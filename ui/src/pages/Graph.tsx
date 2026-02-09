@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type cytoscape from 'cytoscape';
 import { getCytoscapeExport } from '../api/export.ts';
 import { getEntityRelationships } from '../api/entities.ts';
@@ -10,6 +11,7 @@ import EdgeDetail from '../components/graph/EdgeDetail.tsx';
 
 export default function Graph() {
   const { open: openEntity } = useEntityDetail();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [elements, setElements] = useState<cytoscape.ElementDefinition[]>([]);
   const [layout, setLayout] = useState<string>('cose-bilkent');
   const [loading, setLoading] = useState(true);
@@ -21,6 +23,7 @@ export default function Graph() {
   const [minConfidence, setMinConfidence] = useState(0);
   const [edgeDetail, setEdgeDetail] = useState<{ data: Record<string, unknown>; position: { x: number; y: number } } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ nodeId: string; x: number; y: number } | null>(null);
+  const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
   const cyRef = useRef<cytoscape.Core | null>(null);
 
   const handleCyInit = useCallback((cy: cytoscape.Core) => {
@@ -48,6 +51,95 @@ export default function Graph() {
       .catch(err => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
+
+  // Handle ?entity= URL param: fetch entity into graph, center, highlight, open detail panel
+  useEffect(() => {
+    const targetEntity = searchParams.get('entity');
+    if (!targetEntity || loading) return;
+
+    const focusNode = async () => {
+      const cy = cyRef.current;
+
+      // Check if entity already exists in graph
+      let nodeExists = elements.some(el => el.data.id === targetEntity);
+
+      if (!nodeExists) {
+        // Fetch entity + neighbors and add to graph (same pattern as handleExpandNode)
+        try {
+          const result = await getEntityRelationships(targetEntity, { direction: 'both', limit: 20 });
+          const newNodes: cytoscape.ElementDefinition[] = [];
+          const newEdges: cytoscape.ElementDefinition[] = [];
+
+          if (result.entity) {
+            const exists = elements.some(el => el.data.id === result.entity.canonical_id);
+            if (!exists) {
+              newNodes.push({
+                group: 'nodes',
+                data: {
+                  id: result.entity.canonical_id,
+                  label: result.entity.name.length > 20 ? result.entity.name.slice(0, 20) + '...' : result.entity.name,
+                  entity_type: result.entity.entity_type,
+                  source_system: result.entity.source_system,
+                },
+              });
+            }
+          }
+
+          for (const rel of result.relationships) {
+            const edgeId = `${rel.source_id}-${rel.target_id}-${rel.relationship_type}`;
+            const sourceExists = elements.some(el => el.data.id === rel.source_id) || newNodes.some(n => n.data.id === rel.source_id);
+            const targetExists = elements.some(el => el.data.id === rel.target_id) || newNodes.some(n => n.data.id === rel.target_id);
+            if (sourceExists && targetExists && !elements.some(el => el.data.id === edgeId)) {
+              newEdges.push({
+                group: 'edges',
+                data: {
+                  id: edgeId,
+                  source: rel.source_id,
+                  target: rel.target_id,
+                  relationship_type: rel.relationship_type,
+                  confidence: rel.confidence,
+                },
+              });
+            }
+          }
+
+          if (newNodes.length > 0 || newEdges.length > 0) {
+            setElements(prev => [...prev, ...newNodes, ...newEdges]);
+            const newETypes = newNodes
+              .map(n => n.data.entity_type as string)
+              .filter(t => t && !entityTypes.includes(t));
+            if (newETypes.length > 0) setEntityTypes(prev => [...prev, ...newETypes].sort());
+          }
+
+          nodeExists = true;
+        } catch {
+          // Entity fetch failed — still remove param
+        }
+      }
+
+      // Wait a tick for cytoscape to render the new elements
+      setTimeout(() => {
+        const cy2 = cyRef.current;
+        if (cy2 && nodeExists) {
+          const node = cy2.getElementById(targetEntity);
+          if (node.length > 0) {
+            cy2.center(node);
+          }
+        }
+        setFocusedNodeId(targetEntity);
+        openEntity(targetEntity);
+      }, 200);
+
+      // Remove ?entity= from URL so back button works cleanly
+      setSearchParams(prev => {
+        const next = new URLSearchParams(prev);
+        next.delete('entity');
+        return next;
+      }, { replace: true });
+    };
+
+    focusNode();
+  }, [searchParams, loading, elements, entityTypes, openEntity, setSearchParams]);
 
   const handleNodeClick = useCallback((nodeId: string) => {
     setContextMenu(null);
@@ -175,6 +267,7 @@ export default function Graph() {
               onEdgeClick={handleEdgeClick}
               onNodeRightClick={handleNodeRightClick}
               onInit={handleCyInit}
+              selectedNodeId={focusedNodeId ?? undefined}
               filterConfig={filterConfig}
               className="h-full"
             />

@@ -7,7 +7,7 @@ import { useEntityDetail } from '../hooks/useEntityDetail.ts';
 import SearchBar from '../components/shared/SearchBar.tsx';
 import DataTable, { type Column } from '../components/shared/DataTable.tsx';
 import LayerBadge from '../components/shared/LayerBadge.tsx';
-import { entityTypeToLayer, LAYER_COLORS } from '../lib/colors.ts';
+import { entityTypeToLayer, LAYER_COLORS, entitySubtitle } from '../lib/colors.ts';
 import type { SearchResults, GraphStats } from '../api/types.ts';
 
 function timeAgo(dateStr: string): string {
@@ -118,10 +118,21 @@ export default function Explore() {
       sortable: true,
       render: (_, row) => {
         const entity = row.entity as Record<string, unknown>;
+        const subtitle = entitySubtitle(
+          String(entity.canonical_id || ''),
+          String(entity.source_system || ''),
+          String(entity.entity_type || ''),
+          (entity.properties as Record<string, unknown>) || {},
+        );
         return (
-          <span className="font-mono text-blue-500 cursor-pointer hover:underline">
-            {String(entity.name)}
-          </span>
+          <div>
+            <span className="font-mono text-blue-500 cursor-pointer hover:underline">
+              {String(entity.name)}
+            </span>
+            {subtitle && (
+              <div className="text-xs text-[var(--text-muted)] mt-0.5">{subtitle}</div>
+            )}
+          </div>
         );
       },
     },
