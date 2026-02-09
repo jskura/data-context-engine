@@ -1,715 +1,723 @@
-# Ambiguous Business Questions for Demo Data
+# SaaS Analytics Business Questions
 
-This document contains business questions designed to test the Knowledge Graph's ability to:
-1. **Disambiguate** terms that have multiple valid interpretations
-2. **Navigate complex joins** across multiple tables via graph relationships
-3. **Apply role-based context** for personalized query generation
-4. **Discover non-obvious paths** through the entity graph
+Business questions designed to exercise the Knowledge Graph's ability to disambiguate terms,
+navigate cross-system joins, apply role-based context, and discover paths across the 4-system
+SaaS analytics pipeline (Salesforce, Stripe, Segment, Zendesk).
+
+**Target Schema:** `modern_saas_analytics` dbt project (50 models, 23 mart tables)
+**Source Systems:** Salesforce CRM, Stripe Billing, Segment Product Analytics, Zendesk Support
 
 ---
 
 ## Table of Contents
 
-1. [Question Categories](#question-categories)
-2. [Term Disambiguation Questions](#1-term-disambiguation-questions)
-3. [Multi-Hop Join Questions](#2-multi-hop-join-questions)
-4. [Role-Dependent Questions](#3-role-dependent-questions)
-5. [Temporal Ambiguity Questions](#4-temporal-ambiguity-questions)
-6. [Cross-Domain Questions](#5-cross-domain-questions)
-7. [Aggregation Ambiguity Questions](#6-aggregation-ambiguity-questions)
-8. [Question Complexity Matrix](#question-complexity-matrix)
+1. [Revenue Disambiguation](#1-revenue-disambiguation-questions) (10)
+2. [Churn & Retention](#2-churn--retention-questions) (8)
+3. [Cross-System Join Questions](#3-cross-system-join-questions) (12)
+4. [Role-Dependent Questions](#4-role-dependent-questions) (10)
+5. [Temporal Ambiguity](#5-temporal-ambiguity-questions) (6)
+6. [Aggregation Ambiguity](#6-aggregation-ambiguity-questions) (8)
+7. [Customer Identity Questions](#7-customer-identity-questions) (6)
+
+**Total: 60 questions**
 
 ---
 
-## Question Categories
+## 1. Revenue Disambiguation Questions
 
-| Category | Count | Primary Challenge |
-|----------|-------|-------------------|
-| Term Disambiguation | 15 | Same word, different metrics |
-| Multi-Hop Joins | 12 | Non-obvious table paths |
-| Role-Dependent | 10 | Context changes meaning |
-| Temporal Ambiguity | 8 | Time range interpretation |
-| Cross-Domain | 10 | Bridging business areas |
-| Aggregation Ambiguity | 8 | Granularity decisions |
+The dbt project produces **5 different revenue tables**. "Revenue" is the most ambiguous term.
 
----
-
-## 1. Term Disambiguation Questions
-
-Questions where business terms have multiple valid interpretations.
-
-### 1.1 Revenue Ambiguity
-
-**Question:** "What was our revenue last quarter?"
+### 1.1 "What was our revenue last quarter?"
 
 **Ambiguous Term:** `revenue`
 
-**Possible Interpretations:**
-| Interpretation | Table Path | SQL Expression |
-|----------------|------------|----------------|
-| Gross Revenue | `orders.total_amount` | `SUM(total_amount)` |
-| Net Revenue | `orders.net_amount` | `SUM(net_amount)` |
-| ARR | `subscriptions.arr` | `SUM(arr) WHERE status='active'` |
-| MRR × 3 | `subscriptions.mrr` | `SUM(mrr) * 3` |
-| Captured Payments | `payments.amount` | `SUM(amount) WHERE status='captured'` |
-
-**Graph Navigation Required:**
-```
-glossary:revenue → RESOLVES_TO → [multiple interpretations]
-                 → PREFERRED_BY_ROLE → role context
-                 → MAPS_TO_COLUMN → physical tables
-```
-
-**Disambiguation Prompt:** "Do you mean gross revenue (before discounts), net revenue (after discounts), or recurring revenue (ARR/MRR)?"
-
----
-
-### 1.2 Customer Count Ambiguity
-
-**Question:** "How many customers do we have?"
-
-**Ambiguous Term:** `customers`
-
-**Possible Interpretations:**
-| Interpretation | Filter | Business Meaning |
-|----------------|--------|------------------|
-| Total Customers | `COUNT(*)` | All records ever |
-| Active Customers | `is_active = TRUE` | Currently paying |
-| Paying Customers | Has order in period | Made a purchase |
-| Subscribed Customers | Has active subscription | Recurring revenue |
-| New Customers | `signup_date` in period | Recently acquired |
-
-**Graph Navigation Required:**
-```
-glossary:customer → HAS_STATE → [active, churned, prospect]
-                  → MEASURED_BY → customers.is_active
-                  → LINKED_VIA → orders (for paying)
-                  → LINKED_VIA → subscriptions (for subscribed)
-```
-
-**Disambiguation Prompt:** "Do you mean all customers, currently active customers, or customers with recent purchases?"
-
----
-
-### 1.3 Churn Ambiguity
-
-**Question:** "What's our churn rate?"
-
-**Ambiguous Term:** `churn`
-
-**Possible Interpretations:**
-| Interpretation | Calculation | Join Path |
-|----------------|-------------|-----------|
-| Logo Churn | Lost customers / Total customers | `customers` only |
-| Revenue Churn | Lost MRR / Total MRR | `customers → subscriptions` |
-| Gross Churn | All lost revenue | `subscriptions WHERE status='churned'` |
-| Net Churn | Lost - Expansion | `subscriptions` with period comparison |
-| Order Churn | No orders in 90 days | `customers → orders` with date filter |
-
-**Graph Navigation Required:**
-```
-glossary:churn → CALCULATION_TYPE → [logo, revenue, gross, net]
-              → REQUIRES_JOIN → subscriptions
-              → TIME_WINDOW → [30, 60, 90 days]
-              → COMPARE_PERIODS → current vs previous
-```
-
----
-
-### 1.4 Cost Ambiguity
-
-**Question:** "What are our costs by product?"
-
-**Ambiguous Term:** `costs`
-
-**Possible Interpretations:**
-| Interpretation | Source | Calculation |
-|----------------|--------|-------------|
-| Product COGS | `products.cost` | Direct unit cost |
-| Order-weighted COGS | `order_items → products` | `SUM(quantity * cost)` |
-| Fulfillment Cost | `orders.shipping_amount` | Delivery costs |
-| Payment Processing | `payments` | Fee calculations |
-| Customer Acquisition | Marketing attribution | `customers.lead_source` |
-
-**Graph Navigation Required:**
-```
-glossary:cost → COST_TYPE → [direct, indirect, allocated]
-             → APPLIES_TO → products | orders | customers
-             → JOINED_VIA → order_items (for product-order link)
-```
-
----
-
-### 1.5 Performance Ambiguity
-
-**Question:** "Show me product performance"
-
-**Ambiguous Term:** `performance`
-
-**Possible Interpretations:**
-| Interpretation | Metrics Needed | Tables |
-|----------------|----------------|--------|
-| Sales Performance | Revenue, units sold | `orders → order_items → products` |
-| Margin Performance | Revenue - Cost | `order_items → products` |
-| Velocity | Units per time period | `order_items` with dates |
-| Conversion | Views to purchases | External data needed |
-| Return Rate | Returns / Sales | `orders` with status filter |
-
----
-
-### 1.6 Value Ambiguity
-
-**Question:** "Who are our high-value customers?"
-
-**Ambiguous Term:** `high-value`
-
-**Possible Interpretations:**
-| Interpretation | Metric | Threshold |
-|----------------|--------|-----------|
-| Total Spend | `SUM(orders.net_amount)` | Top 20%? Top 100? |
-| ARR | `customers.arr_amount` | > $10K? $50K? |
-| Frequency | Order count | > 10 orders? |
-| Recency | Days since last order | Within 30 days? |
-| LTV Prediction | Calculated metric | Model-based |
-
-**Multi-table Path:**
-```
-customers → orders → order_items → products (for margin)
-customers → subscriptions (for ARR)
-customers → payments (for payment behavior)
-```
-
----
-
-### 1.7 Sales Ambiguity
-
-**Question:** "What were sales last month?"
-
-**Ambiguous Term:** `sales`
-
-**Possible Interpretations:**
-| Interpretation | Table | Filter |
-|----------------|-------|--------|
-| Order Value | `orders.net_amount` | `order_date` in month |
-| Shipped Orders | `orders` | `status = 'shipped'` |
-| Collected Revenue | `payments.amount` | `status = 'captured'` |
-| Units Sold | `order_items.quantity` | Via order date |
-| New ARR | `subscriptions.arr` | `start_date` in month |
-
----
-
-### 1.8 Discount Ambiguity
-
-**Question:** "How much did we discount?"
-
-**Ambiguous Term:** `discount`
-
-**Possible Interpretations:**
-| Interpretation | Source | Calculation |
-|----------------|--------|-------------|
-| Order Discounts | `orders.discount_amount` | `SUM(discount_amount)` |
-| Line Item Discounts | `order_items.discount_percent` | Percentage applied |
-| Promo Code Usage | `orders.promo_code` | Count of promo orders |
-| Effective Discount | Derived | `1 - (net/gross)` |
-
----
-
-## 2. Multi-Hop Join Questions
-
-Questions requiring traversal through multiple tables with non-obvious paths.
-
-### 2.1 Product-to-Payment Path (3 hops)
-
-**Question:** "Which products have the highest payment failure rates?"
-
-**Required Path:**
-```
-products → order_items → orders → payments
-         ↓              ↓        ↓
-   product_id    →  order_id → order_id
-```
-
-**Join Complexity:**
-- Products don't directly link to payments
-- Must traverse through order_items and orders
-- Aggregation at product level with payment status filter
-
-**SQL Pattern:**
-```sql
-SELECT
-    p.product_name,
-    COUNT(CASE WHEN pay.status = 'failed' THEN 1 END) as failures,
-    COUNT(*) as total_payments,
-    SAFE_DIVIDE(failures, total_payments) as failure_rate
-FROM products p
-JOIN order_items oi ON p.product_id = oi.product_id
-JOIN orders o ON oi.order_id = o.order_id
-JOIN payments pay ON o.order_id = pay.order_id
-GROUP BY p.product_name
-ORDER BY failure_rate DESC
-```
-
----
-
-### 2.2 Customer Segment to Product Category (3 hops)
-
-**Question:** "What product categories do Enterprise customers buy most?"
-
-**Required Path:**
-```
-customers → orders → order_items → products
-    ↓         ↓          ↓           ↓
- segment  customer_id  order_id   category_name
-```
-
-**Why Graph Helps:**
-- Direct question about customers and products
-- No direct FK between customers and products
-- Graph shows the path: `CUSTOMER --places--> ORDER --contains--> ITEM --is--> PRODUCT`
-
----
-
-### 2.3 Geographic Revenue by Product (3 hops)
-
-**Question:** "Which products sell best in EMEA?"
-
-**Required Path:**
-```
-customers (region) → orders → order_items → products
-        ↓               ↓          ↓           ↓
-    region='EMEA'   customer_id  quantities  product_name
-```
-
-**Ambiguity Layer:**
-- "Sell best" = highest revenue? most units? most orders?
-- EMEA = customer region or shipping country?
-
----
-
-### 2.4 Subscription Renewal with Order History (4 hops)
-
-**Question:** "Do customers who bought hardware renew subscriptions at higher rates?"
-
-**Required Path:**
-```
-customers → orders → order_items → products (filter: Hardware)
-    ↓
-customers → subscriptions → (compare renewal rates)
-```
-
-**Complex Join Pattern:**
-- Requires two paths from customers
-- One path filters by product category
-- Other path calculates renewal metrics
-- Final comparison between groups
-
----
-
-### 2.5 Payment Method by Customer Segment (3 hops with aggregation)
-
-**Question:** "What payment methods do SMB customers prefer?"
-
-**Required Path:**
-```
-customers → orders → payments
-    ↓          ↓         ↓
- segment   customer_id  payment_method
-```
-
-**Aggregation Needed:**
-```sql
-SELECT
-    pay.payment_method,
-    COUNT(*) as usage_count,
-    SUM(pay.amount) as total_amount
-FROM customers c
-JOIN orders o ON c.customer_id = o.customer_id
-JOIN payments pay ON o.order_id = pay.order_id
-WHERE c.segment = 'SMB'
-GROUP BY pay.payment_method
-```
-
----
-
-### 2.6 Product Affinity (Self-join via orders)
-
-**Question:** "What products are frequently bought together?"
-
-**Required Path:**
-```
-order_items (item 1) → orders ← order_items (item 2)
-         ↓                           ↓
-    product_id                  product_id (different)
-```
-
-**Why Non-Obvious:**
-- Requires self-join pattern on order_items
-- Graph shows: `PRODUCT --in_order_with--> PRODUCT`
-- This is a discovered relationship, not explicit FK
-
----
-
-### 2.7 Customer Lifetime Value Calculation (4 tables)
-
-**Question:** "Calculate customer lifetime value"
-
-**Required Tables:**
-```
-customers
-    ├→ orders → order_items → products (for margin calculation)
-    │              └→ (revenue and COGS)
-    └→ subscriptions (for recurring revenue)
-         └→ (MRR/ARR contribution)
-```
-
-**Why Complex:**
-- LTV combines one-time and recurring revenue
-- Margin calculation requires product costs
-- Time-to-first-value needs order dates
-- Graph must show all paths from customer to revenue
-
----
-
-### 2.8 Regional Subscription Performance
-
-**Question:** "Which region has the best subscription retention?"
-
-**Required Path:**
-```
-customers (region) → subscriptions (status, dates)
-        ↓                   ↓
-      region          calculate retention
-```
-
-**Graph Insight:**
-- Customer region is NOT on subscriptions table
-- Must join to get geographic dimension
-- Retention calculation needs cohort logic
-
----
-
-## 3. Role-Dependent Questions
-
-Same question, different answers based on who's asking.
-
-### 3.1 "What's our conversion rate?"
-
-| Role | Interpretation | Calculation |
-|------|----------------|-------------|
-| **Sales** | Lead to Customer | `new_customers / leads` |
-| **Product** | Trial to Paid | `paid_subscriptions / trials` |
-| **Marketing** | Click to Order | `orders / click_count` |
-| **Finance** | Quote to Cash | `paid_orders / quotes` |
+| Interpretation | dbt Table | Metric | Who Uses It |
+|----------------|-----------|--------|-------------|
+| Gross Revenue | `fct_revenue` | `gross_amount` | Product team |
+| MRR | `fct_mrr` | `mrr_amount` | Sales team |
+| ARR | `fct_arr` | `arr_value` | Board/Investors |
+| Net Revenue | `fct_net_revenue` | `net_amount` | Finance team |
+| Recognized Revenue | `fct_revenue_recognition` | `recognized_amount` | CFO/Accounting |
 
 **Graph Navigation:**
 ```
-glossary:conversion → CONTEXT_FOR_ROLE → [Sales, Product, Marketing, Finance]
-                    → CALCULATION → role-specific formula
-                    → REQUIRES_DATA → role-specific tables
+glossary:revenue → RESOLVES_TO → [5 interpretations]
+                 → PREFERRED_BY_ROLE → role context
+                 → MAPS_TO_COLUMN → fct_revenue.gross_amount | fct_mrr.mrr_amount | ...
 ```
 
----
+**Disambiguation Prompt:** "Do you mean gross revenue (top-line), MRR (monthly recurring), ARR (annualized), net revenue (after refunds), or recognized revenue (GAAP-compliant)?"
 
-### 3.2 "Show me top performers"
-
-| Role | Subject | Metric |
-|------|---------|--------|
-| **Sales** | Sales reps | Revenue closed |
-| **Product** | Features | Usage/engagement |
-| **Operations** | Suppliers/vendors | Fulfillment rate |
-| **Marketing** | Campaigns | ROI/conversions |
-| **Finance** | Products | Margin contribution |
+**Source Path:** Stripe invoices + charges → `stg_stripe__invoices` → `int_revenue__daily` → `fct_revenue`
 
 ---
 
-### 3.3 "What's driving growth?"
+### 1.2 "How much ARR did we add this month?"
 
-| Role | Focus Area | Tables Needed |
-|------|------------|---------------|
-| **Sales** | New logos, upsells | `customers`, `subscriptions` |
-| **Product** | Feature adoption | Usage data |
-| **Marketing** | Channel performance | `customers.lead_source`, attribution |
-| **Finance** | ARR/MRR expansion | `subscriptions` with cohort |
+**Ambiguous Term:** `add` — New ARR vs. Expansion ARR vs. Both
 
----
+| Interpretation | dbt Table | Column | Meaning |
+|----------------|-----------|--------|---------|
+| New Customer ARR | `rpt_revenue_waterfall` | `new_arr` | First-time customers |
+| Expansion ARR | `rpt_revenue_waterfall` | `expansion_arr` | Upsells from existing |
+| Gross New ARR | `rpt_revenue_waterfall` | `gross_new_arr` | New + Expansion |
+| Net New ARR | `rpt_revenue_waterfall` | `net_new_arr` | New + Expansion - Churn - Contraction |
 
-### 3.4 "Which customers need attention?"
-
-| Role | Criteria | Query Logic |
-|------|----------|-------------|
-| **Sales** | Renewal coming up | `subscriptions.renewal_date` soon |
-| **Support** | Many tickets | Support data |
-| **Success** | Declining usage | Usage trend down |
-| **Finance** | Payment issues | `payments.status = 'failed'` |
-
-**Multi-table for Finance interpretation:**
-```sql
-SELECT DISTINCT c.*
-FROM customers c
-JOIN orders o ON c.customer_id = o.customer_id
-JOIN payments p ON o.order_id = p.order_id
-WHERE p.status = 'failed'
-  AND p.payment_date > DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
-```
+**Source Path:** Stripe subscriptions → `int_customer__mrr_history` → `int_arr__movements` → `rpt_revenue_waterfall`
 
 ---
 
-### 3.5 "What's our risk exposure?"
-
-| Role | Risk Type | Analysis |
-|------|-----------|----------|
-| **Finance** | Revenue concentration | Top customer % |
-| **Sales** | Churn risk | At-risk accounts |
-| **Operations** | Fulfillment | Delayed orders |
-| **Product** | Technical debt | (Non-data) |
-
----
-
-## 4. Temporal Ambiguity Questions
-
-Questions where time range interpretation varies.
-
-### 4.1 "What were sales last month?"
+### 1.3 "What's our revenue run rate?"
 
 **Ambiguities:**
-- Calendar month vs. 30 days rolling?
-- Completed month or month-to-date?
-- Order date, ship date, or payment date?
+- Current month MRR × 12? (`fct_mrr` → annualize)
+- Last 3 months average × 4? (quarterly extrapolation)
+- Trailing 12 months? (actual, not projected)
+- Including or excluding churned revenue?
 
-**Time Columns in Schema:**
-| Table | Date Columns |
-|-------|--------------|
-| orders | `order_date`, `order_timestamp`, `created_at` |
-| payments | `payment_date`, `payment_timestamp` |
-| subscriptions | `start_date`, `end_date`, `renewal_date` |
-| customers | `signup_date`, `created_at` |
+**Tables Involved:** `fct_mrr`, `fct_arr`, `rpt_revenue_waterfall`
 
 ---
 
-### 4.2 "Show me YTD performance"
+### 1.4 "Show me revenue by segment"
 
 **Ambiguities:**
-- Fiscal year or calendar year?
-- Fiscal year start: Jan 1? Apr 1? Jul 1?
-- Include current period or completed only?
+- Which revenue? (gross / MRR / ARR / net)
+- Which segment definition? (`dim_customers.segment` is MRR-based: SMB < $100, Mid-Market $100-$999, Enterprise $1000+)
+- Current segment or segment-at-time-of-revenue? (SCD Type 2 in `dim_customers`)
+
+**Cross-System:** Segment is derived from Stripe MRR in `int_customer__spine`, not from Salesforce
 
 ---
 
-### 4.3 "What's our quarterly trend?"
+### 1.5 "How much deferred revenue do we have?"
+
+**Direct Answer:** `fct_revenue_recognition.deferred_amount`
+**Calculation:** Annual contracts billed upfront, recognized monthly
+**Source:** Stripe subscriptions with annual billing → `fct_revenue_recognition`
+
+---
+
+### 1.6 "What's our ARPU?"
 
 **Ambiguities:**
-- How many quarters to show?
-- Current quarter included (incomplete)?
-- Quarter definition (calendar vs fiscal)?
+- Revenue per user (Segment users) or per customer (Stripe customers)?
+- Which revenue metric? (gross / MRR / ARR)
+- Active users only or all users?
+- `dim_users` (Segment, 10K) vs `dim_customers` (Stripe, 10K) — different entities!
+
+**Tables:** `fct_revenue` + `dim_users` OR `fct_mrr` + `dim_customers`
 
 ---
 
-### 4.4 "Compare to same period last year"
+### 1.7 "Revenue trend by plan tier"
 
-**Ambiguities:**
-- Same calendar dates or same business days?
-- Account for holidays?
-- Leap year handling?
-
----
-
-### 4.5 "What's our growth rate?"
-
-**Ambiguities:**
-- Period-over-period (MoM, QoQ, YoY)?
-- Compound annual growth rate (CAGR)?
-- Point-to-point vs. average?
+**Direct Path:** `fct_revenue` joins to `dim_customers` on `customer_key` (point-in-time via SCD)
+**Plan Tiers:** Free, Basic, Pro, Enterprise (derived from Stripe `plan_id` in `dim_plans`)
+**Ambiguity:** Gross or net revenue? Monthly or daily grain?
 
 ---
 
-## 5. Cross-Domain Questions
+### 1.8 "What's the revenue impact of our pricing change?"
 
-Questions spanning multiple business areas.
+**Requires:**
+1. `rpt_revenue_waterfall` — expansion vs. contraction movements
+2. `fct_arr` — `movement_type` shows New/Expansion/Contraction/Churn
+3. Time filter around pricing change date
+4. Compare before/after cohorts
 
-### 5.1 "Impact of discounts on customer lifetime"
-
-**Domains Crossed:** Finance → Customer Success
-
-**Required Analysis:**
-1. Identify customers who used discounts (`orders.promo_code`, `orders.discount_amount`)
-2. Track their subsequent behavior (`orders` over time)
-3. Compare to non-discount customers
-4. Calculate LTV difference
-
-**Tables Needed:**
-```
-customers → orders (with discount info) → subsequent orders (behavior)
-         → subscriptions (for recurring impact)
-```
+**Cross-System:** Stripe subscription plan changes → ARR movements
 
 ---
 
-### 5.2 "Does product category affect subscription retention?"
+### 1.9 "How much revenue is at risk?"
 
-**Domains Crossed:** Product → Subscription/Finance
+**Interpretations:**
+| Interpretation | Source | Calculation |
+|----------------|--------|-------------|
+| Churning customer ARR | `fct_customer_health` | SUM(mrr_amount * 12) WHERE risk_category IN ('At Risk', 'Critical') |
+| Delinquent customer ARR | `dim_customers` + Stripe | WHERE delinquent = true |
+| Declining usage ARR | `fct_customer_health` | WHERE usage_declining = true |
+| Past-due invoice amount | `stg_stripe__invoices` | WHERE status = 'open' AND due_date < today |
+
+**Cross-System:** Health score combines Stripe billing + Segment usage + Zendesk support signals
+
+---
+
+### 1.10 "Compare our billing vs. recognized revenue"
+
+**Direct:** `fct_revenue_recognition` has both `billing_amount` and `recognized_amount`
+**Also:** `recognition_vs_billing_variance` column
+**Source:** Stripe invoices → revenue recognition rules for annual vs. monthly contracts
+
+---
+
+## 2. Churn & Retention Questions
+
+The dbt project has **3 different churn concepts** and multiple retention metrics.
+
+### 2.1 "What's our churn rate?"
+
+| Interpretation | dbt Table | Metric | Definition |
+|----------------|-----------|--------|------------|
+| Logo Churn | `fct_churn` | count of events | Customers who canceled |
+| Revenue Churn (Gross) | `fct_revenue_churn` | `gross_revenue_churn_rate` | MRR lost from cancellations |
+| Revenue Churn (Net) | `fct_revenue_churn` | `net_revenue_churn_rate` | Churn + Contraction - Expansion |
+| User Churn | `dim_users` | `is_active_30d = false` | Users inactive 30+ days |
+
+**Disambiguation Prompt:** "Do you mean logo churn (customer count), gross revenue churn (ARR lost), net revenue churn (including expansion offset), or user inactivity?"
+
+---
+
+### 2.2 "What's our retention rate?"
+
+**Interpretations:**
+- Logo retention: 100% - logo churn rate (`fct_revenue_churn.logo_churn_rate`)
+- Net Dollar Retention (NDR): (`fct_revenue_churn.net_dollar_retention`) — THE key SaaS metric
+- User retention: active users month-over-month (`rpt_product_engagement`)
+- Cohort retention: `rpt_customer_journey.months_with_revenue`
+
+**Critical:** NDR > 100% means expansion exceeds churn (healthy SaaS). NDR < 100% means net contraction.
+
+---
+
+### 2.3 "Which customers are about to churn?"
+
+**Direct Answer:** `fct_customer_health` WHERE `risk_category` IN ('At Risk', 'Critical')
+
+**Health Score Components (0-100):**
+- Usage signals: `usage_last_30d`, `usage_trend_pct`, `days_since_last_activity`
+- Risk flags: `inactive_2_weeks`, `inactive_30_days`, `low_engagement`, `usage_declining`
+
+**Cross-System:** Health score combines Stripe billing data + Segment product usage
+
+---
+
+### 2.4 "What's driving churn?"
+
+**Multi-table Analysis:**
+1. `fct_churn` — churn events with `segment_at_churn`, `plan_at_churn`
+2. `fct_customer_health` — health signals before churn
+3. `rpt_support_metrics` — support quality correlation
+4. `fct_adoption` — feature adoption depth before churn
+
+**Cross-System Path:** SFDC opportunity → Stripe subscription → Segment usage decline → Zendesk tickets → Churn event
+
+---
+
+### 2.5 "Show me the churn waterfall"
+
+**Direct:** `rpt_revenue_waterfall` — Beginning ARR → +New +Expansion -Contraction -Churn → Ending ARR
+**Columns:** `beginning_arr`, `new_arr`, `expansion_arr`, `contraction_arr`, `churn_arr`, `ending_arr`
+
+---
+
+### 2.6 "How does churn vary by segment?"
+
+**Path:** `fct_churn` → join `dim_customers` on `customer_key` → group by `segment`
+**SCD Note:** Uses `segment_at_churn` (point-in-time) not current segment
+
+---
+
+### 2.7 "What's the average time to churn?"
+
+**Calculation:** `rpt_customer_journey.customer_lifetime_days` WHERE `has_churned = true`
+**Segment by:** Plan tier, segment, cohort month
+**Source:** Stripe subscription dates → `rpt_customer_journey`
+
+---
+
+### 2.8 "Are we losing more small or large customers?"
+
+**Path:** `fct_churn` has `churned_arr` and `churn_size` (Small <$1K, Medium $1K-$5K, Large >$5K)
+**Also:** `segment_at_churn` for segment-level view
+**Ambiguity:** "Losing" = by count (logo) or by revenue (ARR)?
+
+---
+
+## 3. Cross-System Join Questions
+
+Questions that require traversing multiple source systems via the dbt mart layer.
+
+### 3.1 "Do customers with high support volume churn more?" (Zendesk + Stripe)
 
 **Required Path:**
 ```
-products → order_items → orders → customers → subscriptions
-    ↓           ↓          ↓          ↓            ↓
- category    link      link      link      retention calc
+fct_tickets (Zendesk) → requester mapping → dim_customers (Stripe)
+    ↓                                           ↓
+ticket_count per customer              fct_churn / fct_customer_health
 ```
 
-**Analysis Steps:**
-1. Categorize customers by first product category purchased
-2. Track subscription status over time
-3. Compare retention by category
+**Tables:** `fct_tickets` + `dim_customers` + `fct_churn`
+**Join:** Customer email across Zendesk users and Stripe customers
 
 ---
 
-### 5.3 "Which channels bring highest-value subscribers?"
+### 3.2 "Does product engagement predict churn?" (Segment + Stripe)
 
-**Domains Crossed:** Marketing → Sales → Finance
+**Required Path:**
+```
+fct_usage (Segment tracks/pages) → user_id = customer_id → fct_customer_health (Stripe-based)
+                                                             ↓
+                                                       risk_category correlation
+```
 
-**Required Tables:**
-```
-customers.lead_source (Marketing)
-    → subscriptions.arr (Finance)
-    → cohort analysis (comparison)
-```
+**Tables:** `fct_usage` + `fct_customer_health`
+**Critical Join:** `segment.users.id == stripe.customers.id`
 
 ---
 
-### 5.4 "Payment failures by customer segment and product"
+### 3.3 "Which features are used most by our highest-value customers?" (Segment + Stripe)
 
-**Domains Crossed:** Finance → Customer → Product
+**Required Path:**
+```
+fct_feature_usage (Segment) → user mapping → dim_customers (Stripe)
+         ↓                                        ↓
+   feature_name, adoption_rate               segment = 'Enterprise'
+```
 
-**3-way Analysis:**
-```
-                    payments (failures)
-                          ↓
-customers ← orders → order_items → products
-    ↓                                  ↓
- segment                          category
-```
+**Tables:** `fct_feature_usage` + `fct_adoption` + `dim_customers`
 
 ---
 
-### 5.5 "Seasonal patterns by region and category"
+### 3.4 "What's the CSAT score for our Enterprise customers?" (Zendesk + Stripe)
 
-**Domains Crossed:** Geographic → Product → Temporal
-
-**Complex Query:**
-```sql
-SELECT
-    c.region,
-    p.category_name,
-    EXTRACT(MONTH FROM o.order_date) as month,
-    SUM(oi.line_total) as revenue
-FROM customers c
-JOIN orders o ON c.customer_id = o.customer_id
-JOIN order_items oi ON o.order_id = oi.order_id
-JOIN products p ON oi.product_id = p.product_id
-GROUP BY c.region, p.category_name, month
+**Required Path:**
 ```
+int_csat__scores (Zendesk satisfaction) → customer mapping → dim_customers (Stripe)
+           ↓                                                       ↓
+    csat_score by segment                                  segment = 'Enterprise'
+```
+
+**No direct FK** — requires email-based resolution across Zendesk and Stripe
+
+---
+
+### 3.5 "How does deal size in CRM correlate with subscription value?" (SFDC + Stripe)
+
+**Required Path:**
+```
+dim_accounts (SFDC opportunities) → account mapping → dim_customers (Stripe subscriptions)
+          ↓                                                    ↓
+  total_won_amount                                      current_arr (fct_arr)
+```
+
+**Tables:** `dim_accounts` + `dim_customers` + `fct_arr`
+**Join:** SFDC account → Stripe customer via email domain or organization name
+
+---
+
+### 3.6 "Which sales opportunities led to the highest expansion revenue?" (SFDC + Stripe)
+
+**Path:** `dim_accounts.total_won_amount` → customer mapping → `fct_expansion.expansion_arr`
+**Analysis:** Correlation between initial deal size and subsequent expansion
+
+---
+
+### 3.7 "Do customers who adopt more features submit fewer support tickets?" (Segment + Zendesk)
+
+**Path:**
+```
+fct_adoption (Segment) → features_adopted_count → customer mapping → fct_tickets (Zendesk)
+                                                                           ↓
+                                                                    ticket count per customer
+```
+
+**Hypothesis:** Feature adoption → self-service → fewer tickets
+
+---
+
+### 3.8 "What's the customer journey from first touch to expansion?" (All 4 systems)
+
+**Full cross-system path:**
+```
+SFDC opportunity (created_date) → Stripe subscription (created) → Segment usage (first events)
+     → Zendesk tickets (created_at) → Stripe expansion (fct_expansion.expansion_date)
+```
+
+**Tables:** `dim_accounts` + `dim_customers` + `fct_usage` + `fct_tickets` + `fct_expansion` + `rpt_customer_journey`
+
+---
+
+### 3.9 "Support SLA compliance vs. customer health" (Zendesk + Stripe + Segment)
+
+**Path:** `rpt_support_metrics.response_sla_compliance_rate` → per-customer view → `fct_customer_health.health_score`
+**Question:** Do SLA misses predict health score decline?
+
+---
+
+### 3.10 "Which industries generate the most revenue?" (SFDC + Stripe)
+
+**Path:** `dim_accounts.industry` (SFDC) → customer mapping → `fct_revenue` or `fct_arr` (Stripe)
+**Ambiguity:** Revenue = gross, MRR, or ARR?
+
+---
+
+### 3.11 "API usage patterns vs. plan tier" (Segment + Stripe)
+
+**Path:** `fct_usage.api_calls` (Segment tracks WHERE event LIKE '%api%') → `dim_customers.plan_tier` (Stripe)
+**Use Case:** Are API-heavy users on the right plan? Upsell opportunity?
+
+---
+
+### 3.12 "Time from account creation to first support ticket" (SFDC + Zendesk)
+
+**Path:** `dim_accounts.created_date` (SFDC) → customer mapping → `fct_tickets.ticket_created_at` (Zendesk)
+**Metric:** MIN(ticket_created_at) - account_created_date per customer
+
+---
+
+## 4. Role-Dependent Questions
+
+Same question, fundamentally different answers based on who's asking.
+
+### 4.1 "What's our conversion rate?"
+
+| Role | Interpretation | Tables |
+|------|----------------|--------|
+| **Sales** | Opportunity win rate | `dim_accounts`: won_opportunities / total_opportunities |
+| **Product** | Trial to paid | `dim_customers`: paid_subscriptions / total_signups |
+| **Marketing** | Lead to customer | SFDC contacts → Stripe customers |
+| **Finance** | Invoice to payment | `stg_stripe__invoices` paid / total |
+
+---
+
+### 4.2 "Show me our top customers"
+
+| Role | Metric | Table |
+|------|--------|-------|
+| **Sales** | Largest deals | `dim_accounts.total_won_amount` |
+| **Finance** | Highest ARR | `fct_arr.arr_value` |
+| **Product** | Most engaged | `fct_usage.total_events` |
+| **Support** | Most tickets | `fct_tickets` count by customer |
+| **Success** | Healthiest | `fct_customer_health.health_score` |
+
+---
+
+### 4.3 "What needs attention?"
+
+| Role | Signal | Table |
+|------|--------|-------|
+| **Sales** | Stale opportunities | `dim_accounts`: no recent wins |
+| **Finance** | Delinquent accounts | `dim_customers`: delinquent = true |
+| **Product** | Declining engagement | `fct_customer_health`: usage_declining = true |
+| **Support** | SLA breaches | `fct_tickets`: met_response_sla = false |
+| **Success** | At-risk customers | `fct_customer_health`: risk_category = 'Critical' |
+
+---
+
+### 4.4 "What's driving growth?"
+
+| Role | Focus | Tables |
+|------|-------|--------|
+| **Sales** | New logos + upsells | `rpt_revenue_waterfall`: new_arr + expansion_arr |
+| **Product** | Feature adoption | `fct_feature_usage`: adoption_rate trends |
+| **Finance** | NDR + net new ARR | `fct_revenue_churn`: net_dollar_retention |
+| **Marketing** | Lead sources | SFDC pipeline → conversion |
+| **Executive** | ARR growth rate | `rpt_revenue_waterfall`: growth_rate |
+
+---
+
+### 4.5 "How are we performing this quarter?"
+
+| Role | KPIs | Tables |
+|------|------|--------|
+| **Sales** | Pipeline, win rate, deal size | `dim_accounts` |
+| **Finance** | Revenue, margins, ARR | `fct_arr`, `fct_net_revenue`, `rpt_revenue_waterfall` |
+| **Product** | DAU/MAU, stickiness, adoption | `rpt_product_engagement`, `fct_feature_usage` |
+| **Support** | CSAT, SLA compliance, volume | `rpt_support_metrics` |
+| **Success** | Health scores, churn, expansion | `fct_customer_health`, `fct_churn`, `fct_expansion` |
+
+---
+
+### 4.6 "Show me the dashboard"
+
+Each role expects a completely different default view — demonstrates personalization engine.
+
+---
+
+### 4.7 "Which accounts are expanding?"
+
+| Role | Interpretation | Table |
+|------|----------------|-------|
+| **Sales** | Upsell opportunities | `fct_expansion` + `dim_accounts` |
+| **Finance** | ARR expansion amount | `fct_expansion.expansion_arr` |
+| **Product** | Feature breadth growth | `fct_adoption.features_adopted_count` |
+| **Success** | Health score improving | `fct_customer_health` trend |
+
+---
+
+### 4.8 "What's our risk exposure?"
+
+| Role | Risk Type | Source |
+|------|-----------|--------|
+| **Finance** | Revenue concentration | Top 10% customer ARR share |
+| **Sales** | Pipeline at risk | Stale SFDC opportunities |
+| **Support** | SLA breach rate | `rpt_support_metrics` compliance |
+| **Product** | Low adoption features | `fct_feature_usage` low adoption |
+| **Success** | Critical health customers | `fct_customer_health` critical count |
+
+---
+
+### 4.9 "How efficient are we?"
+
+| Role | Metric | Calculation |
+|------|--------|-------------|
+| **Sales** | Win rate | `dim_accounts`: won / total opportunities |
+| **Support** | Resolution time | `rpt_support_metrics.avg_resolution_hours` |
+| **Product** | Time to value | `fct_adoption`: days to feature adoption |
+| **Finance** | Revenue per employee | ARR / headcount |
+
+---
+
+### 4.10 "What should we focus on next quarter?"
+
+Strategic question — each role prioritizes different metrics and actions based on the same underlying data.
+
+---
+
+## 5. Temporal Ambiguity Questions
+
+### 5.1 "What were sales last month?"
+
+**Date Ambiguities:**
+- Calendar month or 30-day rolling?
+- `fct_revenue.revenue_date` vs `fct_mrr.month_date` vs invoice date?
+- `dim_dates` supports fiscal year (starts Feb 1) vs calendar year
+
+---
+
+### 5.2 "Show me YTD performance"
+
+**Ambiguities:**
+- Fiscal YTD (Feb 1 start) or calendar YTD (Jan 1)?
+- `dim_dates.fiscal_year` vs `dim_dates.year`
+- Include current month (incomplete) or completed months only?
+
+---
+
+### 5.3 "Compare to same period last year"
+
+**Ambiguities:**
+- Same calendar dates or same fiscal period?
+- Account for different number of business days?
+- `dim_dates.days_from_today` enables relative comparisons
+
+---
+
+### 5.4 "What's our growth rate?"
+
+| Period | Calculation | Table |
+|--------|-------------|-------|
+| MoM | This month / last month - 1 | `fct_mrr` |
+| QoQ | This quarter / last quarter - 1 | `fct_arr` |
+| YoY | This year / last year - 1 | `rpt_revenue_waterfall` |
+| CAGR | (end/start)^(1/years) - 1 | `rpt_customer_journey` |
+
+---
+
+### 5.5 "When did churn spike?"
+
+**Time grain ambiguity:** Daily? Weekly? Monthly?
+**Table:** `fct_revenue_churn` (monthly grain) or `fct_churn` (event-level, aggregatable)
+
+---
+
+### 5.6 "Show me the trend"
+
+**Which trend?** Revenue, churn, engagement, support volume, health scores?
+**What timeframe?** Last 30 days, quarter, year, all-time?
+**What grain?** Daily, weekly, monthly?
 
 ---
 
 ## 6. Aggregation Ambiguity Questions
 
-Questions where the level of aggregation is unclear.
+### 6.1 "What's our average deal size?"
 
-### 6.1 "What's our average order value?"
-
-**Granularity Options:**
-| Level | Calculation |
-|-------|-------------|
-| Overall | `SUM(net_amount) / COUNT(orders)` |
-| Per Customer | Average of customer AOVs |
-| Per Segment | By customer segment |
-| Per Channel | By sales channel |
-| Per Period | Monthly/quarterly AOV |
+| Interpretation | Table | Calculation |
+|----------------|-------|-------------|
+| SFDC opportunity amount | `dim_accounts` | AVG(total_won_amount / won_opportunities) |
+| Stripe subscription ARR | `fct_arr` | AVG(arr_value) |
+| First invoice amount | `stg_stripe__invoices` | AVG(amount_due) for first invoice |
 
 ---
 
-### 6.2 "What's our best-selling product?"
+### 6.2 "How many customers do we have?"
 
-**Metric Options:**
-| Metric | Ranking Basis |
-|--------|---------------|
-| Revenue | `SUM(line_total)` |
-| Units | `SUM(quantity)` |
-| Orders | `COUNT(DISTINCT order_id)` |
-| Customers | `COUNT(DISTINCT customer_id)` |
+| Interpretation | Table | Count |
+|----------------|-------|-------|
+| Stripe billing accounts | `dim_customers` | ~10,000 |
+| SFDC organizations | `dim_accounts` | ~500 |
+| Segment product users | `dim_users` | ~10,000 |
+| Active subscribers | `dim_customers` WHERE is_active | Subset |
+| Current period only | `dim_customers` WHERE is_current | SCD filter |
 
-**Ambiguity:** "Best-selling" could mean any of these.
-
----
-
-### 6.3 "Show customer distribution"
-
-**Dimension Options:**
-- By segment
-- By region
-- By signup cohort
-- By order frequency
-- By revenue tier
-- By subscription plan
+**"Customer" means 3 different things depending on context.**
 
 ---
 
-### 6.4 "What's our payment success rate?"
+### 6.3 "What's our engagement score?"
 
-**Denominator Ambiguity:**
-| Approach | Denominator |
-|----------|-------------|
-| By payment | All payment attempts |
-| By order | Orders with payments |
-| By customer | Unique customers |
-| By amount | Dollar-weighted |
+| Metric | Table | Definition |
+|--------|-------|------------|
+| Event count | `fct_usage.total_events` | Raw activity volume |
+| DAU/MAU ratio | `rpt_product_engagement.dau_mau_ratio` | Stickiness |
+| Features adopted | `fct_adoption.features_adopted_count` | Breadth |
+| Session duration | `rpt_product_engagement.avg_session_duration_minutes` | Depth |
+| Composite score | `fct_customer_health.health_score` | Weighted combination |
+
+---
+
+### 6.4 "What's our support performance?"
+
+| Metric | Table | Column |
+|--------|-------|--------|
+| CSAT score | `rpt_support_metrics` | `csat_score` |
+| First response time | `rpt_support_metrics` | `avg_first_response_hours` |
+| Resolution time | `rpt_support_metrics` | `avg_resolution_hours` |
+| SLA compliance | `rpt_support_metrics` | `response_sla_compliance_rate` |
+| Composite health | `rpt_support_metrics` | `support_health_score` |
+
+---
+
+### 6.5 "Show me customer distribution"
+
+**By what dimension?**
+- Segment (SMB / Mid-Market / Enterprise)
+- Plan tier (Free / Basic / Pro / Enterprise)
+- Health score (Healthy / Moderate / At Risk / Critical)
+- Industry (from SFDC)
+- Monthly spend tier
+- Cohort month
+
+---
+
+### 6.6 "What's our best feature?"
+
+| Metric | Table | Ranking |
+|--------|-------|---------|
+| Highest adoption | `fct_feature_usage` | `adoption_rate` |
+| Most used | `fct_feature_usage` | `feature_usage_count` |
+| Stickiest (retains users) | Correlation analysis | Feature use vs. churn |
+| Highest revenue correlation | Feature use vs. expansion | Cross-table |
+
+---
+
+### 6.7 "How are tickets trending?"
+
+**Ambiguities:**
+- Total volume or by priority/type?
+- Open tickets or all tickets?
+- `rpt_support_metrics` (monthly aggregate) vs `fct_tickets` (individual)
+
+---
+
+### 6.8 "What's our expansion rate?"
+
+| Interpretation | Table | Calculation |
+|----------------|-------|-------------|
+| Expansion ARR / Total ARR | `rpt_revenue_waterfall` | `expansion_arr / beginning_arr` |
+| Customers expanding | `fct_expansion` | COUNT(DISTINCT customer_id) |
+| Average expansion amount | `fct_expansion` | AVG(expansion_arr) |
+| NDR (includes expansion) | `fct_revenue_churn` | `net_dollar_retention` |
+
+---
+
+## 7. Customer Identity Questions
+
+The system has 3 different "customer" entities that must be resolved.
+
+### 7.1 "Give me a 360 view of this customer"
+
+**Requires joining across all 4 systems:**
+```
+SFDC Account (org details, opportunities, activities)
+    + Stripe Customer (billing, subscriptions, invoices)
+    + Segment User (product usage, feature adoption)
+    + Zendesk User (tickets, CSAT ratings)
+    = rpt_customer_journey (unified lifecycle)
+```
+
+---
+
+### 7.2 "Which organizations have the most users?"
+
+**Cross-System:** SFDC accounts (organizations) → employee_count OR Segment users (actual product users)
+**Ambiguity:** "Users" = SFDC contacts? Segment active users? Stripe subscription seats?
+
+---
+
+### 7.3 "Match our CRM accounts to billing customers"
+
+**Entity Resolution:** `dim_accounts` (SFDC) ↔ `dim_customers` (Stripe) via email domain
+**Graph Relationship:** SAME_AS links between SFDC account and Stripe customer entities
+
+---
+
+### 7.4 "How many seats are we selling vs. active?"
+
+**Sold seats:** `stg_stripe__subscriptions.quantity` (seat count)
+**Active seats:** `dim_users` WHERE `is_active_30d = true` per customer
+**Utilization:** active / sold — low utilization = churn risk
+
+---
+
+### 7.5 "Show me users who aren't in our CRM"
+
+**Set difference:** Segment users NOT matched to any SFDC contact
+**Implication:** Shadow IT / ungoverned users, or missing CRM data
+
+---
+
+### 7.6 "Which support requesters are our highest-ARR customers?"
+
+**Cross-System:** Zendesk requesters → email match → Stripe customers → `fct_arr`
+**Priority:** High-ARR customers with support issues need immediate attention
 
 ---
 
 ## Question Complexity Matrix
 
-| Question ID | Disambiguation | Joins | Role-Dep | Temporal | Difficulty |
-|-------------|----------------|-------|----------|----------|------------|
-| 1.1 | Yes (5 interpretations) | 1 | Yes | Yes | High |
-| 1.2 | Yes (5 interpretations) | 0-2 | Partial | No | Medium |
-| 1.3 | Yes (5 interpretations) | 1-2 | Yes | Yes | High |
-| 2.1 | No | 4 | No | No | High |
-| 2.2 | Partial | 4 | Partial | No | Medium |
-| 2.4 | No | 5+ | No | Yes | Very High |
-| 3.1 | Yes (by role) | Variable | Yes | No | High |
-| 4.1 | No | 1 | No | Yes | Medium |
-| 5.1 | Partial | 3+ | No | Yes | Very High |
-| 6.1 | Yes (aggregation) | 1 | Partial | Optional | Medium |
+| ID | Disambiguation | Systems | Role-Dep | Temporal | Difficulty |
+|----|----------------|---------|----------|----------|------------|
+| 1.1 | 5 interpretations | Stripe | Yes | Yes | High |
+| 1.2 | 4 interpretations | Stripe | Partial | Yes | Medium |
+| 2.1 | 4 interpretations | Stripe+Segment | Yes | No | High |
+| 3.1 | No | Zendesk+Stripe | No | No | High |
+| 3.2 | No | Segment+Stripe | No | No | High |
+| 3.5 | No | SFDC+Stripe | No | No | Very High |
+| 3.8 | No | All 4 systems | No | Yes | Very High |
+| 4.1 | Yes (by role) | Variable | Yes | No | High |
+| 6.2 | 5 interpretations | All systems | Partial | No | High |
+| 7.1 | No | All 4 systems | No | No | Very High |
 
 ---
 
 ## Graph Relationship Types Needed
 
-For the Knowledge Graph to navigate these questions, it needs these relationship types:
-
-### Entity Relationships
+### Cross-System Entity Links
 ```
-CUSTOMER --places--> ORDER
-ORDER --contains--> ORDER_ITEM
-ORDER_ITEM --for_product--> PRODUCT
-ORDER --paid_via--> PAYMENT
-CUSTOMER --subscribes_to--> SUBSCRIPTION
+SFDC_ACCOUNT --SAME_AS--> STRIPE_CUSTOMER    (via email domain)
+STRIPE_CUSTOMER --SAME_AS--> SEGMENT_USER    (via customer_id = user_id)
+SEGMENT_USER --SAME_AS--> ZENDESK_USER       (via email)
+SFDC_CONTACT --SAME_AS--> ZENDESK_USER       (via email)
 ```
 
 ### Semantic Relationships
 ```
-GLOSSARY_TERM --resolves_to--> TABLE_COLUMN
-GLOSSARY_TERM --preferred_by--> ROLE
-GLOSSARY_TERM --requires_join--> TABLE_PATH
-METRIC --calculated_from--> [COLUMNS]
-METRIC --aggregation_level--> DIMENSION
+GLOSSARY_TERM:revenue --RESOLVES_TO--> [5 dbt tables]
+GLOSSARY_TERM:churn --RESOLVES_TO--> [3 definitions]
+GLOSSARY_TERM:customer --RESOLVES_TO--> [3 entity types]
+METRIC --PREFERRED_BY_ROLE--> ROLE
+METRIC --CALCULATED_FROM--> [source columns]
 ```
 
-### Discovered Relationships
+### dbt Lineage
 ```
-PRODUCT --bought_with--> PRODUCT (affinity)
-CUSTOMER_SEGMENT --prefers--> PAYMENT_METHOD
-REGION --seasonal_pattern--> PRODUCT_CATEGORY
-DISCOUNT_USER --lifetime_value--> COMPARISON
+stg_stripe__invoices --TRANSFORMS_TO--> int_revenue__daily --TRANSFORMS_TO--> fct_revenue
+stg_segment__tracks --TRANSFORMS_TO--> int_customer__daily_usage --TRANSFORMS_TO--> fct_usage
+stg_zendesk__tickets --TRANSFORMS_TO--> int_ticket__metrics --TRANSFORMS_TO--> fct_tickets
 ```
 
 ---
@@ -717,89 +725,30 @@ DISCOUNT_USER --lifetime_value--> COMPARISON
 ## Using These Questions
 
 ### For Testing NL2SQL
-
-1. Input the raw question without context
-2. Verify system identifies ambiguity
-3. Check disambiguation prompt is appropriate
-4. Provide clarification
-5. Verify correct join path is selected
-6. Validate generated SQL
+1. Input raw question without context
+2. Verify system identifies ambiguity (especially revenue, churn, customer)
+3. Check disambiguation prompt offers correct interpretations
+4. Verify correct cross-system join path is selected
+5. Validate generated SQL uses correct dbt mart tables
 
 ### For Demonstrating Graph Value
-
-1. Show how graph navigation identifies paths
-2. Demonstrate role-based interpretation switching
-3. Highlight non-obvious join paths the graph reveals
-4. Compare with naive direct-table approach
+1. Show how SAME_AS links connect entities across 4 systems
+2. Demonstrate role-based interpretation switching (Q4.1-4.10)
+3. Highlight cross-system paths the graph reveals (Q3.1-3.12)
+4. Compare with naive approach (would need manual 4-system joins)
 
 ### For Evaluating Accuracy
-
-| Category | Target Accuracy |
-|----------|-----------------|
+| Category | Target |
+|----------|--------|
 | Ambiguity Detection | 95% |
 | Correct Disambiguation | 85% |
-| Join Path Selection | 80% |
+| Cross-System Path Selection | 80% |
 | Role Context Application | 90% |
 | Full Query Correctness | 70% |
 
 ---
 
-## Appendix: Expected SQL Patterns
-
-### Pattern A: Multi-hop Revenue by Dimension
-```sql
--- Revenue by product category for a customer segment
-SELECT
-    p.category_name,
-    SUM(oi.line_total) as revenue
-FROM customers c
-JOIN orders o ON c.customer_id = o.customer_id
-JOIN order_items oi ON o.order_id = oi.order_id
-JOIN products p ON oi.product_id = p.product_id
-WHERE c.segment = :segment
-  AND o.order_date BETWEEN :start_date AND :end_date
-GROUP BY p.category_name
-ORDER BY revenue DESC
-```
-
-### Pattern B: Customer Cohort Analysis
-```sql
--- Retention by signup cohort
-WITH cohorts AS (
-    SELECT
-        customer_id,
-        DATE_TRUNC(signup_date, MONTH) as cohort_month
-    FROM customers
-)
-SELECT
-    c.cohort_month,
-    COUNT(DISTINCT CASE WHEN s.status = 'active' THEN c.customer_id END) as active,
-    COUNT(DISTINCT c.customer_id) as total
-FROM cohorts c
-LEFT JOIN subscriptions s ON c.customer_id = s.customer_id
-GROUP BY c.cohort_month
-```
-
-### Pattern C: Cross-Domain Aggregation
-```sql
--- Payment failures by customer segment and product category
-SELECT
-    c.segment,
-    p.category_name,
-    COUNT(CASE WHEN pay.status = 'failed' THEN 1 END) as failures,
-    COUNT(*) as attempts
-FROM customers c
-JOIN orders o ON c.customer_id = o.customer_id
-JOIN order_items oi ON o.order_id = oi.order_id
-JOIN products p ON oi.product_id = p.product_id
-JOIN payments pay ON o.order_id = pay.order_id
-GROUP BY c.segment, p.category_name
-HAVING failures > 0
-ORDER BY failures DESC
-```
-
----
-
-**Last Updated:** 2025-01-28
-**Questions Count:** 63
-**Complexity Distribution:** Low (15%), Medium (35%), High (35%), Very High (15%)
+**Questions Count:** 60
+**Source Systems:** 4 (Salesforce, Stripe, Segment, Zendesk)
+**dbt Tables Referenced:** 23 mart tables
+**Complexity Distribution:** Medium (30%), High (45%), Very High (25%)

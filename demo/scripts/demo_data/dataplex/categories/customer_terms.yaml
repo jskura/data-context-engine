@@ -1,125 +1,124 @@
-# Customer Category Terms
+# Customer & Identity Terms — SaaS Analytics
+# Critical: "Customer" has 3 different meanings across systems
 terms:
-  - id: enterprise_customer
-    display_name: Enterprise Customer
-    description: Customer with ARR greater than $100,000
+  - id: customer
+    display_name: Customer (Billing)
+    description: A Stripe billing entity. Can be a company billing account or individual user.
+    category: customer/customer_identity
+    synonyms: [Billing Account, Stripe Customer, Subscriber]
+    related_terms: [account, user, segment_enterprise, segment_smb]
+    owner: finance-team@company.com
+    disambiguation_note: "'Customer' in billing context = Stripe customer (dim_customers, 10K records). NOT the same as SFDC account (500 orgs) or Segment user (10K individuals)."
+    dbt_table: dim_customers
+    source_system: stripe
+    source_table: stripe.customers
+
+  - id: account
+    display_name: Account (Organization)
+    description: A Salesforce CRM account representing a company/organization
+    category: customer/customer_identity
+    synonyms: [Organization, Company, SFDC Account, CRM Account]
+    related_terms: [customer, user, opportunity]
+    owner: sales-team@company.com
+    disambiguation_note: "'Account' in sales context = SFDC account (dim_accounts, 500 orgs). Linked to Stripe customer via email domain."
+    dbt_table: dim_accounts
+    source_system: salesforce
+    source_table: salesforce.accounts
+
+  - id: user
+    display_name: User (Product)
+    description: A Segment product analytics user — an individual person using the product
+    category: customer/customer_identity
+    synonyms: [Product User, Segment User, End User, Active User]
+    related_terms: [customer, account, active_users, dau, mau]
+    owner: product-team@company.com
+    disambiguation_note: "'User' in product context = Segment user (dim_users, 10K). user.id == stripe.customers.id (critical cross-system link)."
+    dbt_table: dim_users
+    source_system: segment
+    source_table: segment.users
+
+  - id: segment_enterprise
+    display_name: Enterprise Segment
+    description: Customers with MRR >= $1,000 (ARR >= $12K)
     category: customer/customer_segments
-    criteria: arr_amount > 100000
-    synonyms: [Large Account, Strategic Account]
-    related_terms: [mid_market_customer, smb_customer, arr]
+    criteria: dim_customers.segment = 'Enterprise'
+    synonyms: [Enterprise Customer, Large Account, Strategic Account]
+    related_terms: [segment_mid_market, segment_smb, mrr]
     sql_filter: "WHERE segment = 'Enterprise'"
     owner: sales-team@company.com
+    disambiguation_note: "Segment is MRR-based (from Stripe), NOT from SFDC. Derived in int_customer__spine."
+    dbt_table: dim_customers
+    source_system: stripe
 
-  - id: mid_market_customer
-    display_name: Mid-Market Customer
-    description: Customer with ARR between $25,000 and $100,000
+  - id: segment_mid_market
+    display_name: Mid-Market Segment
+    description: Customers with MRR $100-$999 (ARR $1.2K-$12K)
     category: customer/customer_segments
-    criteria: arr_amount BETWEEN 25000 AND 100000
-    synonyms: [Growth Account, Commercial Account]
-    related_terms: [enterprise_customer, smb_customer]
+    criteria: dim_customers.segment = 'Mid-Market'
+    synonyms: [Mid-Market Customer, Growth Account]
+    related_terms: [segment_enterprise, segment_smb]
     sql_filter: "WHERE segment = 'Mid-Market'"
     owner: sales-team@company.com
+    dbt_table: dim_customers
+    source_system: stripe
 
-  - id: smb_customer
-    display_name: SMB Customer
-    description: Small/Medium Business with ARR between $1,000 and $25,000
+  - id: segment_smb
+    display_name: SMB Segment
+    description: Customers with MRR < $100 (ARR < $1.2K)
     category: customer/customer_segments
-    criteria: arr_amount BETWEEN 1000 AND 25000
-    synonyms: [Small Business, Self-Service Customer]
-    related_terms: [mid_market_customer, consumer]
+    criteria: dim_customers.segment = 'SMB'
+    synonyms: [Small Business, Self-Service, SMB Customer]
+    related_terms: [segment_enterprise, segment_mid_market]
     sql_filter: "WHERE segment = 'SMB'"
     owner: sales-team@company.com
+    dbt_table: dim_customers
+    source_system: stripe
 
-  - id: consumer
-    display_name: Consumer
-    description: Individual customer with ARR under $1,000
-    category: customer/customer_segments
-    criteria: arr_amount < 1000
-    synonyms: [Individual, Personal, B2C Customer]
-    related_terms: [smb_customer]
-    sql_filter: "WHERE segment = 'Consumer'"
-    owner: marketing-team@company.com
-
-  - id: churn_rate
-    display_name: Churn Rate
-    description: Percentage of customers who cancel within a time period
+  - id: health_score
+    display_name: Customer Health Score
+    description: Composite score (0-100) combining billing data, product usage, and support signals
     category: customer/customer_health
-    formula: (churned_customers / total_customers_start) * 100
-    synonyms: [Attrition Rate, Customer Turnover, Cancellation Rate]
-    related_terms: [retention_rate, clv, nrr]
-    examples: ["3% healthy", "8% warning"]
-    healthy_range: "< 5% monthly"
+    formula: Weighted combination of usage_trend, activity_recency, engagement_level
+    synonyms: [Health Score, Customer Score, Account Health]
+    related_terms: [risk_category, logo_churn, usage_declining]
+    examples: ["80+ Healthy", "50-79 Moderate", "25-49 At Risk", "<25 Critical"]
     owner: customer-success@company.com
+    dbt_table: fct_customer_health
+    source_system: stripe + segment
+    cross_system_note: "Combines Stripe billing (is_active, mrr) + Segment usage (events, pages) into single score"
 
-  - id: retention_rate
-    display_name: Retention Rate
-    description: Percentage of customers retained over a time period
+  - id: risk_category
+    display_name: Risk Category
+    description: Customer churn risk classification based on health score
     category: customer/customer_health
-    formula: 100 - churn_rate
-    synonyms: [Customer Retention, Renewal Rate]
-    related_terms: [churn_rate, clv, nps]
-    examples: ["95% monthly", "88% annual"]
-    healthy_range: "> 90% monthly"
+    synonyms: [Risk Level, Churn Risk, Health Category]
+    related_terms: [health_score, logo_churn]
+    values: ["Healthy", "Moderate", "At Risk", "Critical", "Churned"]
     owner: customer-success@company.com
+    dbt_table: fct_customer_health
+    source_system: stripe + segment
 
-  - id: nps
-    display_name: Net Promoter Score
-    abbreviation: NPS
-    description: Customer loyalty metric from -100 to +100
+  - id: logo_churn
+    display_name: Logo Churn
+    description: Customer cancellation event (count of customers lost, not revenue)
     category: customer/customer_health
-    formula: "%promoters - %detractors"
-    synonyms: [Net Promoter, Loyalty Score]
-    related_terms: [csat, retention_rate]
-    examples: ["+50 excellent", "+20 good", "-10 poor"]
+    formula: COUNT(fct_churn events in period)
+    synonyms: [Customer Churn, Account Churn, Cancellation]
+    related_terms: [revenue_churn_rate, ndr, health_score]
     owner: customer-success@company.com
+    disambiguation_note: "Logo churn = customer COUNT. Revenue churn = ARR lost. Different metrics!"
+    dbt_table: fct_churn
+    source_system: stripe
 
-  - id: nrr
-    display_name: Net Revenue Retention
-    abbreviation: NRR
-    description: Revenue retained from existing customers including expansion
+  - id: revenue_churn_rate
+    display_name: Revenue Churn Rate
+    description: Percentage of ARR lost from cancellations and contractions
     category: customer/customer_health
-    formula: ((start_mrr + expansion - contraction - churn) / start_mrr) * 100
-    synonyms: [Net Dollar Retention, NDR]
-    related_terms: [retention_rate, churn_rate, mrr]
-    examples: ["115% excellent", "95% net contraction"]
-    healthy_range: "> 100%"
+    formula: fct_revenue_churn.gross_revenue_churn_rate
+    synonyms: [ARR Churn, MRR Churn, Revenue Attrition]
+    related_terms: [logo_churn, ndr, churned_arr]
+    healthy_range: "< 5% monthly gross, < 2% net"
     owner: finance-team@company.com
-
-  - id: active_users
-    display_name: Active Users
-    description: Users who engaged with the product in a time period
-    category: customer/customer_behavior
-    formula: COUNT(DISTINCT user_id) WHERE last_activity >= date_threshold
-    synonyms: [Engaged Users, Active Accounts]
-    related_terms: [dau, mau, arpu]
-    owner: product-team@company.com
-
-  - id: dau
-    display_name: Daily Active Users
-    abbreviation: DAU
-    description: Unique users engaging on a given day
-    category: customer/customer_behavior
-    formula: COUNT(DISTINCT user_id) WHERE DATE(activity) = target_date
-    synonyms: [Daily Users]
-    related_terms: [mau, active_users]
-    owner: product-team@company.com
-
-  - id: mau
-    display_name: Monthly Active Users
-    abbreviation: MAU
-    description: Unique users engaging within a calendar month
-    category: customer/customer_behavior
-    formula: COUNT(DISTINCT user_id) WHERE MONTH(activity) = target_month
-    synonyms: [Monthly Users]
-    related_terms: [dau, active_users, arpu]
-    owner: product-team@company.com
-
-  - id: repeat_purchase_rate
-    display_name: Repeat Purchase Rate
-    description: Percentage of customers with multiple purchases
-    category: customer/customer_behavior
-    formula: (customers_multiple_orders / total_customers) * 100
-    synonyms: [Repeat Rate, Return Customer Rate]
-    related_terms: [retention_rate, clv]
-    examples: ["35% typical", "60% strong loyalty"]
-    owner: marketing-team@company.com
+    disambiguation_note: "Gross revenue churn = only losses. Net revenue churn = losses minus expansion."
+    dbt_table: fct_revenue_churn
+    source_system: stripe

@@ -1,114 +1,616 @@
-# Column Mappings - Links terms to BigQuery columns and dbt models
-# Reference: Task 1A BigQuery schema, Task 1B dbt models
+# Column Mappings — SaaS Analytics Platform
+# Links glossary terms to BigQuery source columns and dbt model columns
+# Reference: _sources.yml (15 source tables), dbt marts (23+ models)
 
 project:
-  gcp_project: context-engine-demo
-  raw_dataset: demo_raw
-  analytics_dataset: demo_analytics
-  dbt_project: demo_analytics
+  gcp_project: jsk-dataplex-demo-380508
+  source_datasets:
+    - salesforce   # SFDC CRM
+    - stripe       # Billing/payments
+    - segment      # Product analytics
+    - zendesk      # Support
+  analytics_dataset: modern_saas_analytics
+  dbt_project: modern_saas_analytics
 
 mappings:
-  # Finance terms
-  - term_id: revenue
+  # ===========================
+  # FINANCE & REVENUE (13 terms)
+  # ===========================
+
+  - term_id: gross_revenue
     assets:
-      - uri: bigquery://context-engine-demo.demo_raw.orders.total_amount
+      - uri: bigquery://jsk-dataplex-demo-380508.stripe.invoices.amount_due
         role: source
-      - uri: dbt://demo_analytics.fct_revenue
+        notes: Amount in cents — dbt does / 100.0
+      - uri: bigquery://jsk-dataplex-demo-380508.stripe.charges.amount
+        role: source
+        notes: Charge amount in cents
+      - uri: dbt://modern_saas_analytics.fct_revenue.gross_amount
         role: mart
 
   - term_id: mrr
     assets:
-      - uri: bigquery://context-engine-demo.demo_raw.subscriptions.mrr
+      - uri: bigquery://jsk-dataplex-demo-380508.stripe.subscriptions.plan_id
         role: source
-      - uri: dbt://demo_analytics.stg_subscriptions.mrr
+        notes: Plan price derived from plan_id lookup
+      - uri: bigquery://jsk-dataplex-demo-380508.stripe.subscriptions.quantity
+        role: source
+      - uri: dbt://modern_saas_analytics.stg_stripe__subscriptions.mrr_amount
         role: staging
+      - uri: dbt://modern_saas_analytics.fct_mrr.mrr_amount
+        role: mart
 
   - term_id: arr
     assets:
-      - uri: bigquery://context-engine-demo.demo_raw.customers.arr_amount
+      - uri: dbt://modern_saas_analytics.fct_arr.arr_value
+        role: mart
+        notes: "Use fct_arr, NOT mrr * 12 (includes movement tracking)"
+      - uri: dbt://modern_saas_analytics.rpt_revenue_waterfall
+        role: report
+
+  - term_id: net_revenue
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.stripe.charges.amount
         role: source
-      - uri: dbt://demo_analytics.dim_customers.arr_amount
+      - uri: bigquery://jsk-dataplex-demo-380508.stripe.charges.refunded
+        role: source
+      - uri: dbt://modern_saas_analytics.fct_net_revenue.net_amount
+        role: mart
+
+  - term_id: recognized_revenue
+    assets:
+      - uri: dbt://modern_saas_analytics.fct_revenue_recognition.recognized_amount
+        role: mart
+        notes: GAAP/IFRS compliant — annual contracts deferred monthly
+
+  - term_id: deferred_revenue
+    assets:
+      - uri: dbt://modern_saas_analytics.fct_revenue_recognition.deferred_amount
+        role: mart
+
+  - term_id: new_arr
+    assets:
+      - uri: dbt://modern_saas_analytics.rpt_revenue_waterfall.new_arr
+        role: report
+
+  - term_id: expansion_arr
+    assets:
+      - uri: dbt://modern_saas_analytics.rpt_revenue_waterfall.expansion_arr
+        role: report
+
+  - term_id: churned_arr
+    assets:
+      - uri: dbt://modern_saas_analytics.rpt_revenue_waterfall.churn_arr
+        role: report
+
+  - term_id: ndr
+    assets:
+      - uri: dbt://modern_saas_analytics.fct_revenue_churn.net_dollar_retention
+        role: mart
+
+  - term_id: arpu
+    assets:
+      - uri: dbt://modern_saas_analytics.fct_revenue.gross_amount
+        role: mart
+        notes: Numerator
+      - uri: dbt://modern_saas_analytics.dim_users
         role: dimension
+        notes: "Denominator option 1: Segment users"
+      - uri: dbt://modern_saas_analytics.dim_customers
+        role: dimension
+        notes: "Denominator option 2: Stripe customers (different number!)"
 
   - term_id: clv
     assets:
-      - uri: dbt://demo_analytics.fct_customer_ltv
-        role: mart
-      - uri: dbt://demo_analytics.dim_customers.customer_lifetime_value
+      - uri: dbt://modern_saas_analytics.rpt_customer_journey.ltv_projected
+        role: report
+      - uri: dbt://modern_saas_analytics.rpt_customer_journey.ltv_actual
+        role: report
+
+  # ===========================
+  # CUSTOMER & IDENTITY (11 terms)
+  # ===========================
+
+  - term_id: customer
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.stripe.customers.id
+        role: source
+        notes: "Stripe billing entity (10K records)"
+      - uri: bigquery://jsk-dataplex-demo-380508.stripe.customers.email
+        role: source
+        notes: Golden join key to SFDC + Zendesk
+      - uri: dbt://modern_saas_analytics.dim_customers
         role: dimension
 
-  - term_id: aov
+  - term_id: account
     assets:
-      - uri: bigquery://context-engine-demo.demo_raw.orders.total_amount
+      - uri: bigquery://jsk-dataplex-demo-380508.salesforce.accounts.id
         role: source
-      - uri: dbt://demo_analytics.fct_orders
-        role: mart
+        notes: "SFDC org entity (500 records)"
+      - uri: bigquery://jsk-dataplex-demo-380508.salesforce.accounts.name
+        role: source
+      - uri: dbt://modern_saas_analytics.dim_accounts
+        role: dimension
 
-  # Customer terms
-  - term_id: enterprise_customer
+  - term_id: user
     assets:
-      - uri: bigquery://context-engine-demo.demo_raw.customers.segment
+      - uri: bigquery://jsk-dataplex-demo-380508.segment.users.id
         role: source
+        notes: "segment.users.id == stripe.customers.id (critical link)"
+      - uri: bigquery://jsk-dataplex-demo-380508.segment.users.email
+        role: source
+      - uri: dbt://modern_saas_analytics.dim_users
+        role: dimension
+
+  - term_id: segment_enterprise
+    assets:
+      - uri: dbt://modern_saas_analytics.dim_customers.segment
+        role: dimension
         filter: "segment = 'Enterprise'"
-      - uri: dbt://demo_analytics.dim_customers.segment
-        role: dimension
+        notes: "MRR >= $1,000 — derived from Stripe, NOT SFDC"
 
-  - term_id: churn_rate
+  - term_id: segment_mid_market
     assets:
-      - uri: bigquery://context-engine-demo.demo_raw.subscriptions.status
-        role: source
-      - uri: dbt://demo_analytics.fct_churn
+      - uri: dbt://modern_saas_analytics.dim_customers.segment
+        role: dimension
+        filter: "segment = 'Mid-Market'"
+        notes: "MRR $100-$999"
+
+  - term_id: segment_smb
+    assets:
+      - uri: dbt://modern_saas_analytics.dim_customers.segment
+        role: dimension
+        filter: "segment = 'SMB'"
+        notes: "MRR < $100"
+
+  - term_id: health_score
+    assets:
+      - uri: dbt://modern_saas_analytics.fct_customer_health.health_score
         role: mart
+        notes: "Composite 0-100 combining Stripe billing + Segment usage"
+
+  - term_id: risk_category
+    assets:
+      - uri: dbt://modern_saas_analytics.fct_customer_health.risk_category
+        role: mart
+        notes: "Values: Healthy, Moderate, At Risk, Critical, Churned"
+
+  - term_id: logo_churn
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.stripe.subscriptions.status
+        role: source
+        filter: "status = 'canceled'"
+      - uri: bigquery://jsk-dataplex-demo-380508.stripe.subscriptions.canceled_at
+        role: source
+      - uri: dbt://modern_saas_analytics.fct_churn
+        role: mart
+        notes: "Count of customers lost — NOT revenue amount"
+
+  - term_id: revenue_churn_rate
+    assets:
+      - uri: dbt://modern_saas_analytics.fct_revenue_churn.gross_revenue_churn_rate
+        role: mart
+      - uri: dbt://modern_saas_analytics.fct_revenue_churn.net_revenue_churn_rate
+        role: mart
+        notes: "Gross = only losses. Net = losses minus expansion."
+
+  # ===========================
+  # PRODUCT & ENGAGEMENT (11 terms)
+  # ===========================
 
   - term_id: active_users
     assets:
-      - uri: bigquery://context-engine-demo.demo_raw.customers.is_active
+      - uri: bigquery://jsk-dataplex-demo-380508.segment.tracks.user_id
         role: source
-      - uri: dbt://demo_analytics.dim_customers.is_active
+        notes: COUNT(DISTINCT user_id) with activity in period
+      - uri: dbt://modern_saas_analytics.dim_users.is_active
         role: dimension
 
-  # Product terms
-  - term_id: conversion_rate
+  - term_id: dau
     assets:
-      - uri: dbt://demo_analytics.fct_orders
+      - uri: bigquery://jsk-dataplex-demo-380508.segment.tracks.user_id
+        role: source
+      - uri: bigquery://jsk-dataplex-demo-380508.segment.tracks.timestamp
+        role: source
+      - uri: dbt://modern_saas_analytics.rpt_product_engagement.avg_daily_active_users
+        role: report
+
+  - term_id: mau
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.segment.tracks.user_id
+        role: source
+      - uri: dbt://modern_saas_analytics.rpt_product_engagement.monthly_active_users
+        role: report
+
+  - term_id: stickiness
+    assets:
+      - uri: dbt://modern_saas_analytics.rpt_product_engagement.dau_mau_ratio
+        role: report
+
+  - term_id: engagement_score
+    assets:
+      - uri: dbt://modern_saas_analytics.rpt_product_engagement.engagement_score
+        role: report
+        notes: "Composite: stickiness + activity + duration weighted"
+
+  - term_id: session_duration
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.segment.pages.timestamp
+        role: source
+        notes: Derived from page event timestamps
+      - uri: dbt://modern_saas_analytics.rpt_product_engagement.avg_session_duration_minutes
+        role: report
+
+  - term_id: feature_adoption_rate
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.segment.tracks.event
+        role: source
+        notes: "Events: api_call_made, task_created, report_generated, etc."
+      - uri: dbt://modern_saas_analytics.fct_feature_usage.adoption_rate
         role: mart
 
-  - term_id: units_sold
+  - term_id: time_to_adoption
     assets:
-      - uri: bigquery://context-engine-demo.demo_raw.order_items.quantity
+      - uri: bigquery://jsk-dataplex-demo-380508.segment.users.created_at
         role: source
-      - uri: dbt://demo_analytics.fct_orders.total_units
+        notes: Signup timestamp (start)
+      - uri: bigquery://jsk-dataplex-demo-380508.segment.tracks.timestamp
+        role: source
+        notes: First feature event (end)
+      - uri: dbt://modern_saas_analytics.fct_adoption.days_to_first_adoption
         role: mart
 
-  - term_id: order_fulfillment_time
+  - term_id: features_adopted_count
     assets:
-      - uri: bigquery://context-engine-demo.demo_raw.orders.order_date
-        role: source
-      - uri: bigquery://context-engine-demo.demo_raw.orders.shipped_date
-        role: source
+      - uri: dbt://modern_saas_analytics.fct_adoption.features_adopted_count
+        role: mart
+        notes: "0-5 scale: 0-1 low, 2-3 moderate, 4-5 power user"
 
-# Index by BigQuery table
+  - term_id: page_views
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.segment.pages.path
+        role: source
+      - uri: bigquery://jsk-dataplex-demo-380508.segment.pages.title
+        role: source
+      - uri: dbt://modern_saas_analytics.fct_usage.page_views
+        role: mart
+      - uri: dbt://modern_saas_analytics.rpt_product_engagement.avg_page_views_per_user_day
+        role: report
+
+  # ===========================
+  # SUPPORT & SATISFACTION (7 terms)
+  # ===========================
+
+  - term_id: csat
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.zendesk.satisfaction_ratings.score
+        role: source
+        notes: "String values: 'good' or 'bad' only"
+      - uri: dbt://modern_saas_analytics.rpt_support_metrics.csat_score
+        role: report
+
+  - term_id: first_response_time
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.zendesk.tickets.created_at
+        role: source
+        notes: Ticket creation (start)
+      - uri: dbt://modern_saas_analytics.rpt_support_metrics.avg_first_response_hours
+        role: report
+
+  - term_id: resolution_time
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.zendesk.tickets.created_at
+        role: source
+        notes: Ticket creation (start)
+      - uri: bigquery://jsk-dataplex-demo-380508.zendesk.tickets.solved_at
+        role: source
+        notes: Resolution timestamp (end)
+      - uri: dbt://modern_saas_analytics.rpt_support_metrics.avg_resolution_hours
+        role: report
+
+  - term_id: sla_compliance
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.zendesk.tickets.priority
+        role: source
+        notes: "SLA targets by priority: urgent=1h/4h, high=4h/8h, normal=8h/24h, low=24h/48h"
+      - uri: dbt://modern_saas_analytics.rpt_support_metrics.response_sla_compliance_rate
+        role: report
+      - uri: dbt://modern_saas_analytics.rpt_support_metrics.resolution_sla_compliance_rate
+        role: report
+
+  - term_id: support_health_score
+    assets:
+      - uri: dbt://modern_saas_analytics.rpt_support_metrics.support_health_score
+        role: report
+        notes: "Composite: SLA compliance + CSAT + speed"
+
+  - term_id: ticket_volume
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.zendesk.tickets.id
+        role: source
+        notes: COUNT(*)
+      - uri: dbt://modern_saas_analytics.rpt_support_metrics.total_tickets
+        role: report
+      - uri: dbt://modern_saas_analytics.fct_tickets
+        role: mart
+
+  - term_id: high_priority_tickets
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.zendesk.tickets.priority
+        role: source
+        filter: "priority IN ('high', 'urgent')"
+      - uri: dbt://modern_saas_analytics.rpt_support_metrics.high_priority_tickets
+        role: report
+
+  # ===========================
+  # SALES & PIPELINE (7 terms)
+  # ===========================
+
+  - term_id: opportunity
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.salesforce.opportunities.id
+        role: source
+      - uri: bigquery://jsk-dataplex-demo-380508.salesforce.opportunities.stage
+        role: source
+      - uri: bigquery://jsk-dataplex-demo-380508.salesforce.opportunities.amount
+        role: source
+      - uri: dbt://modern_saas_analytics.stg_sfdc__opportunities
+        role: staging
+
+  - term_id: win_rate
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.salesforce.opportunities.is_won
+        role: source
+      - uri: dbt://modern_saas_analytics.dim_accounts.won_opportunities
+        role: dimension
+      - uri: dbt://modern_saas_analytics.dim_accounts.total_opportunities
+        role: dimension
+
+  - term_id: deal_size
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.salesforce.opportunities.amount
+        role: source
+        filter: "is_won = true"
+      - uri: dbt://modern_saas_analytics.dim_accounts.total_won_amount
+        role: dimension
+      - uri: dbt://modern_saas_analytics.dim_accounts.won_opportunities
+        role: dimension
+
+  - term_id: pipeline_value
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.salesforce.opportunities.amount
+        role: source
+        filter: "stage NOT IN ('Closed Won', 'Closed Lost')"
+      - uri: dbt://modern_saas_analytics.stg_sfdc__opportunities
+        role: staging
+
+  - term_id: sales_activity
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.salesforce.activities.id
+        role: source
+      - uri: bigquery://jsk-dataplex-demo-380508.salesforce.activities.activity_type
+        role: source
+        notes: "Types: call, email, meeting, demo, task"
+      - uri: dbt://modern_saas_analytics.stg_sfdc__activities
+        role: staging
+
+  - term_id: industry
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.salesforce.accounts.industry
+        role: source
+        notes: "ONLY in Salesforce — cross-join SFDC → Stripe for revenue by industry"
+      - uri: dbt://modern_saas_analytics.dim_accounts.industry
+        role: dimension
+
+  - term_id: plan_tier
+    assets:
+      - uri: bigquery://jsk-dataplex-demo-380508.stripe.subscriptions.plan_id
+        role: source
+        notes: "plan_id prefix: starter→Basic, professional→Pro, enterprise→Enterprise"
+      - uri: dbt://modern_saas_analytics.dim_plans
+        role: dimension
+      - uri: dbt://modern_saas_analytics.dim_customers.plan_tier
+        role: dimension
+
+# ===========================
+# INDEX BY BIGQUERY TABLE
+# ===========================
+# Reverse lookup: given a source table+column, which terms reference it?
+
 bigquery_index:
-  demo_raw.customers:
-    - column: segment
-      terms: [enterprise_customer, mid_market_customer, smb_customer, consumer]
-    - column: arr_amount
-      terms: [arr, enterprise_customer]
-    - column: is_active
-      terms: [active_users]
+  salesforce.accounts:
+    - column: id
+      terms: [account]
+    - column: name
+      terms: [account]
+    - column: industry
+      terms: [industry]
+    - column: annual_revenue
+      terms: [account]
+    - column: employee_count
+      terms: [account]
 
-  demo_raw.orders:
-    - column: total_amount
-      terms: [revenue, aov]
-    - column: order_date
-      terms: [order_fulfillment_time]
+  salesforce.contacts:
+    - column: email
+      terms: [account, customer]
+      notes: Cross-system join key
 
-  demo_raw.subscriptions:
-    - column: mrr
-      terms: [mrr, arr]
-    - column: status
-      terms: [churn_rate]
+  salesforce.opportunities:
+    - column: id
+      terms: [opportunity]
+    - column: stage
+      terms: [opportunity, pipeline_value]
+    - column: amount
+      terms: [opportunity, deal_size, pipeline_value]
+    - column: is_won
+      terms: [win_rate, deal_size]
+    - column: close_date
+      terms: [opportunity]
 
-  demo_raw.order_items:
+  salesforce.activities:
+    - column: activity_type
+      terms: [sales_activity]
+    - column: account_id
+      terms: [sales_activity, account]
+
+  stripe.customers:
+    - column: id
+      terms: [customer, user]
+      notes: "stripe.customers.id == segment.users.id"
+    - column: email
+      terms: [customer, account]
+      notes: Cross-system join key to SFDC + Zendesk
+    - column: delinquent
+      terms: [health_score]
+
+  stripe.subscriptions:
+    - column: plan_id
+      terms: [mrr, plan_tier]
     - column: quantity
-      terms: [units_sold]
+      terms: [mrr]
+    - column: status
+      terms: [logo_churn, revenue_churn_rate]
+    - column: canceled_at
+      terms: [logo_churn, churned_arr]
+    - column: cancel_at_period_end
+      terms: [risk_category]
+    - column: customer_id
+      terms: [customer, mrr, arr]
+
+  stripe.invoices:
+    - column: amount_due
+      terms: [gross_revenue]
+      notes: Amount in cents
+    - column: amount_paid
+      terms: [gross_revenue, net_revenue]
+    - column: amount_remaining
+      terms: [deferred_revenue]
+    - column: status
+      terms: [gross_revenue, net_revenue]
+
+  stripe.charges:
+    - column: amount
+      terms: [gross_revenue, net_revenue]
+      notes: Amount in cents
+    - column: paid
+      terms: [gross_revenue]
+    - column: refunded
+      terms: [net_revenue]
+
+  segment.users:
+    - column: id
+      terms: [user, customer, active_users]
+      notes: "segment.users.id == stripe.customers.id (THE critical link)"
+    - column: email
+      terms: [user]
+    - column: created_at
+      terms: [time_to_adoption]
+
+  segment.tracks:
+    - column: user_id
+      terms: [active_users, dau, mau, feature_adoption_rate]
+    - column: event
+      terms: [feature_adoption_rate, features_adopted_count, engagement_score]
+    - column: timestamp
+      terms: [dau, mau, time_to_adoption, session_duration]
+
+  segment.pages:
+    - column: user_id
+      terms: [page_views, session_duration, active_users]
+    - column: path
+      terms: [page_views]
+    - column: timestamp
+      terms: [session_duration]
+
+  segment.identifies:
+    - column: user_id
+      terms: [user]
+    - column: traits
+      terms: [user]
+
+  zendesk.tickets:
+    - column: id
+      terms: [ticket_volume]
+    - column: priority
+      terms: [high_priority_tickets, sla_compliance]
+    - column: status
+      terms: [ticket_volume, resolution_time]
+    - column: created_at
+      terms: [ticket_volume, first_response_time, resolution_time]
+    - column: solved_at
+      terms: [resolution_time, csat]
+
+  zendesk.users:
+    - column: email
+      terms: [customer, user]
+      notes: Cross-system join key to Stripe/Segment
+    - column: role
+      terms: [sales_activity]
+      notes: "agent vs end-user"
+
+  zendesk.satisfaction_ratings:
+    - column: score
+      terms: [csat]
+      notes: "Values: 'good' or 'bad' only"
+    - column: ticket_id
+      terms: [csat, support_health_score]
+
+# ===========================
+# INDEX BY DBT MODEL
+# ===========================
+# Reverse lookup: given a dbt model, which terms reference it?
+
+dbt_index:
+  # Staging
+  stg_sfdc__opportunities:
+    terms: [opportunity, pipeline_value]
+  stg_sfdc__activities:
+    terms: [sales_activity]
+  stg_stripe__subscriptions:
+    terms: [mrr]
+
+  # Dimensions
+  dim_accounts:
+    terms: [account, win_rate, deal_size, industry]
+  dim_customers:
+    terms: [customer, segment_enterprise, segment_mid_market, segment_smb, plan_tier]
+  dim_users:
+    terms: [user, active_users, arpu]
+  dim_plans:
+    terms: [plan_tier]
+
+  # Facts
+  fct_revenue:
+    terms: [gross_revenue, arpu]
+  fct_mrr:
+    terms: [mrr]
+  fct_arr:
+    terms: [arr]
+  fct_net_revenue:
+    terms: [net_revenue]
+  fct_revenue_recognition:
+    terms: [recognized_revenue, deferred_revenue]
+  fct_churn:
+    terms: [logo_churn]
+  fct_revenue_churn:
+    terms: [revenue_churn_rate, ndr]
+  fct_customer_health:
+    terms: [health_score, risk_category]
+  fct_usage:
+    terms: [page_views]
+  fct_feature_usage:
+    terms: [feature_adoption_rate]
+  fct_adoption:
+    terms: [time_to_adoption, features_adopted_count]
+  fct_tickets:
+    terms: [ticket_volume]
+
+  # Reports
+  rpt_revenue_waterfall:
+    terms: [new_arr, expansion_arr, churned_arr, arr]
+  rpt_product_engagement:
+    terms: [dau, mau, stickiness, engagement_score, session_duration, page_views]
+  rpt_support_metrics:
+    terms: [csat, first_response_time, resolution_time, sla_compliance, support_health_score, ticket_volume, high_priority_tickets]
+  rpt_customer_journey:
+    terms: [clv]

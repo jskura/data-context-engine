@@ -8,10 +8,18 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      '/api/v1/nl2sql': {
+        target: 'http://localhost:8001',
+        changeOrigin: true,
+      },
+      '/api/v1/sql-assistant': {
+        target: 'http://localhost:8001',
+        changeOrigin: true,
+      },
       '/api': {
         target: 'http://localhost:8000',
         changeOrigin: true,
-      }
+      },
     }
   },
   test: {

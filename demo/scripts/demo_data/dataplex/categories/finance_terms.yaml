@@ -1,126 +1,150 @@
-# Finance Category Terms
+# Finance & Revenue Terms — SaaS Analytics
+# Maps to: Stripe source tables → dbt marts (fct_revenue, fct_mrr, fct_arr, fct_net_revenue, fct_revenue_recognition)
 terms:
-  - id: revenue
-    display_name: Revenue
-    description: Total income from sales before expenses
+  - id: gross_revenue
+    display_name: Gross Revenue
+    description: Top-line revenue from invoices and charges before any deductions
     category: finance/revenue_metrics
-    formula: SUM(orders.total_amount) + SUM(subscriptions.arr_amount / 12)
-    synonyms: [Sales, Gross Revenue, Top Line]
-    related_terms: [mrr, arr, net_revenue]
-    examples: ["$1.2M monthly", "$12.5M annual"]
-    owner: finance-team@company.com
+    formula: SUM(fct_revenue.gross_amount)
+    synonyms: [Revenue, Top Line, Total Revenue, Sales Revenue]
+    related_terms: [net_revenue, mrr, arr, recognized_revenue]
+    examples: ["$1.2M monthly gross revenue"]
+    owner: product-team@company.com
+    disambiguation_note: "When someone says 'revenue' without qualification, this is the Product team's default interpretation. Finance team defaults to net_revenue. CFO defaults to recognized_revenue."
+    dbt_table: fct_revenue
+    source_system: stripe
 
   - id: mrr
     display_name: Monthly Recurring Revenue
     abbreviation: MRR
-    description: Predictable monthly subscription revenue from active subscriptions
+    description: Monthly value of active subscriptions. The core SaaS billing metric.
     category: finance/revenue_metrics
-    formula: SUM(subscriptions.mrr) WHERE status = 'active'
-    synonyms: [Monthly Subscriptions, Recurring Revenue]
-    related_terms: [arr, revenue, churn_rate]
-    examples: ["$125,000", "$500,000"]
-    owner: finance-team@company.com
+    formula: SUM(fct_mrr.mrr_amount) WHERE has_active_subscription = true
+    synonyms: [Monthly Subscriptions, Recurring Revenue, Monthly Revenue]
+    related_terms: [arr, gross_revenue, ndr]
+    examples: ["$125K MRR", "$500K MRR"]
+    owner: sales-team@company.com
+    disambiguation_note: "Sales team's primary revenue metric. Derived from Stripe subscription plan prices."
+    dbt_table: fct_mrr
+    source_system: stripe
 
   - id: arr
     display_name: Annual Recurring Revenue
     abbreviation: ARR
-    description: Annualized subscription revenue (MRR * 12)
+    description: Annualized subscription revenue (MRR x 12). Board-level metric.
     category: finance/revenue_metrics
-    formula: SUM(subscriptions.mrr) * 12 WHERE status = 'active'
-    synonyms: [Annualized Revenue]
-    related_terms: [mrr, revenue]
-    examples: ["$1.5M", "$6M"]
+    formula: SUM(fct_arr.arr_value)
+    synonyms: [Annualized Revenue, Annual Revenue, Recurring ARR]
+    related_terms: [mrr, new_arr, expansion_arr, churned_arr]
+    examples: ["$1.5M ARR", "$6M ARR"]
     owner: finance-team@company.com
+    disambiguation_note: "Investor/board-level metric. Always use fct_arr, NOT mrr * 12 (fct_arr includes movement tracking)."
+    dbt_table: fct_arr
+    source_system: stripe
 
   - id: net_revenue
     display_name: Net Revenue
-    description: Revenue after refunds, discounts, and returns
+    description: Revenue after refunds and adjustments. Finance team's accounting metric.
     category: finance/revenue_metrics
-    formula: SUM(orders.total_amount) - SUM(refunds.amount) - SUM(discounts.amount)
-    synonyms: [Net Sales, Adjusted Revenue]
-    related_terms: [revenue, gross_margin]
+    formula: SUM(fct_net_revenue.net_amount) = gross_amount - refund_amount
+    synonyms: [Net Sales, Adjusted Revenue, After-Refund Revenue]
+    related_terms: [gross_revenue, recognized_revenue]
     owner: finance-team@company.com
+    disambiguation_note: "Finance team's default 'revenue'. Differs from gross by refund_amount."
+    dbt_table: fct_net_revenue
+    source_system: stripe
+
+  - id: recognized_revenue
+    display_name: Recognized Revenue
+    description: GAAP/IFRS-compliant revenue recognition. Annual contracts deferred and recognized monthly.
+    category: finance/revenue_metrics
+    formula: SUM(fct_revenue_recognition.recognized_amount)
+    synonyms: [GAAP Revenue, Recognized, Booked Revenue]
+    related_terms: [deferred_revenue, net_revenue, billing_amount]
+    owner: cfo@company.com
+    disambiguation_note: "CFO/Accounting default. For annual contracts, recognized_amount != billing_amount due to deferral."
+    dbt_table: fct_revenue_recognition
+    source_system: stripe
+
+  - id: deferred_revenue
+    display_name: Deferred Revenue
+    description: Revenue billed but not yet recognized (annual contract prepayments)
+    category: finance/revenue_metrics
+    formula: SUM(fct_revenue_recognition.deferred_amount)
+    synonyms: [Unearned Revenue, Deferred Income]
+    related_terms: [recognized_revenue, billing_amount]
+    owner: cfo@company.com
+    dbt_table: fct_revenue_recognition
+    source_system: stripe
+
+  - id: new_arr
+    display_name: New ARR
+    description: ARR from first-time customers in a period
+    category: finance/arr_movements
+    formula: rpt_revenue_waterfall.new_arr
+    synonyms: [New Business ARR, New Logo ARR]
+    related_terms: [expansion_arr, churned_arr, net_new_arr]
+    owner: sales-team@company.com
+    dbt_table: rpt_revenue_waterfall
+    source_system: stripe
+
+  - id: expansion_arr
+    display_name: Expansion ARR
+    description: Additional ARR from existing customers upgrading or adding seats
+    category: finance/arr_movements
+    formula: rpt_revenue_waterfall.expansion_arr
+    synonyms: [Upsell ARR, Expansion Revenue, Growth ARR]
+    related_terms: [new_arr, ndr, contraction_arr]
+    owner: customer-success@company.com
+    dbt_table: rpt_revenue_waterfall
+    source_system: stripe
+
+  - id: churned_arr
+    display_name: Churned ARR
+    description: ARR lost from customer cancellations
+    category: finance/arr_movements
+    formula: rpt_revenue_waterfall.churn_arr
+    synonyms: [Lost ARR, Canceled ARR]
+    related_terms: [logo_churn, revenue_churn_rate, ndr]
+    owner: customer-success@company.com
+    dbt_table: rpt_revenue_waterfall
+    source_system: stripe
+
+  - id: ndr
+    display_name: Net Dollar Retention
+    abbreviation: NDR
+    description: Revenue retained from existing customers including expansion. NDR > 100% means expansion exceeds churn.
+    category: finance/unit_economics
+    formula: fct_revenue_churn.net_dollar_retention = (beginning_arr - churn - contraction + expansion) / beginning_arr
+    synonyms: [Net Revenue Retention, NRR, Dollar Retention]
+    related_terms: [expansion_arr, churned_arr, logo_churn]
+    examples: ["115% excellent (expansion > churn)", "95% net contraction"]
+    healthy_range: "> 100%"
+    owner: finance-team@company.com
+    dbt_table: fct_revenue_churn
+    source_system: stripe
+
+  - id: arpu
+    display_name: Average Revenue Per User
+    abbreviation: ARPU
+    description: Average revenue per active user or customer
+    category: finance/unit_economics
+    formula: SUM(revenue) / COUNT(DISTINCT active_users_or_customers)
+    synonyms: [Revenue Per User, Per-User Revenue]
+    related_terms: [mrr, arr, active_users]
+    owner: finance-team@company.com
+    disambiguation_note: "'User' could mean Segment users (dim_users) or Stripe customers (dim_customers) — different denominators!"
+    dbt_table: fct_revenue + dim_users OR dim_customers
+    source_system: stripe + segment
 
   - id: clv
     display_name: Customer Lifetime Value
     abbreviation: CLV
     description: Total expected revenue from a customer over their relationship
-    category: finance/customer_value
-    formula: historical_spend + (current_mrr * expected_lifetime_months)
+    category: finance/unit_economics
+    formula: rpt_customer_journey.ltv_projected = ltv_actual + (current_mrr * 12) for active customers
     synonyms: [LTV, Lifetime Value, Customer Value]
-    related_terms: [cac, churn_rate, retention_rate]
-    examples: ["$15,000 SMB", "$150,000 Enterprise"]
+    related_terms: [ndr, logo_churn, revenue_churn_rate]
     owner: finance-team@company.com
-
-  - id: aov
-    display_name: Average Order Value
-    abbreviation: AOV
-    description: Average dollar amount per order
-    category: finance/customer_value
-    formula: SUM(orders.total_amount) / COUNT(DISTINCT orders.order_id)
-    synonyms: [Average Transaction Value, Basket Size]
-    related_terms: [revenue, conversion_rate]
-    examples: ["$85 consumer", "$2,500 B2B"]
-    owner: finance-team@company.com
-
-  - id: cac
-    display_name: Customer Acquisition Cost
-    abbreviation: CAC
-    description: Total cost to acquire a new customer
-    category: finance/customer_value
-    formula: (SUM(marketing_spend) + SUM(sales_cost)) / COUNT(new_customers)
-    synonyms: [Acquisition Cost, Cost per Acquisition]
-    related_terms: [clv, ltv_cac_ratio, payback_period]
-    examples: ["$500 organic", "$2,000 enterprise"]
-    owner: marketing-team@company.com
-
-  - id: arpu
-    display_name: Average Revenue Per User
-    abbreviation: ARPU
-    description: Average revenue generated per active user
-    category: finance/customer_value
-    formula: SUM(revenue) / COUNT(DISTINCT active_users)
-    synonyms: [Revenue Per User]
-    related_terms: [mrr, active_users]
-    examples: ["$29 starter", "$499 enterprise"]
-    owner: finance-team@company.com
-
-  - id: gross_margin
-    display_name: Gross Margin
-    description: Revenue minus cost of goods sold as percentage
-    category: finance/profitability
-    formula: ((revenue - cogs) / revenue) * 100
-    synonyms: [Gross Profit Margin]
-    related_terms: [revenue, net_profit_margin]
-    examples: ["75% SaaS", "65% e-commerce"]
-    owner: finance-team@company.com
-
-  - id: net_profit_margin
-    display_name: Net Profit Margin
-    description: Net income as percentage of revenue
-    category: finance/profitability
-    formula: (net_income / revenue) * 100
-    synonyms: [Profit Margin, Bottom Line Margin]
-    related_terms: [gross_margin, revenue]
-    examples: ["15% mature", "-5% growth stage"]
-    owner: finance-team@company.com
-
-  - id: payback_period
-    display_name: Payback Period
-    description: Months to recover customer acquisition cost
-    category: finance/profitability
-    formula: cac / (arpu * gross_margin)
-    synonyms: [CAC Payback]
-    related_terms: [cac, clv, arpu]
-    examples: ["8 months SMB", "18 months enterprise"]
-    owner: finance-team@company.com
-
-  - id: ltv_cac_ratio
-    display_name: LTV to CAC Ratio
-    description: Customer lifetime value divided by acquisition cost
-    category: finance/profitability
-    formula: clv / cac
-    synonyms: [CLV to CAC, Unit Economics Ratio]
-    related_terms: [clv, cac]
-    examples: ["4:1 healthy", "1.5:1 warning"]
-    owner: finance-team@company.com
+    dbt_table: rpt_customer_journey
+    source_system: stripe

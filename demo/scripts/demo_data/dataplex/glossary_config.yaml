@@ -1,69 +1,84 @@
 # Dataplex Business Glossary Configuration
+# SaaS Analytics Platform — 4-system data mesh
 glossary:
-  id: e-commerce-analytics-glossary
-  display_name: E-Commerce Analytics Glossary
-  description: Business terminology for e-commerce and SaaS analytics
+  id: saas-analytics-glossary
+  display_name: SaaS Analytics Glossary
+  description: Business terminology for cross-system SaaS analytics (Salesforce, Stripe, Segment, Zendesk)
   location: us-central1
-  project: ${GCP_PROJECT:-context-engine-demo}
+  project: ${GCP_PROJECT:-jsk-dataplex-demo-380508}
   labels:
-    domain: analytics
+    domain: saas-analytics
     purpose: demo
+    schema: modern_saas_analytics
 
 categories:
   - id: finance
-    display_name: Finance
-    description: Financial metrics and KPIs
+    display_name: Finance & Revenue
+    description: Revenue metrics, billing, and financial KPIs
     subcategories:
       - id: revenue_metrics
         display_name: Revenue Metrics
-        description: Revenue and income metrics
-      - id: customer_value
-        display_name: Customer Value
-        description: Customer value metrics
-      - id: profitability
-        display_name: Profitability
-        description: Profit and margin metrics
+        description: The 5 revenue interpretations in the SaaS model
+      - id: unit_economics
+        display_name: Unit Economics
+        description: Per-customer and per-unit financial metrics
+      - id: arr_movements
+        display_name: ARR Movements
+        description: ARR waterfall components (new, expansion, contraction, churn)
 
   - id: customer
-    display_name: Customer
-    description: Customer-related metrics and segments
+    display_name: Customer & Identity
+    description: Customer entities, segments, and cross-system identity
     subcategories:
+      - id: customer_identity
+        display_name: Customer Identity
+        description: The 3 customer entity types across systems
       - id: customer_segments
         display_name: Customer Segments
-        description: Customer classification
+        description: MRR-based customer classification
       - id: customer_health
         display_name: Customer Health
-        description: Retention and satisfaction metrics
-      - id: customer_behavior
-        display_name: Customer Behavior
-        description: Activity and behavior patterns
+        description: Health scoring and churn risk
 
   - id: product
-    display_name: Product
-    description: Product performance metrics
+    display_name: Product & Engagement
+    description: Product usage, feature adoption, and engagement metrics
     subcategories:
-      - id: product_performance
-        display_name: Product Performance
-        description: Conversion and sales metrics
-      - id: product_metrics
-        display_name: Product Metrics
-        description: Inventory and operational metrics
+      - id: engagement_metrics
+        display_name: Engagement Metrics
+        description: User activity and stickiness
+      - id: feature_adoption
+        display_name: Feature Adoption
+        description: Feature-level usage and adoption rates
 
-  - id: operations
-    display_name: Operations
-    description: Operational metrics
+  - id: support
+    display_name: Support & Satisfaction
+    description: Support operations, SLA compliance, and CSAT
     subcategories:
-      - id: fulfillment
-        display_name: Fulfillment
-        description: Order and shipping metrics
-      - id: quality
-        display_name: Quality
-        description: Quality and satisfaction metrics
+      - id: support_operations
+        display_name: Support Operations
+        description: Ticket volume, response times, SLAs
+      - id: satisfaction
+        display_name: Customer Satisfaction
+        description: CSAT scores and feedback
+
+  - id: sales
+    display_name: Sales & Pipeline
+    description: CRM pipeline, opportunity stages, and win rates
+    subcategories:
+      - id: pipeline
+        display_name: Sales Pipeline
+        description: Opportunity management and conversion
+      - id: account_management
+        display_name: Account Management
+        description: Account-level metrics and activities
 
 term_files:
   - categories/finance_terms.yaml
   - categories/customer_terms.yaml
   - categories/product_terms.yaml
+  - categories/support_terms.yaml
+  - categories/sales_terms.yaml
 
 relationship_file: term_relationships.yaml
 column_mapping_file: column_mappings.yaml

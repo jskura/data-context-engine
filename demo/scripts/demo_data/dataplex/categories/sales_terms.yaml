@@ -1,0 +1,85 @@
+# Sales & Pipeline Terms — SaaS Analytics
+# Maps to: Salesforce source tables → dbt marts (dim_accounts, dim_plans)
+terms:
+  - id: opportunity
+    display_name: Sales Opportunity
+    description: A potential deal in the Salesforce CRM pipeline
+    category: sales/pipeline
+    synonyms: [Deal, Opp, Sales Deal, Pipeline Deal]
+    related_terms: [win_rate, deal_size, pipeline_value, account]
+    owner: sales-team@company.com
+    dbt_table: dim_accounts (aggregated)
+    source_system: salesforce
+    source_table: salesforce.opportunities
+
+  - id: win_rate
+    display_name: Win Rate
+    description: Percentage of opportunities that result in Closed Won
+    category: sales/pipeline
+    formula: dim_accounts.won_opportunities / dim_accounts.total_opportunities
+    synonyms: [Close Rate, Conversion Rate (Sales), Win Percentage]
+    related_terms: [opportunity, deal_size, pipeline_value]
+    examples: ["25% typical B2B", "40% strong pipeline"]
+    owner: sales-team@company.com
+    disambiguation_note: "Sales 'conversion rate' = win rate. Product 'conversion rate' = trial-to-paid. Marketing 'conversion rate' = lead-to-customer."
+    dbt_table: dim_accounts
+    source_system: salesforce
+
+  - id: deal_size
+    display_name: Average Deal Size
+    description: Average dollar value of won opportunities
+    category: sales/pipeline
+    formula: dim_accounts.total_won_amount / dim_accounts.won_opportunities
+    synonyms: [Average Deal Value, ACV, Contract Value]
+    related_terms: [win_rate, opportunity, arr]
+    owner: sales-team@company.com
+    disambiguation_note: "SFDC deal size vs. Stripe subscription ARR are different numbers. Deal size = initial sale. ARR = ongoing subscription value."
+    dbt_table: dim_accounts
+    source_system: salesforce
+
+  - id: pipeline_value
+    display_name: Pipeline Value
+    description: Total dollar value of open opportunities in the sales pipeline
+    category: sales/pipeline
+    formula: SUM(opportunities.amount) WHERE stage NOT IN ('Closed Won', 'Closed Lost')
+    synonyms: [Pipeline, Open Pipeline, Active Pipeline]
+    related_terms: [opportunity, win_rate, deal_size]
+    owner: sales-team@company.com
+    dbt_table: stg_sfdc__opportunities (aggregated)
+    source_system: salesforce
+
+  - id: sales_activity
+    display_name: Sales Activity
+    description: Sales team interactions logged in Salesforce (calls, emails, meetings, demos)
+    category: sales/account_management
+    synonyms: [Activity, Touchpoints, Sales Touchpoints]
+    related_terms: [opportunity, account]
+    owner: sales-team@company.com
+    dbt_table: stg_sfdc__activities
+    source_system: salesforce
+    source_table: salesforce.activities
+    data_note: "Activity types: call, email, meeting, demo, task"
+
+  - id: industry
+    display_name: Industry
+    description: Industry classification of the organization from Salesforce CRM
+    category: sales/account_management
+    synonyms: [Vertical, Sector, Industry Vertical]
+    related_terms: [account, deal_size]
+    owner: sales-team@company.com
+    dbt_table: dim_accounts
+    source_system: salesforce
+    source_table: salesforce.accounts
+    cross_system_note: "Industry is ONLY in Salesforce. To analyze revenue by industry, must cross-join SFDC accounts → Stripe customers."
+
+  - id: plan_tier
+    display_name: Plan Tier
+    description: Subscription plan level derived from Stripe plan_id
+    category: sales/account_management
+    values: ["Free", "Basic", "Pro", "Enterprise"]
+    synonyms: [Plan, Subscription Tier, Product Tier]
+    related_terms: [mrr, arr, customer]
+    owner: sales-team@company.com
+    dbt_table: dim_plans + dim_customers
+    source_system: stripe
+    data_note: "plan_id contains 'monthly' or 'annual'. Tier derived from plan_id prefix (starter→Basic, professional→Pro, enterprise→Enterprise)."

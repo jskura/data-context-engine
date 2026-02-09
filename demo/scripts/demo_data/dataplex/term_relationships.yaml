@@ -1,62 +1,320 @@
-# Term Relationships
-# Defines synonyms, related terms, and calculated relationships
+# Term Relationships — SaaS Analytics Platform
+# Defines synonyms, related terms, calculations, hierarchies, and cross-system links
+# All term IDs reference: finance_terms, customer_terms, product_terms, support_terms, sales_terms
 
 synonyms:
-  # Terms that mean the same thing
+  # Terms used interchangeably
   - terms: [clv, ltv]
-    notes: CLV and LTV used interchangeably
+    notes: CLV and LTV used interchangeably across teams
+
+  - terms: [ndr, nrr]
+    notes: Net Dollar Retention and Net Revenue Retention are the same metric
+
+  - terms: [logo_churn, customer_churn]
+    notes: Logo churn = customer count churn (not revenue)
+
+  - terms: [deal_size, acv]
+    notes: Average Deal Size often called ACV in sales context
+
+  - terms: [first_response_time, frt]
+    notes: First Response Time abbreviated FRT
 
 related_terms:
-  # Revenue ecosystem
-  - source: revenue
-    targets: [mrr, arr, net_revenue, gross_margin]
+  # === Revenue ecosystem ===
+  - source: gross_revenue
+    targets: [net_revenue, mrr, arr, recognized_revenue]
+    notes: 5 revenue interpretations — each team defaults to a different one
 
   - source: mrr
-    targets: [arr, churn_rate, nrr]
+    targets: [arr, gross_revenue, ndr, segment_enterprise, segment_mid_market, segment_smb]
+    notes: MRR drives customer segmentation thresholds
+
+  - source: arr
+    targets: [mrr, new_arr, expansion_arr, churned_arr, ndr]
+    notes: ARR = board-level metric, decomposed into waterfall movements
+
+  - source: net_revenue
+    targets: [gross_revenue, recognized_revenue]
+    notes: Net = gross minus refunds
+
+  - source: recognized_revenue
+    targets: [deferred_revenue, net_revenue]
+    notes: GAAP/IFRS recognition, differs from billing for annual contracts
+
+  - source: deferred_revenue
+    targets: [recognized_revenue]
+    notes: Revenue billed but not yet recognized
+
+  # === ARR waterfall ===
+  - source: new_arr
+    targets: [expansion_arr, churned_arr, ndr]
+    notes: New business component of ARR waterfall
+
+  - source: expansion_arr
+    targets: [new_arr, churned_arr, ndr]
+    notes: Upsell/upgrade component
+
+  - source: churned_arr
+    targets: [logo_churn, revenue_churn_rate, ndr]
+    notes: Lost ARR from cancellations
+
+  # === Unit economics ===
+  - source: ndr
+    targets: [expansion_arr, churned_arr, logo_churn, revenue_churn_rate]
+    notes: NDR > 100% means expansion exceeds churn
+
+  - source: arpu
+    targets: [mrr, arr, active_users, customer, user]
+    notes: Denominator ambiguity — Stripe customers vs Segment users
 
   - source: clv
-    targets: [cac, churn_rate, retention_rate, ltv_cac_ratio]
+    targets: [ndr, logo_churn, revenue_churn_rate, arpu]
 
-  # Customer health
-  - source: churn_rate
-    targets: [retention_rate, clv, nrr]
+  # === Customer identity (cross-system) ===
+  - source: customer
+    targets: [account, user]
+    notes: "CRITICAL: customer (Stripe billing) != account (SFDC org) != user (Segment individual)"
 
-  - source: retention_rate
-    targets: [churn_rate, clv, nps]
+  - source: account
+    targets: [customer, user, opportunity, industry]
+    notes: SFDC account = organization entity, linked to Stripe via email domain
 
-  # Segments
-  - source: enterprise_customer
-    targets: [mid_market_customer, arr]
+  - source: user
+    targets: [customer, account, active_users, dau, mau]
+    notes: "Segment user.id == Stripe customer.id (critical cross-system join key)"
 
-  - source: mid_market_customer
-    targets: [enterprise_customer, smb_customer]
+  # === Customer segments ===
+  - source: segment_enterprise
+    targets: [segment_mid_market, segment_smb, mrr]
+    notes: "Enterprise = MRR >= $1,000 (from Stripe, not SFDC)"
 
-  # User activity
+  - source: segment_mid_market
+    targets: [segment_enterprise, segment_smb, mrr]
+
+  - source: segment_smb
+    targets: [segment_enterprise, segment_mid_market, mrr]
+
+  # === Customer health ===
+  - source: health_score
+    targets: [risk_category, logo_churn, revenue_churn_rate, engagement_score]
+    notes: Composite of billing + usage + support signals
+
+  - source: risk_category
+    targets: [health_score, logo_churn]
+
+  - source: logo_churn
+    targets: [revenue_churn_rate, health_score, ndr, churned_arr]
+    notes: "Logo = customer count. Revenue = dollar amount. Different metrics!"
+
+  - source: revenue_churn_rate
+    targets: [logo_churn, ndr, churned_arr]
+
+  # === Product engagement ===
   - source: active_users
-    targets: [dau, mau, arpu]
+    targets: [dau, mau, stickiness, user]
+    notes: Time period matters — active_30d vs active_90d
 
   - source: dau
-    targets: [mau, usage_frequency]
+    targets: [mau, stickiness, engagement_score]
+
+  - source: mau
+    targets: [dau, stickiness, engagement_score]
+
+  - source: stickiness
+    targets: [dau, mau, engagement_score]
+    notes: "DAU/MAU ratio — 25%+ is excellent"
+
+  - source: engagement_score
+    targets: [stickiness, session_duration, health_score, features_adopted_count]
+    notes: Multiple engagement metrics exist — clarify which one
+
+  - source: session_duration
+    targets: [engagement_score, page_views, stickiness]
+
+  - source: page_views
+    targets: [session_duration, engagement_score, active_users]
+
+  # === Feature adoption ===
+  - source: feature_adoption_rate
+    targets: [time_to_adoption, features_adopted_count, active_users]
+
+  - source: time_to_adoption
+    targets: [feature_adoption_rate, features_adopted_count]
+    notes: Days from signup to first feature use
+
+  - source: features_adopted_count
+    targets: [feature_adoption_rate, health_score, engagement_score]
+    notes: "0-5 scale: 0-1 low, 2-3 moderate, 4-5 power user"
+
+  # === Support ===
+  - source: csat
+    targets: [support_health_score, resolution_time, first_response_time]
+    notes: "Binary good/bad scale, reported as percentage"
+
+  - source: first_response_time
+    targets: [resolution_time, sla_compliance, csat]
+
+  - source: resolution_time
+    targets: [first_response_time, sla_compliance, csat]
+
+  - source: sla_compliance
+    targets: [first_response_time, resolution_time, support_health_score]
+    notes: Targets vary by priority level
+
+  - source: support_health_score
+    targets: [csat, sla_compliance, resolution_time, health_score]
+    notes: Composite support quality metric
+
+  - source: ticket_volume
+    targets: [high_priority_tickets, resolution_time, csat]
+
+  - source: high_priority_tickets
+    targets: [ticket_volume, sla_compliance]
+
+  # === Sales ===
+  - source: opportunity
+    targets: [win_rate, deal_size, pipeline_value, account]
+
+  - source: win_rate
+    targets: [opportunity, deal_size, pipeline_value]
+    notes: "Sales conversion rate != product conversion rate != marketing conversion rate"
+
+  - source: deal_size
+    targets: [win_rate, opportunity, arr]
+    notes: "SFDC deal size != Stripe subscription ARR — different numbers"
+
+  - source: pipeline_value
+    targets: [opportunity, win_rate, deal_size]
+
+  - source: sales_activity
+    targets: [opportunity, account]
+    notes: Activity types — call, email, meeting, demo, task
+
+  - source: industry
+    targets: [account, deal_size]
+    notes: "Industry ONLY in Salesforce — must cross-join SFDC → Stripe for revenue by industry"
+
+  - source: plan_tier
+    targets: [mrr, arr, customer]
+    notes: "Derived from Stripe plan_id prefix: starter→Basic, professional→Pro, enterprise→Enterprise"
 
 calculations:
-  - result: retention_rate
-    formula: 100 - churn_rate
-    inputs: [churn_rate]
-
   - result: arr
     formula: mrr * 12
     inputs: [mrr]
+    notes: "Use fct_arr for official ARR (includes movement tracking), NOT mrr * 12"
 
-  - result: ltv_cac_ratio
-    formula: clv / cac
-    inputs: [clv, cac]
+  - result: stickiness
+    formula: dau / mau
+    inputs: [dau, mau]
+
+  - result: win_rate
+    formula: won_opportunities / total_opportunities
+    inputs: [opportunity]
+
+  - result: deal_size
+    formula: total_won_amount / won_opportunities
+    inputs: [opportunity]
+
+  - result: ndr
+    formula: (beginning_arr - churn - contraction + expansion) / beginning_arr
+    inputs: [arr, churned_arr, expansion_arr]
+
+  - result: csat
+    formula: satisfied_count / csat_responses
+    inputs: [ticket_volume]
+
+  - result: arpu
+    formula: revenue / active_users_or_customers
+    inputs: [mrr, active_users, customer]
+    notes: "Denominator ambiguity — Segment users vs Stripe customers give different numbers"
+
+  - result: health_score
+    formula: weighted(usage_trend, activity_recency, engagement_level)
+    inputs: [engagement_score, active_users]
+    notes: Combines Stripe billing + Segment usage into single 0-100 score
+
+  - result: feature_adoption_rate
+    formula: users_using_feature / total_active_users
+    inputs: [active_users]
+
+  - result: net_revenue
+    formula: gross_revenue - refunds
+    inputs: [gross_revenue]
+
+  - result: support_health_score
+    formula: weighted(sla_compliance, csat, resolution_time)
+    inputs: [sla_compliance, csat, resolution_time]
 
 hierarchies:
   - parent: revenue
-    children: [mrr, arr, net_revenue]
+    children: [gross_revenue, mrr, arr, net_revenue, recognized_revenue]
+    notes: 5 revenue interpretations — each team defaults to a different one
+
+  - parent: arr_waterfall
+    children: [new_arr, expansion_arr, churned_arr]
+    notes: ARR movement decomposition (rpt_revenue_waterfall)
+
+  - parent: customer_segments
+    children: [segment_enterprise, segment_mid_market, segment_smb]
+    notes: MRR-based segmentation from Stripe
+
+  - parent: customer_entities
+    children: [customer, account, user]
+    notes: "3 different 'customer' concepts: Stripe billing, SFDC org, Segment individual"
 
   - parent: active_users
     children: [dau, mau]
+    notes: Time-window variants of the same metric
 
-  - parent: customer_segments
-    children: [enterprise_customer, mid_market_customer, smb_customer, consumer]
+  - parent: churn
+    children: [logo_churn, revenue_churn_rate, churned_arr]
+    notes: "3 churn definitions: customer count, revenue %, ARR amount"
+
+  - parent: support_metrics
+    children: [csat, first_response_time, resolution_time, sla_compliance, support_health_score]
+
+  - parent: engagement
+    children: [stickiness, engagement_score, session_duration, page_views]
+
+  - parent: adoption
+    children: [feature_adoption_rate, time_to_adoption, features_adopted_count]
+
+  - parent: sales_pipeline
+    children: [opportunity, win_rate, deal_size, pipeline_value]
+
+# Cross-system disambiguation — the most valuable relationships for NL2SQL
+cross_system_links:
+  - name: customer_identity_resolution
+    description: "The same entity exists in 3 systems with different IDs"
+    links:
+      - from: customer    # Stripe
+        to: account       # Salesforce
+        join: email domain match
+      - from: user        # Segment
+        to: customer      # Stripe
+        join: "segment.users.id == stripe.customers.id"
+    notes: "This is THE critical cross-system join. Without it, cannot answer 'revenue by industry' or 'usage by deal size'"
+
+  - name: revenue_by_industry
+    description: Revenue is in Stripe, industry is in Salesforce
+    path: stripe.customers → dim_customers → dim_accounts.industry
+    join: email domain or SAME_AS relationship
+
+  - name: support_by_plan
+    description: Support metrics are in Zendesk, plan info is in Stripe
+    path: zendesk.tickets → zendesk.users.email → stripe.customers → subscriptions.plan_id
+    join: email match across systems
+
+  - name: conversion_disambiguation
+    description: "'Conversion rate' means different things to different teams"
+    variants:
+      - team: sales
+        term: win_rate
+        formula: won_opportunities / total_opportunities
+      - team: product
+        term: feature_adoption_rate
+        formula: feature_users / active_users
+      - team: support
+        term: csat
+        formula: good_ratings / total_ratings

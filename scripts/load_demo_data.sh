@@ -35,6 +35,12 @@ if [ "${SKIP_BQ:-}" != "1" ] && command -v gcloud &>/dev/null; then
     python3 scripts/setup_bigquery_tables.py || echo "  (skipped — setup_bigquery_tables.py failed)"
 
     echo ""
+    echo "=== Step 1a-2: Generate and load SaaS source data ==="
+    python3 demo/scripts/demo_data/create_saas_sources.py \
+        --project-id "$GCP_PROJECT_ID" \
+        --seed 42 || echo "  (skipped — run with --dry-run for local testing)"
+
+    echo ""
     echo "=== Step 1b: Run BigQueryExtractor ==="
     python3 -m knowledge_extraction.cli run --plugin BigQueryExtractor || echo "  (skipped — BigQueryExtractor failed)"
     echo ""

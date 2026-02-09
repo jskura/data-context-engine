@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Search, Network, GitBranch, BookOpen,
   Route, Shield, Layers, HeartPulse, Brain,
+  MessageSquare, Code, Database,
   Sun, Moon,
 } from 'lucide-react';
 import { NAV_ITEMS } from '../../lib/constants.ts';
@@ -11,6 +12,7 @@ import RoleSelector from './RoleSelector.tsx';
 const ICON_MAP: Record<string, React.ComponentType<{ size?: number }>> = {
   LayoutDashboard, Search, Network, GitBranch, BookOpen,
   Route, Shield, Layers, HeartPulse, Brain,
+  MessageSquare, Code, Database,
 };
 
 export default function WorkspaceRail() {
@@ -71,7 +73,9 @@ export default function WorkspaceRail() {
             )}
             {group.items.map(item => {
               const Icon = ICON_MAP[item.icon];
-              const active = location.pathname === item.path;
+              const active = item.path === '/'
+                ? location.pathname === '/'
+                : location.pathname.startsWith(item.path);
               return (
                 <button
                   key={item.path}

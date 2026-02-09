@@ -1,0 +1,129 @@
+# SaaS Source Data Generator Configuration
+# Generates data for 15 BigQuery tables across 4 source systems
+
+gcp:
+  project_id: "${GCP_PROJECT_ID:-jsk-dataplex-demo-380508}"
+  location: "us-central1"
+
+# Identity pool sizes
+identity:
+  num_companies: 500
+  num_people: 2000
+  num_agents: 200
+
+# Row counts per table
+row_counts:
+  # Salesforce
+  sfdc_accounts: 500        # = num_companies
+  sfdc_contacts: 2000       # = num_people
+  sfdc_opportunities: 3000
+  sfdc_activities: 10000
+  # Stripe
+  stripe_customers: 10000   # 500 company + 9500 individual
+  stripe_individual_customers: 9500
+  stripe_subscriptions: 12000
+  stripe_invoices: 30000
+  stripe_charges: 25000
+  # Segment
+  segment_users: 10000      # = stripe_customers (id match)
+  segment_identifies: 15000
+  segment_tracks: 30000
+  segment_pages: 20000
+  # Zendesk
+  zendesk_users: 2200       # 2000 end-users + 200 agents
+  zendesk_tickets: 8000
+  zendesk_satisfaction: 3000
+
+# Date ranges
+date_ranges:
+  account_creation:
+    start: "2020-01-01"
+    end: "2025-06-30"
+  events:
+    start: "2022-01-01"
+    end: "2025-12-31"
+
+# Stripe plan definitions (plan_id MUST contain 'monthly' or 'annual')
+stripe_plans:
+  - plan_id: "starter_monthly"
+    plan_name: "Starter"
+    base_price_cents: 2900
+  - plan_id: "starter_annual"
+    plan_name: "Starter Annual"
+    base_price_cents: 29000
+  - plan_id: "professional_monthly"
+    plan_name: "Professional"
+    base_price_cents: 9900
+  - plan_id: "professional_annual"
+    plan_name: "Professional Annual"
+    base_price_cents: 99000
+  - plan_id: "enterprise_monthly"
+    plan_name: "Enterprise"
+    base_price_cents: 49900
+  - plan_id: "enterprise_annual"
+    plan_name: "Enterprise Annual"
+    base_price_cents: 499000
+
+# Segment event names (MUST match dbt staging CASE patterns)
+segment_events:
+  - "task_created"          # IN clause
+  - "project_created"       # IN clause
+  - "comment_added"         # IN clause
+  - "api_call_made"         # LIKE '%api%'
+  - "report_generated"      # LIKE '%report%'
+  - "report_viewed"         # LIKE '%report%'
+  - "time_tracking_started" # LIKE '%time%track%'
+  - "time_tracking_stopped" # LIKE '%time%track%'
+  - "feature_used"
+  - "invite_sent"
+  - "file_uploaded"
+
+# Segment page paths (MUST match dbt staging CASE patterns)
+segment_paths:
+  - "/dashboard"
+  - "/dashboard/overview"
+  - "/dashboard/analytics"
+  - "/projects"
+  - "/projects/list"
+  - "/tasks"
+  - "/tasks/list"
+  - "/tasks/board"
+  - "/reports"
+  - "/reports/weekly"
+  - "/reports/monthly"
+  - "/settings"
+  - "/settings/profile"
+  - "/settings/billing"
+
+# Salesforce opportunity stages
+sfdc_stages:
+  - "Prospecting"
+  - "Qualification"
+  - "Proposal"
+  - "Negotiation"
+  - "Closed Won"
+  - "Closed Lost"
+
+# Salesforce activity types
+sfdc_activity_types:
+  - "call"
+  - "email"
+  - "meeting"
+  - "demo"
+  - "task"
+
+# Zendesk ticket configuration
+zendesk:
+  statuses: ["new", "open", "pending", "solved", "closed"]
+  priorities: ["low", "normal", "high", "urgent"]
+  types: ["question", "incident", "problem", "task"]
+  satisfaction_scores: ["good", "bad"]
+
+# Dry-run output
+dry_run:
+  output_dir: "output/saas_sources"
+
+# BigQuery load settings
+bigquery:
+  write_disposition: "WRITE_TRUNCATE"
+  batch_size: 10000

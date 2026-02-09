@@ -1,121 +1,120 @@
-# Product and Operations Terms
+# Product & Engagement Terms — SaaS Analytics
+# Maps to: Segment source tables → dbt marts (fct_usage, fct_feature_usage, fct_adoption, rpt_product_engagement)
 terms:
-  - id: conversion_rate
-    display_name: Conversion Rate
-    description: Percentage of visitors who complete a purchase
-    category: product/product_performance
-    formula: (completed_purchases / total_visitors) * 100
-    synonyms: [CR, Purchase Rate]
-    related_terms: [cart_abandonment_rate, aov]
-    examples: ["3.2% e-commerce", "15% trial-to-paid"]
-    owner: marketing-team@company.com
-
-  - id: cart_abandonment_rate
-    display_name: Cart Abandonment Rate
-    description: Percentage of carts abandoned before checkout
-    category: product/product_performance
-    formula: ((carts_created - orders_completed) / carts_created) * 100
-    synonyms: [Checkout Abandonment]
-    related_terms: [conversion_rate]
-    examples: ["68% industry avg", "45% optimized"]
+  - id: active_users
+    display_name: Active Users
+    description: Users who triggered at least one event in a time period
+    category: product/engagement_metrics
+    formula: COUNT(DISTINCT user_id) with activity in period
+    synonyms: [Engaged Users, Active Accounts]
+    related_terms: [dau, mau, stickiness, user]
     owner: product-team@company.com
+    disambiguation_note: "Time period matters — active_30d vs active_90d produce very different counts."
+    dbt_table: dim_users
+    source_system: segment
 
-  - id: product_return_rate
-    display_name: Product Return Rate
-    description: Percentage of products returned by customers
-    category: product/product_performance
-    formula: (returned_units / sold_units) * 100
-    synonyms: [Return Rate, RMA Rate]
-    related_terms: [revenue, csat]
-    examples: ["8% electronics", "25% apparel"]
-    owner: operations-team@company.com
-
-  - id: feature_adoption
-    display_name: Feature Adoption
-    description: Percentage of users actively using a feature
-    category: product/product_performance
-    formula: (users_using_feature / total_active_users) * 100
-    synonyms: [Feature Usage, Adoption Rate]
-    related_terms: [active_users, time_to_value]
-    examples: ["45% optional", "95% core feature"]
+  - id: dau
+    display_name: Daily Active Users
+    abbreviation: DAU
+    description: Unique users with at least one event on a given day
+    category: product/engagement_metrics
+    formula: rpt_product_engagement.avg_daily_active_users
+    synonyms: [Daily Users, Daily Actives]
+    related_terms: [mau, stickiness, active_users]
     owner: product-team@company.com
+    dbt_table: rpt_product_engagement
+    source_system: segment
 
-  - id: time_to_value
-    display_name: Time to Value
-    abbreviation: TTV
-    description: Time for new user to realize product value
-    category: product/product_performance
-    formula: AVG(DATEDIFF(first_value_event, signup_date))
-    synonyms: [Activation Time, Aha Moment Time]
-    related_terms: [feature_adoption, retention_rate]
-    examples: ["2 days simple", "14 days complex B2B"]
+  - id: mau
+    display_name: Monthly Active Users
+    abbreviation: MAU
+    description: Unique users with at least one event in a calendar month
+    category: product/engagement_metrics
+    formula: rpt_product_engagement.monthly_active_users
+    synonyms: [Monthly Users, Monthly Actives]
+    related_terms: [dau, stickiness, active_users]
     owner: product-team@company.com
+    dbt_table: rpt_product_engagement
+    source_system: segment
 
-  - id: units_sold
-    display_name: Units Sold
-    description: Total product units sold in a period
-    category: product/product_metrics
-    formula: SUM(order_items.quantity)
-    synonyms: [Quantity Sold, Sales Volume]
-    related_terms: [revenue, inventory_turnover]
-    owner: sales-team@company.com
-
-  - id: revenue_per_product
-    display_name: Revenue per Product
-    description: Total revenue by product
-    category: product/product_metrics
-    formula: SUM(quantity * unit_price) GROUP BY product_id
-    synonyms: [Product Revenue, SKU Revenue]
-    related_terms: [revenue, units_sold]
-    owner: sales-team@company.com
-
-  - id: inventory_turnover
-    display_name: Inventory Turnover
-    description: Times inventory is sold and replaced per period
-    category: product/product_metrics
-    formula: cost_of_goods_sold / average_inventory_value
-    synonyms: [Stock Turnover, Inventory Turns]
-    related_terms: [units_sold]
-    examples: ["8x healthy", "2x slow-moving"]
-    owner: operations-team@company.com
-
-  - id: order_fulfillment_time
-    display_name: Order Fulfillment Time
-    description: Average time from order to shipment
-    category: operations/fulfillment
-    formula: AVG(DATEDIFF(ship_date, order_date))
-    synonyms: [Fulfillment Time, Processing Time]
-    related_terms: [on_time_delivery_rate]
-    examples: ["1.5 days fast", "5 days slow"]
-    owner: operations-team@company.com
-
-  - id: on_time_delivery_rate
-    display_name: On-Time Delivery Rate
-    description: Percentage of orders delivered by promised date
-    category: operations/fulfillment
-    formula: (orders_on_time / total_delivered) * 100
-    synonyms: [OTD Rate, Delivery Accuracy]
-    related_terms: [order_fulfillment_time, csat]
-    examples: ["95% excellent", "85% below target"]
-    owner: operations-team@company.com
-
-  - id: csat
-    display_name: Customer Satisfaction Score
-    abbreviation: CSAT
-    description: Customer satisfaction percentage (ratings 4-5 out of 5)
-    category: operations/quality
-    formula: (ratings_4_or_5 / total_ratings) * 100
-    synonyms: [Customer Satisfaction, Satisfaction Score]
-    related_terms: [nps, retention_rate]
-    examples: ["92% excellent", "75% needs work"]
-    owner: customer-success@company.com
-
-  - id: usage_frequency
-    display_name: Usage Frequency
-    description: How often users engage with the product
-    category: product/product_performance
-    formula: COUNT(sessions) / COUNT(DISTINCT users)
-    synonyms: [Session Frequency, Engagement Frequency]
-    related_terms: [active_users, dau]
-    examples: ["5x/week high", "2x/month low"]
+  - id: stickiness
+    display_name: Product Stickiness
+    description: DAU/MAU ratio — how frequently monthly users return daily
+    category: product/engagement_metrics
+    formula: rpt_product_engagement.dau_mau_ratio
+    synonyms: [DAU/MAU Ratio, Engagement Ratio, Stickiness Ratio]
+    related_terms: [dau, mau, engagement_score]
+    examples: ["25%+ excellent", "10-25% good", "<10% low engagement"]
+    healthy_range: "> 20%"
     owner: product-team@company.com
+    dbt_table: rpt_product_engagement
+    source_system: segment
+
+  - id: engagement_score
+    display_name: Engagement Score
+    description: Composite metric combining activity volume, frequency, and session depth
+    category: product/engagement_metrics
+    formula: rpt_product_engagement.engagement_score (stickiness + activity + duration weighted)
+    synonyms: [Engagement, User Engagement, Activity Score]
+    related_terms: [stickiness, session_duration, total_events]
+    owner: product-team@company.com
+    disambiguation_note: "Multiple engagement metrics exist: event count (fct_usage), DAU/MAU (rpt_product_engagement), features adopted (fct_adoption), composite score (fct_customer_health). Clarify which one."
+    dbt_table: rpt_product_engagement
+    source_system: segment
+
+  - id: session_duration
+    display_name: Session Duration
+    description: Average time spent in the product per session
+    category: product/engagement_metrics
+    formula: rpt_product_engagement.avg_session_duration_minutes
+    synonyms: [Time in App, Session Length, Visit Duration]
+    related_terms: [engagement_score, stickiness, page_views]
+    owner: product-team@company.com
+    dbt_table: rpt_product_engagement
+    source_system: segment
+
+  - id: feature_adoption_rate
+    display_name: Feature Adoption Rate
+    description: Percentage of active users who use a specific feature
+    category: product/feature_adoption
+    formula: fct_feature_usage.adoption_rate = users_using_feature / total_active_users
+    synonyms: [Adoption Rate, Feature Usage Rate, Penetration Rate]
+    related_terms: [time_to_adoption, features_adopted_count]
+    owner: product-team@company.com
+    dbt_table: fct_feature_usage
+    source_system: segment
+
+  - id: time_to_adoption
+    display_name: Time to Feature Adoption
+    description: Days from user signup to first use of a feature
+    category: product/feature_adoption
+    formula: fct_adoption.days_to_*_adoption (per feature)
+    synonyms: [Time to Value, Activation Time, TTV]
+    related_terms: [feature_adoption_rate, features_adopted_count]
+    owner: product-team@company.com
+    dbt_table: fct_adoption
+    source_system: segment
+
+  - id: features_adopted_count
+    display_name: Features Adopted Count
+    description: Number of distinct features a user has tried (0-5 scale)
+    category: product/feature_adoption
+    formula: fct_adoption.features_adopted_count
+    synonyms: [Feature Breadth, Feature Depth, Adoption Breadth]
+    related_terms: [feature_adoption_rate, health_score]
+    examples: ["0-1 low engagement", "2-3 moderate", "4-5 power user"]
+    owner: product-team@company.com
+    dbt_table: fct_adoption
+    source_system: segment
+
+  - id: page_views
+    display_name: Page Views
+    description: Number of page view events from Segment page tracking
+    category: product/engagement_metrics
+    formula: fct_usage.page_views or rpt_product_engagement.avg_page_views_per_user_day
+    synonyms: [Views, Pageviews, Pages Viewed]
+    related_terms: [session_duration, engagement_score]
+    owner: product-team@company.com
+    dbt_table: fct_usage
+    source_system: segment
+    source_table: segment.pages

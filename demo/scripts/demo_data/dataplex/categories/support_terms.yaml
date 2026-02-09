@@ -1,0 +1,86 @@
+# Support & Satisfaction Terms — SaaS Analytics
+# Maps to: Zendesk source tables → dbt marts (fct_tickets, rpt_support_metrics)
+terms:
+  - id: csat
+    display_name: Customer Satisfaction Score
+    abbreviation: CSAT
+    description: Percentage of support interactions rated 'good' (binary good/bad scale)
+    category: support/satisfaction
+    formula: rpt_support_metrics.csat_score = satisfied_count / csat_responses
+    synonyms: [Customer Satisfaction, Satisfaction Score, CSAT Score]
+    related_terms: [support_health_score, resolution_time, sla_compliance]
+    examples: ["90%+ excellent", "75-90% acceptable", "<75% needs improvement"]
+    owner: support-team@company.com
+    dbt_table: rpt_support_metrics
+    source_system: zendesk
+    source_table: zendesk.satisfaction_ratings
+    data_note: "Score values are 'good' or 'bad' (string). CSAT % = good / total."
+
+  - id: first_response_time
+    display_name: First Response Time
+    description: Average time from ticket creation to first agent response
+    category: support/support_operations
+    formula: rpt_support_metrics.avg_first_response_hours
+    synonyms: [Response Time, Time to First Response, FRT]
+    related_terms: [resolution_time, sla_compliance]
+    owner: support-team@company.com
+    dbt_table: rpt_support_metrics
+    source_system: zendesk
+
+  - id: resolution_time
+    display_name: Resolution Time
+    description: Average time from ticket creation to resolution
+    category: support/support_operations
+    formula: rpt_support_metrics.avg_resolution_hours
+    synonyms: [Time to Resolution, TTR, Handle Time]
+    related_terms: [first_response_time, sla_compliance]
+    owner: support-team@company.com
+    dbt_table: rpt_support_metrics
+    source_system: zendesk
+
+  - id: sla_compliance
+    display_name: SLA Compliance Rate
+    description: Percentage of tickets meeting response and resolution SLA targets
+    category: support/support_operations
+    formula: rpt_support_metrics.response_sla_compliance_rate and resolution_sla_compliance_rate
+    synonyms: [SLA Rate, Service Level, SLA Adherence]
+    related_terms: [first_response_time, resolution_time, support_health_score]
+    owner: support-team@company.com
+    dbt_table: rpt_support_metrics + fct_tickets
+    source_system: zendesk
+    data_note: "SLA targets vary by priority: urgent=1h/4h, high=4h/8h, normal=8h/24h, low=24h/48h"
+
+  - id: support_health_score
+    display_name: Support Health Score
+    description: Composite support quality metric combining SLA compliance, CSAT, and speed
+    category: support/support_operations
+    formula: rpt_support_metrics.support_health_score
+    synonyms: [Support Score, Support Quality, Ops Health]
+    related_terms: [csat, sla_compliance, resolution_time]
+    owner: support-team@company.com
+    dbt_table: rpt_support_metrics
+    source_system: zendesk
+
+  - id: ticket_volume
+    display_name: Ticket Volume
+    description: Number of support tickets created in a period
+    category: support/support_operations
+    formula: rpt_support_metrics.total_tickets or COUNT(fct_tickets)
+    synonyms: [Support Volume, Ticket Count, Case Volume]
+    related_terms: [high_priority_tickets, resolution_time]
+    owner: support-team@company.com
+    dbt_table: rpt_support_metrics
+    source_system: zendesk
+    source_table: zendesk.tickets
+
+  - id: high_priority_tickets
+    display_name: High Priority Tickets
+    description: Tickets with priority 'high' or 'urgent' requiring immediate attention
+    category: support/support_operations
+    formula: rpt_support_metrics.high_priority_tickets
+    synonyms: [Urgent Tickets, Critical Tickets, Escalations]
+    related_terms: [ticket_volume, sla_compliance]
+    sql_filter: "WHERE priority IN ('high', 'urgent')"
+    owner: support-team@company.com
+    dbt_table: rpt_support_metrics + fct_tickets
+    source_system: zendesk
