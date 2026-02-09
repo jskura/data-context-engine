@@ -679,5 +679,251 @@ class TestErrorHandling:
         assert len(results) > 0
 
 
+class TestExpressionColumnExtractor:
+    """Tests for _extract_columns_from_expr utility."""
+
+    @pytest.fixture
+    def extractor_with_semantic(self, fixtures_dir):
+        """Create extractor with modern_saas_analytics (has semantic manifest)."""
+        project_dir = fixtures_dir / "modern_saas_analytics"
+        config = DbtExtractorConfig(
+            project_dir=str(project_dir),
+            project_name="modern_saas_analytics",
+            extract_column_lineage=True,
+            extract_semantic_layer=True,
+        )
+        return DbtExtractor(config)
+
+    def test_bare_column_name(self, extractor_with_semantic):
+        """Bare column names return a single-element list."""
+        assert extractor_with_semantic._extract_columns_from_expr("customer_id") == ["customer_id"]
+        assert extractor_with_semantic._extract_columns_from_expr("mrr_amount") == ["mrr_amount"]
+        assert extractor_with_semantic._extract_columns_from_expr("date_month") == ["date_month"]
+
+    def test_bare_column_with_underscores(self, extractor_with_semantic):
+        """Column names with underscores are still bare names."""
+        assert extractor_with_semantic._extract_columns_from_expr("session_duration_seconds") == ["session_duration_seconds"]
+        assert extractor_with_semantic._extract_columns_from_expr("_loaded_at") == ["_loaded_at"]
+
+    def test_case_expression(self, extractor_with_semantic):
+        """CASE expressions return all referenced columns."""
+        expr = "CASE WHEN mrr_type = 'new' THEN mrr_amount ELSE 0 END"
+        cols = extractor_with_semantic._extract_columns_from_expr(expr)
+        assert "mrr_type" in cols
+        assert "mrr_amount" in cols
+
+    def test_case_with_in_clause(self, extractor_with_semantic):
+        """CASE with IN clause extracts the column reference."""
+        expr = "CASE WHEN lifecycle_stage NOT IN ('churned') THEN 'Yes' ELSE 'No' END"
+        cols = extractor_with_semantic._extract_columns_from_expr(expr)
+        assert "lifecycle_stage" in cols
+
+    def test_function_call(self, extractor_with_semantic):
+        """Function calls extract inner column references."""
+        expr = "ABS(mrr_amount)"
+        cols = extractor_with_semantic._extract_columns_from_expr(expr)
+        assert "mrr_amount" in cols
+
+    def test_case_with_abs(self, extractor_with_semantic):
+        """CASE + ABS expression extracts all columns."""
+        expr = "CASE WHEN mrr_type = 'contraction' THEN ABS(mrr_amount) ELSE 0 END"
+        cols = extractor_with_semantic._extract_columns_from_expr(expr)
+        assert "mrr_type" in cols
+        assert "mrr_amount" in cols
+
+    def test_percentile_rank_expression(self, extractor_with_semantic):
+        """Expression with comparison to column extracts the column."""
+        expr = "CASE WHEN percentile_rank > 0.9 THEN 'Yes' ELSE 'No' END"
+        cols = extractor_with_semantic._extract_columns_from_expr(expr)
+        assert "percentile_rank" in cols
+
+    def test_empty_expression(self, extractor_with_semantic):
+        """Empty expression returns empty list."""
+        assert extractor_with_semantic._extract_columns_from_expr("") == []
+        assert extractor_with_semantic._extract_columns_from_expr("  ") == []
+
+    def test_numeric_literal_not_treated_as_column(self, extractor_with_semantic):
+        """Numeric literals should not appear as column names."""
+        expr = "CASE WHEN mrr_type = 'churn' THEN ABS(mrr_amount) ELSE 0 END"
+        cols = extractor_with_semantic._extract_columns_from_expr(expr)
+        assert "0" not in cols
+
+
+class TestSemanticColumnLineage:
+    """Tests for semantic layer → physical column DERIVED_FROM relationships."""
+
+    @pytest.fixture
+    def modern_saas_extractor(self, fixtures_dir):
+        """Create extractor configured for modern_saas_analytics project."""
+        project_dir = fixtures_dir / "modern_saas_analytics"
+        config = DbtExtractorConfig(
+            project_dir=str(project_dir),
+            project_name="modern_saas_analytics",
+            extract_column_lineage=True,
+            extract_semantic_layer=True,
+        )
+        return DbtExtractor(config)
+
+    @pytest.fixture
+    def extraction_results(self, modern_saas_extractor):
+        """Run full extraction and collect entities and relationships."""
+        entities = []
+        relationships = []
+        for result in modern_saas_extractor.extract():
+            entities.extend(result.entities)
+            relationships.extend(result.relationships)
+        return entities, relationships
+
+    def test_join_key_entities_extracted(self, extraction_results):
+        """13 join key entities should be extracted from semantic manifest."""
+        entities, _ = extraction_results
+        join_keys = [e for e in entities if e.type == EntityType.DBT_ENTITY]
+        assert len(join_keys) == 13
+
+    def test_join_key_has_properties(self, extraction_results):
+        """Join key entities should have name, type, expr, semantic_model."""
+        entities, _ = extraction_results
+        join_keys = [e for e in entities if e.type == EntityType.DBT_ENTITY]
+
+        # Find the customer FK in mrr model
+        mrr_customer = [jk for jk in join_keys if "mrr:entity:customer" in jk.id]
+        assert len(mrr_customer) == 1
+        jk = mrr_customer[0]
+        assert jk.properties["name"] == "customer"
+        assert jk.properties["type"] == "foreign"
+        assert jk.properties["expr"] == "customer_id"
+        assert jk.properties["semantic_model"] == "mrr"
+
+    def test_join_key_primary_type(self, extraction_results):
+        """Primary keys should have type='primary'."""
+        entities, _ = extraction_results
+        join_keys = [e for e in entities if e.type == EntityType.DBT_ENTITY]
+
+        # mrr_record is primary in MRR model
+        pk = [jk for jk in join_keys if "mrr:entity:mrr_record" in jk.id]
+        assert len(pk) == 1
+        assert pk[0].properties["type"] == "primary"
+
+    def test_join_key_entity_id_format(self, extraction_results):
+        """Join key entity IDs follow format: {semantic_model_id}:entity:{name}."""
+        entities, _ = extraction_results
+        join_keys = [e for e in entities if e.type == EntityType.DBT_ENTITY]
+
+        for jk in join_keys:
+            assert ":entity:" in jk.id
+            assert jk.id.startswith("dbt_semantic_model:")
+
+    def test_has_entity_relationships(self, extraction_results):
+        """HAS_ENTITY relationships link semantic models to join keys."""
+        _, relationships = extraction_results
+        has_entity_rels = [r for r in relationships if r.type == RelationshipType.HAS_ENTITY]
+        assert len(has_entity_rels) == 13
+
+    def test_has_entity_properties(self, extraction_results):
+        """HAS_ENTITY relationships include entity_type property."""
+        _, relationships = extraction_results
+        has_entity_rels = [r for r in relationships if r.type == RelationshipType.HAS_ENTITY]
+
+        for rel in has_entity_rels:
+            assert "entity_type" in rel.properties
+            assert rel.properties["entity_type"] in ("primary", "foreign", "unique", "natural")
+
+    def test_derived_from_relationships_exist(self, extraction_results):
+        """DERIVED_FROM relationships should exist from dimensions/measures to columns."""
+        _, relationships = extraction_results
+        derived_from = [r for r in relationships if r.type == RelationshipType.DERIVED_FROM]
+
+        # Should have relationships from dimensions, measures, and entities to columns
+        # Each bare column expr creates 1 DERIVED_FROM, complex exprs may create multiple
+        assert len(derived_from) > 0, "Should have DERIVED_FROM relationships"
+
+    def test_dimension_derived_from_column(self, extraction_results):
+        """Dimensions should link to physical columns via DERIVED_FROM."""
+        _, relationships = extraction_results
+        derived_from = [r for r in relationships if r.type == RelationshipType.DERIVED_FROM]
+
+        # mrr dimension "mrr_type" (bare column name) → column mrr_type
+        dim_rels = [r for r in derived_from if "dimension:mrr_type" in r.source_id]
+        assert len(dim_rels) >= 1
+        assert any("mrr_type" in r.target_id for r in dim_rels)
+
+    def test_measure_derived_from_column(self, extraction_results):
+        """Measures should link to physical columns via DERIVED_FROM."""
+        _, relationships = extraction_results
+        derived_from = [r for r in relationships if r.type == RelationshipType.DERIVED_FROM]
+
+        # mrr measure "mrr_amount" (bare column name) → column mrr_amount
+        measure_rels = [r for r in derived_from if "measure:mrr_amount" in r.source_id]
+        assert len(measure_rels) >= 1
+        assert any("mrr_amount" in r.target_id for r in measure_rels)
+
+    def test_join_key_derived_from_column(self, extraction_results):
+        """Join key entities should link to physical columns via DERIVED_FROM."""
+        _, relationships = extraction_results
+        derived_from = [r for r in relationships if r.type == RelationshipType.DERIVED_FROM]
+
+        # mrr entity "customer" (expr: customer_id) → column customer_id
+        entity_rels = [r for r in derived_from if "entity:customer" in r.source_id]
+        assert len(entity_rels) >= 1
+        assert any("customer_id" in r.target_id for r in entity_rels)
+
+    def test_complex_expr_confidence_lower(self, extraction_results):
+        """Complex expressions should get confidence 0.95, bare names 1.0."""
+        _, relationships = extraction_results
+        derived_from = [r for r in relationships if r.type == RelationshipType.DERIVED_FROM]
+
+        # Bare column name dimension: confidence 1.0
+        bare_rels = [r for r in derived_from if "dimension:mrr_type" in r.source_id]
+        for r in bare_rels:
+            assert r.confidence == 1.0
+
+        # Complex expression: "CASE WHEN mrr_type = 'churn' THEN 'Yes' ELSE 'No' END"
+        # is_churned dimension uses a CASE expression
+        complex_rels = [r for r in derived_from if "dimension:is_churned" in r.source_id]
+        for r in complex_rels:
+            assert r.confidence == 0.95
+
+    def test_complex_expr_extracts_multiple_columns(self, extraction_results):
+        """Complex expressions like CASE should extract all referenced columns."""
+        _, relationships = extraction_results
+        derived_from = [r for r in relationships if r.type == RelationshipType.DERIVED_FROM]
+
+        # new_mrr measure: "CASE WHEN mrr_type = 'new' THEN mrr_amount ELSE 0 END"
+        # Should reference both mrr_type and mrr_amount
+        new_mrr_rels = [r for r in derived_from if "measure:new_mrr" in r.source_id]
+        target_cols = {r.target_id.split(".")[-1] for r in new_mrr_rels}
+        assert "mrr_type" in target_cols
+        assert "mrr_amount" in target_cols
+
+    def test_derived_from_target_is_column_id(self, extraction_results):
+        """DERIVED_FROM targets should be valid column entity IDs."""
+        _, relationships = extraction_results
+        derived_from = [r for r in relationships if r.type == RelationshipType.DERIVED_FROM]
+
+        for r in derived_from:
+            assert r.target_id.startswith("dbt_column:"), f"Target should be column ID: {r.target_id}"
+
+    def test_all_semantic_models_have_join_keys(self, extraction_results):
+        """All 4 semantic models should have at least one join key entity."""
+        entities, _ = extraction_results
+        join_keys = [e for e in entities if e.type == EntityType.DBT_ENTITY]
+
+        models_with_keys = {jk.properties["semantic_model"] for jk in join_keys}
+        assert "mrr" in models_with_keys
+        assert "arr" in models_with_keys
+        assert "customers" in models_with_keys
+        assert "user_activity" in models_with_keys
+
+    def test_shared_entity_names_for_join_discovery(self, extraction_results):
+        """Multiple models should share entity names (e.g., 'customer') for join path discovery."""
+        entities, _ = extraction_results
+        join_keys = [e for e in entities if e.type == EntityType.DBT_ENTITY]
+
+        # Count how many models have a "customer" entity
+        customer_keys = [jk for jk in join_keys if jk.properties["name"] == "customer"]
+        # mrr, arr, customers, user_activity all have "customer" entity
+        assert len(customer_keys) >= 3
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

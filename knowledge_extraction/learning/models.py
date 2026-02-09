@@ -493,3 +493,175 @@ class LearningConfig(BaseModel):
     )
 
     model_config = {"extra": "forbid"}
+
+
+# =============================================================================
+# Reasoning Event Models (Phase 23)
+# =============================================================================
+
+class ReasoningEventType(str, Enum):
+    """Type of reasoning event emitted by agents."""
+
+    DISAMBIGUATION = "disambiguation"
+    TABLE_SELECTION = "table_selection"
+    JOIN_PATH = "join_path"
+    METRIC_INTERPRETATION = "metric_interpretation"
+    FILTER_APPLICATION = "filter_application"
+    CONTEXT_ASSEMBLY = "context_assembly"
+    QUERY_GENERATION = "query_generation"
+    QUERY_CORRECTION = "query_correction"
+    OUTCOME = "outcome"
+
+
+class ProcessingStatus(str, Enum):
+    """Processing state for a reasoning event."""
+
+    PENDING = "pending"
+    PROCESSING = "processing"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+@dataclass
+class ReasoningEvent:
+    """
+    A single reasoning event emitted by an agent.
+
+    This is the universal contract -- every agent (NL2SQL, Chat, Google CA)
+    emits the same structure. Agent-specific context goes in context_snapshot.
+    """
+
+    event_id: str
+    event_type: ReasoningEventType
+    agent_id: str
+    timestamp: datetime
+
+    # Session and user context
+    session_id: Optional[str] = None
+    user_id: Optional[str] = None
+    user_role: Optional[str] = None
+
+    # What was decided
+    chosen_entity_ids: List[str] = field(default_factory=list)
+    rejected_entity_ids: List[str] = field(default_factory=list)
+    relationship_ids_used: List[str] = field(default_factory=list)
+
+    # Why
+    rationale: Optional[str] = None
+    confidence: float = 0.5
+    context_snapshot: Dict[str, Any] = field(default_factory=dict)
+
+    # Outcome (may be set via separate outcome event)
+    user_accepted: Optional[bool] = None
+    user_correction: Optional[str] = None
+
+    # Processing state
+    processed: bool = False
+    processed_at: Optional[datetime] = None
+
+    def to_neo4j_properties(self) -> Dict[str, Any]:
+        """Convert to Neo4j-safe property dict."""
+        import json
+        return {
+            "event_id": self.event_id,
+            "event_type": self.event_type.value,
+            "agent_id": self.agent_id,
+            "timestamp": self.timestamp.isoformat(),
+            "session_id": self.session_id,
+            "user_id": self.user_id,
+            "user_role": self.user_role,
+            "chosen_entity_ids": self.chosen_entity_ids,
+            "rejected_entity_ids": self.rejected_entity_ids,
+            "relationship_ids_used": self.relationship_ids_used,
+            "rationale": self.rationale,
+            "confidence": self.confidence,
+            "context_snapshot": json.dumps(self.context_snapshot) if self.context_snapshot else None,
+            "user_accepted": self.user_accepted,
+            "user_correction": self.user_correction,
+            "processed": self.processed,
+            "processed_at": self.processed_at.isoformat() if self.processed_at else None,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "ReasoningEvent":
+        """Create from dictionary (e.g., Neo4j query result)."""
+        import json
+        ctx = data.get("context_snapshot")
+        if isinstance(ctx, str):
+            try:
+                ctx = json.loads(ctx)
+            except (json.JSONDecodeError, TypeError):
+                ctx = {}
+        return cls(
+            event_id=data["event_id"],
+            event_type=ReasoningEventType(data["event_type"]),
+            agent_id=data["agent_id"],
+            timestamp=(
+                datetime.fromisoformat(str(data["timestamp"]))
+                if isinstance(data.get("timestamp"), str)
+                else data.get("timestamp", datetime.utcnow())
+            ),
+            session_id=data.get("session_id"),
+            user_id=data.get("user_id"),
+            user_role=data.get("user_role"),
+            chosen_entity_ids=data.get("chosen_entity_ids", []),
+            rejected_entity_ids=data.get("rejected_entity_ids", []),
+            relationship_ids_used=data.get("relationship_ids_used", []),
+            rationale=data.get("rationale"),
+            confidence=data.get("confidence", 0.5),
+            context_snapshot=ctx or {},
+            user_accepted=data.get("user_accepted"),
+            user_correction=data.get("user_correction"),
+            processed=data.get("processed", False),
+            processed_at=(
+                datetime.fromisoformat(str(data["processed_at"]))
+                if data.get("processed_at")
+                else None
+            ),
+        )
+
+
+@dataclass
+class ReasoningEventBatchResult:
+    """Result of storing a batch of reasoning events."""
+
+    accepted: int = 0
+    duplicates_skipped: int = 0
+    errors: List[str] = field(default_factory=list)
+    event_ids: List[str] = field(default_factory=list)
+
+
+class ReasoningConfig(BaseModel):
+    """Configuration for reasoning event processing."""
+
+    # Agent reasoning threshold: how many consistent events before acting
+    agent_consensus_threshold: int = Field(
+        default=5, ge=2, le=50,
+        description="Minimum consistent agent events before creating graph edges"
+    )
+
+    # Session window for grouping events
+    session_window_minutes: int = Field(
+        default=30, ge=5, le=120,
+        description="Time window for grouping events into sessions"
+    )
+
+    # Processing batch size
+    batch_size: int = Field(
+        default=100, ge=10, le=1000,
+        description="Maximum events to process per batch"
+    )
+
+    # Event retention
+    retention_days: int = Field(
+        default=90, ge=7, le=365,
+        description="Days to retain processed events"
+    )
+
+    # Entity validation mode
+    strict_entity_validation: bool = Field(
+        default=False,
+        description="If True, reject events referencing non-existent entity IDs"
+    )
+
+    model_config = {"extra": "forbid"}

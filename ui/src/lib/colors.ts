@@ -62,6 +62,79 @@ export function entityTypeToLayer(entityType: string): string {
   return map[entityType?.toLowerCase()] || 'metadata';
 }
 
+/**
+ * Build a short context line for search results to disambiguate entities.
+ * e.g. "BigQuery · zendesk · tickets" for a column, "dbt · mrr" for a measure.
+ */
+export function entitySubtitle(
+  canonicalId: string,
+  sourceSystem: string,
+  entityType: string,
+  properties: Record<string, unknown>,
+): string {
+  const source = sourceSystem.replace('Extractor', '');
+  const parts: string[] = [source];
+
+  // Parse the canonical ID to extract path segments after the prefix
+  // e.g. "bigquery:project.dataset.table.column" → ["project","dataset","table","column"]
+  const colonIdx = canonicalId.indexOf(':');
+  const idPath = colonIdx >= 0 ? canonicalId.slice(colonIdx + 1) : canonicalId;
+  const segments = idPath.split('.');
+
+  const p = properties || {};
+  const et = entityType?.toLowerCase() || '';
+
+  if (source === 'BigQuery') {
+    // table: show dataset  |  column: show dataset.table
+    const datasetId = (p.dataset_id as string) || (segments.length >= 3 ? segments[segments.length - 2] : '');
+    if (et === 'column' && segments.length >= 4) {
+      parts.push(`${segments[segments.length - 3]}.${segments[segments.length - 2]}`);
+    } else if (datasetId) {
+      parts.push(datasetId);
+    }
+  } else if (source === 'Dbt') {
+    if (et === 'column' || et === 'dbt_column') {
+      // dbt column: show parent table name
+      const parent = (p.parent_table_name as string) || '';
+      if (parent) parts.push(parent);
+    } else if (et === 'dbt_source') {
+      // dbt source: show schema (dataset)
+      const schema = (p.schema as string) || (p.source_name as string) || '';
+      if (schema) parts.push(schema);
+    } else if (et === 'dbt_model') {
+      const schema = (p.schema as string) || '';
+      if (schema) parts.push(schema);
+    } else if (et === 'dbt_measure' || et === 'dbt_dimension' || et === 'dbt_entity') {
+      const sm = (p.semantic_model as string) || '';
+      if (sm) parts.push(sm);
+    } else if (et === 'dbt_metric') {
+      const group = (p.group as string) || '';
+      if (group) parts.push(group);
+    } else if (et === 'dbt_semantic_model') {
+      const schema = (p.schema_name as string) || '';
+      if (schema) parts.push(schema);
+    } else if (et === 'dbt_test') {
+      const testName = (p.test_name as string) || '';
+      if (testName) parts.push(testName);
+    }
+  } else if (source === 'DataplexCatalog') {
+    const fqn = (p.fully_qualified_name as string) || '';
+    if (fqn) {
+      // "bigquery:project.dataset.table" → show "dataset.table"
+      const fqnPath = fqn.includes(':') ? fqn.split(':')[1] : fqn;
+      const fqnSegs = fqnPath.split('.');
+      if (fqnSegs.length >= 3) parts.push(`${fqnSegs[fqnSegs.length - 2]}.${fqnSegs[fqnSegs.length - 1]}`);
+    }
+  } else if (source === 'DataplexGlossary') {
+    // glossary terms: extract glossary name from parent
+    const parentCat = (p.parent_category as string) || (p.parent_glossary as string) || '';
+    const match = parentCat.match(/glossaries\/([^/]+)/);
+    if (match) parts.push(match[1].replace(/-/g, ' '));
+  }
+
+  return parts.join(' · ');
+}
+
 /** Cytoscape node shape by entity type layer */
 export function layerToShape(layer: string): string {
   const map: Record<string, string> = {

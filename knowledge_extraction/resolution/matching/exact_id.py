@@ -218,9 +218,20 @@ class ExactIdMatcher(Matcher):
 
         return None
 
+    # Known entity-type prefixes used in canonical IDs / FQN properties
+    ENTITY_TYPE_PREFIXES = frozenset({
+        "bigquery", "dbt", "dataplex", "dataform",
+        "dataplex_entry", "dbt_model", "dbt_source",
+    })
+
     def _normalize_id(self, value: str) -> Optional[str]:
         """
         Normalize an ID value for comparison.
+
+        Strips known entity-type prefixes (e.g. ``bigquery:X.Y.Z`` → ``X.Y.Z``)
+        so that IDs from different systems can match.  Falls back to the
+        BigQuery legacy format (``project:dataset.table`` → ``project.dataset.table``)
+        only when the prefix is *not* a recognised entity type.
 
         Args:
             value: Raw ID value
@@ -231,11 +242,14 @@ class ExactIdMatcher(Matcher):
         if not value:
             return None
 
-        # Handle BigQuery legacy format (project:dataset.table)
-        if ":" in value and "." in value:
-            parts = value.split(":")
-            if len(parts) == 2:
-                return f"{parts[0]}.{parts[1]}"
+        if ":" in value:
+            prefix, rest = value.split(":", 1)
+            # Strip known entity-type prefixes
+            if prefix.lower() in self.ENTITY_TYPE_PREFIXES:
+                return rest.strip()
+            # Handle BigQuery legacy format (project:dataset.table)
+            if "." in rest:
+                return f"{prefix}.{rest}"
 
         return value.strip()
 

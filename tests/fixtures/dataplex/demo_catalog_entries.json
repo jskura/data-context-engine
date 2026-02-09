@@ -1,12 +1,12 @@
 {
   "entries": [
     {
-      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.salesforce.accounts",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.salesforce.accounts",
       "entry_type": "bigquery.table",
       "display_name": "accounts",
       "description": "Salesforce account records representing companies and organizations in the CRM. Contains firmographic data, account status, and ownership information. Updated via Salesforce sync every 15 minutes.",
-      "fully_qualified_name": "bigquery:raw_data.salesforce.accounts",
-      "bigquery_table_id": "bigquery:raw_data.salesforce.accounts",
+      "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.salesforce.accounts",
+      "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.salesforce.accounts",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
@@ -39,12 +39,12 @@
       }
     },
     {
-      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.salesforce.contacts",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.salesforce.contacts",
       "entry_type": "bigquery.table",
       "display_name": "contacts",
       "description": "Individual contact records from Salesforce CRM. Contains names, email addresses, phone numbers, and account associations. PII-sensitive data.",
-      "fully_qualified_name": "bigquery:raw_data.salesforce.contacts",
-      "bigquery_table_id": "bigquery:raw_data.salesforce.contacts",
+      "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.salesforce.contacts",
+      "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.salesforce.contacts",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
@@ -76,12 +76,12 @@
       }
     },
     {
-      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.salesforce.opportunities",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.salesforce.opportunities",
       "entry_type": "bigquery.table",
       "display_name": "opportunities",
       "description": "Sales pipeline opportunities from Salesforce. Tracks deal stages, amounts, close dates, and win/loss outcomes. Core data source for revenue forecasting.",
-      "fully_qualified_name": "bigquery:raw_data.salesforce.opportunities",
-      "bigquery_table_id": "bigquery:raw_data.salesforce.opportunities",
+      "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.salesforce.opportunities",
+      "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.salesforce.opportunities",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
@@ -113,12 +113,12 @@
       }
     },
     {
-      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.salesforce.activities",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.salesforce.activities",
       "entry_type": "bigquery.table",
       "display_name": "activities",
       "description": "Salesforce activity records (tasks, events, calls, emails). Tracks all customer interactions logged by the sales team.",
-      "fully_qualified_name": "bigquery:raw_data.salesforce.activities",
-      "bigquery_table_id": "bigquery:raw_data.salesforce.activities",
+      "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.salesforce.activities",
+      "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.salesforce.activities",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
@@ -149,12 +149,12 @@
       }
     },
     {
-      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.stripe.customers",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.stripe.customers",
       "entry_type": "bigquery.table",
       "display_name": "customers",
       "description": "Stripe customer objects synced via Fivetran. Contains billing details, subscription status, and payment method metadata. Primary source for customer lifecycle analysis.",
-      "fully_qualified_name": "bigquery:raw_data.stripe.customers",
-      "bigquery_table_id": "bigquery:raw_data.stripe.customers",
+      "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.stripe.customers",
+      "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.stripe.customers",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
@@ -186,12 +186,12 @@
       }
     },
     {
-      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.stripe.subscriptions",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.stripe.subscriptions",
       "entry_type": "bigquery.table",
       "display_name": "subscriptions",
       "description": "Stripe subscription objects. Tracks plan details, billing cycles, trial periods, and cancellation data. Core source for MRR/ARR calculations and churn analysis.",
-      "fully_qualified_name": "bigquery:raw_data.stripe.subscriptions",
-      "bigquery_table_id": "bigquery:raw_data.stripe.subscriptions",
+      "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.stripe.subscriptions",
+      "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.stripe.subscriptions",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
@@ -224,12 +224,12 @@
       }
     },
     {
-      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.stripe.invoices",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.stripe.invoices",
       "entry_type": "bigquery.table",
       "display_name": "invoices",
       "description": "Stripe invoice records. Contains line items, discounts, tax amounts, and payment status. Used for ARPU calculations and revenue reconciliation.",
-      "fully_qualified_name": "bigquery:raw_data.stripe.invoices",
-      "bigquery_table_id": "bigquery:raw_data.stripe.invoices",
+      "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.stripe.invoices",
+      "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.stripe.invoices",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
@@ -262,12 +262,12 @@
       }
     },
     {
-      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.stripe.charges",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.stripe.charges",
       "entry_type": "bigquery.table",
       "display_name": "charges",
       "description": "Stripe charge records representing individual payment transactions. Includes payment method, amount, fees, and outcome details. Primary source for revenue accounting.",
-      "fully_qualified_name": "bigquery:raw_data.stripe.charges",
-      "bigquery_table_id": "bigquery:raw_data.stripe.charges",
+      "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.stripe.charges",
+      "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.stripe.charges",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
@@ -299,12 +299,12 @@
       }
     },
     {
-      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.segment.identifies",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.segment.identifies",
       "entry_type": "bigquery.table",
       "display_name": "identifies",
       "description": "Segment identify calls linking anonymous visitors to known users. Contains user traits like email, name, and plan. Used for user identity resolution.",
-      "fully_qualified_name": "bigquery:raw_data.segment.identifies",
-      "bigquery_table_id": "bigquery:raw_data.segment.identifies",
+      "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.segment.identifies",
+      "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.segment.identifies",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
@@ -335,12 +335,12 @@
       }
     },
     {
-      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.segment.tracks",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.segment.tracks",
       "entry_type": "bigquery.table",
       "display_name": "tracks",
       "description": "Segment track calls capturing user actions and events. High-volume event stream used for product analytics, DAU/MAU calculations, and feature adoption tracking.",
-      "fully_qualified_name": "bigquery:raw_data.segment.tracks",
-      "bigquery_table_id": "bigquery:raw_data.segment.tracks",
+      "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.segment.tracks",
+      "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.segment.tracks",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
@@ -371,12 +371,12 @@
       }
     },
     {
-      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.segment.pages",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.segment.pages",
       "entry_type": "bigquery.table",
       "display_name": "pages",
       "description": "Segment page view events capturing URL, referrer, and session context. Used for session duration calculations and page flow analysis.",
-      "fully_qualified_name": "bigquery:raw_data.segment.pages",
-      "bigquery_table_id": "bigquery:raw_data.segment.pages",
+      "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.segment.pages",
+      "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.segment.pages",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
@@ -408,12 +408,12 @@
       }
     },
     {
-      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.segment.users",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.segment.users",
       "entry_type": "bigquery.table",
       "display_name": "users",
       "description": "Segment user profiles aggregating traits from identify calls. Contains the latest known state of each user's properties.",
-      "fully_qualified_name": "bigquery:raw_data.segment.users",
-      "bigquery_table_id": "bigquery:raw_data.segment.users",
+      "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.segment.users",
+      "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.segment.users",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
@@ -443,12 +443,12 @@
       }
     },
     {
-      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.zendesk.tickets",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.zendesk.tickets",
       "entry_type": "bigquery.table",
       "display_name": "tickets",
       "description": "Zendesk support tickets. Contains ticket subject, description, priority, status, assignee, and timestamps. Primary source for support metrics (FRT, resolution rate).",
-      "fully_qualified_name": "bigquery:raw_data.zendesk.tickets",
-      "bigquery_table_id": "bigquery:raw_data.zendesk.tickets",
+      "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.zendesk.tickets",
+      "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.zendesk.tickets",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
@@ -481,12 +481,12 @@
       }
     },
     {
-      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.zendesk.users",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.zendesk.users",
       "entry_type": "bigquery.table",
       "display_name": "users",
       "description": "Zendesk user profiles for both end-users and agents. Contains name, email, role, and organization associations.",
-      "fully_qualified_name": "bigquery:raw_data.zendesk.users",
-      "bigquery_table_id": "bigquery:raw_data.zendesk.users",
+      "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.zendesk.users",
+      "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.zendesk.users",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
@@ -517,12 +517,12 @@
       }
     },
     {
-      "name": "projects/test-project/locations/us-central1/entryGroups/bigquery/entries/raw_data.zendesk.satisfaction_ratings",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.zendesk.satisfaction_ratings",
       "entry_type": "bigquery.table",
       "display_name": "satisfaction_ratings",
       "description": "Zendesk CSAT survey responses. Captures satisfaction rating (good/bad), optional comment, and link to originating ticket. Source for CSAT and NPS-proxy calculations.",
-      "fully_qualified_name": "bigquery:raw_data.zendesk.satisfaction_ratings",
-      "bigquery_table_id": "bigquery:raw_data.zendesk.satisfaction_ratings",
+      "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.zendesk.satisfaction_ratings",
+      "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.zendesk.satisfaction_ratings",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [

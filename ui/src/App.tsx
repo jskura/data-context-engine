@@ -11,6 +11,7 @@ import Paths from './pages/Paths.tsx';
 import Governance from './pages/Governance.tsx';
 import Patterns from './pages/Patterns.tsx';
 import Health from './pages/Health.tsx';
+import Context from './pages/Context.tsx';
 
 export default function App() {
   return (
@@ -28,6 +29,7 @@ export default function App() {
               <Route path="/governance" element={<Governance />} />
               <Route path="/patterns" element={<Patterns />} />
               <Route path="/health" element={<Health />} />
+              <Route path="/context" element={<Context />} />
             </Route>
           </Routes>
         </EntityDetailProvider>

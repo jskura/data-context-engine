@@ -2,14 +2,17 @@
 Feedback Endpoint - Collect user feedback for learning
 
 Handles thumbs up/down feedback, corrections, and learning updates.
+Phase 23.5: Now emits reasoning events to Graph API for adaptive learning.
 """
 
 from typing import Optional, List
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import BaseModel, Field
 from datetime import datetime
 
 from ..models.requests import FeedbackRequest
+from ..dependencies import get_graph_api_client
+from ..reasoning_emitter import build_reasoning_event, emit_events
 
 router = APIRouter(prefix="/feedback", tags=["feedback"])
 
@@ -35,6 +38,7 @@ class FeedbackStats(BaseModel):
 @router.post("", response_model=FeedbackResponse)
 async def submit_feedback(
     request: FeedbackRequest,
+    background_tasks: BackgroundTasks,
 ) -> FeedbackResponse:
     """
     Submit feedback on a generated SQL query.
@@ -56,26 +60,35 @@ async def submit_feedback(
     feedback_id = f"fb_{uuid.uuid4().hex[:12]}"
     received_at = datetime.utcnow().isoformat()
 
-    # Determine impact based on feedback type
+    # Determine impact and event type based on feedback
     if request.corrected_sql:
         impact = "SQL correction recorded - will improve future generation for similar queries"
+        event_type = "user_correction"
     elif request.score == 1:
         impact = "Positive feedback recorded - this pattern will be reinforced"
+        event_type = "outcome_positive"
     elif request.score == -1:
         impact = "Negative feedback recorded - will investigate and improve"
+        event_type = "outcome_negative"
     else:
         impact = "Neutral feedback recorded"
+        event_type = "outcome_positive"
 
-    # TODO: Store feedback in Neo4j behavioral graph
-    # CREATE (f:Feedback {
-    #   id: $feedback_id,
-    #   request_id: $request_id,
-    #   score: $score,
-    #   comment: $comment,
-    #   corrected_sql: $corrected_sql,
-    #   created_at: datetime()
-    # })
-    # CREATE (f)-[:FEEDBACK_FOR]->(q:Query {id: $request_id})
+    # Emit reasoning event (fire-and-forget)
+    event = build_reasoning_event(
+        event_type=event_type,
+        confidence=abs(request.score) if request.score != 0 else 0.5,
+        rationale=request.comment or f"User feedback score={request.score}",
+        user_accepted=request.score >= 0,
+        user_correction=request.corrected_sql,
+        context_snapshot={
+            "feedback_id": feedback_id,
+            "request_id": request.request_id,
+            "score": request.score,
+        },
+    )
+    graph_client = get_graph_api_client()
+    background_tasks.add_task(emit_events, graph_client, [event])
 
     return FeedbackResponse(
         feedback_id=feedback_id,

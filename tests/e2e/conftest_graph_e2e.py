@@ -2,14 +2,14 @@
 Shared fixtures for Graph E2E tests.
 
 Runs the REAL DbtExtractor against the modern_saas_analytics fixture,
-stores everything in Neo4j, and creates simulated BigQuery entities
-for cross-source resolution testing.
+stores everything in Neo4j, and creates BigQuery table entities
+(simulated for offline tests, real extraction when BQ is available).
 
 Test Graph (from real extraction):
 - ~50 dbt models (staging, intermediate, marts)
 - 15 dbt sources (4 source systems: sfdc, stripe, segment, zendesk)
 - ~120 columns, ~30 dimensions, ~20 measures, ~14 metrics
-- 15 simulated BigQuery tables (matching dbt sources)
+- 15 BigQuery tables (project: jsk-dataplex-demo-380508)
 - 3 seed tags (PII, FINANCIAL, DOMAIN)
 - Lineage chain up to 7 hops: source → staging → intermediate → mart
 """
@@ -43,10 +43,10 @@ DBT_FIXTURE_DIR = str(
 # Source database/schema mapping from _sources.yml
 # source_name -> (database, schema)
 SOURCE_SCHEMAS = {
-    "sfdc": ("raw_data", "salesforce"),
-    "stripe": ("raw_data", "stripe"),
-    "segment": ("raw_data", "segment"),
-    "zendesk": ("raw_data", "zendesk"),
+    "sfdc": ("jsk-dataplex-demo-380508", "salesforce"),
+    "stripe": ("jsk-dataplex-demo-380508", "stripe"),
+    "segment": ("jsk-dataplex-demo-380508", "segment"),
+    "zendesk": ("jsk-dataplex-demo-380508", "zendesk"),
 }
 
 # All 15 source tables: (source_name, table_name)
@@ -119,7 +119,7 @@ def _build_bq_entities(dbt_entities):
     physical tables that dbt sources reference.
 
     Maps: dbt_source:modern_saas_analytics.sfdc.accounts
-       -> bigquery:raw_data.salesforce.accounts (EntityType.TABLE)
+       -> bigquery:jsk-dataplex-demo-380508.salesforce.accounts (EntityType.TABLE)
     """
     bq_entities = []
 
@@ -316,10 +316,10 @@ def entity_ids(dbt_extraction):
         "src_segment_tracks": "dbt_source:modern_saas_analytics.segment.tracks",
         "src_zendesk_tickets": "dbt_source:modern_saas_analytics.zendesk.tickets",
 
-        # BQ simulation
-        "bq_stripe_customers": "bigquery:raw_data.stripe.customers",
-        "bq_sfdc_accounts": "bigquery:raw_data.salesforce.accounts",
-        "bq_zendesk_tickets": "bigquery:raw_data.zendesk.tickets",
+        # BQ entities (from real extraction or simulation)
+        "bq_stripe_customers": "bigquery:jsk-dataplex-demo-380508.stripe.customers",
+        "bq_sfdc_accounts": "bigquery:jsk-dataplex-demo-380508.salesforce.accounts",
+        "bq_zendesk_tickets": "bigquery:jsk-dataplex-demo-380508.zendesk.tickets",
 
         # Lineage chain: source -> staging -> intermediate -> mart
         "lineage_start": "dbt_source:modern_saas_analytics.stripe.customers",

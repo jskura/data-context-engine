@@ -58,6 +58,7 @@ class EntityType(str, Enum):
     DBT_DIMENSION = "dbt_dimension"  # Categorical or time dimension for grouping
     DBT_MEASURE = "dbt_measure"  # Aggregatable numeric value
     DBT_SAVED_QUERY = "dbt_saved_query"  # Pre-built query combining metrics/dimensions
+    DBT_ENTITY = "dbt_entity"  # Join key entity (primary/foreign key in semantic models)
 
     # Transformation Layer: Dataform entities
     DATAFORM_REPOSITORY = "dataform_repository"

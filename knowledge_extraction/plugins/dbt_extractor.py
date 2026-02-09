@@ -44,6 +44,15 @@ except ImportError:
     HAS_YAML = False
     yaml = None
 
+try:
+    import sqlglot
+    from sqlglot import exp as sqlglot_exp
+    HAS_SQLGLOT = True
+except ImportError:
+    HAS_SQLGLOT = False
+    sqlglot = None
+    sqlglot_exp = None
+
 from knowledge_extraction.core.plugin_base import (
     KnowledgeExtractorPlugin,
     PluginConfig,
@@ -392,6 +401,12 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
             if self.config.extract_column_lineage and self._manifest_version >= 5:
                 all_entities.extend(list(self._extract_columns()))
 
+            # Extract columns referenced by semantic layer expressions
+            # (fills gaps when manifest columns dict is empty for referenced models)
+            if self._semantic_manifest:
+                existing_col_ids = {e.id for e in all_entities if e.type == EntityType.COLUMN}
+                all_entities.extend(list(self._extract_semantic_columns(existing_col_ids)))
+
             # Update statistics
             self.update_statistics(entities_extracted=len(all_entities))
 
@@ -414,6 +429,7 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
 
             if self.config.extract_column_lineage and self._manifest_version >= 5:
                 all_relationships.extend(list(self._extract_column_lineage_v5_plus(self._manifest)))
+                all_relationships.extend(list(self._extract_has_column_relationships()))
 
             # Extract semantic layer relationships
             if self._semantic_manifest:
@@ -850,6 +866,115 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
 
         return (resource_type, project_name, resource_name)
 
+    # Regex for bare column names: starts with letter/underscore, contains only word chars
+    _BARE_COLUMN_RE = re.compile(r'^[a-zA-Z_]\w*$')
+
+    def _extract_columns_from_expr(self, expr: str) -> List[str]:
+        """
+        Extract column names referenced in a dbt semantic layer expression.
+
+        Fast path: bare column name (regex match, ~91% of cases).
+        Slow path: SQL expression parsed with sqlglot (~9% of cases).
+
+        Args:
+            expr: Expression string from a dimension, measure, or entity definition
+
+        Returns:
+            List of column names referenced in the expression
+        """
+        if not expr or not expr.strip():
+            return []
+
+        expr = expr.strip()
+
+        # Fast path: bare column name
+        if self._BARE_COLUMN_RE.match(expr):
+            return [expr]
+
+        # Slow path: parse with sqlglot
+        if not HAS_SQLGLOT:
+            self._logger.warning(
+                "sqlglot not available; cannot parse complex expression: %s", expr
+            )
+            return []
+
+        try:
+            ast = sqlglot.parse_one(expr, dialect="bigquery")
+            columns = []
+            for col_node in ast.find_all(sqlglot_exp.Column):
+                col_name = col_node.name
+                if col_name and self._BARE_COLUMN_RE.match(col_name):
+                    columns.append(col_name)
+            return columns if columns else []
+        except Exception as e:
+            self._logger.warning(
+                "Failed to parse expression '%s': %s", expr, e
+            )
+            return []
+
+    def _build_semantic_column_map(self) -> Dict[str, str]:
+        """
+        Build a mapping from (semantic_model_name, column_name) → column entity ID.
+
+        For each semantic model, finds the underlying dbt model via ref() and
+        constructs column IDs using the model's unique_id.
+
+        Returns:
+            Dict keyed by "{semantic_model_name}:{column_name}" → column entity ID
+        """
+        column_map: Dict[str, str] = {}
+
+        if not self._semantic_manifest or not self._manifest:
+            return column_map
+
+        nodes = self._manifest.get("nodes", {})
+
+        # Build name → unique_id lookup for models
+        model_name_to_uid: Dict[str, str] = {}
+        for unique_id, node in nodes.items():
+            if node.get("resource_type") == "model":
+                model_name_to_uid[node.get("name", "")] = unique_id
+
+        for sem_model in self._semantic_manifest.get("semantic_models", []):
+            sem_name = sem_model.get("name", "")
+            model_ref = sem_model.get("model", "")
+
+            # Parse ref('model_name')
+            match = re.search(r"ref\(['\"]([^'\"]+)['\"]\)", model_ref)
+            if not match:
+                continue
+
+            dbt_model_name = match.group(1)
+            model_uid = model_name_to_uid.get(dbt_model_name)
+            if not model_uid:
+                continue
+
+            # For any column name, construct the column entity ID
+            # using _build_column_id (dbt_column:{project}.{model_name}.{col})
+            # We store a template keyed by semantic model name
+            column_map[f"__uid__:{sem_name}"] = model_uid
+
+        return column_map
+
+    def _resolve_column_id(
+        self, column_map: Dict[str, str], sem_model_name: str, column_name: str
+    ) -> Optional[str]:
+        """
+        Resolve a column name to its entity ID for a given semantic model.
+
+        Args:
+            column_map: Map from _build_semantic_column_map()
+            sem_model_name: Name of the semantic model
+            column_name: Column name to resolve
+
+        Returns:
+            Column entity ID or None if not resolvable
+        """
+        model_uid = column_map.get(f"__uid__:{sem_model_name}")
+        if not model_uid:
+            return None
+        return self._build_column_id(model_uid, column_name)
+
     # ============================================================================
     # Entity Extraction Methods
     # ============================================================================
@@ -1252,6 +1377,74 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
     # Semantic Layer Extraction (dbt 1.6+ MetricFlow)
     # ============================================================================
 
+    def _extract_semantic_columns(self, existing_col_ids: set) -> Iterator[ExtractedEntity]:
+        """
+        Extract column entities for columns referenced by semantic layer expressions.
+
+        When the dbt manifest has empty columns dicts for models referenced by
+        semantic models, this method creates the missing column entities so that
+        DERIVED_FROM relationships have valid target nodes.
+
+        Args:
+            existing_col_ids: Set of column entity IDs already extracted
+
+        Yields:
+            ExtractedEntity: Column entities for semantic-referenced columns
+        """
+        if not self._semantic_manifest or not self._manifest:
+            return
+
+        column_map = self._build_semantic_column_map()
+        seen_col_ids: set = set()
+
+        for sem_model in self._semantic_manifest.get("semantic_models", []):
+            sem_name = sem_model.get("name", "")
+            model_uid = column_map.get(f"__uid__:{sem_name}")
+            if not model_uid:
+                continue
+
+            # Find the dbt model name for properties
+            dbt_model_name = None
+            for uid, node in self._manifest.get("nodes", {}).items():
+                if uid == model_uid:
+                    dbt_model_name = node.get("name", "")
+                    break
+
+            # Collect all expressions from dimensions, measures, and entities
+            all_exprs = []
+            for dim in sem_model.get("dimensions", []):
+                all_exprs.append(dim.get("expr", dim.get("name", "")))
+            for measure in sem_model.get("measures", []):
+                all_exprs.append(measure.get("expr", measure.get("name", "")))
+            for entity_def in sem_model.get("entities", []):
+                all_exprs.append(entity_def.get("expr", entity_def.get("name", "")))
+
+            # Extract unique column names and create entities for missing ones
+            for expr in all_exprs:
+                for col_name in self._extract_columns_from_expr(expr):
+                    col_id = self._resolve_column_id(column_map, sem_name, col_name)
+                    if col_id and col_id not in existing_col_ids and col_id not in seen_col_ids:
+                        seen_col_ids.add(col_id)
+                        parent_entity_id = self._build_entity_id(
+                            model_uid.split(".")[0], model_uid
+                        )
+                        yield ExtractedEntity(
+                            id=col_id,
+                            type=EntityType.COLUMN,
+                            source_plugin=self.get_metadata().name,
+                            properties={
+                                "name": col_name,
+                                "description": "",
+                                "parent_table": parent_entity_id,
+                                "parent_table_name": dbt_model_name or "",
+                                "source": "semantic_manifest",
+                            },
+                            metadata={
+                                "extraction_timestamp": datetime.now().isoformat(),
+                                "parent_unique_id": model_uid,
+                            },
+                        )
+
     def _extract_semantic_models(self) -> Iterator[ExtractedEntity]:
         """
         Extract semantic models with their dimensions and measures.
@@ -1342,6 +1535,27 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     type=EntityType.DBT_MEASURE,
                     source_plugin=self.get_metadata().name,
                     properties=measure_properties,
+                    metadata={"extraction_timestamp": datetime.now().isoformat()},
+                )
+
+            # Extract entities (join keys: primary/foreign keys)
+            for entity_def in sem_model.get("entities", []):
+                entity_name = entity_def.get("name", "")
+                entity_id = f"{model_id}:entity:{entity_name}"
+
+                entity_properties = {
+                    "name": entity_name,
+                    "type": entity_def.get("type", "foreign"),  # primary, foreign, unique, natural
+                    "expr": entity_def.get("expr", entity_name),
+                    "description": entity_def.get("description", ""),
+                    "semantic_model": model_name,
+                }
+
+                yield ExtractedEntity(
+                    id=entity_id,
+                    type=EntityType.DBT_ENTITY,
+                    source_plugin=self.get_metadata().name,
+                    properties=entity_properties,
                     metadata={"extraction_timestamp": datetime.now().isoformat()},
                 )
 
@@ -1461,6 +1675,10 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
         - SemanticModel -> dbt_model (BASED_ON)
         - SemanticModel -> Dimension (HAS_DIMENSION)
         - SemanticModel -> Measure (HAS_MEASURE)
+        - SemanticModel -> JoinKey entity (HAS_ENTITY)
+        - Dimension -> Column (DERIVED_FROM)
+        - Measure -> Column (DERIVED_FROM)
+        - JoinKey -> Column (DERIVED_FROM)
         - Metric -> Measure (USES_MEASURE)
         - Metric -> Metric (USES_METRIC for derived metrics)
         - SavedQuery -> Metric (USES_METRIC)
@@ -1519,6 +1737,82 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     type=RelationshipType.HAS_MEASURE,
                     properties={"agg": measure.get("agg", "sum")},
                 )
+
+            # Link semantic model to its entities (join keys)
+            for entity_def in sem_model.get("entities", []):
+                entity_name = entity_def.get("name", "")
+                entity_id = f"{model_id}:entity:{entity_name}"
+
+                yield ExtractedRelationship(
+                    source_id=model_id,
+                    target_id=entity_id,
+                    type=RelationshipType.HAS_ENTITY,
+                    properties={"entity_type": entity_def.get("type", "foreign")},
+                )
+
+        # Build column map for DERIVED_FROM relationships
+        column_map = self._build_semantic_column_map()
+
+        # Second pass: create DERIVED_FROM relationships (dimension/measure/entity → column)
+        for sem_model in semantic_models:
+            model_name = sem_model.get("name", "")
+            model_id = f"dbt_semantic_model:{self.config.project_name}.{model_name}"
+
+            # Dimension → Column DERIVED_FROM
+            for dim in sem_model.get("dimensions", []):
+                dim_name = dim.get("name", "")
+                dim_id = f"{model_id}:dimension:{dim_name}"
+                dim_expr = dim.get("expr", dim_name)
+
+                col_names = self._extract_columns_from_expr(dim_expr)
+                for col_name in col_names:
+                    col_id = self._resolve_column_id(column_map, model_name, col_name)
+                    if col_id:
+                        is_bare = self._BARE_COLUMN_RE.match(dim_expr.strip()) is not None
+                        yield ExtractedRelationship(
+                            source_id=dim_id,
+                            target_id=col_id,
+                            type=RelationshipType.DERIVED_FROM,
+                            confidence=1.0 if is_bare else 0.95,
+                            properties={"expr": dim_expr},
+                        )
+
+            # Measure → Column DERIVED_FROM
+            for measure in sem_model.get("measures", []):
+                measure_name = measure.get("name", "")
+                measure_id = f"{model_id}:measure:{measure_name}"
+                measure_expr = measure.get("expr", measure_name)
+
+                col_names = self._extract_columns_from_expr(measure_expr)
+                for col_name in col_names:
+                    col_id = self._resolve_column_id(column_map, model_name, col_name)
+                    if col_id:
+                        is_bare = self._BARE_COLUMN_RE.match(measure_expr.strip()) is not None
+                        yield ExtractedRelationship(
+                            source_id=measure_id,
+                            target_id=col_id,
+                            type=RelationshipType.DERIVED_FROM,
+                            confidence=1.0 if is_bare else 0.95,
+                            properties={"expr": measure_expr},
+                        )
+
+            # JoinKey entity → Column DERIVED_FROM
+            for entity_def in sem_model.get("entities", []):
+                entity_name = entity_def.get("name", "")
+                entity_id = f"{model_id}:entity:{entity_name}"
+                entity_expr = entity_def.get("expr", entity_name)
+
+                col_names = self._extract_columns_from_expr(entity_expr)
+                for col_name in col_names:
+                    col_id = self._resolve_column_id(column_map, model_name, col_name)
+                    if col_id:
+                        yield ExtractedRelationship(
+                            source_id=entity_id,
+                            target_id=col_id,
+                            type=RelationshipType.DERIVED_FROM,
+                            confidence=1.0,
+                            properties={"expr": entity_expr, "key_type": entity_def.get("type", "foreign")},
+                        )
 
         # Build a lookup for measure -> semantic_model
         measure_to_model = {}
@@ -1715,6 +2009,91 @@ class DbtExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                     properties=properties,
                     metadata=metadata,
                 )
+
+    def _extract_has_column_relationships(self) -> Iterator[ExtractedRelationship]:
+        """
+        Extract HAS_COLUMN relationships from dbt models/sources to their columns.
+
+        This connects column entities to their parent table entities, enabling
+        structural traversal (Table → Column) in the graph.
+
+        Yields:
+            ExtractedRelationship: HAS_COLUMN relationships
+        """
+        nodes = self._manifest.get("nodes", {})
+
+        for unique_id, node in nodes.items():
+            resource_type = node.get("resource_type")
+            if resource_type not in ["model", "snapshot", "seed"]:
+                continue
+
+            columns = node.get("columns", {})
+            if not columns:
+                continue
+
+            parent_entity_id = self._build_entity_id(resource_type, unique_id)
+
+            for column_name in columns:
+                column_id = self._build_column_id(unique_id, column_name)
+                yield ExtractedRelationship(
+                    source_id=parent_entity_id,
+                    target_id=column_id,
+                    type=RelationshipType.HAS_COLUMN,
+                    confidence=1.0,
+                )
+
+        # Sources
+        sources = self._manifest.get("sources", {})
+        for unique_id, source in sources.items():
+            columns = source.get("columns", {})
+            if not columns:
+                continue
+
+            parent_entity_id = self._build_entity_id("source", unique_id)
+
+            for column_name in columns:
+                column_id = self._build_column_id(unique_id, column_name)
+                yield ExtractedRelationship(
+                    source_id=parent_entity_id,
+                    target_id=column_id,
+                    type=RelationshipType.HAS_COLUMN,
+                    confidence=1.0,
+                )
+
+        # Semantic-derived columns: link to parent dbt model
+        if self._semantic_manifest:
+            column_map = self._build_semantic_column_map()
+            seen = set()
+
+            for sem_model in self._semantic_manifest.get("semantic_models", []):
+                sem_name = sem_model.get("name", "")
+                model_uid = column_map.get(f"__uid__:{sem_name}")
+                if not model_uid:
+                    continue
+
+                resource_type = model_uid.split(".")[0]
+                parent_entity_id = self._build_entity_id(resource_type, model_uid)
+
+                # Collect all column names from dimensions, measures, entities
+                all_exprs = []
+                for dim in sem_model.get("dimensions", []):
+                    all_exprs.append(dim.get("expr", dim.get("name", "")))
+                for measure in sem_model.get("measures", []):
+                    all_exprs.append(measure.get("expr", measure.get("name", "")))
+                for entity_def in sem_model.get("entities", []):
+                    all_exprs.append(entity_def.get("expr", entity_def.get("name", "")))
+
+                for expr in all_exprs:
+                    for col_name in self._extract_columns_from_expr(expr):
+                        col_id = self._resolve_column_id(column_map, sem_name, col_name)
+                        if col_id and col_id not in seen:
+                            seen.add(col_id)
+                            yield ExtractedRelationship(
+                                source_id=parent_entity_id,
+                                target_id=col_id,
+                                type=RelationshipType.HAS_COLUMN,
+                                confidence=1.0,
+                            )
 
     def _find_test_result(self, unique_id: str) -> Optional[Dict[str, Any]]:
         """

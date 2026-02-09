@@ -11,8 +11,10 @@ from typing import (
     TYPE_CHECKING
 )
 from datetime import datetime
+import json
 import logging
 import asyncio
+import re
 
 from .config import ResolutionConfig, ConfidenceLevel
 from .blocking.base import BlockingStrategy, EntityData, Block
@@ -286,15 +288,44 @@ class EntityResolutionEngine:
                     node.get("name") or entity_id.split(":")[-1].split(".")[-1])
             source_system = node.get("source_plugin", "unknown")
 
+            # Normalize source_system for blocking strategy matching
+            # e.g. "BigQueryExtractor" → "bigquery", "DataplexCatalogExtractor" → "dataplex"
+            source_lower = source_system.lower()
+            for prefix in ["bigquery", "dbt", "dataplex", "dataform", "glossary"]:
+                if prefix in source_lower:
+                    source_system = prefix
+                    break
+
+            properties = {
+                k: v for k, v in node.items()
+                if k not in {"id", "type", "source_plugin", "name"}
+            }
+
+            # For catalog_entry entities, parse entry_source JSON to extract
+            # linked_resource and project_id/dataset_id for matching
+            if entity_type == "catalog_entry" and "entry_source" in properties:
+                try:
+                    es = properties["entry_source"]
+                    if isinstance(es, str):
+                        es = json.loads(es)
+                    if isinstance(es, dict) and es.get("resource"):
+                        properties["linked_resource"] = es["resource"]
+                        m = re.search(
+                            r'projects/([^/]+)/datasets/([^/]+)/tables/(.+)',
+                            es["resource"],
+                        )
+                        if m:
+                            properties.setdefault("project_id", m.group(1))
+                            properties.setdefault("dataset_id", m.group(2))
+                except (json.JSONDecodeError, TypeError):
+                    pass
+
             entity = EntityData(
                 canonical_id=entity_id,
                 entity_type=entity_type,
                 name=name,
                 source_system=source_system,
-                properties={
-                    k: v for k, v in node.items()
-                    if k not in {"id", "type", "source_plugin", "name"}
-                }
+                properties=properties,
             )
             entities.append(entity)
 

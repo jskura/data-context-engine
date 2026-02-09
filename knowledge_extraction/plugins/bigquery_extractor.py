@@ -443,7 +443,7 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                 "Authenticating to BigQuery",
                 extra={
                     "project_id": self.config.project_id,
-                    "auth_method": self.config.auth_method.value,
+                    "auth_method": self.config.auth_method.value if hasattr(self.config.auth_method, 'value') else str(self.config.auth_method),
                 }
             )
 

@@ -37,6 +37,10 @@ class DiscoveredRelationshipType(Enum):
     # Directional preference (asymmetric)
     PREFERRED_OVER = "preferred_over"
 
+    # Topical co-occurrence (symmetric) -- Phase 23
+    # Entities that repeatedly appear together in reasoning sessions
+    TOPICALLY_RELATED = "topically_related"
+
 
 @dataclass
 class DiscoveryEvidence:

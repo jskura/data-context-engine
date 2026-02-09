@@ -360,11 +360,14 @@ class ContextGenerator:
 
         try:
             query = """
-            MATCH (t:Table)-[:HAS_COLUMN]->(c:Column)
-            WHERE t.canonical_id IN $table_ids
-            RETURN t.canonical_id as table_id,
+            MATCH (t:Entity)-[r]->(c:Entity)
+            WHERE t.type IN ['table', 'view', 'dataset']
+              AND type(r) CONTAINS 'HAS_COLUMN'
+              AND c.type = 'column'
+              AND t.id IN $table_ids
+            RETURN t.id as table_id,
                    collect({
-                       id: c.canonical_id,
+                       id: c.id,
                        name: c.name,
                        type: c.data_type,
                        description: c.description
@@ -521,20 +524,24 @@ class ContextGenerator:
         """
         # Query glossary
         query = """
-        MATCH (g:GlossaryTerm)
-        WHERE toLower(g.name) = toLower($term)
-           OR toLower(g.display_name) = toLower($term)
-        OPTIONAL MATCH (g)-[:HAS_SYNONYM]->(s:Synonym)
-        OPTIONAL MATCH (g)-[:RELATED_TO]->(r:GlossaryTerm)
-        OPTIONAL MATCH (g)-[:MAPS_TO]->(c:Column)
-        RETURN g.canonical_id as id,
+        MATCH (g:Entity)
+        WHERE g.type IN ['glossary_term', 'glossary_category', 'glossary']
+          AND (toLower(g.name) = toLower($term)
+               OR toLower(g.display_name) = toLower($term))
+        OPTIONAL MATCH (g)-[r_rel]->(r:Entity)
+        WHERE r.type IN ['glossary_term', 'glossary_category', 'glossary']
+          AND type(r_rel) CONTAINS 'RELATED_TO'
+        OPTIONAL MATCH (g)-[r_map]->(c:Entity)
+        WHERE c.type = 'column'
+          AND type(r_map) CONTAINS 'MAPS_TO'
+        RETURN g.id as id,
                g.name as name,
                g.definition as definition,
                g.sql_expression as sql_expression,
                g.category as category,
-               collect(DISTINCT s.name) as synonyms,
-               collect(DISTINCT {id: r.canonical_id, name: r.name}) as related,
-               collect(DISTINCT {id: c.canonical_id, name: c.name, table: c.table_name}) as columns
+               [] as synonyms,
+               collect(DISTINCT {id: r.id, name: r.name}) as related,
+               collect(DISTINCT {id: c.id, name: c.name, table: c.table_name}) as columns
         """
         results = self._storage.query(query, {"term": term})
 
@@ -610,8 +617,9 @@ class ContextGenerator:
         # Check if tables exist in graph
         if found_tables:
             query = """
-            MATCH (t:Table)
-            WHERE t.name IN $tables
+            MATCH (t:Entity)
+            WHERE t.type IN ['table', 'view', 'dataset']
+              AND t.name IN $tables
             RETURN t.name as name
             """
             existing = self._storage.query(query, {"tables": found_tables})

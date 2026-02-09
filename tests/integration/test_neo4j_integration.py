@@ -47,10 +47,11 @@ def neo4j_config():
     return StorageConfig(
         uri=os.environ.get("NEO4J_URI", "bolt://localhost:7687"),
         username=os.environ.get("NEO4J_USER", "neo4j"),
-        password=os.environ.get("NEO4J_PASSWORD", "testpassword"),
+        password=os.environ.get("NEO4J_PASSWORD", "knowledge_graph_password"),
         database=os.environ.get("NEO4J_DATABASE", "neo4j"),
         max_connection_pool_size=10,
         connection_timeout=10,
+        encrypted=False,
     )
 
 

@@ -2,27 +2,36 @@
 # daily_intelligence.sh - Orchestrate graph intelligence pipeline
 #
 # Usage:
-#   ./scripts/daily_intelligence.sh <config-path> <gcp-project-id> [bigquery-location]
-#
-# Example:
-#   ./scripts/daily_intelligence.sh config/extraction.yaml my-gcp-project us
+#   ./scripts/daily_intelligence.sh                                    # local (no GCP)
+#   ./scripts/daily_intelligence.sh config/plugins.yaml                # explicit config
+#   ./scripts/daily_intelligence.sh config/plugins.yaml my-gcp-project # with GCP usage ingestion
+#   ./scripts/daily_intelligence.sh config/plugins.yaml my-gcp-project us
 #
 # Steps:
-#   1. Run entity resolution (cross-system SAME_AS relationships)
-#   2. Ingest usage data from BigQuery INFORMATION_SCHEMA.JOBS
-#   3. Run relationship discovery (all strategies)
-#   4. Enrich: seed tags from column patterns + propagate along lineage
-#   5. Process feedback and detect patterns
-#   6. Take health snapshot for trend tracking
+#   1. Entity resolution (cross-system SAME_AS relationships)
+#   1b. Column-level resolution (dbt_source→BQ + column matching)
+#   2. Ingest usage data from BigQuery INFORMATION_SCHEMA.JOBS (requires GCP)
+#   3. Relationship discovery (all strategies)
+#   4. Tag enrichment: seed tags from column patterns + propagate along lineage
+#   5. Learning: process feedback and detect patterns
+#   6. Health snapshot for trend tracking
 #
 # Each step logs to $LOG_DIR with timestamps. The script continues on
-# non-critical failures (usage ingestion) but aborts on critical ones.
+# non-critical failures (usage ingestion, learning) but aborts on critical ones.
 
 set -euo pipefail
 
-# --- Configuration ---
-CONFIG="${1:?Usage: $0 <config-path> <gcp-project-id> [bigquery-location]}"
-PROJECT_ID="${2:?Usage: $0 <config-path> <gcp-project-id> [bigquery-location]}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+cd "$PROJECT_DIR"
+
+# --- Environment (auto-detect GCP project if not set) ---
+export NEO4J_PASSWORD="${NEO4J_PASSWORD:-knowledge_graph_password}"
+export GCP_PROJECT_ID="${GCP_PROJECT_ID:-$(gcloud config get-value project 2>/dev/null)}"
+
+# --- Configuration (all optional with defaults) ---
+CONFIG="${1:-config/plugins.yaml}"
+PROJECT_ID="${2:-$GCP_PROJECT_ID}"
 BQ_LOCATION="${3:-us}"
 LOOKBACK_DAYS="${LOOKBACK_DAYS:-90}"
 MIN_CO_OCCURRENCES="${MIN_CO_OCCURRENCES:-3}"
@@ -38,14 +47,13 @@ log() {
 }
 
 log "=== Daily Intelligence Run ==="
-log "Config: $CONFIG"
-log "Project: $PROJECT_ID"
+log "Config:  $CONFIG"
+log "Project: ${PROJECT_ID:-<none — usage ingestion will be skipped>}"
 log "Location: $BQ_LOCATION"
 
 # --- Step 1: Entity Resolution ---
 log "Step 1/6: Running entity resolution..."
-knowledge-extract resolve \
-    --config "$CONFIG" \
+knowledge-extract -c "$CONFIG" resolve \
     --rule all \
     2>&1 | tee -a "$LOG_FILE"
 log "Step 1 complete: Entity resolution finished"
@@ -73,48 +81,47 @@ adapter.close()
 " 2>&1 | tee -a "$LOG_FILE"
 log "Step 1b complete: Column resolution finished"
 
-# --- Step 2: Ingest usage data ---
-log "Step 2/6: Ingesting BigQuery usage data..."
-if knowledge-extract ingest-usage \
-    --config "$CONFIG" \
-    --project-id "$PROJECT_ID" \
-    --location "$BQ_LOCATION" \
-    --lookback-days "$LOOKBACK_DAYS" \
-    --min-co-occurrences "$MIN_CO_OCCURRENCES" \
-    2>&1 | tee -a "$LOG_FILE"; then
-    log "Step 2 complete: Usage data ingested"
+# --- Step 2: Ingest usage data (requires GCP project ID) ---
+if [[ -n "$PROJECT_ID" ]]; then
+    log "Step 2/6: Ingesting BigQuery usage data..."
+    if knowledge-extract -c "$CONFIG" ingest-usage \
+        --project-id "$PROJECT_ID" \
+        --location "$BQ_LOCATION" \
+        --lookback-days "$LOOKBACK_DAYS" \
+        --min-co-occurrences "$MIN_CO_OCCURRENCES" \
+        2>&1 | tee -a "$LOG_FILE"; then
+        log "Step 2 complete: Usage data ingested"
+    else
+        log "WARNING: Step 2 failed (usage ingestion) - continuing with existing data"
+    fi
 else
-    log "WARNING: Step 2 failed (usage ingestion) - continuing with existing data"
+    log "Step 2/6: Skipped (no GCP project ID — pass as 2nd arg to enable)"
 fi
 
 # --- Step 3: Discovery ---
 log "Step 3/6: Running relationship discovery..."
-knowledge-extract discover \
-    --config "$CONFIG" \
+knowledge-extract -c "$CONFIG" discover \
     --strategy all \
     2>&1 | tee -a "$LOG_FILE"
 log "Step 3 complete: Discovery finished"
 
 # --- Step 4: Tag enrichment ---
 log "Step 4/6: Running tag seeding and propagation..."
-knowledge-extract enrich \
-    --config "$CONFIG" \
+knowledge-extract -c "$CONFIG" enrich \
     --strategy tags \
     2>&1 | tee -a "$LOG_FILE"
 log "Step 4 complete: Tags enriched"
 
 # --- Step 5: Learning ---
 log "Step 5/6: Processing feedback and detecting patterns..."
-knowledge-extract learn \
-    --config "$CONFIG" \
+knowledge-extract -c "$CONFIG" learn \
     --all \
     2>&1 | tee -a "$LOG_FILE"
 log "Step 5 complete: Learning finished"
 
 # --- Step 6: Health snapshot ---
 log "Step 6/6: Taking health snapshot..."
-knowledge-extract snapshot \
-    --config "$CONFIG" \
+knowledge-extract -c "$CONFIG" snapshot \
     2>&1 | tee -a "$LOG_FILE"
 log "Step 6 complete: Snapshot recorded"
 

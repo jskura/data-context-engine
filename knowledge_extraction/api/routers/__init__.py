@@ -45,6 +45,9 @@ from .patterns import router as patterns_router
 from .impact import router as impact_router
 from .export import router as export_router
 from .paths import router as paths_router
+from .resolution import router as resolution_router
+from .reasoning import router as reasoning_router
+from .personalization import router as personalization_router
 
 __all__ = [
     "entities_router",
@@ -67,4 +70,7 @@ __all__ = [
     "impact_router",
     "export_router",
     "paths_router",
+    "resolution_router",
+    "reasoning_router",
+    "personalization_router",
 ]

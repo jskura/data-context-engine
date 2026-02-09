@@ -382,16 +382,18 @@ class GraphTraverser:
     async def _query_glossary_exact(self, term: str) -> List[Dict[str, Any]]:
         """Query for exact glossary term match."""
         query = """
-        MATCH (g:GlossaryTerm)
-        WHERE toLower(g.name) = toLower($term)
-           OR toLower(g.display_name) = toLower($term)
-        OPTIONAL MATCH (g)-[:HAS_SYNONYM]->(s:Synonym)
-        OPTIONAL MATCH (g)-[:RELATED_TO]->(r:GlossaryTerm)
-        RETURN g.canonical_id as id,
+        MATCH (g:Entity)
+        WHERE g.type IN ['glossary_term', 'glossary_category', 'glossary']
+          AND (toLower(g.name) = toLower($term)
+               OR toLower(g.display_name) = toLower($term))
+        OPTIONAL MATCH (g)-[r_rel]->(r:Entity)
+        WHERE r.type IN ['glossary_term', 'glossary_category', 'glossary']
+          AND type(r_rel) CONTAINS 'RELATED_TO'
+        RETURN g.id as id,
                g.name as name,
                g.definition as definition,
                g.sql_expression as sql_expression,
-               collect(DISTINCT s.name) as synonyms,
+               [] as synonyms,
                collect(DISTINCT r.name) as related_terms
         LIMIT $limit
         """
@@ -401,12 +403,18 @@ class GraphTraverser:
         })
 
     async def _query_glossary_synonyms(self, term: str) -> List[Dict[str, Any]]:
-        """Query for glossary terms with matching synonyms."""
+        """Query for glossary terms matching by name/description (synonyms are properties, not separate nodes)."""
         query = """
-        MATCH (g:GlossaryTerm)-[:HAS_SYNONYM]->(s:Synonym)
-        WHERE toLower(s.name) = toLower($term)
-        OPTIONAL MATCH (g)-[:RELATED_TO]->(r:GlossaryTerm)
-        RETURN g.canonical_id as id,
+        MATCH (g:Entity)
+        WHERE g.type IN ['glossary_term', 'glossary_category', 'glossary']
+          AND (toLower(g.name) CONTAINS toLower($term)
+               OR toLower(g.description) CONTAINS toLower($term))
+          AND toLower(g.name) <> toLower($term)
+          AND toLower(g.display_name) <> toLower($term)
+        OPTIONAL MATCH (g)-[r_rel]->(r:Entity)
+        WHERE r.type IN ['glossary_term', 'glossary_category', 'glossary']
+          AND type(r_rel) CONTAINS 'RELATED_TO'
+        RETURN g.id as id,
                g.name as name,
                g.definition as definition,
                g.sql_expression as sql_expression,
@@ -426,13 +434,14 @@ class GraphTraverser:
         """Query for glossary terms with fuzzy matching."""
         # Use Levenshtein distance for fuzzy matching
         query = """
-        MATCH (g:GlossaryTerm)
+        MATCH (g:Entity)
+        WHERE g.type IN ['glossary_term', 'glossary_category', 'glossary']
         WITH g,
              toFloat(size(g.name)) as len1,
              toFloat(size($term)) as len2,
              apoc.text.levenshteinSimilarity(toLower(g.name), toLower($term)) as similarity
         WHERE similarity >= $threshold
-        RETURN g.canonical_id as id,
+        RETURN g.id as id,
                g.name as name,
                g.definition as definition,
                g.sql_expression as sql_expression,
@@ -449,10 +458,11 @@ class GraphTraverser:
         except Exception:
             # Fallback if APOC not available - use simple CONTAINS
             fallback_query = """
-            MATCH (g:GlossaryTerm)
-            WHERE toLower(g.name) CONTAINS toLower($term)
-               OR toLower($term) CONTAINS toLower(g.name)
-            RETURN g.canonical_id as id,
+            MATCH (g:Entity)
+            WHERE g.type IN ['glossary_term', 'glossary_category', 'glossary']
+              AND (toLower(g.name) CONTAINS toLower($term)
+                   OR toLower($term) CONTAINS toLower(g.name))
+            RETURN g.id as id,
                    g.name as name,
                    g.definition as definition,
                    g.sql_expression as sql_expression,
@@ -490,12 +500,14 @@ class GraphTraverser:
 
             if term_ids:
                 query = """
-                MATCH (g:GlossaryTerm)-[:IMPLEMENTS|DEFINES|MAPS_TO]->(s)
-                WHERE g.canonical_id IN $term_ids
-                  AND (s:Metric OR s:Exposure OR s:SemanticModel OR s:Dimension)
-                RETURN s.canonical_id as id,
+                MATCH (g:Entity)-[r]->(s:Entity)
+                WHERE g.type IN ['glossary_term', 'glossary_category', 'glossary']
+                  AND g.id IN $term_ids
+                  AND (type(r) CONTAINS 'IMPLEMENTS' OR type(r) CONTAINS 'DEFINES' OR type(r) CONTAINS 'MAPS_TO')
+                  AND s.type IN ['metric', 'exposure', 'semantic_model', 'dimension']
+                RETURN s.id as id,
                        s.name as name,
-                       labels(s)[0] as type,
+                       s.type as type,
                        s.definition as definition,
                        s.sql_expression as sql_expression,
                        s.calculation as calculation
@@ -511,13 +523,13 @@ class GraphTraverser:
         concept_names = [c.concept for c in concepts]
         if concept_names:
             query = """
-            MATCH (s)
-            WHERE (s:Metric OR s:Exposure OR s:SemanticModel OR s:Dimension)
+            MATCH (s:Entity)
+            WHERE s.type IN ['metric', 'exposure', 'semantic_model', 'dimension']
               AND (toLower(s.name) IN $names
                    OR any(name IN $names WHERE toLower(s.name) CONTAINS name))
-            RETURN s.canonical_id as id,
+            RETURN s.id as id,
                    s.name as name,
-                   labels(s)[0] as type,
+                   s.type as type,
                    s.definition as definition,
                    s.sql_expression as sql_expression,
                    s.calculation as calculation
@@ -562,13 +574,16 @@ class GraphTraverser:
             return []
 
         query = """
-        MATCH (s)-[:MATERIALIZES|REFERENCES|DEPENDS_ON]->(l)
-        WHERE s.canonical_id IN $entity_ids
-          AND (l:DbtModel OR l:DbtSource OR l:DataformTable OR l:Model)
-        OPTIONAL MATCH (l)-[:DEPENDS_ON]->(dep:DbtModel)
-        RETURN l.canonical_id as id,
+        MATCH (s:Entity)-[r]->(l:Entity)
+        WHERE s.id IN $entity_ids
+          AND (type(r) CONTAINS 'MATERIALIZES' OR type(r) CONTAINS 'REFERENCES' OR type(r) CONTAINS 'DEPENDS_ON')
+          AND l.type IN ['dbt_model', 'dbt_source', 'dataform_table']
+        OPTIONAL MATCH (l)-[r_dep]->(dep:Entity)
+        WHERE type(r_dep) CONTAINS 'DEPENDS_ON'
+          AND dep.type = 'dbt_model'
+        RETURN l.id as id,
                l.name as name,
-               labels(l)[0] as type,
+               l.type as type,
                l.schema as schema,
                l.database as database,
                l.materialization as materialization,
@@ -666,11 +681,15 @@ class GraphTraverser:
     ) -> List[TableRecommendation]:
         """Query physical tables from logical entities."""
         query = """
-        MATCH (l)-[:MATERIALIZES_TO|WRITES_TO|REFERENCES]->(t:Table)
-        WHERE l.canonical_id IN $entity_ids
-        OPTIONAL MATCH (t)-[:HAS_COLUMN]->(c:Column)
+        MATCH (l:Entity)-[r]->(t:Entity)
+        WHERE l.id IN $entity_ids
+          AND (type(r) CONTAINS 'MATERIALIZES_TO' OR type(r) CONTAINS 'WRITES_TO' OR type(r) CONTAINS 'REFERENCES')
+          AND t.type IN ['table', 'view', 'dataset']
+        OPTIONAL MATCH (t)-[r_col]->(c:Entity)
+        WHERE type(r_col) CONTAINS 'HAS_COLUMN'
+          AND c.type = 'column'
         WITH t, collect({
-            id: c.canonical_id,
+            id: c.id,
             name: c.name,
             type: c.data_type,
             description: c.description,
@@ -679,7 +698,7 @@ class GraphTraverser:
             fk_target: c.foreign_key_target,
             sample_values: c.sample_values
         }) as columns
-        RETURN t.canonical_id as id,
+        RETURN t.id as id,
                t.name as name,
                t.description as description,
                t.row_count as row_count,
@@ -702,14 +721,17 @@ class GraphTraverser:
     ) -> List[TableRecommendation]:
         """Query tables directly matching concept names."""
         query = """
-        MATCH (t:Table)
-        WHERE any(name IN $names WHERE
-            toLower(t.name) CONTAINS name
-            OR any(tag IN t.tags WHERE toLower(tag) CONTAINS name)
-        )
-        OPTIONAL MATCH (t)-[:HAS_COLUMN]->(c:Column)
+        MATCH (t:Entity)
+        WHERE t.type IN ['table', 'view', 'dataset']
+          AND any(name IN $names WHERE
+              toLower(t.name) CONTAINS name
+              OR any(tag IN t.tags WHERE toLower(tag) CONTAINS name)
+          )
+        OPTIONAL MATCH (t)-[r_col]->(c:Entity)
+        WHERE type(r_col) CONTAINS 'HAS_COLUMN'
+          AND c.type = 'column'
         WITH t, collect({
-            id: c.canonical_id,
+            id: c.id,
             name: c.name,
             type: c.data_type,
             description: c.description,
@@ -718,7 +740,7 @@ class GraphTraverser:
             fk_target: c.foreign_key_target,
             sample_values: c.sample_values
         }) as columns
-        RETURN t.canonical_id as id,
+        RETURN t.id as id,
                t.name as name,
                t.description as description,
                t.row_count as row_count,
@@ -753,7 +775,7 @@ class GraphTraverser:
                     name=col_data.get("name", ""),
                     data_type=col_data.get("type", "STRING"),
                     description=col_data.get("description"),
-                    sample_values=col_data.get("sample_values", [])[:self._config.max_sample_values],
+                    sample_values=(col_data.get("sample_values") or [])[:self._config.max_sample_values],
                     is_primary_key=col_data.get("is_pk", False),
                     is_foreign_key=col_data.get("is_fk", False),
                     foreign_key_target=col_data.get("fk_target"),
@@ -877,17 +899,24 @@ class GraphTraverser:
 
         # Query for foreign key relationships
         query = """
-        MATCH (t1:Table)-[:HAS_COLUMN]->(c1:Column)-[:REFERENCES]->(c2:Column)<-[:HAS_COLUMN]-(t2:Table)
-        WHERE t1.canonical_id IN $table_ids
-          AND t2.canonical_id IN $table_ids
-          AND t1.canonical_id <> t2.canonical_id
-        RETURN t1.canonical_id as source_id,
+        MATCH (t1:Entity)-[r1]->(c1:Entity)-[r2]->(c2:Entity)<-[r3]-(t2:Entity)
+        WHERE t1.type IN ['table', 'view', 'dataset']
+          AND c1.type = 'column'
+          AND c2.type = 'column'
+          AND t2.type IN ['table', 'view', 'dataset']
+          AND type(r1) CONTAINS 'HAS_COLUMN'
+          AND type(r2) CONTAINS 'REFERENCES'
+          AND type(r3) CONTAINS 'HAS_COLUMN'
+          AND t1.id IN $table_ids
+          AND t2.id IN $table_ids
+          AND t1.id <> t2.id
+        RETURN t1.id as source_id,
                t1.name as source_name,
-               c1.canonical_id as source_col_id,
+               c1.id as source_col_id,
                c1.name as source_col_name,
-               t2.canonical_id as target_id,
+               t2.id as target_id,
                t2.name as target_name,
-               c2.canonical_id as target_col_id,
+               c2.id as target_col_id,
                c2.name as target_col_name
         """
         results = self._storage.query(query, {"table_ids": table_ids})

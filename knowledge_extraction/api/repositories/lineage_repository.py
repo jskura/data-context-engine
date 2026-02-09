@@ -284,6 +284,28 @@ class LineageRepository:
 
         relationships = list(relationships_dict.values())
 
+        # Include the root node at depth 0 so edges referencing it have a
+        # valid target/source in the graph (prevents Cytoscape "nonexistent
+        # node" errors).
+        root_ids = {n.entity.canonical_id for n in nodes}
+        if entity_id not in root_ids:
+            root_query = """
+            MATCH (n:Entity)
+            WHERE n.id = $entity_id OR n.canonical_id = $entity_id
+            RETURN n LIMIT 1
+            """
+            root_results = await self._storage.execute_query(
+                root_query, {"entity_id": entity_id}
+            )
+            if root_results:
+                root_node = root_results[0]["n"]
+                if hasattr(root_node, 'items'):
+                    root_node = dict(root_node.items())
+                elif hasattr(root_node, '_properties'):
+                    root_node = dict(root_node._properties)
+                root_entity = self._node_to_entity(root_node, include_properties)
+                nodes.insert(0, LineageNode(entity=root_entity, depth=0, path=[]))
+
         return nodes, relationships, truncated
 
     def _node_to_entity(

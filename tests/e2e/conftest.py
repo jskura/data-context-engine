@@ -10,7 +10,7 @@ This module provides comprehensive fixtures for E2E testing including:
 """
 
 # Register additional fixtures from conftest_traversal.py
-pytest_plugins = ["tests.e2e.conftest_traversal"]
+pytest_plugins = ["tests.e2e.conftest_traversal", "tests.e2e.conftest_graph_e2e"]
 
 import os
 import time

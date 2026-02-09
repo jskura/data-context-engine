@@ -513,7 +513,7 @@ def snapshot(ctx: click.Context, output_json: bool) -> None:
             manager.initialize()
 
         # Get the storage adapter from the manager
-        storage = manager._storage
+        storage = manager.storage_adapter
 
         with console.status("[bold green]Calculating metrics...", spinner="dots"):
             from knowledge_extraction.metrics import SnapshotManager
@@ -589,18 +589,22 @@ def resolve(ctx: click.Context, rule: str, dry_run: bool, output: str) -> None:
             manager = PluginManager.from_yaml(config_path)
             manager.initialize()
 
-        storage = manager._storage
+        storage = manager.storage_adapter
 
+        from knowledge_extraction.api.storage_async import AsyncNeo4jAdapter
         from knowledge_extraction.resolution.rules.factory import create_default_engine
         from knowledge_extraction.resolution.rules.bigquery_dbt import BigQueryDbtRule
         from knowledge_extraction.resolution.rules.bigquery_dataplex import BigQueryDataplexRule
 
+        # Resolution engine uses `await storage.execute_query()` — needs async adapter
+        async_storage = AsyncNeo4jAdapter(storage)
+
         if rule == "all":
-            engine = create_default_engine(storage)
+            engine = create_default_engine(async_storage)
         elif rule == "bigquery-dbt":
-            engine = BigQueryDbtRule().create_engine(storage)
+            engine = BigQueryDbtRule().create_engine(async_storage)
         elif rule == "bigquery-dataplex":
-            engine = BigQueryDataplexRule().create_engine(storage)
+            engine = BigQueryDataplexRule().create_engine(async_storage)
 
         console.print(
             f"[bold]Running entity resolution[/bold] (rule={rule}, dry_run={dry_run})"
@@ -691,7 +695,7 @@ def discover(ctx: click.Context, strategy: str, min_confidence: float,
             manager = PluginManager.from_yaml(config_path)
             manager.initialize()
 
-        storage = manager._storage
+        storage = manager.storage_adapter
 
         from knowledge_extraction.discovery.engine import RelationshipDiscoveryEngine
         from knowledge_extraction.discovery.config import DiscoveryConfig
@@ -802,7 +806,7 @@ def migrate_confidence(ctx: click.Context, dry_run: bool) -> None:
             manager = PluginManager.from_yaml(config_path)
             manager.initialize()
 
-        storage = manager._storage
+        storage = manager.storage_adapter
 
         migrations = [
             {
@@ -968,7 +972,7 @@ def ingest_usage(ctx, project_id, location, lookback_days,
             manager = PluginManager.from_yaml(config_path)
             manager.initialize()
 
-        storage = manager._storage
+        storage = manager.storage_adapter
 
         from knowledge_extraction.usage.ingestion import BigQueryUsageIngester
         from knowledge_extraction.usage.co_occurrence import CoOccurrenceAnalyzer
@@ -1054,7 +1058,7 @@ def enrich(ctx, strategy, dry_run):
             manager = PluginManager.from_yaml(config_path)
             manager.initialize()
 
-        storage = manager._storage
+        storage = manager.storage_adapter
 
         console.print(
             f"[bold]Running enrichment[/bold] (strategy={strategy}, dry_run={dry_run})"
@@ -1135,7 +1139,7 @@ def learn(ctx: click.Context, process_feedback: bool, detect_patterns: bool, run
             manager = PluginManager.from_yaml(config_path)
             manager.initialize()
 
-        storage = manager._storage
+        storage = manager.storage_adapter
 
         if process_feedback or run_all:
             from knowledge_extraction.learning.confidence_adjuster import ConfidenceAdjuster

@@ -158,7 +158,7 @@ class Neo4jEmbeddingAdapter:
         # Build node filter
         node_filter = ""
         if entity_ids:
-            node_filter = f"WHERE n.canonical_id IN {entity_ids!r}"
+            node_filter = f"WHERE n.id IN {entity_ids!r}"
 
         # Build label filter
         labels = self._config.node_labels
@@ -215,7 +215,7 @@ class Neo4jEmbeddingAdapter:
         }})
         YIELD nodeId, embedding
         WITH gds.util.asNode(nodeId) AS node, embedding
-        RETURN node.canonical_id AS entity_id, embedding
+        RETURN node.id AS entity_id, embedding
         """
 
         results = self._storage.query(query, {
@@ -252,7 +252,7 @@ class Neo4jEmbeddingAdapter:
         }})
         YIELD nodeId, embedding
         WITH gds.util.asNode(nodeId) AS node, embedding
-        RETURN node.canonical_id AS entity_id, embedding
+        RETURN node.id AS entity_id, embedding
         """
 
         results = self._storage.query(query, {
@@ -308,8 +308,8 @@ class Neo4jEmbeddingAdapter:
         """
         # Get entity's immediate neighborhood
         query = """
-        MATCH (n)
-        WHERE n.canonical_id = $entity_id
+        MATCH (n:Entity)
+        WHERE n.id = $entity_id
         OPTIONAL MATCH (n)-[r]->(out)
         OPTIONAL MATCH (in)-[r2]->(n)
         WITH n,
@@ -319,7 +319,7 @@ class Neo4jEmbeddingAdapter:
              collect(DISTINCT type(r2)) as in_rels,
              collect(DISTINCT labels(out)) as out_labels,
              collect(DISTINCT labels(in)) as in_labels
-        RETURN n.canonical_id as id,
+        RETURN n.id as id,
                labels(n) as labels,
                out_degree, in_degree,
                out_rels, in_rels,
@@ -386,8 +386,8 @@ class Neo4jEmbeddingAdapter:
     ) -> Optional[EmbeddingVector]:
         """Get stored embedding from Neo4j node property."""
         query = """
-        MATCH (n)
-        WHERE n.canonical_id = $entity_id
+        MATCH (n:Entity)
+        WHERE n.id = $entity_id
           AND n.structural_embedding IS NOT NULL
         RETURN n.structural_embedding as embedding,
                n.structural_embedding_model as model
@@ -413,8 +413,8 @@ class Neo4jEmbeddingAdapter:
     ) -> None:
         """Store embedding as Neo4j node property."""
         query = """
-        MATCH (n)
-        WHERE n.canonical_id = $entity_id
+        MATCH (n:Entity)
+        WHERE n.id = $entity_id
         SET n.structural_embedding = $embedding,
             n.structural_embedding_model = $model,
             n.structural_embedding_updated = datetime()

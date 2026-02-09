@@ -1,31 +1,31 @@
 {
   "glossary": {
-    "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary",
+    "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary",
     "display_name": "SaaS Analytics Glossary",
     "description": "Business glossary for SaaS analytics metrics and KPIs used across the organization.",
     "overview": "This glossary defines the canonical business terms used by the SaaS Analytics team. It covers customer metrics, financial metrics, product metrics, and support metrics. Each term includes a business definition, calculation formula where applicable, and links to the authoritative data source."
   },
   "categories": [
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/customer-metrics",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/customer-metrics",
       "display_name": "Customer Metrics",
       "description": "Metrics related to customer lifecycle, retention, and value.",
       "overview": "Customer metrics track the health and value of the customer base. These are used by Sales, Marketing, and Customer Success teams to measure acquisition effectiveness, retention rates, and customer lifetime value."
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/financial-metrics",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/financial-metrics",
       "display_name": "Financial Metrics",
       "description": "Revenue, recurring revenue, and financial performance metrics.",
       "overview": "Financial metrics track the company's revenue streams and financial health. MRR and ARR are the primary metrics used by Finance and Executive teams for forecasting and investor reporting."
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/product-metrics",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/product-metrics",
       "display_name": "Product Metrics",
       "description": "Metrics related to product usage, engagement, and adoption.",
       "overview": "Product metrics measure how users interact with the platform. Engineering and Product teams use these to prioritize feature development and identify engagement patterns."
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/support-metrics",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/support-metrics",
       "display_name": "Support Metrics",
       "description": "Customer support performance and satisfaction metrics.",
       "overview": "Support metrics measure the effectiveness and quality of customer support operations. Used by the Support team and Customer Success to ensure SLA compliance and improve customer experience."
@@ -33,234 +33,234 @@
   ],
   "terms": [
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-lifetime-value",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-lifetime-value",
       "display_name": "Customer Lifetime Value (CLV)",
       "description": "The total revenue expected from a customer over their entire relationship with the company.",
       "overview": "CLV is calculated as: Average Revenue Per User (ARPU) x Average Customer Lifespan. For subscription businesses, this simplifies to ARPU / Monthly Churn Rate. CLV is the single most important metric for understanding unit economics and is used to set customer acquisition cost (CAC) targets. A healthy CLV:CAC ratio is 3:1 or higher.",
-      "parent_category": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/customer-metrics",
+      "parent_category": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/customer-metrics",
       "contacts": [{"email": "analytics@example.com", "role": "Data Owner"}],
-      "defines_target": "bigquery:raw_data.stripe.customers",
-      "synonyms": ["projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-lifetime-value-alt"],
-      "related_terms": ["projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/churn-rate"]
+      "defines_target": "bigquery:jsk-dataplex-demo-380508.stripe.customers",
+      "synonyms": ["projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-lifetime-value-alt"],
+      "related_terms": ["projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/churn-rate"]
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-lifetime-value-alt",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-lifetime-value-alt",
       "display_name": "CLTV",
       "description": "Alternate abbreviation for Customer Lifetime Value.",
       "overview": "CLTV is an alternate abbreviation commonly used in marketing and finance contexts. It is identical to CLV.",
-      "parent_category": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/customer-metrics",
+      "parent_category": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/customer-metrics",
       "contacts": [{"email": "analytics@example.com", "role": "Data Owner"}],
-      "defines_target": "bigquery:raw_data.stripe.customers",
-      "synonyms": ["projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-lifetime-value"],
+      "defines_target": "bigquery:jsk-dataplex-demo-380508.stripe.customers",
+      "synonyms": ["projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-lifetime-value"],
       "related_terms": []
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-acquisition-cost",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-acquisition-cost",
       "display_name": "Customer Acquisition Cost (CAC)",
       "description": "The total cost of acquiring a new customer, including marketing and sales expenses.",
       "overview": "CAC = Total Sales & Marketing Spend / Number of New Customers Acquired. This metric is tracked monthly and compared against CLV to ensure sustainable growth. The target CLV:CAC ratio is 3:1. CAC payback period (months to recover CAC from subscription revenue) should be under 12 months.",
-      "parent_category": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/customer-metrics",
+      "parent_category": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/customer-metrics",
       "contacts": [{"email": "marketing@example.com", "role": "Data Owner"}],
-      "defines_target": "bigquery:raw_data.salesforce.accounts",
+      "defines_target": "bigquery:jsk-dataplex-demo-380508.salesforce.accounts",
       "synonyms": [],
       "related_terms": []
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/churn-rate",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/churn-rate",
       "display_name": "Churn Rate",
       "description": "The percentage of customers who cancel their subscription in a given period.",
       "overview": "Monthly Churn Rate = Customers Lost This Month / Customers at Start of Month. Annual churn can be approximated as 1 - (1 - monthly_churn)^12. Churn is the inverse of retention. For SaaS businesses, monthly churn under 5% (annual under 50%) is considered healthy. Churn directly impacts CLV and is a leading indicator of product-market fit.",
-      "parent_category": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/customer-metrics",
+      "parent_category": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/customer-metrics",
       "contacts": [{"email": "cs@example.com", "role": "Data Owner"}],
-      "defines_target": "bigquery:raw_data.stripe.subscriptions",
-      "synonyms": ["projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/attrition-rate"],
-      "related_terms": ["projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-lifetime-value"]
+      "defines_target": "bigquery:jsk-dataplex-demo-380508.stripe.subscriptions",
+      "synonyms": ["projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/attrition-rate"],
+      "related_terms": ["projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-lifetime-value"]
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/attrition-rate",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/attrition-rate",
       "display_name": "Attrition Rate",
       "description": "Alternate term for Churn Rate. The rate at which customers leave.",
       "overview": "Attrition Rate is synonymous with Churn Rate. Commonly used in enterprise and HR contexts.",
-      "parent_category": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/customer-metrics",
+      "parent_category": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/customer-metrics",
       "contacts": [{"email": "cs@example.com", "role": "Data Owner"}],
-      "defines_target": "bigquery:raw_data.stripe.subscriptions",
-      "synonyms": ["projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/churn-rate"],
+      "defines_target": "bigquery:jsk-dataplex-demo-380508.stripe.subscriptions",
+      "synonyms": ["projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/churn-rate"],
       "related_terms": []
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/net-promoter-score",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/net-promoter-score",
       "display_name": "Net Promoter Score (NPS)",
       "description": "A measure of customer loyalty based on likelihood to recommend the product.",
       "overview": "NPS = % Promoters (9-10) - % Detractors (0-6). Score ranges from -100 to +100. NPS above 50 is considered excellent for SaaS. Measured quarterly via in-app surveys and email campaigns. Correlates strongly with retention and expansion revenue.",
-      "parent_category": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/customer-metrics",
+      "parent_category": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/customer-metrics",
       "contacts": [{"email": "cs@example.com", "role": "Data Owner"}],
-      "defines_target": "bigquery:raw_data.zendesk.satisfaction_ratings",
+      "defines_target": "bigquery:jsk-dataplex-demo-380508.zendesk.satisfaction_ratings",
       "synonyms": [],
       "related_terms": []
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/monthly-recurring-revenue",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/monthly-recurring-revenue",
       "display_name": "Monthly Recurring Revenue (MRR)",
       "description": "The predictable revenue earned each month from active subscriptions.",
       "overview": "MRR = Sum of all active subscription amounts normalized to monthly. Components: New MRR (new customers), Expansion MRR (upgrades), Contraction MRR (downgrades), Churned MRR (cancellations). Net New MRR = New + Expansion - Contraction - Churned. This is the primary financial metric for SaaS companies and is used for revenue forecasting.",
-      "parent_category": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/financial-metrics",
+      "parent_category": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/financial-metrics",
       "contacts": [{"email": "finance@example.com", "role": "Data Owner"}],
-      "defines_target": "bigquery:raw_data.stripe.subscriptions",
+      "defines_target": "bigquery:jsk-dataplex-demo-380508.stripe.subscriptions",
       "synonyms": [],
-      "related_terms": ["projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/annual-recurring-revenue"]
+      "related_terms": ["projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/annual-recurring-revenue"]
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/annual-recurring-revenue",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/annual-recurring-revenue",
       "display_name": "Annual Recurring Revenue (ARR)",
       "description": "The annualized value of recurring subscription revenue.",
       "overview": "ARR = MRR x 12. Used for annual financial planning, investor reporting, and company valuation. ARR growth rate is the primary metric for SaaS company valuation multiples.",
-      "parent_category": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/financial-metrics",
+      "parent_category": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/financial-metrics",
       "contacts": [{"email": "finance@example.com", "role": "Data Owner"}],
-      "defines_target": "bigquery:raw_data.stripe.subscriptions",
+      "defines_target": "bigquery:jsk-dataplex-demo-380508.stripe.subscriptions",
       "synonyms": [],
-      "related_terms": ["projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/monthly-recurring-revenue"]
+      "related_terms": ["projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/monthly-recurring-revenue"]
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue",
       "display_name": "Revenue",
       "description": "Total income generated from all sources including subscriptions, one-time charges, and professional services.",
       "overview": "Revenue includes: Subscription Revenue (MRR-based), One-time Revenue (setup fees, consulting), Usage-based Revenue (overage charges). Revenue recognition follows ASC 606 standards. Deferred revenue is recognized over the subscription period.",
-      "parent_category": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/financial-metrics",
+      "parent_category": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/financial-metrics",
       "contacts": [{"email": "finance@example.com", "role": "Data Owner"}],
-      "defines_target": "bigquery:raw_data.stripe.charges",
-      "synonyms": ["projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue-alt-sales", "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue-alt-income"],
+      "defines_target": "bigquery:jsk-dataplex-demo-380508.stripe.charges",
+      "synonyms": ["projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue-alt-sales", "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue-alt-income"],
       "related_terms": []
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue-alt-sales",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue-alt-sales",
       "display_name": "Sales",
       "description": "Alternate term for Revenue, commonly used in sales contexts.",
       "overview": "Sales is a colloquial synonym for Revenue. In formal reporting, Revenue is preferred.",
-      "parent_category": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/financial-metrics",
+      "parent_category": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/financial-metrics",
       "contacts": [{"email": "sales@example.com", "role": "Data Owner"}],
-      "defines_target": "bigquery:raw_data.stripe.charges",
-      "synonyms": ["projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue"],
+      "defines_target": "bigquery:jsk-dataplex-demo-380508.stripe.charges",
+      "synonyms": ["projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue"],
       "related_terms": []
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue-alt-income",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue-alt-income",
       "display_name": "Income",
       "description": "Alternate term for Revenue, commonly used in accounting contexts.",
       "overview": "Income is used interchangeably with Revenue in some contexts, though technically Income may refer to net income (after expenses). In this glossary, Income refers to gross revenue.",
-      "parent_category": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/financial-metrics",
+      "parent_category": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/financial-metrics",
       "contacts": [{"email": "finance@example.com", "role": "Data Owner"}],
-      "defines_target": "bigquery:raw_data.stripe.charges",
-      "synonyms": ["projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue"],
+      "defines_target": "bigquery:jsk-dataplex-demo-380508.stripe.charges",
+      "synonyms": ["projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue"],
       "related_terms": []
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/average-revenue-per-user",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/average-revenue-per-user",
       "display_name": "Average Revenue Per User (ARPU)",
       "description": "The average monthly revenue generated per active user or account.",
       "overview": "ARPU = Total MRR / Number of Active Accounts. ARPU trends indicate pricing power and upsell effectiveness. Segmented ARPU (by plan tier, geography, or cohort) reveals expansion opportunities.",
-      "parent_category": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/financial-metrics",
+      "parent_category": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/financial-metrics",
       "contacts": [{"email": "finance@example.com", "role": "Data Owner"}],
-      "defines_target": "bigquery:raw_data.stripe.invoices",
+      "defines_target": "bigquery:jsk-dataplex-demo-380508.stripe.invoices",
       "synonyms": [],
       "related_terms": []
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/daily-active-users",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/daily-active-users",
       "display_name": "Daily Active Users (DAU)",
       "description": "The number of unique users who interact with the product on a given day.",
       "overview": "DAU counts unique user IDs with at least one tracked event per day. DAU/MAU ratio (stickiness) above 20% indicates strong engagement. DAU is the primary engagement metric used by the Product team for feature prioritization.",
-      "parent_category": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/product-metrics",
+      "parent_category": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/product-metrics",
       "contacts": [{"email": "product@example.com", "role": "Data Owner"}],
-      "defines_target": "bigquery:raw_data.segment.tracks",
+      "defines_target": "bigquery:jsk-dataplex-demo-380508.segment.tracks",
       "synonyms": [],
-      "related_terms": ["projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/feature-adoption-rate"]
+      "related_terms": ["projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/feature-adoption-rate"]
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/feature-adoption-rate",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/feature-adoption-rate",
       "display_name": "Feature Adoption Rate",
       "description": "The percentage of active users who use a specific feature within a given period.",
       "overview": "Feature Adoption Rate = Users Using Feature / Total Active Users x 100. Measured per feature, per week. Features with adoption under 10% after 90 days are candidates for deprecation or redesign. New feature adoption is tracked from launch date.",
-      "parent_category": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/product-metrics",
+      "parent_category": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/product-metrics",
       "contacts": [{"email": "product@example.com", "role": "Data Owner"}],
-      "defines_target": "bigquery:raw_data.segment.tracks",
+      "defines_target": "bigquery:jsk-dataplex-demo-380508.segment.tracks",
       "synonyms": [],
-      "related_terms": ["projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/daily-active-users"]
+      "related_terms": ["projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/daily-active-users"]
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/session-duration",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/session-duration",
       "display_name": "Session Duration",
       "description": "The average length of time a user spends in the product per session.",
       "overview": "Session Duration = Session End Time - Session Start Time. Sessions timeout after 30 minutes of inactivity. Median session duration is preferred over mean to reduce skew from abandoned sessions. Target: 8+ minutes for engaged users.",
-      "parent_category": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/product-metrics",
+      "parent_category": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/product-metrics",
       "contacts": [{"email": "product@example.com", "role": "Data Owner"}],
-      "defines_target": "bigquery:raw_data.segment.pages",
+      "defines_target": "bigquery:jsk-dataplex-demo-380508.segment.pages",
       "synonyms": [],
       "related_terms": []
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/first-response-time",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/first-response-time",
       "display_name": "First Response Time (FRT)",
       "description": "The time between a customer submitting a support ticket and receiving the first human response.",
       "overview": "FRT = First Agent Response Timestamp - Ticket Created Timestamp. Excludes automated acknowledgments. SLA targets: P1 (critical) < 1 hour, P2 (high) < 4 hours, P3 (normal) < 8 hours, P4 (low) < 24 hours. FRT is the strongest predictor of CSAT.",
-      "parent_category": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/support-metrics",
+      "parent_category": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/support-metrics",
       "contacts": [{"email": "support@example.com", "role": "Data Owner"}],
-      "defines_target": "bigquery:raw_data.zendesk.tickets",
+      "defines_target": "bigquery:jsk-dataplex-demo-380508.zendesk.tickets",
       "synonyms": [],
       "related_terms": []
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-satisfaction",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-satisfaction",
       "display_name": "Customer Satisfaction (CSAT)",
       "description": "A score measuring customer satisfaction with a specific support interaction.",
       "overview": "CSAT = (Satisfied Responses / Total Responses) x 100. Collected via post-ticket survey (1-5 scale, 4-5 = satisfied). Target: CSAT > 90%. CSAT differs from NPS in that it measures transactional satisfaction, not overall loyalty.",
-      "parent_category": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/support-metrics",
+      "parent_category": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/support-metrics",
       "contacts": [{"email": "support@example.com", "role": "Data Owner"}],
-      "defines_target": "bigquery:raw_data.zendesk.satisfaction_ratings",
+      "defines_target": "bigquery:jsk-dataplex-demo-380508.zendesk.satisfaction_ratings",
       "synonyms": [],
       "related_terms": []
     },
     {
-      "name": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/ticket-resolution-rate",
+      "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/ticket-resolution-rate",
       "display_name": "Ticket Resolution Rate",
       "description": "The percentage of support tickets resolved within the SLA timeframe.",
       "overview": "Resolution Rate = Tickets Resolved Within SLA / Total Tickets x 100. Tracked daily and weekly. Target: > 95% for P1/P2, > 90% for P3/P4. Unresolved tickets are escalated after 2 SLA breaches.",
-      "parent_category": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/categories/support-metrics",
+      "parent_category": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/categories/support-metrics",
       "contacts": [{"email": "support@example.com", "role": "Data Owner"}],
-      "defines_target": "bigquery:raw_data.zendesk.tickets",
+      "defines_target": "bigquery:jsk-dataplex-demo-380508.zendesk.tickets",
       "synonyms": [],
       "related_terms": []
     }
   ],
   "synonym_pairs": [
     {
-      "term_a": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-lifetime-value",
-      "term_b": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-lifetime-value-alt"
+      "term_a": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-lifetime-value",
+      "term_b": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-lifetime-value-alt"
     },
     {
-      "term_a": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/churn-rate",
-      "term_b": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/attrition-rate"
+      "term_a": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/churn-rate",
+      "term_b": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/attrition-rate"
     },
     {
-      "term_a": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue",
-      "term_b": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue-alt-sales"
+      "term_a": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue",
+      "term_b": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue-alt-sales"
     },
     {
-      "term_a": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue",
-      "term_b": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue-alt-income"
+      "term_a": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue",
+      "term_b": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/revenue-alt-income"
     }
   ],
   "related_pairs": [
     {
-      "term_a": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-lifetime-value",
-      "term_b": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/churn-rate"
+      "term_a": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/customer-lifetime-value",
+      "term_b": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/churn-rate"
     },
     {
-      "term_a": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/monthly-recurring-revenue",
-      "term_b": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/annual-recurring-revenue"
+      "term_a": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/monthly-recurring-revenue",
+      "term_b": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/annual-recurring-revenue"
     },
     {
-      "term_a": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/daily-active-users",
-      "term_b": "projects/test-project/locations/us-central1/glossaries/saas-analytics-glossary/terms/feature-adoption-rate"
+      "term_a": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/daily-active-users",
+      "term_b": "projects/jsk-dataplex-demo-380508/locations/us-central1/glossaries/saas-analytics-glossary/terms/feature-adoption-rate"
     }
   ]
 }

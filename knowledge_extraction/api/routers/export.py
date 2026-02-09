@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Query, HTTPException, Response, status
 
 from ..dependencies import get_neo4j_adapter
+from ..models.responses import _strip_relationship_prefix
 from ...storage.neo4j_adapter import Neo4jAdapter
 
 
@@ -120,7 +121,7 @@ async def export_cytoscape(
             "data": {
                 "source": edge.get("source", ""),
                 "target": edge.get("target", ""),
-                "relationship_type": edge.get("rel_type", ""),
+                "relationship_type": _strip_relationship_prefix(edge.get("rel_type", "")),
                 "confidence": edge.get("confidence", 1.0),
             }
         })
@@ -196,7 +197,7 @@ async def export_graphml(
             target=edge.get("target", ""),
         )
         d3 = ET.SubElement(edge_elem, "data", key="d3")
-        d3.text = edge.get("rel_type", "")
+        d3.text = _strip_relationship_prefix(edge.get("rel_type", ""))
         d4 = ET.SubElement(edge_elem, "data", key="d4")
         d4.text = str(edge.get("confidence", 1.0))
 
@@ -241,7 +242,7 @@ async def export_d3(
         d3_links.append({
             "source": edge.get("source", ""),
             "target": edge.get("target", ""),
-            "relationship_type": edge.get("rel_type", ""),
+            "relationship_type": _strip_relationship_prefix(edge.get("rel_type", "")),
             "confidence": edge.get("confidence", 1.0),
         })
 

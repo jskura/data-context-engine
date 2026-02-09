@@ -3,11 +3,12 @@ Pipeline Endpoint - Full NL2SQL pipeline in one call
 
 Orchestrates all 5 stages: parse → traverse → context → generate → validate
 Provides full transparency with results from each stage.
+Phase 23.5: Emits reasoning events after each stage for adaptive learning.
 """
 
 import time
-import uuid
-from fastapi import APIRouter, Depends, HTTPException
+import uuid as uuid_mod
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 
 from ..models.requests import PipelineRequest, ParseRequest, TraverseRequest, ContextRequest, GenerateRequest, ValidateRequest, TraversalStrategy
 from ..models.responses import (
@@ -20,6 +21,8 @@ from .traverse import traverse_graph
 from .context import build_context
 from .generate import generate_sql
 from .validate import validate_sql
+from ..dependencies import get_graph_api_client
+from ..reasoning_emitter import build_reasoning_event, emit_events
 
 router = APIRouter(prefix="/pipeline", tags=["pipeline"])
 
@@ -27,6 +30,7 @@ router = APIRouter(prefix="/pipeline", tags=["pipeline"])
 @router.post("", response_model=PipelineResponse)
 async def run_pipeline(
     request: PipelineRequest,
+    background_tasks: BackgroundTasks,
 ) -> PipelineResponse:
     """
     Run the full NL2SQL pipeline in a single call.
@@ -45,7 +49,8 @@ async def run_pipeline(
         PipelineResponse with results from all stages and full transparency.
     """
     start_time = time.time()
-    request_id = f"pipeline_{uuid.uuid4().hex[:12]}"
+    request_id = f"pipeline_{uuid_mod.uuid4().hex[:12]}"
+    reasoning_events = []
 
     # Stage 1: Parse
     parse_request = ParseRequest(
@@ -55,8 +60,31 @@ async def run_pipeline(
     )
     parse_result = await parse_question(parse_request)
 
+    reasoning_events.append(build_reasoning_event(
+        event_type="concept_extraction",
+        confidence=max((c.confidence for c in parse_result.concepts), default=0.0),
+        rationale=f"Extracted {len(parse_result.concepts)} concepts from: {request.question[:100]}",
+        session_id=request.session_id,
+        user_id=request.user_id,
+        context_snapshot={
+            "stage": "parse",
+            "concept_count": len(parse_result.concepts),
+            "concepts": [c.text for c in parse_result.concepts],
+        },
+    ))
+
     # Check if clarification needed
     if parse_result.status == ResponseStatus.CLARIFICATION_NEEDED:
+        reasoning_events.append(build_reasoning_event(
+            event_type="disambiguation",
+            confidence=0.3,
+            rationale="Clarification needed - ambiguous concepts",
+            session_id=request.session_id,
+            user_id=request.user_id,
+            context_snapshot={"stage": "parse", "status": "clarification_needed"},
+        ))
+        graph_client = get_graph_api_client()
+        background_tasks.add_task(emit_events, graph_client, reasoning_events)
         return PipelineResponse(
             request_id=request_id,
             status=ResponseStatus.CLARIFICATION_NEEDED,
@@ -81,8 +109,25 @@ async def run_pipeline(
     )
     traverse_result = await traverse_graph(traverse_request)
 
+    chosen_ids = [t.id for t in traverse_result.tables_found]
+    reasoning_events.append(build_reasoning_event(
+        event_type="entity_selection",
+        chosen_entity_ids=chosen_ids,
+        confidence=max((t.relevance_score for t in traverse_result.tables_found), default=0.0),
+        rationale=f"Selected {len(chosen_ids)} tables via graph traversal",
+        session_id=request.session_id,
+        user_id=request.user_id,
+        context_snapshot={
+            "stage": "traverse",
+            "tables_found": len(chosen_ids),
+            "strategy": TraversalStrategy.SEMANTIC_FIRST.value,
+        },
+    ))
+
     # Check if no tables found
     if not traverse_result.tables_found:
+        graph_client = get_graph_api_client()
+        background_tasks.add_task(emit_events, graph_client, reasoning_events)
         return PipelineResponse(
             request_id=request_id,
             status=ResponseStatus.LOW_CONFIDENCE,
@@ -119,6 +164,23 @@ async def run_pipeline(
     )
     context_result = await build_context(context_request)
 
+    relationship_ids = [
+        j.condition for j in traverse_result.join_paths if j.condition
+    ]
+    reasoning_events.append(build_reasoning_event(
+        event_type="relationship_traversal",
+        chosen_entity_ids=chosen_ids,
+        relationship_ids_used=relationship_ids,
+        confidence=0.7,
+        rationale=f"Built context with {len(traverse_result.join_paths)} join paths",
+        session_id=request.session_id,
+        user_id=request.user_id,
+        context_snapshot={
+            "stage": "context",
+            "join_path_count": len(traverse_result.join_paths),
+        },
+    ))
+
     # Stage 4: Generate
     generate_request = GenerateRequest(
         request_id=context_result.request_id,
@@ -126,6 +188,19 @@ async def run_pipeline(
         context_package=context_result.context_package.model_dump()
     )
     generate_result = await generate_sql(generate_request)
+
+    reasoning_events.append(build_reasoning_event(
+        event_type="sql_generation",
+        chosen_entity_ids=chosen_ids,
+        confidence=generate_result.confidence or 0.5,
+        rationale=f"Generated SQL with confidence {generate_result.confidence}",
+        session_id=request.session_id,
+        user_id=request.user_id,
+        context_snapshot={
+            "stage": "generate",
+            "sql_length": len(generate_result.sql) if generate_result.sql else 0,
+        },
+    ))
 
     # Stage 5: Validate (optional)
     validate_result = None
@@ -135,6 +210,10 @@ async def run_pipeline(
             sql=generate_result.sql
         )
         validate_result = await validate_sql(validate_request)
+
+    # Emit all reasoning events (fire-and-forget)
+    graph_client = get_graph_api_client()
+    background_tasks.add_task(emit_events, graph_client, reasoning_events)
 
     # Build follow-up suggestions
     follow_up_suggestions = _generate_follow_ups(request.question, generate_result.sql)

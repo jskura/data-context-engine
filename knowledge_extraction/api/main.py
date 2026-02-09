@@ -39,6 +39,9 @@ from .routers import (
     impact_router,
     export_router,
     paths_router,
+    resolution_router,
+    reasoning_router,
+    personalization_router,
 )
 from ..utils.logging import get_logger, setup_logging as configure_logging
 
@@ -75,6 +78,17 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"Failed to connect to storage on startup: {e}")
         logger.warning("API will start but requests may fail")
+
+    # Create reasoning event indexes (Phase 23)
+    try:
+        from .services.reasoning_service import ReasoningService
+        from .dependencies import get_neo4j_adapter
+        neo4j = get_neo4j_adapter()
+        reasoning_svc = ReasoningService(neo4j)
+        await reasoning_svc.ensure_indexes()
+        logger.info("Reasoning event indexes created")
+    except Exception as e:
+        logger.warning(f"Failed to create reasoning indexes: {e}")
 
     yield
 
@@ -254,6 +268,9 @@ app.include_router(patterns_router, prefix=API_V1_PREFIX)
 app.include_router(impact_router, prefix=API_V1_PREFIX)
 app.include_router(export_router, prefix=API_V1_PREFIX)
 app.include_router(paths_router, prefix=API_V1_PREFIX)
+app.include_router(resolution_router, prefix=API_V1_PREFIX)
+app.include_router(reasoning_router, prefix=API_V1_PREFIX)
+app.include_router(personalization_router, prefix=API_V1_PREFIX)
 
 
 # ============================================================================
@@ -301,6 +318,9 @@ async def root():
             "patterns": f"{API_V1_PREFIX}/patterns",
             "impact": f"{API_V1_PREFIX}/impact",
             "export": f"{API_V1_PREFIX}/export",
+            "resolution": f"{API_V1_PREFIX}/resolution",
+            "reasoning": f"{API_V1_PREFIX}/reasoning",
+            "personalization": f"{API_V1_PREFIX}/personalization",
         },
         "timestamp": datetime.utcnow().isoformat() + "Z",
     }

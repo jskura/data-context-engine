@@ -291,6 +291,8 @@ async def generate_context(
         user_context["department"] = request.user_department
 
     # Generate context
+    generator._config.enable_embedding_discovery = request.enable_embeddings
+
     context_package = await generator.generate(
         question=request.question,
         user_context=user_context if user_context else None,

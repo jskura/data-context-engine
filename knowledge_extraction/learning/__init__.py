@@ -31,6 +31,12 @@ from .models import (
     PatternTrackerConfig,
     FeedbackConfig,
     ExperimentConfig,
+    # Reasoning Events (Phase 23)
+    ReasoningEvent,
+    ReasoningEventType,
+    ReasoningEventBatchResult,
+    ReasoningConfig,
+    ProcessingStatus,
 )
 
 from .pattern_tracker import QueryPatternTracker
@@ -59,4 +65,10 @@ __all__ = [
     "QueryPatternTracker",
     "FeedbackProcessor",
     "PathExperiments",
+    # Reasoning Events (Phase 23)
+    "ReasoningEvent",
+    "ReasoningEventType",
+    "ReasoningEventBatchResult",
+    "ReasoningConfig",
+    "ProcessingStatus",
 ]

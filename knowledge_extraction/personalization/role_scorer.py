@@ -103,10 +103,15 @@ class RoleScorer:
         scores = []
         entity_data = self._fetch_entity_data(entity_ids)
         preferences = self._fetch_user_preferences(user_id) if user_id else {}
+        feedback_count = self._fetch_user_feedback_count(user_id) if user_id else 0
 
         for entity_id in entity_ids:
             data = entity_data.get(entity_id, {})
-            score = RoleRelevanceScore(entity_id=entity_id, role=role)
+            score = RoleRelevanceScore(
+                entity_id=entity_id,
+                role=role,
+                feedback_count=feedback_count,
+            )
 
             score.name_pattern_score = self._score_name_patterns(
                 data.get("name", ""), role
@@ -185,6 +190,24 @@ class RoleScorer:
         """
         results = self._storage.query(query, {"entity_ids": entity_ids})
         return {r["id"]: r for r in results if r.get("id")}
+
+    def _fetch_user_feedback_count(self, user_id: str) -> int:
+        """
+        Fetch the total number of reasoning events for a user.
+
+        Used to determine adaptive weighting: more events = heavier
+        preference weight in RoleRelevanceScore.
+        """
+        query = """
+        MATCH (re:ReasoningEvent)
+        WHERE re.user_id = $user_id
+        RETURN count(re) AS feedback_count
+        """
+        try:
+            results = self._storage.query(query, {"user_id": user_id})
+            return results[0].get("feedback_count", 0) if results else 0
+        except Exception:
+            return 0
 
     def _fetch_user_preferences(self, user_id: str) -> Dict[str, float]:
         """

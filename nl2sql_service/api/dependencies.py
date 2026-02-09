@@ -39,6 +39,7 @@ class GraphAPIClient:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self._client = None
+        self._reasoning_enabled = True
 
     async def initialize(self):
         """Initialize async HTTP client."""
@@ -86,6 +87,24 @@ class GraphAPIClient:
         )
         response.raise_for_status()
         return response.json()
+
+    async def emit_reasoning_events(self, events: list[dict]) -> None:
+        """Fire-and-forget: emit reasoning events to the Graph API."""
+        if not self._reasoning_enabled or not events:
+            return
+        import httpx
+        try:
+            async with httpx.AsyncClient(
+                base_url=self.base_url, timeout=2.0
+            ) as client:
+                await client.post(
+                    "/api/v1/reasoning/events",
+                    json={"events": events},
+                )
+        except httpx.TimeoutException:
+            pass  # Fire and forget
+        except Exception:
+            pass  # Fire and forget
 
 
 def get_graph_api_client() -> GraphAPIClient:

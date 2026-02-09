@@ -1,7 +1,7 @@
 # Graph Context Engine - Implementation Plan
 
 **Last Updated**: 2026-02-07
-**Status**: Graph Intelligence Layer Complete | Security Fixes Next
+**Status**: Graph Intelligence Layer Complete | Security Fixes Next | UI Planning Complete
 **Audit Reference**: `docs/AUDIT.md`
 
 ---
@@ -26,6 +26,7 @@ A codebase audit revealed that development drifted toward use-case applications 
 | Talk to My Data Model (Phase 19) | ✅ Complete | Metadata exploration (USE CASE - frozen) |
 | Extractors Security (Phase 18) | ⚠️ Planned | Security fixes needed -- **NEXT PRIORITY** |
 | **Graph Intelligence (Phase 21)** | **✅ Complete** | **All 8 sub-phases implemented (2026-02-07)** |
+| **Graph Explorer UI (Phase 22)** | 📋 Planning | PRD + TDD + Critical Analysis complete |
 
 ### Graph Health Snapshot
 
@@ -360,6 +361,111 @@ Security audit identified 6 CRITICAL vulnerabilities and test coverage gaps in B
 
 ---
 
+### Phase 22: Graph Explorer UI
+
+**Status**: Planning
+**Priority**: HIGH (showcases all Phase 21 graph intelligence features)
+**Effort**: ~200-250 hours (5 sub-phases)
+**Tech Stack**: React 18 + Vite, Cytoscape.js, Tailwind CSS, TypeScript
+**Depends on**: Phase 21 (complete), Gap 4 fix (0 edges bug)
+**TDD**: `docs/tdd/PHASE_22_GRAPH_EXPLORER_UI_TDD.md`
+**PRD**: `docs/design/GRAPH_EXPLORER_UI_PRD.md`
+**Critical Analysis**: `docs/tdd/PHASE_22_GRAPH_EXPLORER_UI_CRITICAL_ANALYSIS.md`
+
+#### Context
+
+The platform has 80+ API endpoints, 48 entity types, 45+ relationship types, and a complete graph intelligence layer (confidence scoring, tag propagation, personalization, usage-based learning, health metrics). None of this is accessible through a production-quality UI. The existing HTML demos (Phase 14) predate Phase 21 and are frozen per strategic guardrail. This phase builds a new standalone React application that connects to the live graph API.
+
+#### Audience
+Data engineers, data analysts, data scientists — people who work with data infrastructure daily.
+
+#### Dependency Chain
+
+```
+22.1 (Shell + Explore) ───→ 22.2 (Graph + Lineage)
+                                    │
+                                    └───→ 22.3 (Intelligence)
+                                                │
+                                                └───→ 22.4 (Governance + Health)
+                                                            │
+                                                            └───→ 22.5 (Context Engine)
+```
+
+#### Sub-Phase Summary
+
+| Sub-Phase | Focus | Pages | Effort | Status |
+|-----------|-------|-------|--------|--------|
+| 22.1 | Core Shell + Explore | Overview, Entity Catalog | 45-55h | Planning |
+| 22.2 | Graph + Lineage | Graph Explorer, Lineage, Glossary | 50-60h | Planning |
+| 22.3 | Intelligence | Paths & Similarity | 35-45h | Planning |
+| 22.4 | Governance + Ops | Governance, Patterns, Health | 40-50h | Planning |
+| 22.5 | Context Engine | Context Assembly Visualizer | 30-40h | Planning |
+
+#### Phase 22.1: Core Shell, Shared Components, Overview & Explore
+
+**Status**: Planning
+**Depends on**: Phase 21 (complete)
+
+**Deliverables**:
+- [ ] React + Vite + Tailwind + TypeScript scaffold (`ui/` directory)
+- [ ] Application shell: WorkspaceRail (10 nav items), CommandPalette (Cmd+K), RoleSelector
+- [ ] Shared components: EntityDetailPanel, ConfidenceIndicator, TagBadge, LayerBadge, SearchBar, DataTable
+- [ ] Chart components: QualityGauge, StackedBar, Donut, Sparkline
+- [ ] TypeScript API client + types generated from Pydantic models
+- [ ] Design system: colors (layer, tag, source, confidence), dark/light mode
+- [ ] Overview page (`/`): 5 metric sections from 4 API endpoints
+- [ ] Explore page (`/explore`): search + faceted filters + paginated results
+- [ ] 12+ component/page tests
+
+#### Phase 22.2: Graph Explorer, Lineage, Glossary
+
+**Status**: Planning
+**Depends on**: Phase 22.1, Gap 4 fix
+
+**Deliverables**:
+- [ ] GraphCanvas shared component (Cytoscape.js wrapper, critical for 4+ pages)
+- [ ] Graph Explorer (`/graph`): full-viewport graph, 4 layouts, confidence-encoded edges, right-click expand
+- [ ] Lineage (`/lineage`): entity picker, direction/depth/confidence controls, dagre layout, table view
+- [ ] Glossary (`/glossary`): tree navigation, term detail, data asset links
+- [ ] 8+ tests
+
+#### Phase 22.3: Paths & Similarity
+
+**Status**: Planning
+**Depends on**: Phase 22.2
+
+**Deliverables**:
+- [ ] Path Finder tab: 2 entity pickers, 3 algorithms, path visualization, 5-factor score breakdown
+- [ ] Similarity tab: find similar entities, 4-component breakdown, side-by-side comparison
+- [ ] Duplicates tab: threshold slider, duplicate pairs with recommendations
+- [ ] 6+ tests
+
+#### Phase 22.4: Governance, Patterns, Health
+
+**Status**: Planning
+**Depends on**: Phase 22.2
+
+**Deliverables**:
+- [ ] Governance (`/governance`): Tag Explorer + Impact Analysis tabs
+- [ ] Patterns (`/patterns`): 6 template cards, dynamic parameter forms, results table
+- [ ] Health (`/health`): quality gauge, 5-component breakdown, 30-day trends, layer matrix, feedback stats
+- [ ] 9+ tests
+
+#### Phase 22.5: Context Assembly Visualizer
+
+**Status**: Planning
+**Depends on**: Phase 22.4
+
+**Deliverables**:
+- [ ] Context page (`/context`): NL question input, 7-step pipeline stepper
+- [ ] Per-step detail with entities/concepts at each stage
+- [ ] Mini graph showing traversed subgraph
+- [ ] JSON output viewer with token estimate
+- [ ] Role comparison: same question, different roles, side-by-side
+- [ ] 6+ tests
+
+---
+
 ## Frozen Phases (Use Cases -- Maintenance Only)
 
 > These phases are complete and frozen. They receive bug fixes and security patches only.
@@ -518,9 +624,10 @@ data-context-engine/
 |----------|-------|-----------|
 | ~~1~~ | ~~**Phase 21** (Graph Intelligence)~~ | ~~✅ COMPLETE~~ |
 | 1 | **Phase 18** (Security) | Blocks production deployment. 6 CRITICAL vulnerabilities. |
-| 2 | **Run intelligence pipeline on live graph** | Execute `scripts/daily_intelligence.sh` to densify the graph |
-| 3 | **Phase 20** (Demo) | Graph intelligence is now real -- showcase it |
-| 4 | **Gap 4 fix** (Graph Explorer 0 edges) | Quick win, ~4 hours |
+| 2 | **Gap 4 fix** (Graph Explorer 0 edges) | Prerequisite for Phase 22.2. Quick win, ~4 hours. |
+| 3 | **Phase 22.1** (UI Shell + Explore) | Core browsing capability for the graph |
+| 4 | **Phase 22.2-22.5** (UI features) | Progressive feature delivery |
+| — | ~~**Phase 20** (Demo)~~ | Superseded by Phase 22 (production UI > demo page) |
 
 ### Completed Execution
 
@@ -548,9 +655,10 @@ data-context-engine/
 ### Next Steps
 
 1. **Phase 18**: Fix 6 CRITICAL security vulnerabilities (see `docs/REMEDIATION_PLAN.md`)
-2. **Densify the live graph**: Run `scripts/daily_intelligence.sh` against production data
-3. **Validate graph health**: Check `GET /api/v1/graph/health` after pipeline runs
-4. **Phase 20**: Build demo showcasing the now-functional intelligence features
+2. **Gap 4 fix**: Fix 0 edges bug in graph export (~4h)
+3. **Densify the live graph**: Run `scripts/daily_intelligence.sh` against production data
+4. **Phase 22.1**: Build UI shell, design system, Overview + Explore pages
+5. **Phase 22.2-22.5**: Progressive UI feature delivery (see TDD)
 
 ---
 
@@ -568,6 +676,9 @@ data-context-engine/
 | `docs/architecture/graph_exploration_api.md` | API specification |
 | `docs/architecture/technical_design.md` | Core algorithms |
 | `docs/design/challenges.md` | Risk analysis |
+| `docs/design/GRAPH_EXPLORER_UI_PRD.md` | Phase 22 product requirements |
+| `docs/tdd/PHASE_22_GRAPH_EXPLORER_UI_TDD.md` | Phase 22 technical design (all 5 sub-phases) |
+| `docs/tdd/PHASE_22_GRAPH_EXPLORER_UI_CRITICAL_ANALYSIS.md` | Phase 22 risk analysis |
 
 ---
 
@@ -575,3 +686,4 @@ data-context-engine/
 *Reorganized: 2026-01-15*
 *Strategic refocus: 2026-02-06 (Phase 21 added, use cases frozen, see docs/AUDIT.md)*
 *Phase 21 complete: 2026-02-07 (all 8 sub-phases implemented, 18+ new modules, 87+ new tests)*
+*Phase 22 planning: 2026-02-07 (PRD, TDD, Critical Analysis complete for Graph Explorer UI)*

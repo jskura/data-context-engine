@@ -426,24 +426,24 @@ class DualEmbeddingEngine:
         """Get candidate entity IDs for similarity search."""
         type_filter = ""
         if entity_types:
-            type_labels = " OR ".join(f"n:{t}" for t in entity_types)
-            type_filter = f"AND ({type_labels})"
+            type_filter = "AND n.type IN $entity_types"
 
         exclude_filter = ""
         if exclude_entity_id:
-            exclude_filter = "AND n.canonical_id <> $exclude_id"
+            exclude_filter = "AND n.id <> $exclude_id"
 
         query = f"""
-        MATCH (n)
-        WHERE n.canonical_id IS NOT NULL
+        MATCH (n:Entity)
+        WHERE n.id IS NOT NULL
           {type_filter}
           {exclude_filter}
-        RETURN n.canonical_id as id
+        RETURN n.id as id
         LIMIT $limit
         """
 
         results = self._storage.query(query, {
             "exclude_id": exclude_entity_id,
+            "entity_types": entity_types,
             "limit": limit,
         })
 
@@ -455,12 +455,13 @@ class DualEmbeddingEngine:
     ) -> Dict[str, Dict[str, Any]]:
         """Get entity data for embedding generation."""
         query = """
-        MATCH (n)
-        WHERE n.canonical_id IN $entity_ids
-        OPTIONAL MATCH (n)-[:HAS_COLUMN]->(c:Column)
+        MATCH (n:Entity)
+        WHERE n.id IN $entity_ids
+        OPTIONAL MATCH (n)-[r]->(c:Entity)
+        WHERE c.type = 'column' AND type(r) CONTAINS 'HAS_COLUMN'
         WITH n, collect(c.name) as columns
-        RETURN n.canonical_id as id,
-               labels(n)[0] as entity_type,
+        RETURN n.id as id,
+               n.type as entity_type,
                n.name as name,
                n.description as description,
                n.domain as domain,
@@ -623,8 +624,8 @@ class DualEmbeddingEngine:
         set_clause = ", ".join(set_parts)
 
         query = f"""
-        MATCH (n)
-        WHERE n.canonical_id = $entity_id
+        MATCH (n:Entity)
+        WHERE n.id = $entity_id
         SET {set_clause}, n.embedding_updated = datetime()
         """
 

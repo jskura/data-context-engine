@@ -5,9 +5,20 @@ This module defines Pydantic models for API responses, including examples
 for auto-generated OpenAPI documentation.
 """
 
-from pydantic import BaseModel, Field, ConfigDict, model_validator
+from pydantic import BaseModel, Field, ConfigDict, model_validator, field_validator
 from typing import List, Dict, Any, Optional
 from datetime import datetime
+
+
+def _strip_relationship_prefix(rel_type: str) -> str:
+    """Strip the enum class prefix from Neo4j relationship type strings.
+
+    Neo4j stores ``RelationshipType.SOURCES_FROM`` (the ``str(Enum)`` form).
+    API consumers expect just ``SOURCES_FROM``.
+    """
+    if "." in rel_type:
+        return rel_type.rsplit(".", 1)[-1]
+    return rel_type
 
 
 def _sanitize_properties(props: Dict[str, Any]) -> Dict[str, Any]:
@@ -90,6 +101,12 @@ class RelationshipResponse(BaseModel):
     relationship_type: str = Field(
         description="Type of relationship (HAS_COLUMN, DERIVED_FROM, etc.)"
     )
+
+    @field_validator("relationship_type", mode="before")
+    @classmethod
+    def _clean_relationship_type(cls, v: str) -> str:
+        return _strip_relationship_prefix(v) if isinstance(v, str) else v
+
     confidence: float = Field(
         default=1.0,
         ge=0.0,

@@ -131,7 +131,11 @@ class CoOccurrenceAnalyzer:
 
         weight = 0.5^(days_ago / half_life_days)
         """
-        now = datetime.utcnow()
+        from datetime import timezone
+        now = datetime.now(timezone.utc)
+        # Strip tzinfo from timestamp if naive, or ensure both are aware
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=timezone.utc)
         days_ago = max(0, (now - timestamp).total_seconds() / 86400)
         return math.pow(0.5, days_ago / self._half_life_days)
 

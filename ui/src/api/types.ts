@@ -568,3 +568,194 @@ export interface TermLookupResponse {
   related_terms: string[];
   column_mappings: string[];
 }
+
+// --- NL2SQL Pipeline Types ---
+export type ConceptType = 'METRIC' | 'ENTITY' | 'TEMPORAL' | 'FILTER' | 'RANKING' | 'AGGREGATE';
+
+export interface ParsedConcept {
+  text: string;
+  type: ConceptType;
+  confidence: number;
+  synonyms?: string[];
+  position?: number;
+}
+
+export interface ParseResponse {
+  question: string;
+  concepts: ParsedConcept[];
+  intent: string;
+  intent_confidence: number;
+  status: 'SUCCESS' | 'CLARIFICATION_NEEDED';
+  clarification?: {
+    term: string;
+    options: { label: string; description: string; entity_id?: string }[];
+  };
+}
+
+export interface TraversalNode {
+  id: string;
+  label: string;
+  layer: string;
+  entity_type: string;
+  source_system?: string;
+}
+
+export interface TraversalEdge {
+  source: string;
+  target: string;
+  relationship_type: string;
+  confidence: number;
+}
+
+export interface TraverseResponse {
+  traversal_strategy: string;
+  layers_traversed: string[];
+  glossary_matches: { term: string; entity_id: string; confidence: number }[];
+  tables_found: { canonical_id: string; name: string; relevance: number }[];
+  join_paths: { tables: string[]; confidence: number; join_keys: string[] }[];
+  graph_data: { nodes: TraversalNode[]; edges: TraversalEdge[] };
+}
+
+export interface NL2SQLContextResponse {
+  schema_tables: number;
+  semantic_metrics: number;
+  temporal_resolution: string;
+  sample_queries_count: number;
+  context_summary: string;
+  tables: { name: string; columns: number; relevance: number }[];
+  metrics: { name: string; expression: string; source: string }[];
+}
+
+export interface GenerateResponse {
+  sql: string;
+  explanation: string;
+  confidence: number;
+  dialect: string;
+  tables_used: string[];
+  llm_model?: string;
+  tokens_used?: number;
+  latency_ms?: number;
+}
+
+export interface ValidateResponse {
+  valid: boolean;
+  syntax_check: { passed: boolean; error?: string };
+  table_existence: { passed: boolean; missing?: string[] };
+  permissions: { passed: boolean; denied?: string[] };
+  cost_estimate: { estimated_bytes: number; estimated_cost_usd: number };
+  execution_plan: { stages: number; description: string };
+}
+
+export interface LlmTraceEntry {
+  phase: string;
+  prompt: string;
+  response: string;
+  model: string;
+  tokens_prompt: number;
+  tokens_completion: number;
+  latency_ms: number;
+}
+
+// --- SQL Assistant Types ---
+export interface TableSuggestion {
+  entity_id: string;
+  name: string;
+  confidence: number;
+  reasons: string[];
+  relevant_columns: { name: string; data_type: string; description?: string }[];
+  match_type: string;
+}
+
+export interface JoinSuggestion {
+  left_table: string;
+  right_table: string;
+  join_condition: string;
+  confidence: number;
+  source: 'foreign_key' | 'usage_pattern' | 'inferred';
+  sql_snippet: string;
+}
+
+export interface SecurityWarning {
+  column: string;
+  table: string;
+  tag: string;
+  severity: 'high' | 'medium' | 'low';
+  description: string;
+  remediation: string;
+  auto_fix_sql?: string;
+}
+
+export interface PerformanceWarning {
+  type: string;
+  severity: 'high' | 'medium' | 'low';
+  description: string;
+  suggestion: string;
+  estimated_cost?: number;
+}
+
+export interface TermDisambiguation {
+  term: string;
+  interpretations: {
+    label: string;
+    description: string;
+    entity_id: string;
+    confidence: number;
+    is_role_default: boolean;
+  }[];
+}
+
+export interface SqlAnalysisResponse {
+  tables?: TableSuggestion[];
+  joins?: JoinSuggestion[];
+  security?: SecurityWarning[];
+  performance?: PerformanceWarning[];
+  disambiguation?: TermDisambiguation[];
+}
+
+// --- NL2 Metadata Chat Types ---
+export interface ChatCitation {
+  source: string;
+  entity_id?: string;
+  confidence?: number;
+}
+
+export interface ChatGraphData {
+  nodes: { id: string; label: string; type: string; properties?: Record<string, unknown> }[];
+  edges: { source: string; target: string; type: string; label?: string }[];
+}
+
+export interface ModelChatResponse {
+  answer: string;
+  confidence: number;
+  citations: ChatCitation[];
+  graph_data?: ChatGraphData;
+  follow_ups: string[];
+  technical_details?: string;
+  query_type: string;
+  entities_referenced: string[];
+}
+
+export interface ModelStatsResponse {
+  total_entities: number;
+  total_relationships: number;
+  entity_types: Record<string, number>;
+  relationship_types: Record<string, number>;
+}
+
+// --- Reasoning Event Types ---
+export interface ReasoningEvent {
+  event_id: string;
+  event_type: string;
+  agent_id: string;
+  session_id?: string;
+  user_id?: string;
+  user_role?: string;
+  chosen_entity_ids: string[];
+  rejected_entity_ids: string[];
+  relationship_ids_used: string[];
+  rationale?: string;
+  confidence: number;
+  context_snapshot: Record<string, unknown>;
+  user_accepted?: boolean;
+  user_correction?: string;
+}

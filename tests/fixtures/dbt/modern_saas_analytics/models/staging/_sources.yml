@@ -4,7 +4,7 @@ sources:
   # Salesforce CRM Data
   - name: sfdc
     description: Salesforce CRM source data
-    database: raw_data
+    database: jsk-dataplex-demo-380508
     schema: salesforce
     tables:
       - name: accounts
@@ -79,7 +79,7 @@ sources:
   # Stripe Billing Data
   - name: stripe
     description: Stripe billing and payment data
-    database: raw_data
+    database: jsk-dataplex-demo-380508
     schema: stripe
     tables:
       - name: customers
@@ -163,7 +163,7 @@ sources:
   # Segment Product Analytics
   - name: segment
     description: Segment product analytics events
-    database: raw_data
+    database: jsk-dataplex-demo-380508
     schema: segment
     tables:
       - name: identifies
@@ -225,7 +225,7 @@ sources:
   # Zendesk Support Data
   - name: zendesk
     description: Zendesk customer support data
-    database: raw_data
+    database: jsk-dataplex-demo-380508
     schema: zendesk
     tables:
       - name: tickets

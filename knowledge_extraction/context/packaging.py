@@ -22,6 +22,7 @@ from .models import (
     ConfidenceLevel,
     ContextPackage,
     ExampleQuery,
+    GlossaryTermMatch,
     IntentType,
     JoinPath,
     SemanticMapping,
@@ -51,7 +52,7 @@ class PackagingConfig:
     max_sample_values: int = 5
 
     # Include column statistics
-    include_statistics: bool = False
+    include_statistics: bool = True
 
     # Confidence threshold for warnings
     low_confidence_threshold: float = 0.6
@@ -141,6 +142,8 @@ class ContextPackager:
             traversal_result.join_paths,
             examples,
             user_context,
+            glossary_matches=traversal_result.glossary_matches,
+            warnings=warnings,
         )
 
         # Build metadata
@@ -386,6 +389,8 @@ class ContextPackager:
         join_paths: List[JoinPath],
         examples: List[ExampleQuery],
         user_context: Optional[UserContext],
+        glossary_matches: Optional[List[GlossaryTermMatch]] = None,
+        warnings: Optional[List[str]] = None,
     ) -> str:
         """Generate a formatted prompt context string for LLMs."""
         sections = []
@@ -439,6 +444,19 @@ class ContextPackager:
             if mapping_lines:
                 sections.append("# Semantic Mappings\n" + "\n".join(mapping_lines))
 
+        # Glossary terms section
+        if glossary_matches:
+            glossary_lines = []
+            for g in glossary_matches:
+                line = f"- {g.term_name}"
+                if g.definition:
+                    line += f": {g.definition}"
+                if hasattr(g, 'sql_expression') and g.sql_expression:
+                    line += f" (SQL: {g.sql_expression})"
+                glossary_lines.append(line)
+            if glossary_lines:
+                sections.append("# Glossary Terms\n" + "\n".join(glossary_lines))
+
         # Tables section
         if tables:
             table_sections = []
@@ -447,6 +465,13 @@ class ContextPackager:
                 if t.description:
                     table_lines.append(f"Description: {t.description}")
                 table_lines.append(f"Relevance: {t.relevance_score:.0%} ({t.relevance_reason})")
+
+                if t.quality_score is not None:
+                    table_lines.append(f"Quality: {t.quality_score:.0%}")
+                if t.usage_frequency:
+                    table_lines.append(f"Usage frequency: {t.usage_frequency}")
+                if hasattr(t, 'discovery_source') and t.discovery_source:
+                    table_lines.append(f"Discovered via: {t.discovery_source.value}")
 
                 if t.row_count:
                     table_lines.append(f"Rows: {t.row_count:,}")
@@ -485,6 +510,10 @@ class ContextPackager:
                     )
 
             sections.append("# Join Paths\n" + "\n".join(join_lines))
+
+        # Warnings section
+        if warnings:
+            sections.append("# Warnings\n" + "\n".join(f"- {w}" for w in warnings))
 
         # Example queries section
         if examples:

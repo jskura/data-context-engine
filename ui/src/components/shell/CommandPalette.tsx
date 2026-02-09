@@ -6,12 +6,14 @@ import { search } from '../../api/search.ts';
 import { useEntityDetail } from '../../hooks/useEntityDetail.ts';
 import { useRole } from '../../hooks/useRole.ts';
 import { NAV_ITEMS, ROLES } from '../../lib/constants.ts';
+import { entitySubtitle } from '../../lib/colors.ts';
 import type { UserRole } from '../../api/types.ts';
 
 interface FastResult {
   canonical_id: string;
   name: string;
   entity_type: string;
+  subtitle: string;
   score?: number;
 }
 
@@ -49,6 +51,7 @@ export default function CommandPalette() {
           canonical_id: r.entity.canonical_id,
           name: r.entity.name,
           entity_type: r.entity.entity_type,
+          subtitle: entitySubtitle(r.entity.canonical_id, r.entity.source_system, r.entity.entity_type, r.entity.properties),
           score: r.score,
         })) || []);
       })
@@ -143,11 +146,14 @@ export default function CommandPalette() {
                   <Command.Item
                     key={r.canonical_id}
                     onSelect={() => { openEntity(r.canonical_id); handleClose(); }}
-                    className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm cursor-pointer text-[var(--text-primary)] hover:bg-[var(--bg-card)] data-[selected=true]:bg-[var(--bg-card)]"
+                    className="flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer text-[var(--text-primary)] hover:bg-[var(--bg-card)] data-[selected=true]:bg-[var(--bg-card)]"
                   >
-                    <FileText size={14} className="text-[var(--text-muted)]" />
-                    <span className="font-mono">{r.name}</span>
-                    <span className="text-[var(--text-muted)] text-xs ml-auto">{r.entity_type}</span>
+                    <FileText size={14} className="text-[var(--text-muted)] shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <span className="text-sm font-mono truncate block">{r.name}</span>
+                      <span className="text-[11px] text-[var(--text-muted)] truncate block">{r.subtitle}</span>
+                    </div>
+                    <span className="text-[var(--text-muted)] text-xs shrink-0">{r.entity_type}</span>
                   </Command.Item>
                 ))}
               </Command.Group>

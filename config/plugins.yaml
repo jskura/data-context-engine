@@ -11,6 +11,7 @@ storage:
   user: ${NEO4J_USER:-neo4j}
   password: ${NEO4J_PASSWORD}
   database: ${NEO4J_DATABASE:-neo4j}
+  encrypted: false
   pool_size: 10
 
 # Global Settings
@@ -37,18 +38,17 @@ plugins:
 
       # Authentication method
       # Options: APPLICATION_DEFAULT_CREDENTIALS, SERVICE_ACCOUNT
-      auth_method: APPLICATION_DEFAULT_CREDENTIALS
+      auth_method: adc
 
       # Optional: Service account key file path (if using SERVICE_ACCOUNT)
       # service_account_key: ${GOOGLE_APPLICATION_CREDENTIALS}
 
-      # Optional: Filter specific datasets (empty list = all datasets)
-      datasets: []
-      # Example: Only extract from specific datasets
-      # datasets:
-      #   - analytics
-      #   - raw_data
-      #   - marketing
+      # Filter to our 4 demo datasets
+      datasets:
+        - salesforce
+        - stripe
+        - segment
+        - zendesk
 
       # Optional: Exclude datasets by pattern (regex)
       # exclude_patterns:
@@ -56,19 +56,10 @@ plugins:
       #   - ".*_backup$"
 
       # Extract column-level metadata
-      extract_columns: true
+      extract_column_metadata: true
 
       # Detect PII in column names and descriptions
       detect_pii: true
-
-      # Extract table partitioning information
-      extract_partitioning: true
-
-      # Extract table clustering information
-      extract_clustering: true
-
-      # Maximum number of datasets to process (0 = unlimited)
-      max_datasets: 0
 
       # Batch size for processing tables
       batch_size: 100
@@ -78,7 +69,7 @@ plugins:
   # ============================================================================
   # Extracts metadata from dbt projects including models, sources, tests, and lineage
   - name: DbtExtractor
-    enabled: true
+    enabled: false  # Run programmatically via load_dataplex_demo.py
     plugin_class: DbtExtractor
     config:
       # Path to dbt project directory
@@ -94,23 +85,10 @@ plugins:
       extract_column_lineage: true
 
       # Extract dbt test results
-      extract_tests: true
+      extract_test_results: true
 
-      # Extract dbt exposures (dashboards, reports)
-      extract_exposures: true
-
-      # Extract dbt macros
-      extract_macros: false
-
-      # Optional: Filter specific resource types
-      # resource_types:
-      #   - model
-      #   - source
-      #   - seed
-      #   - snapshot
-
-      # Batch size for processing models
-      batch_size: 50
+      # Extract dbt semantic layer (metrics, dimensions)
+      extract_semantic_layer: true
 
   # ============================================================================
   # Dataform Extractor
@@ -321,7 +299,7 @@ plugins:
 #     plugin_class: BigQueryExtractor
 #     config:
 #       project_id: my-gcp-project
-#       auth_method: APPLICATION_DEFAULT_CREDENTIALS
+#       auth_method: adc
 
 # ============================================================================
 # Example: Production Configuration
