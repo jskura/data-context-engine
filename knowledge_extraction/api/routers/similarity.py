@@ -298,53 +298,55 @@ async def compare_entities(
         entity_a = await _get_entity_response(engine, request.entity_a)
         entity_b = await _get_entity_response(engine, request.entity_b)
 
-        # Calculate similarity
-        entity_a_data = await engine.get_entity_data(request.entity_a)
-        entity_b_data = await engine.get_entity_data(request.entity_b)
-
+        # Calculate similarity using requested algorithm
         score = await engine.compare(
             request.entity_a,
             request.entity_b,
-            include_details=request.include_details
+            include_details=request.include_details,
+            algorithm=request.algorithm,
         )
 
-        # Build column comparison if requested
+        # Build column comparison if requested (skip for embedding - no column data)
         column_comparison = None
-        if request.include_details and entity_a_data and entity_b_data:
-            cols_a = entity_a_data.column_names
-            cols_b = entity_b_data.column_names
+        if request.include_details and request.algorithm != "embedding":
+            entity_a_data = await engine.get_entity_data(request.entity_a)
+            entity_b_data = await engine.get_entity_data(request.entity_b)
 
-            common = sorted(cols_a & cols_b)
-            only_a = sorted(cols_a - cols_b)
-            only_b = sorted(cols_b - cols_a)
+            if entity_a_data and entity_b_data:
+                cols_a = entity_a_data.column_names
+                cols_b = entity_b_data.column_names
 
-            # Check for type mismatches in common columns
-            type_mismatches = []
-            schema_a = {c.name: c.data_type for c in entity_a_data.schema}
-            schema_b = {c.name: c.data_type for c in entity_b_data.schema}
+                common = sorted(cols_a & cols_b)
+                only_a = sorted(cols_a - cols_b)
+                only_b = sorted(cols_b - cols_a)
 
-            for col in common:
-                type_a = schema_a.get(col, "UNKNOWN")
-                type_b = schema_b.get(col, "UNKNOWN")
-                if type_a.upper() != type_b.upper():
-                    type_mismatches.append({
-                        "column": col,
-                        "type_a": type_a,
-                        "type_b": type_b
-                    })
+                # Check for type mismatches in common columns
+                type_mismatches = []
+                schema_a = {c.name: c.data_type for c in entity_a_data.schema}
+                schema_b = {c.name: c.data_type for c in entity_b_data.schema}
 
-            column_comparison = ColumnComparison(
-                common_columns=common,
-                only_in_a=only_a,
-                only_in_b=only_b,
-                type_mismatches=type_mismatches
-            )
+                for col in common:
+                    type_a = schema_a.get(col, "UNKNOWN")
+                    type_b = schema_b.get(col, "UNKNOWN")
+                    if type_a.upper() != type_b.upper():
+                        type_mismatches.append({
+                            "column": col,
+                            "type_a": type_a,
+                            "type_b": type_b
+                        })
+
+                column_comparison = ColumnComparison(
+                    common_columns=common,
+                    only_in_a=only_a,
+                    only_in_b=only_b,
+                    type_mismatches=type_mismatches
+                )
 
         # Generate recommendation
         recommendation = _generate_recommendation(
             score.overall_score,
             len(score.matching_columns),
-            len(entity_a_data.column_names) if entity_a_data else 0
+            0
         )
 
         return CompareResponse(
@@ -353,7 +355,8 @@ async def compare_entities(
             similarity_score=score.overall_score,
             components=score.components,
             column_comparison=column_comparison,
-            recommendation=recommendation
+            recommendation=recommendation,
+            algorithm=request.algorithm,
         )
 
     except EntityNotFoundError as e:

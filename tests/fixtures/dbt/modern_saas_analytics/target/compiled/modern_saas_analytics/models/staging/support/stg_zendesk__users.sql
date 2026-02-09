@@ -9,7 +9,7 @@ Purpose: User profiles for support interactions
 */
 
 WITH source AS (
-  SELECT * FROM `raw_data`.`zendesk`.`users`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`zendesk`.`users`
 ),
 
 renamed AS (

@@ -12,11 +12,11 @@ THIS DEMONSTRATES "ENGAGEMENT" AMBIGUITY:
 */
 
 WITH user_activity AS (
-  SELECT * FROM `mock-project`.`mock_dataset_intermediate`.`int_user__activity_daily`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`intermediate`.`int_user__activity_daily`
 ),
 
 session_facts AS (
-  SELECT * FROM `mock-project`.`mock_dataset_intermediate`.`int_session__facts`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`intermediate`.`int_session__facts`
 ),
 
 -- Monthly active users (MAU)
@@ -58,12 +58,12 @@ monthly_engagement AS (
 -- Session metrics
 monthly_sessions AS (
   SELECT
-    DATE_TRUNC(session_start, MONTH) AS month_date,
+    DATE_TRUNC(DATE(session_start), MONTH) AS month_date,
     COUNT(session_id) AS total_sessions,
     AVG(session_duration_seconds) AS avg_session_duration_seconds,
     AVG(total_events) AS avg_events_per_session
   FROM session_facts
-  GROUP BY DATE_TRUNC(session_start, MONTH)
+  GROUP BY 1
 ),
 
 final AS (

@@ -214,6 +214,9 @@ class SimilarityCache:
             "schema": [asdict(s) for s in entity.schema],
             "stats": asdict(entity.stats) if entity.stats else None,
             "properties": entity.properties,
+            "lineage_neighbors": list(entity.lineage_neighbors),
+            "graph_neighbors": list(entity.graph_neighbors),
+            "tag_categories": list(entity.tag_categories),
         }
 
     def _dict_to_entity(self, data: Dict[str, Any]) -> EntityData:
@@ -238,6 +241,9 @@ class SimilarityCache:
             schema=schema,
             stats=stats,
             properties=data.get("properties", {}),
+            lineage_neighbors=set(data.get("lineage_neighbors", [])),
+            graph_neighbors=set(data.get("graph_neighbors", [])),
+            tag_categories=set(data.get("tag_categories", [])),
         )
 
     def _score_to_dict(self, score: SimilarityScore) -> Dict[str, Any]:
@@ -250,6 +256,9 @@ class SimilarityCache:
             "name_similarity": score.name_similarity,
             "schema_structure": score.schema_structure,
             "statistical": score.statistical,
+            "lineage_overlap": score.lineage_overlap,
+            "neighbor_similarity": score.neighbor_similarity,
+            "tag_overlap": score.tag_overlap,
             "matching_columns": score.matching_columns,
             "calculated_at": score.calculated_at.isoformat(),
         }
@@ -264,6 +273,9 @@ class SimilarityCache:
             name_similarity=data["name_similarity"],
             schema_structure=data["schema_structure"],
             statistical=data["statistical"],
+            lineage_overlap=data.get("lineage_overlap", 0.0),
+            neighbor_similarity=data.get("neighbor_similarity", 0.0),
+            tag_overlap=data.get("tag_overlap", 0.0),
             matching_columns=data.get("matching_columns", []),
             calculated_at=datetime.fromisoformat(data["calculated_at"]),
         )

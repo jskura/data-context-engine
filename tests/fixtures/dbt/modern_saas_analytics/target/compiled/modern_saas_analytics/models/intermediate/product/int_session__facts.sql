@@ -16,7 +16,7 @@ WITH all_events AS (
     event_id,
     'track' AS event_type,
     event_name
-  FROM `mock-project`.`mock_dataset_staging`.`stg_segment__tracks`
+  FROM `jsk-dataplex-demo-380508`.`staging`.`stg_segment__tracks`
   WHERE user_id IS NOT NULL
 
   UNION ALL
@@ -27,7 +27,7 @@ WITH all_events AS (
     event_id,
     'page' AS event_type,
     page_path AS event_name
-  FROM `mock-project`.`mock_dataset_staging`.`stg_segment__pages`
+  FROM `jsk-dataplex-demo-380508`.`staging`.`stg_segment__pages`
   WHERE user_id IS NOT NULL
 ),
 

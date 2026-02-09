@@ -56,6 +56,9 @@ class EntityData:
     schema: List[ColumnSchema] = field(default_factory=list)
     stats: Optional[StatisticalProfile] = None
     properties: Dict[str, Any] = field(default_factory=dict)
+    lineage_neighbors: Set[str] = field(default_factory=set)
+    graph_neighbors: Set[str] = field(default_factory=set)
+    tag_categories: Set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -66,14 +69,19 @@ class SimilarityWeights:
     Default weights prioritize column overlap (structural similarity)
     while also considering name matching and schema structure.
     """
-    column_overlap: float = 0.40
-    name_similarity: float = 0.20
-    schema_structure: float = 0.25
-    statistical: float = 0.15
+    column_overlap: float = 0.25
+    name_similarity: float = 0.10
+    schema_structure: float = 0.15
+    statistical: float = 0.10
+    lineage_overlap: float = 0.15
+    neighbor_similarity: float = 0.10
+    tag_overlap: float = 0.15
 
     def __post_init__(self):
         total = (self.column_overlap + self.name_similarity +
-                 self.schema_structure + self.statistical)
+                 self.schema_structure + self.statistical +
+                 self.lineage_overlap + self.neighbor_similarity +
+                 self.tag_overlap)
         if abs(total - 1.0) > 0.01:
             raise ValueError(f"Weights must sum to 1.0, got {total}")
 
@@ -83,7 +91,10 @@ class SimilarityWeights:
             "column_overlap": self.column_overlap,
             "name_similarity": self.name_similarity,
             "schema_structure": self.schema_structure,
-            "statistical": self.statistical
+            "statistical": self.statistical,
+            "lineage_overlap": self.lineage_overlap,
+            "neighbor_similarity": self.neighbor_similarity,
+            "tag_overlap": self.tag_overlap,
         }
 
 
@@ -101,6 +112,9 @@ class SimilarityScore:
     name_similarity: float
     schema_structure: float
     statistical: float
+    lineage_overlap: float = 0.0
+    neighbor_similarity: float = 0.0
+    tag_overlap: float = 0.0
     matching_columns: List[str] = field(default_factory=list)
     calculated_at: datetime = field(default_factory=datetime.utcnow)
 
@@ -112,6 +126,9 @@ class SimilarityScore:
             "name_similarity_score": self.name_similarity,
             "structure_score": self.schema_structure,
             "statistical_score": self.statistical,
+            "lineage_overlap_score": self.lineage_overlap,
+            "neighbor_similarity_score": self.neighbor_similarity,
+            "tag_overlap_score": self.tag_overlap,
             "matching_columns": self.matching_columns,
         }
 
@@ -122,7 +139,10 @@ class SimilarityScore:
             "column_overlap": self.column_overlap,
             "name_similarity": self.name_similarity,
             "schema_structure": self.schema_structure,
-            "statistical": self.statistical
+            "statistical": self.statistical,
+            "lineage_overlap": self.lineage_overlap,
+            "neighbor_similarity": self.neighbor_similarity,
+            "tag_overlap": self.tag_overlap,
         }
 
 

@@ -10,7 +10,7 @@ Purpose: Subscription plan details for billing and revenue analysis
 WITH plans_from_subscriptions AS (
   SELECT DISTINCT
     plan_id
-  FROM `mock-project`.`mock_dataset_staging`.`stg_stripe__subscriptions`
+  FROM `jsk-dataplex-demo-380508`.`staging`.`stg_stripe__subscriptions`
   WHERE plan_id IS NOT NULL
 ),
 

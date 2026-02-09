@@ -11,11 +11,11 @@ This is the foundation for dim_customers Type 2 SCD dimension.
 */
 
 WITH stripe_customers AS (
-  SELECT * FROM `mock-project`.`mock_dataset_staging`.`stg_stripe__customers`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`staging`.`stg_stripe__customers`
 ),
 
 subscriptions AS (
-  SELECT * FROM `mock-project`.`mock_dataset_staging`.`stg_stripe__subscriptions`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`staging`.`stg_stripe__subscriptions`
 ),
 
 -- Get current subscription status per customer
@@ -90,7 +90,7 @@ customer_spine AS (
 
     -- Timestamps for SCD
     c.customer_created_at AS valid_from,
-    NULL AS valid_to,  -- NULL means current record
+    CAST(NULL AS TIMESTAMP) AS valid_to,  -- NULL means current record
     TRUE AS is_current
 
   FROM stripe_customers c

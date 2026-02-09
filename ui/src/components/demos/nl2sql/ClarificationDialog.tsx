@@ -1,42 +1,37 @@
 import { X } from 'lucide-react';
 import { createReasoningEvent, emitEvents } from '../shared/ReasoningEmitter.ts';
-
-interface ClarificationOption {
-  label: string;
-  description: string;
-  entity_id?: string;
-}
+import type { AmbiguityOption } from '../../../api/types.ts';
 
 interface ClarificationDialogProps {
-  term: string;
-  options: ClarificationOption[];
+  question: string;
+  options: AmbiguityOption[];
   sessionId: string;
   role?: string;
-  onSelect: (option: ClarificationOption) => void;
+  onSelect: (option: AmbiguityOption) => void;
   onClose: () => void;
 }
 
 export default function ClarificationDialog({
-  term,
+  question,
   options,
   sessionId,
   role,
   onSelect,
   onClose,
 }: ClarificationDialogProps) {
-  const handleSelect = (selected: ClarificationOption) => {
+  const handleSelect = (selected: AmbiguityOption) => {
     emitEvents([
       createReasoningEvent({
         event_type: 'disambiguation',
         agent_id: 'demo_nl2sql_v1',
         session_id: sessionId,
         user_role: role,
-        chosen_entity_ids: selected.entity_id ? [selected.entity_id] : [],
+        chosen_entity_ids: [selected.value],
         rejected_entity_ids: options
-          .filter(o => o.entity_id && o.entity_id !== selected.entity_id)
-          .map(o => o.entity_id!),
+          .filter(o => o.value !== selected.value)
+          .map(o => o.value),
         confidence: 1.0,
-        context_snapshot: { term, options: options.map(o => o.label), selected: selected.label },
+        context_snapshot: { question, options: options.map(o => o.label), selected: selected.label },
       }),
     ]);
     onSelect(selected);
@@ -48,9 +43,7 @@ export default function ClarificationDialog({
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
           <div>
             <h2 className="text-base font-semibold text-[var(--text-primary)]">Clarification Needed</h2>
-            <p className="text-sm text-[var(--text-muted)] mt-0.5">
-              What do you mean by &quot;{term}&quot;?
-            </p>
+            <p className="text-sm text-[var(--text-muted)] mt-0.5">{question}</p>
           </div>
           <button onClick={onClose} className="text-[var(--text-muted)] hover:text-[var(--text-primary)]">
             <X size={18} />

@@ -10,7 +10,7 @@ interface RoleComparisonProps {
 
 export default function RoleComparison({ question }: RoleComparisonProps) {
   const [roleA, setRoleA] = useState<UserRole>('sales');
-  const [roleB, setRoleB] = useState<UserRole>('engineering');
+  const [roleB, setRoleB] = useState<UserRole>('finance');
   const [resultA, setResultA] = useState<ContextGenerationResponse | null>(null);
   const [resultB, setResultB] = useState<ContextGenerationResponse | null>(null);
   const [loading, setLoading] = useState(false);

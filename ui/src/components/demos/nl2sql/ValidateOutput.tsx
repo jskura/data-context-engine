@@ -22,14 +22,14 @@ function CheckRow({ label, passed, detail }: { label: string; passed: boolean; d
 }
 
 export default function ValidateOutput({ data }: ValidateOutputProps) {
-  const costUsd = data.cost_estimate.estimated_cost_usd;
-  const costColor = costUsd < 0.01 ? 'text-green-400' : costUsd < 0.1 ? 'text-amber-400' : 'text-red-400';
+  const v = data.validation;
+  const allPassed = v.syntax_valid && v.tables_exist && v.columns_exist && v.permissions_ok;
 
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
         <h3 className="text-sm font-semibold text-[var(--text-primary)]">Validation Results</h3>
-        {data.valid ? (
+        {allPassed ? (
           <span className="px-2 py-0.5 rounded-full bg-green-500/10 text-green-400 text-xs font-medium">VALID</span>
         ) : (
           <span className="px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 text-xs font-medium">INVALID</span>
@@ -37,51 +37,73 @@ export default function ValidateOutput({ data }: ValidateOutputProps) {
       </div>
 
       <div className="space-y-1">
-        <CheckRow
-          label="Syntax Check"
-          passed={data.syntax_check.passed}
-          detail={data.syntax_check.error}
-        />
-        <CheckRow
-          label="Table Existence"
-          passed={data.table_existence.passed}
-          detail={data.table_existence.missing?.join(', ')}
-        />
-        <CheckRow
-          label="Permissions"
-          passed={data.permissions.passed}
-          detail={data.permissions.denied?.join(', ')}
-        />
+        <CheckRow label="Syntax Check" passed={v.syntax_valid} />
+        <CheckRow label="Tables Exist" passed={v.tables_exist} />
+        <CheckRow label="Columns Exist" passed={v.columns_exist} />
+        <CheckRow label="Permissions" passed={v.permissions_ok} />
       </div>
 
-      {/* Cost estimate */}
-      <div className="rounded-lg bg-[var(--bg-card)] border border-[var(--border)] p-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h4 className="text-xs font-medium text-[var(--text-muted)]">Cost Estimate</h4>
-            <div className={`text-lg font-bold font-mono ${costColor}`}>
-              ${costUsd.toFixed(4)}
-            </div>
-          </div>
-          <div className="text-right">
-            <div className="text-xs text-[var(--text-muted)]">Data processed</div>
-            <div className="text-sm text-[var(--text-secondary)] font-mono">
-              {(data.cost_estimate.estimated_bytes / 1024 / 1024).toFixed(1)} MB
-            </div>
-          </div>
+      {v.errors.length > 0 && (
+        <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-3">
+          <h4 className="text-xs font-medium text-red-400 mb-1">Errors</h4>
+          <ul className="text-xs text-red-300 space-y-0.5">
+            {v.errors.map((e, i) => <li key={i}>{e}</li>)}
+          </ul>
         </div>
-      </div>
+      )}
 
       {/* Execution plan */}
-      <div className="rounded-lg bg-[var(--bg-card)] border border-[var(--border)] p-4">
-        <div className="flex items-center gap-2 mb-2">
-          <AlertTriangle size={14} className="text-[var(--text-muted)]" />
-          <h4 className="text-xs font-medium text-[var(--text-muted)]">Execution Plan</h4>
+      {data.execution_plan && (
+        <div className="rounded-lg bg-[var(--bg-card)] border border-[var(--border)] p-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="flex items-center gap-2 mb-1">
+                <AlertTriangle size={14} className="text-[var(--text-muted)]" />
+                <h4 className="text-xs font-medium text-[var(--text-muted)]">Cost Estimate</h4>
+              </div>
+              <div className={`text-lg font-bold font-mono ${
+                data.execution_plan.estimated_cost_usd < 0.01 ? 'text-green-400' :
+                data.execution_plan.estimated_cost_usd < 0.1 ? 'text-amber-400' : 'text-red-400'
+              }`}>
+                ${data.execution_plan.estimated_cost_usd.toFixed(4)}
+              </div>
+            </div>
+            <div className="text-right">
+              <div className="text-xs text-[var(--text-muted)]">Data processed</div>
+              <div className="text-sm text-[var(--text-secondary)] font-mono">
+                {(data.execution_plan.estimated_bytes_processed / 1024 / 1024).toFixed(1)} MB
+              </div>
+            </div>
+          </div>
+          {data.execution_plan.stages.length > 0 && (
+            <div className="mt-3 text-xs text-[var(--text-muted)]">
+              {data.execution_plan.stages.length} execution stages
+            </div>
+          )}
         </div>
-        <div className="flex items-center gap-3">
-          <span className="text-sm text-[var(--text-primary)]">{data.execution_plan.stages} stages</span>
-          <span className="text-xs text-[var(--text-muted)]">{data.execution_plan.description}</span>
+      )}
+
+      {/* Warnings & suggestions */}
+      {data.warnings.length > 0 && (
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+          <h4 className="text-xs font-medium text-amber-400 mb-1">Warnings</h4>
+          <ul className="text-xs text-amber-300 space-y-0.5">
+            {data.warnings.map((w, i) => <li key={i}>{w}</li>)}
+          </ul>
         </div>
+      )}
+
+      {data.suggestions.length > 0 && (
+        <div className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-3">
+          <h4 className="text-xs font-medium text-blue-400 mb-1">Suggestions</h4>
+          <ul className="text-xs text-blue-300 space-y-0.5">
+            {data.suggestions.map((s, i) => <li key={i}>{s}</li>)}
+          </ul>
+        </div>
+      )}
+
+      <div className="text-xs text-[var(--text-muted)]">
+        Processed in {data.processing_time_ms}ms
       </div>
     </div>
   );

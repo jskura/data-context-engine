@@ -13,12 +13,12 @@ THIS DEMONSTRATES "ADOPTION" AMBIGUITY:
 */
 
 WITH users AS (
-  SELECT * FROM `mock-project`.`mock_dataset_analytics`.`dim_users`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`analytics`.`dim_users`
 ),
 
 feature_usage_by_user AS (
   SELECT
-    user_id,
+    customer_id,
     CASE WHEN SUM(api_calls) > 0 THEN TRUE ELSE FALSE END AS adopted_api_access,
     CASE WHEN SUM(report_views) > 0 THEN TRUE ELSE FALSE END AS adopted_reporting,
     CASE WHEN SUM(time_tracking_events) > 0 THEN TRUE ELSE FALSE END AS adopted_time_tracking,
@@ -31,8 +31,8 @@ feature_usage_by_user AS (
     MIN(CASE WHEN tasks_created > 0 THEN activity_date END) AS task_mgmt_first_used,
     MIN(CASE WHEN projects_created > 0 THEN activity_date END) AS project_mgmt_first_used
 
-  FROM `mock-project`.`mock_dataset_intermediate`.`int_customer__daily_usage`
-  GROUP BY user_id
+  FROM `jsk-dataplex-demo-380508`.`intermediate`.`int_customer__daily_usage`
+  GROUP BY customer_id
 ),
 
 final AS (
@@ -57,11 +57,11 @@ final AS (
     f.project_mgmt_first_used,
 
     -- Time to adopt (days from user creation)
-    DATE_DIFF(f.api_access_first_used, u.user_created_at, DAY) AS days_to_api_adoption,
-    DATE_DIFF(f.reporting_first_used, u.user_created_at, DAY) AS days_to_reporting_adoption,
-    DATE_DIFF(f.time_tracking_first_used, u.user_created_at, DAY) AS days_to_time_tracking_adoption,
-    DATE_DIFF(f.task_mgmt_first_used, u.user_created_at, DAY) AS days_to_task_adoption,
-    DATE_DIFF(f.project_mgmt_first_used, u.user_created_at, DAY) AS days_to_project_adoption,
+    DATE_DIFF(f.api_access_first_used, DATE(u.user_created_at), DAY) AS days_to_api_adoption,
+    DATE_DIFF(f.reporting_first_used, DATE(u.user_created_at), DAY) AS days_to_reporting_adoption,
+    DATE_DIFF(f.time_tracking_first_used, DATE(u.user_created_at), DAY) AS days_to_time_tracking_adoption,
+    DATE_DIFF(f.task_mgmt_first_used, DATE(u.user_created_at), DAY) AS days_to_task_adoption,
+    DATE_DIFF(f.project_mgmt_first_used, DATE(u.user_created_at), DAY) AS days_to_project_adoption,
 
     -- Overall adoption score (# features adopted)
     (CASE WHEN COALESCE(f.adopted_api_access, FALSE) THEN 1 ELSE 0 END +
@@ -74,7 +74,7 @@ final AS (
     CURRENT_TIMESTAMP() AS _loaded_at
 
   FROM users u
-  LEFT JOIN feature_usage_by_user f ON u.user_id = f.user_id
+  LEFT JOIN feature_usage_by_user f ON u.user_id = f.customer_id
 )
 
 SELECT * FROM final

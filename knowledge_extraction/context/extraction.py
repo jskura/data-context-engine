@@ -24,31 +24,44 @@ class ConceptExtractor:
     - Entities (customers, products, orders, etc.)
     """
 
-    # Common metric patterns
+    # Common metric patterns — tuned for SaaS analytics (Salesforce, Stripe, Segment, Zendesk)
     METRIC_PATTERNS = [
         (r"(?:total|sum|count|average|avg|mean|max|min|median)\s+(?:of\s+)?(\w+)", 0.9),
         (r"(revenue|sales|profit|cost|price|value|amount|quantity|income|margin)", 0.85),
         (r"(\w+)\s+(?:rate|ratio|percentage|%)", 0.8),
-        (r"(clv|ltv|arpu|mrr|arr|aov|cac|nps|dau|mau|gmv)", 0.95),
-        (r"(lifetime\s+value|customer\s+value|order\s+value|basket\s+size)", 0.9),
+        (r"(clv|ltv|arpu|mrr|arr|aov|cac|nps|dau|mau|ndr|nrr|csat|frt|sla)", 0.95),
+        (r"(lifetime\s+value|customer\s+value|deal\s+size|pipeline\s+value)", 0.9),
+        (r"(win\s+rate|close\s+rate|churn\s+rate|retention\s+rate|adoption\s+rate)", 0.95),
+        (r"(health\s+score|engagement\s+score|support\s+score|stickiness)", 0.9),
+        (r"(first\s+response\s+time|resolution\s+time|time\s+to\s+adoption)", 0.9),
+        (r"(net\s+dollar\s+retention|net\s+revenue\s+retention)", 0.95),
+        (r"(recognized\s+revenue|deferred\s+revenue|gross\s+revenue|net\s+revenue)", 0.9),
+        (r"(expansion\s+arr|new\s+arr|churned\s+arr|contraction)", 0.9),
+        (r"(ticket\s+volume|session\s+duration|page\s+views?|feature\s+adoption)", 0.85),
     ]
 
     # Dimension patterns
     DIMENSION_PATTERNS = [
         (r"(?:by|per|for\s+each|grouped?\s+by)\s+(\w+)", 0.85),
         (r"(region|country|state|city|location|geography)", 0.8),
-        (r"(segment|category|type|status|tier|class)", 0.8),
+        (r"(segment|category|type|status|tier|class|priority)", 0.8),
         (r"(product|customer|user|order|transaction|account)", 0.75),
+        (r"(industry|vertical|sector)", 0.8),
+        (r"(plan|plan_tier|subscription_tier)", 0.85),
+        (r"(risk_category|health_category)", 0.85),
     ]
 
     # Filter patterns
     FILTER_PATTERNS = [
         (r"for\s+(\w+)\s+(?:customers?|users?|accounts?)", 0.85),
         (r"(?:only|just)\s+(\w+)", 0.7),
-        (r"(active|inactive|churned|retained|new|existing|returning)", 0.9),
-        (r"(enterprise|mid-market|smb|small|medium|large|premium|basic)", 0.85),
+        (r"(active|inactive|churned|retained|new|existing|returning|delinquent)", 0.9),
+        (r"(enterprise|mid-market|smb|small|medium|large|premium|basic|pro|free)", 0.85),
         (r"where\s+(\w+\s*[=><]+\s*\w+)", 0.8),
         (r"(top|bottom|first|last)\s+(\d+)", 0.9),
+        (r"(at\s+risk|critical|healthy|moderate)", 0.85),
+        (r"(high\s+priority|urgent|escalat)", 0.85),
+        (r"(closed\s+won|closed\s+lost|open\s+pipeline)", 0.85),
     ]
 
     # Temporal patterns
@@ -62,13 +75,16 @@ class ConceptExtractor:
         (r"(q[1-4]|h[12])\s*(?:\d{4})?", 0.9),
     ]
 
-    # Entity patterns (business objects)
+    # Entity patterns — SaaS business objects across 4 source systems
     ENTITY_PATTERNS = [
         (r"(customers?|clients?|users?|subscribers?|members?)", 0.8),
-        (r"(products?|items?|goods?|skus?)", 0.8),
-        (r"(orders?|transactions?|purchases?|sales?)", 0.8),
-        (r"(payments?|invoices?|receipts?)", 0.8),
+        (r"(accounts?|organizations?|companies?)", 0.8),
+        (r"(opportunities?|deals?|prospects?)", 0.8),
+        (r"(payments?|invoices?|charges?|receipts?)", 0.8),
         (r"(subscriptions?|plans?|contracts?)", 0.8),
+        (r"(tickets?|cases?|issues?|support\s+requests?)", 0.8),
+        (r"(features?|events?|sessions?|page\s*views?)", 0.75),
+        (r"(contacts?|leads?|activities?)", 0.75),
     ]
 
     # Intent indicators
@@ -332,6 +348,12 @@ class ConceptExtractor:
             "dau": "daily active users",
             "mau": "monthly active users",
             "gmv": "gross merchandise value",
+            "ndr": "net dollar retention",
+            "nrr": "net revenue retention",
+            "csat": "customer satisfaction score",
+            "frt": "first response time",
+            "sla": "service level agreement",
+            "acv": "average contract value",
             "ytd": "year to date",
             "mtd": "month to date",
             "qtd": "quarter to date",

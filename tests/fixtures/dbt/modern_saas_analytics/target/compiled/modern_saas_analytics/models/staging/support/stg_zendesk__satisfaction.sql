@@ -9,7 +9,7 @@ Purpose: Track customer satisfaction with support interactions
 */
 
 WITH source AS (
-  SELECT * FROM `raw_data`.`zendesk`.`satisfaction_ratings`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`zendesk`.`satisfaction_ratings`
 ),
 
 renamed AS (

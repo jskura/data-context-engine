@@ -22,9 +22,9 @@ import type {
 type AnalysisTab = 'tables' | 'joins' | 'security' | 'performance' | 'terms';
 
 const EXAMPLE_SQLS = [
-  `SELECT\n  c.customer_name,\n  SUM(o.revenue)\nFROM fct_orders o`,
-  `SELECT\n  p.product_category,\n  COUNT(DISTINCT customer_id) as customers\nFROM fct_orders\nWHERE order_date >= '2024-01-01'`,
-  `SELECT\n  email,\n  phone_number,\n  total_spend\nFROM dim_customers\nLIMIT 100`,
+  `SELECT\n  c.segment,\n  SUM(m.mrr_amount) as total_mrr\nFROM fct_mrr m\nJOIN dim_customers c ON m.customer_id = c.customer_id\nGROUP BY c.segment`,
+  `SELECT\n  a.industry,\n  COUNT(*) as opps,\n  AVG(CASE WHEN is_won THEN 1 ELSE 0 END) as win_rate\nFROM dim_accounts a\nJOIN stg_sfdc__opportunities o ON o.account_id = a.account_id\nGROUP BY a.industry`,
+  `SELECT\n  email,\n  health_score,\n  risk_category\nFROM fct_customer_health\nWHERE risk_category = 'Critical'`,
 ];
 
 export default function DemoSqlAssistant() {

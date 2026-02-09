@@ -20,10 +20,13 @@ Example:
     engine = SimilarityEngine(
         storage=neo4j_adapter,
         weights=SimilarityWeights(
-            column_overlap=0.4,
-            name_similarity=0.2,
-            schema_structure=0.25,
-            statistical=0.15
+            column_overlap=0.25,
+            name_similarity=0.10,
+            schema_structure=0.15,
+            statistical=0.10,
+            lineage_overlap=0.15,
+            neighbor_similarity=0.10,
+            tag_overlap=0.15,
         )
     )
 
@@ -50,11 +53,14 @@ from .algorithms import (
     jaccard_column_overlap,
     jaro_winkler_similarity,
     levenshtein_similarity,
+    lineage_overlap_similarity,
     name_similarity,
+    neighbor_overlap_similarity,
     normalize_column_name,
     normalize_type,
     schema_structure_similarity,
     statistical_similarity,
+    tag_overlap_similarity,
     token_similarity,
     tokenize,
 )
@@ -100,6 +106,9 @@ __all__ = [
     "schema_structure_similarity",
     "statistical_similarity",
     "composite_similarity",
+    "lineage_overlap_similarity",
+    "neighbor_overlap_similarity",
+    "tag_overlap_similarity",
     # Cache
     "SimilarityCache",
     "LRUCache",

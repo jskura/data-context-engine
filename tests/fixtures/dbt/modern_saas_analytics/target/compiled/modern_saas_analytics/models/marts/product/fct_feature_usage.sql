@@ -12,7 +12,7 @@ THIS DEMONSTRATES "USAGE" AMBIGUITY:
 */
 
 WITH feature_adoption AS (
-  SELECT * FROM `mock-project`.`mock_dataset_intermediate`.`int_feature__adoption`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`intermediate`.`int_feature__adoption`
 ),
 
 final AS (

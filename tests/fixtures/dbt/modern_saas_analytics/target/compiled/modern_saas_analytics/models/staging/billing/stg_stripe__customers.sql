@@ -12,7 +12,7 @@ Note: A "customer" in Stripe is a billing account, which may differ from
 */
 
 WITH source AS (
-  SELECT * FROM `raw_data`.`stripe`.`customers`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`stripe`.`customers`
 ),
 
 renamed AS (

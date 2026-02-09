@@ -9,7 +9,7 @@ Purpose: Track when users are identified and their traits
 */
 
 WITH source AS (
-  SELECT * FROM `raw_data`.`segment`.`identifies`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`segment`.`identifies`
 ),
 
 renamed AS (

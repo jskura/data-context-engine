@@ -297,6 +297,7 @@ export interface EntityComparisonResponse {
     type_mismatches: { column: string; type_a: string; type_b: string }[];
   };
   recommendation: string;
+  algorithm: string;
 }
 
 export interface DuplicatePair {
@@ -569,81 +570,146 @@ export interface TermLookupResponse {
   column_mappings: string[];
 }
 
-// --- NL2SQL Pipeline Types ---
-export type ConceptType = 'METRIC' | 'ENTITY' | 'TEMPORAL' | 'FILTER' | 'RANKING' | 'AGGREGATE';
+// --- NL2SQL Pipeline Types (matched to backend Pydantic models) ---
+export type ConceptType = 'METRIC' | 'ENTITY' | 'TEMPORAL' | 'FILTER' | 'RANKING' | 'AGGREGATION' | 'COMPARISON' | 'DIMENSION';
 
 export interface ParsedConcept {
   text: string;
   type: ConceptType;
   confidence: number;
-  synonyms?: string[];
-  position?: number;
+  normalized?: string;
+  source?: string;
+}
+
+export interface DetectedIntent {
+  type: string;
+  confidence: number;
+  secondary_intents: string[];
+}
+
+export interface AmbiguityOption {
+  value: string;
+  label: string;
+  description: string;
+}
+
+export interface ClarificationNeeded {
+  question: string;
+  options: AmbiguityOption[];
+  round: number;
+  max_rounds: number;
 }
 
 export interface ParseResponse {
-  question: string;
+  request_id: string;
+  status: 'SUCCESS' | 'CLARIFICATION_NEEDED' | 'LOW_CONFIDENCE' | 'ERROR' | 'PARTIAL';
   concepts: ParsedConcept[];
-  intent: string;
-  intent_confidence: number;
-  status: 'SUCCESS' | 'CLARIFICATION_NEEDED';
-  clarification?: {
-    term: string;
-    options: { label: string; description: string; entity_id?: string }[];
-  };
+  intent?: DetectedIntent;
+  ambiguities: { concept: string; options: AmbiguityOption[]; clarification_question: string }[];
+  clarification?: ClarificationNeeded;
+  confidence_scores: Record<string, any>;
+  resolved_terms: Record<string, string>;
+  processing_time_ms: number;
 }
 
-export interface TraversalNode {
-  id: string;
-  label: string;
-  layer: string;
-  entity_type: string;
-  source_system?: string;
-}
-
-export interface TraversalEdge {
-  source: string;
-  target: string;
-  relationship_type: string;
+export interface GlossaryMatch {
+  term: string;
+  glossary_id: string;
   confidence: number;
+  match_type: string;
+}
+
+export interface TraversalStep {
+  step: number;
+  action: string;
+  input?: string[];
+  matches?: GlossaryMatch[];
+  from?: string[];
+  to?: string[];
+  relationships?: string[];
+}
+
+export interface TraversalPath {
+  algorithm: string;
+  steps: TraversalStep[];
+  statistics: { nodes_visited: number; edges_traversed: number; max_depth: number; time_ms: number };
+}
+
+export interface FoundTable {
+  id: string;
+  name: string;
+  full_name?: string;
+  relevance_score: number;
+  reason: string;
+  columns: string[];
+  layer: string;
 }
 
 export interface TraverseResponse {
-  traversal_strategy: string;
-  layers_traversed: string[];
-  glossary_matches: { term: string; entity_id: string; confidence: number }[];
-  tables_found: { canonical_id: string; name: string; relevance: number }[];
-  join_paths: { tables: string[]; confidence: number; join_keys: string[] }[];
-  graph_data: { nodes: TraversalNode[]; edges: TraversalEdge[] };
+  request_id: string;
+  status: string;
+  traversal_path: TraversalPath;
+  tables_found: FoundTable[];
+  join_paths: { tables: string[]; condition: string; type: string; confidence: number }[];
+  processing_time_ms: number;
 }
 
 export interface NL2SQLContextResponse {
-  schema_tables: number;
-  semantic_metrics: number;
-  temporal_resolution: string;
-  sample_queries_count: number;
-  context_summary: string;
-  tables: { name: string; columns: number; relevance: number }[];
-  metrics: { name: string; expression: string; source: string }[];
+  request_id: string;
+  status: string;
+  context_package: {
+    schema: {
+      tables: { name: string; full_name: string; description?: string; columns: { name: string; type: string; description?: string }[]; row_count?: number }[];
+      relationships: { from: string; to: string; type: string }[];
+    };
+    semantic: {
+      metrics: { name: string; expression: string; description?: string }[];
+      dimensions: { name: string; table: string; key_column: string }[];
+      business_terms: { term: string; definition: string; synonyms: string[]; related_columns: string[] }[];
+    };
+    temporal: { current_date: string; current_quarter?: string; fiscal_year_start_month: number };
+    samples: { queries: { question: string; sql: string; similarity?: number }[]; values: Record<string, any[]> };
+  };
+  processing_time_ms: number;
 }
 
 export interface GenerateResponse {
+  request_id: string;
+  status: string;
   sql: string;
   explanation: string;
   confidence: number;
-  dialect: string;
-  tables_used: string[];
-  llm_model?: string;
-  tokens_used?: number;
-  latency_ms?: number;
+  alternatives: { description: string; sql: string; trade_off: string }[];
+  llm_trace?: {
+    model: string;
+    turns: { turn: number; role: string; content: string; tokens: number }[];
+    total_tokens: number;
+    input_tokens: number;
+    output_tokens: number;
+    time_ms: number;
+  };
+  processing_time_ms: number;
 }
 
 export interface ValidateResponse {
-  valid: boolean;
-  syntax_check: { passed: boolean; error?: string };
-  table_existence: { passed: boolean; missing?: string[] };
-  permissions: { passed: boolean; denied?: string[] };
-  cost_estimate: { estimated_bytes: number; estimated_cost_usd: number };
-  execution_plan: { stages: number; description: string };
+  request_id: string;
+  status: string;
+  validation: {
+    syntax_valid: boolean;
+    tables_exist: boolean;
+    columns_exist: boolean;
+    permissions_ok: boolean;
+    errors: string[];
+  };
+  execution_plan?: {
+    estimated_bytes_processed: number;
+    estimated_bytes_billed: number;
+    estimated_cost_usd: number;
+    stages: { stage: number; operation: string; table?: string; rows_estimated?: number }[];
+  };
+  warnings: string[];
+  suggestions: string[];
+  processing_time_ms: number;
 }
 
 export interface LlmTraceEntry {

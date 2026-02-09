@@ -13,11 +13,11 @@ THIS DEMONSTRATES "USAGE" AMBIGUITY:
 */
 
 WITH daily_usage AS (
-  SELECT * FROM `mock-project`.`mock_dataset_intermediate`.`int_customer__daily_usage`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`intermediate`.`int_customer__daily_usage`
 ),
 
 users AS (
-  SELECT * FROM `mock-project`.`mock_dataset_analytics`.`dim_users`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`analytics`.`dim_users`
 ),
 
 final AS (
@@ -28,7 +28,6 @@ final AS (
     du.activity_date,
 
     -- Join to user dimension
-    u.user_id,
     u.user_email,
 
     -- Usage metrics

@@ -13,11 +13,11 @@ THIS IS ANOTHER INTERPRETATION OF "REVENUE"
 */
 
 WITH daily_revenue AS (
-  SELECT * FROM `mock-project`.`mock_dataset_intermediate`.`int_revenue__daily`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`intermediate`.`int_revenue__daily`
 ),
 
 customers AS (
-  SELECT * FROM `mock-project`.`mock_dataset_analytics`.`dim_customers`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`analytics`.`dim_customers`
 ),
 
 final AS (

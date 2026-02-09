@@ -16,6 +16,8 @@ class RoleType(str, Enum):
     MARKETING = "marketing"
     FINANCE = "finance"
     ENGINEERING = "engineering"
+    DATA = "data"
+    EXECUTIVE = "executive"
 
     @classmethod
     def from_string(cls, value: str) -> Optional["RoleType"]:

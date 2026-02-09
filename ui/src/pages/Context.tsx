@@ -61,7 +61,7 @@ export default function Context() {
           value={question}
           onChange={e => setQuestion(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Ask a question... e.g. Show me top customers by revenue"
+          placeholder="Ask a question... e.g. What is our ARR by customer segment?"
           className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40"
         />
         <button
@@ -107,8 +107,8 @@ export default function Context() {
       {/* Tab content */}
       {!result && !loading && (
         <div className="text-center py-16 text-[var(--text-muted)]">
-          <p className="text-lg mb-2">Enter a question to visualize the context assembly pipeline</p>
-          <p className="text-sm">The 7-step pipeline extracts concepts, resolves terms, discovers entities, selects tables, finds join paths, matches examples, and assembles the final context package.</p>
+          <p className="text-lg mb-2">Enter a business question to visualize the context assembly pipeline</p>
+          <p className="text-sm">The pipeline resolves ambiguous terms across Salesforce, Stripe, Segment, and Zendesk — try "What is our revenue?" and compare how Sales, Finance, and Executive roles get different context packages.</p>
         </div>
       )}
 

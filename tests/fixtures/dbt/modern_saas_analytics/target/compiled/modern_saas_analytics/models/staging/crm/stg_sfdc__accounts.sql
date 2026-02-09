@@ -9,7 +9,7 @@ Purpose: Clean and standardize Salesforce account data
 */
 
 WITH source AS (
-  SELECT * FROM `raw_data`.`salesforce`.`accounts`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`salesforce`.`accounts`
 ),
 
 renamed AS (

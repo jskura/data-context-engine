@@ -18,17 +18,18 @@ import type {
   NL2SQLContextResponse,
   GenerateResponse,
   ValidateResponse,
+  ClarificationNeeded,
   LlmTraceEntry,
 } from '../api/types.ts';
 
 type PipelineState = 'idle' | 'parsing' | 'traversing' | 'assembling' | 'generating' | 'validating' | 'complete' | 'error';
 
 const EXAMPLE_QUESTIONS = [
-  'Top 10 customers by revenue this quarter',
-  'Monthly churn rate by product category',
-  'Average order value trend over last 12 months',
-  'Revenue breakdown by region and sales channel',
-  'Customer lifetime value by acquisition source',
+  'What is our ARR by customer segment?',
+  'Show me churn rate for enterprise customers this quarter',
+  'Which features have the lowest adoption rate?',
+  'Compare win rate by industry for deals over $50K',
+  'What is the average resolution time for high-priority tickets?',
 ];
 
 const PHASE_TO_STATE: Record<PipelinePhase, PipelineState> = {
@@ -58,7 +59,7 @@ export default function DemoNl2Sql() {
   const [llmTraces, setLlmTraces] = useState<LlmTraceEntry[]>([]);
 
   // Clarification
-  const [clarification, setClarification] = useState<ParseResponse['clarification'] | null>(null);
+  const [clarification, setClarification] = useState<ClarificationNeeded | null>(null);
 
   const resetPipeline = () => {
     setPipelineState('idle');
@@ -116,11 +117,11 @@ export default function DemoNl2Sql() {
                 agent_id: 'demo_nl2sql_v1',
                 session_id: sessionId.current,
                 user_role: role,
-                confidence: result.intent_confidence,
+                confidence: result.intent?.confidence ?? 0,
                 context_snapshot: {
                   question: q,
                   concepts: result.concepts.map(c => c.text),
-                  intent: result.intent,
+                  intent: result.intent?.type,
                 },
               }),
             ]);
@@ -137,12 +138,11 @@ export default function DemoNl2Sql() {
                 agent_id: 'demo_nl2sql_v1',
                 session_id: sessionId.current,
                 user_role: role,
-                chosen_entity_ids: result.tables_found.map(t => t.canonical_id),
-                confidence: result.tables_found.reduce((s, t) => s + t.relevance, 0) / (result.tables_found.length || 1),
+                chosen_entity_ids: result.tables_found.map(t => t.id),
+                confidence: result.tables_found.reduce((s, t) => s + t.relevance_score, 0) / (result.tables_found.length || 1),
                 context_snapshot: {
-                  traversal_strategy: result.traversal_strategy,
-                  layers_traversed: result.layers_traversed,
-                  glossary_matches: result.glossary_matches.length,
+                  algorithm: result.traversal_path.algorithm,
+                  tables_count: result.tables_found.length,
                 },
               }),
             ]);
@@ -161,9 +161,8 @@ export default function DemoNl2Sql() {
                 user_role: role,
                 confidence: 0.9,
                 context_snapshot: {
-                  schema_tables: result.schema_tables,
-                  semantic_metrics: result.semantic_metrics,
-                  temporal_resolution: result.temporal_resolution,
+                  schema_tables: result.context_package.schema.tables.length,
+                  semantic_metrics: result.context_package.semantic.metrics.length,
                 },
               }),
             ]);
@@ -174,17 +173,17 @@ export default function DemoNl2Sql() {
             const result = await generateSql(q, contextResult, role);
             setGenerateResult(result);
 
-            if (result.llm_model) {
+            if (result.llm_trace) {
               setLlmTraces(prev => [
                 ...prev,
                 {
                   phase: 'Generate',
                   prompt: `Generate SQL for: ${q}`,
                   response: result.sql,
-                  model: result.llm_model ?? 'unknown',
-                  tokens_prompt: result.tokens_used ? Math.floor(result.tokens_used * 0.6) : 0,
-                  tokens_completion: result.tokens_used ? Math.floor(result.tokens_used * 0.4) : 0,
-                  latency_ms: result.latency_ms ?? 0,
+                  model: result.llm_trace?.model ?? 'unknown',
+                  tokens_prompt: result.llm_trace?.input_tokens ?? 0,
+                  tokens_completion: result.llm_trace?.output_tokens ?? 0,
+                  latency_ms: result.llm_trace?.time_ms ?? 0,
                 },
               ]);
             }
@@ -195,13 +194,11 @@ export default function DemoNl2Sql() {
                 agent_id: 'demo_nl2sql_v1',
                 session_id: sessionId.current,
                 user_role: role,
-                chosen_entity_ids: result.tables_used,
                 confidence: result.confidence,
                 context_snapshot: {
                   sql: result.sql,
                   explanation: result.explanation,
-                  llm_model: result.llm_model,
-                  tokens_used: result.tokens_used,
+                  llm_model: result.llm_trace?.model,
                 },
               }),
             ]);
@@ -209,7 +206,7 @@ export default function DemoNl2Sql() {
           }
           case 'validate': {
             if (!generateResult) return;
-            const result = await validateSql(generateResult.sql, generateResult.tables_used);
+            const result = await validateSql(generateResult.sql, []);
             setValidateResult(result);
             setPipelineState('complete');
             return;
@@ -261,8 +258,8 @@ export default function DemoNl2Sql() {
                 agent_id: 'demo_nl2sql_v1',
                 session_id: sessionId.current,
                 user_role: role,
-                confidence: pResult.intent_confidence,
-                context_snapshot: { question: q, intent: pResult.intent },
+                confidence: pResult.intent?.confidence ?? 0,
+                context_snapshot: { question: q, intent: pResult.intent?.type },
               }),
             ]);
             break;
@@ -277,9 +274,9 @@ export default function DemoNl2Sql() {
                 agent_id: 'demo_nl2sql_v1',
                 session_id: sessionId.current,
                 user_role: role,
-                chosen_entity_ids: tResult.tables_found.map(t => t.canonical_id),
-                confidence: tResult.tables_found.reduce((s, t) => s + t.relevance, 0) / (tResult.tables_found.length || 1),
-                context_snapshot: { traversal_strategy: tResult.traversal_strategy, layers_traversed: tResult.layers_traversed },
+                chosen_entity_ids: tResult.tables_found.map(t => t.id),
+                confidence: tResult.tables_found.reduce((s, t) => s + t.relevance_score, 0) / (tResult.tables_found.length || 1),
+                context_snapshot: { algorithm: tResult.traversal_path.algorithm },
               }),
             ]);
             break;
@@ -294,17 +291,17 @@ export default function DemoNl2Sql() {
             if (!cResult) return;
             gResult = await generateSql(q, cResult, role);
             setGenerateResult(gResult);
-            if (gResult.llm_model) {
+            if (gResult.llm_trace) {
               setLlmTraces(prev => [
                 ...prev,
                 {
                   phase: 'Generate',
                   prompt: `Generate SQL for: ${q}`,
                   response: gResult!.sql,
-                  model: gResult!.llm_model ?? 'unknown',
-                  tokens_prompt: gResult!.tokens_used ? Math.floor(gResult!.tokens_used * 0.6) : 0,
-                  tokens_completion: gResult!.tokens_used ? Math.floor(gResult!.tokens_used * 0.4) : 0,
-                  latency_ms: gResult!.latency_ms ?? 0,
+                  model: gResult!.llm_trace?.model ?? 'unknown',
+                  tokens_prompt: gResult!.llm_trace?.input_tokens ?? 0,
+                  tokens_completion: gResult!.llm_trace?.output_tokens ?? 0,
+                  latency_ms: gResult!.llm_trace?.time_ms ?? 0,
                 },
               ]);
             }
@@ -314,7 +311,6 @@ export default function DemoNl2Sql() {
                 agent_id: 'demo_nl2sql_v1',
                 session_id: sessionId.current,
                 user_role: role,
-                chosen_entity_ids: gResult.tables_used,
                 confidence: gResult.confidence,
                 context_snapshot: { sql: gResult.sql, explanation: gResult.explanation },
               }),
@@ -323,7 +319,7 @@ export default function DemoNl2Sql() {
           }
           case 'validate': {
             if (!gResult) return;
-            const vResult = await validateSql(gResult.sql, gResult.tables_used);
+            const vResult = await validateSql(gResult.sql, []);
             setValidateResult(vResult);
             break;
           }
@@ -496,13 +492,12 @@ export default function DemoNl2Sql() {
           agentId="demo_nl2sql_v1"
           sessionId={sessionId.current}
           role={role}
-          entityIds={generateResult.tables_used}
+          entityIds={[]}
           originalSql={generateResult.sql}
           contextSnapshot={{
             question,
             sql: generateResult.sql,
             confidence: generateResult.confidence,
-            valid: validateResult?.valid,
           }}
         />
       )}
@@ -513,7 +508,7 @@ export default function DemoNl2Sql() {
       {/* Clarification dialog */}
       {clarification && (
         <ClarificationDialog
-          term={clarification.term}
+          question={clarification.question}
           options={clarification.options}
           sessionId={sessionId.current}
           role={role}

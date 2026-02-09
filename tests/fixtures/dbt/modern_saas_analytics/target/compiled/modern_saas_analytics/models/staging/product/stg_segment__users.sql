@@ -9,7 +9,7 @@ Purpose: Current user profile and attributes
 */
 
 WITH source AS (
-  SELECT * FROM `raw_data`.`segment`.`users`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`segment`.`users`
 ),
 
 renamed AS (

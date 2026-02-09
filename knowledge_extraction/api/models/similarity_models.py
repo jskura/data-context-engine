@@ -152,13 +152,19 @@ class CompareRequest(BaseModel):
         default=None,
         description="Custom weights for similarity components (must sum to 1.0)"
     )
+    algorithm: str = Field(
+        default="composite",
+        pattern="^(composite|embedding)$",
+        description="Algorithm to use: 'composite' (multi-signal weighted) or 'embedding' (cosine similarity)"
+    )
 
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
                 "entity_a": "bigquery:my-project.analytics.users",
                 "entity_b": "bigquery:my-project.raw.customers",
-                "include_details": True
+                "include_details": True,
+                "algorithm": "composite"
             }
         }
     )
@@ -186,6 +192,10 @@ class CompareResponse(BaseModel):
     recommendation: str = Field(
         description="Human-readable recommendation based on similarity"
     )
+    algorithm: str = Field(
+        default="composite",
+        description="Algorithm used for this comparison"
+    )
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -211,7 +221,10 @@ class CompareResponse(BaseModel):
                     "column_overlap": 0.90,
                     "name_similarity": 0.65,
                     "schema_structure": 0.88,
-                    "statistical": 0.80
+                    "statistical": 0.80,
+                    "lineage_overlap": 0.70,
+                    "neighbor_similarity": 0.55,
+                    "tag_overlap": 0.60
                 },
                 "column_comparison": {
                     "common_columns": ["user_id", "email", "name"],
@@ -219,7 +232,8 @@ class CompareResponse(BaseModel):
                     "only_in_b": ["segment"],
                     "type_mismatches": []
                 },
-                "recommendation": "HIGH_SIMILARITY: These entities share 90% column overlap."
+                "recommendation": "HIGH_SIMILARITY: These entities share 90% column overlap.",
+                "algorithm": "composite"
             }
         }
     )

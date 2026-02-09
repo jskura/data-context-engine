@@ -9,7 +9,7 @@ Purpose: Track invoicing and payment collection
 */
 
 WITH source AS (
-  SELECT * FROM `raw_data`.`stripe`.`invoices`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`stripe`.`invoices`
 ),
 
 renamed AS (

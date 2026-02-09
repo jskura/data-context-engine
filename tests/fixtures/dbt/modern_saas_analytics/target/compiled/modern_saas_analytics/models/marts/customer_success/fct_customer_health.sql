@@ -10,11 +10,11 @@ Note: "customer" here means billing account, not user or organization
 */
 
 WITH health_signals AS (
-  SELECT * FROM `mock-project`.`mock_dataset_intermediate`.`int_customer__health_signals`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`intermediate`.`int_customer__health_signals`
 ),
 
 customers AS (
-  SELECT * FROM `mock-project`.`mock_dataset_analytics`.`dim_customers`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`analytics`.`dim_customers`
   WHERE is_current = TRUE
 ),
 

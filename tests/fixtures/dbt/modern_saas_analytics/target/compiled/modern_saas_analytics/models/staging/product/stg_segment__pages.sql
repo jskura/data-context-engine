@@ -9,7 +9,7 @@ Purpose: Track navigation and page engagement
 */
 
 WITH source AS (
-  SELECT * FROM `raw_data`.`segment`.`pages`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`segment`.`pages`
 ),
 
 renamed AS (

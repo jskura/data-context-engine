@@ -43,11 +43,11 @@ export default function GenerateOutput({ data }: GenerateOutputProps) {
       {/* SQL block */}
       <div className="rounded-lg bg-[var(--bg-surface)] border border-[var(--border)] overflow-hidden">
         <div className="flex items-center justify-between px-4 py-2 border-b border-[var(--border)] bg-[var(--bg-card)]">
-          <span className="text-xs text-[var(--text-muted)]">{data.dialect}</span>
+          <span className="text-xs text-[var(--text-muted)]">BigQuery SQL</span>
           <div className="flex items-center gap-3 text-xs text-[var(--text-muted)]">
-            {data.llm_model && <span>{data.llm_model}</span>}
-            {data.tokens_used != null && <span>{data.tokens_used} tokens</span>}
-            {data.latency_ms != null && <span>{data.latency_ms}ms</span>}
+            {data.llm_trace && <span>{data.llm_trace.model}</span>}
+            {data.llm_trace && <span>{data.llm_trace.total_tokens} tokens</span>}
+            {data.llm_trace && <span>{data.llm_trace.time_ms}ms</span>}
           </div>
         </div>
         <pre className="p-4 text-sm font-mono text-[var(--text-primary)] overflow-auto whitespace-pre-wrap">
@@ -63,19 +63,25 @@ export default function GenerateOutput({ data }: GenerateOutputProps) {
         </div>
       )}
 
-      {/* Tables used */}
-      {data.tables_used.length > 0 && (
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-[var(--text-muted)]">Tables:</span>
-          <div className="flex flex-wrap gap-1.5">
-            {data.tables_used.map(t => (
-              <span key={t} className="px-2 py-0.5 rounded bg-blue-500/10 text-blue-400 text-xs font-mono">
-                {t}
-              </span>
+      {/* Alternatives */}
+      {data.alternatives.length > 0 && (
+        <div>
+          <h4 className="text-xs font-medium text-[var(--text-muted)] mb-2">Alternatives</h4>
+          <div className="space-y-2">
+            {data.alternatives.map((alt, i) => (
+              <div key={i} className="rounded-lg bg-[var(--bg-card)] border border-[var(--border)] p-3">
+                <div className="text-sm font-medium text-[var(--text-primary)]">{alt.description}</div>
+                <pre className="text-xs font-mono text-[var(--text-muted)] mt-1 whitespace-pre-wrap">{alt.sql}</pre>
+                <div className="text-xs text-[var(--text-muted)] mt-1">Trade-off: {alt.trade_off}</div>
+              </div>
             ))}
           </div>
         </div>
       )}
+
+      <div className="text-xs text-[var(--text-muted)]">
+        Processed in {data.processing_time_ms}ms
+      </div>
     </div>
   );
 }

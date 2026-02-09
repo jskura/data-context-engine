@@ -18,7 +18,7 @@ Key Events:
 */
 
 WITH source AS (
-  SELECT * FROM `raw_data`.`segment`.`tracks`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`segment`.`tracks`
 ),
 
 renamed AS (

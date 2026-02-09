@@ -19,9 +19,9 @@ export async function searchByText(query: string, params: {
   return data;
 }
 
-export async function compareEntities(entityA: string, entityB: string): Promise<EntityComparisonResponse> {
+export async function compareEntities(entityA: string, entityB: string, algorithm: string = 'composite'): Promise<EntityComparisonResponse> {
   const { data } = await client.post('/similarity/compare', {
-    entity_a: entityA, entity_b: entityB, include_details: true,
+    entity_a: entityA, entity_b: entityB, include_details: true, algorithm,
   });
   return data;
 }

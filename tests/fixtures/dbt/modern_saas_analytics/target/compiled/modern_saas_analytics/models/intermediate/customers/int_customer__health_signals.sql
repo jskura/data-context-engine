@@ -8,11 +8,11 @@ Purpose: Calculate churn risk factors for customer health scoring
 */
 
 WITH customer_spine AS (
-  SELECT * FROM `mock-project`.`mock_dataset_intermediate`.`int_customer__spine`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`intermediate`.`int_customer__spine`
 ),
 
 daily_usage AS (
-  SELECT * FROM `mock-project`.`mock_dataset_intermediate`.`int_customer__daily_usage`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`intermediate`.`int_customer__daily_usage`
 ),
 
 -- Calculate usage trends (last 30 days vs previous 30 days)

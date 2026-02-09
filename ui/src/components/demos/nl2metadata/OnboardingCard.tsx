@@ -1,12 +1,12 @@
 import { Lightbulb } from 'lucide-react';
 
 const STARTER_QUESTIONS = [
-  'What tables contain customer data?',
-  'Show lineage for dim_customers',
-  'How many tables are in the system?',
-  'What joins to fct_orders?',
-  'What breaks if I change the email column?',
-  'What is the definition of revenue?',
+  'What tables contain customer data across Stripe and Salesforce?',
+  'Show lineage for fct_mrr',
+  'What is the difference between revenue, MRR, and ARR?',
+  'What joins dim_customers to dim_accounts?',
+  'What breaks if I change the plan_id column?',
+  'How is customer health score calculated?',
 ];
 
 interface OnboardingCardProps {

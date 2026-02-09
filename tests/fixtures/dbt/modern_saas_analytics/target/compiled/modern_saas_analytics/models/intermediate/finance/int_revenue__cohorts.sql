@@ -8,11 +8,11 @@ Purpose: Cohort-based revenue tracking for retention analysis
 */
 
 WITH customers AS (
-  SELECT * FROM `mock-project`.`mock_dataset_intermediate`.`int_customer__spine`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`intermediate`.`int_customer__spine`
 ),
 
 daily_revenue AS (
-  SELECT * FROM `mock-project`.`mock_dataset_intermediate`.`int_revenue__daily`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`intermediate`.`int_revenue__daily`
 ),
 
 -- Determine customer cohort (first revenue month)

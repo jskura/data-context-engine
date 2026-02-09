@@ -8,11 +8,11 @@ Purpose: Track feature adoption rates and usage penetration
 */
 
 WITH track_events AS (
-  SELECT * FROM `mock-project`.`mock_dataset_staging`.`stg_segment__tracks`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`staging`.`stg_segment__tracks`
 ),
 
 users AS (
-  SELECT * FROM `mock-project`.`mock_dataset_staging`.`stg_segment__users`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`staging`.`stg_segment__users`
 ),
 
 -- Define features to track

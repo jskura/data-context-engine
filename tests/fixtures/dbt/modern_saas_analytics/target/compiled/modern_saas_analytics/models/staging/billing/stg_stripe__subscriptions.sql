@@ -9,7 +9,7 @@ Purpose: Track subscription lifecycle events and status changes
 */
 
 WITH source AS (
-  SELECT * FROM `raw_data`.`stripe`.`subscriptions`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`stripe`.`subscriptions`
 ),
 
 renamed AS (

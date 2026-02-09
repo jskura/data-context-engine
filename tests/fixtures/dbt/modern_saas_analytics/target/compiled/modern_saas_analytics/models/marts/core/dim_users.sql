@@ -11,11 +11,11 @@ Note: In ModernSaaS, users are individuals who log in to the product.
 */
 
 WITH segment_users AS (
-  SELECT * FROM `mock-project`.`mock_dataset_staging`.`stg_segment__users`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`staging`.`stg_segment__users`
 ),
 
 user_activity AS (
-  SELECT * FROM `mock-project`.`mock_dataset_intermediate`.`int_user__activity_daily`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`intermediate`.`int_user__activity_daily`
 ),
 
 -- Calculate user metrics
@@ -56,7 +56,7 @@ final AS (
     END AS is_active_90d,
 
     -- User lifetime (days)
-    DATE_DIFF(COALESCE(m.last_active_date, u.user_first_seen_at), u.user_first_seen_at, DAY) AS user_lifetime_days,
+    DATE_DIFF(COALESCE(m.last_active_date, DATE(u.user_first_seen_at)), DATE(u.user_first_seen_at), DAY) AS user_lifetime_days,
 
     -- Timestamps
     u.user_first_seen_at AS user_created_at,

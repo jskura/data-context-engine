@@ -101,12 +101,12 @@ export default function Paths() {
   const handleCompare = useCallback(async (otherId: string) => {
     if (!simEntityId) return;
     try {
-      const data = await compareEntities(simEntityId, otherId);
+      const data = await compareEntities(simEntityId, otherId, simAlgorithm);
       setComparison(data);
     } catch (err) {
       setSimError(err instanceof Error ? err.message : 'Comparison failed');
     }
-  }, [simEntityId]);
+  }, [simEntityId, simAlgorithm]);
 
   const handleFindDuplicates = useCallback(async () => {
     setDupLoading(true);

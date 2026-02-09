@@ -18,38 +18,73 @@ logger = get_logger(__name__)
 
 
 # Role -> name patterns (compiled regex for performance)
+# Tuned for SaaS analytics: Salesforce, Stripe, Segment, Zendesk
 ROLE_NAME_PATTERNS: Dict[RoleType, List[re.Pattern]] = {
     RoleType.SALES: [
         re.compile(
-            r"(?i)(revenue|sales|orders|customer|deal|pipeline|quota|booking|arr|mrr)"
+            r"(?i)(opportunity|pipeline|deal|win_rate|account|contact|"
+            r"activity|prospect|quota|booking|close_date|stage|"
+            r"sfdc|salesforce|dim_accounts|stg_sfdc)"
         ),
     ],
     RoleType.MARKETING: [
         re.compile(
-            r"(?i)(campaign|lead|attribution|engagement|channel|conversion|funnel|cac|ltv)"
+            r"(?i)(campaign|lead|attribution|channel|conversion|funnel|"
+            r"cac|acquisition|referral|signup|onboarding|"
+            r"identify|anonymous|utm|source)"
         ),
     ],
     RoleType.FINANCE: [
         re.compile(
-            r"(?i)(revenue|cost|budget|forecast|p[&_]?l|balance|journal|invoice|expense|margin)"
+            r"(?i)(revenue|invoice|charge|billing|subscription|mrr|arr|ndr|"
+            r"churn.*rate|deferred|recognized|refund|payment|"
+            r"stripe|fct_revenue|fct_mrr|fct_arr|fct_net_revenue|"
+            r"waterfall|contraction|expansion)"
         ),
     ],
     RoleType.ENGINEERING: [
         re.compile(
-            r"(?i)(log|event|metric|error|deploy|build|pipeline|service|latency|uptime)"
+            r"(?i)(event|track|page_view|session|feature|adoption|"
+            r"usage|dau|mau|stickiness|engagement|"
+            r"segment|fct_usage|fct_feature|fct_adoption|"
+            r"rpt_product_engagement|dim_users)"
+        ),
+    ],
+    RoleType.DATA: [
+        re.compile(
+            r"(?i)(schema|table|column|lineage|model|source|"
+            r"dbt|dataform|bigquery|join|relationship|"
+            r"quality|freshness|entity|graph)"
+        ),
+    ],
+    RoleType.EXECUTIVE: [
+        re.compile(
+            r"(?i)(arr|ndr|health_score|churn|retention|"
+            r"customer_count|logo|enterprise|segment|"
+            r"waterfall|growth|kpi|summary|overview|"
+            r"rpt_revenue_waterfall|fct_customer_health)"
         ),
     ],
 }
 
 ROLE_DOMAIN_PATTERNS: Dict[RoleType, List[str]] = {
-    RoleType.SALES: ["sales", "revenue", "crm", "customer"],
-    RoleType.MARKETING: ["marketing", "campaigns", "growth", "acquisition"],
-    RoleType.FINANCE: ["finance", "accounting", "treasury", "billing"],
+    RoleType.SALES: [
+        "sales", "crm", "salesforce", "sfdc", "pipeline", "opportunity",
+    ],
+    RoleType.MARKETING: [
+        "marketing", "campaigns", "growth", "acquisition", "funnel",
+    ],
+    RoleType.FINANCE: [
+        "finance", "billing", "stripe", "revenue", "invoice", "subscription",
+    ],
     RoleType.ENGINEERING: [
-        "engineering",
-        "platform",
-        "infrastructure",
-        "observability",
+        "product", "segment", "usage", "analytics", "feature", "engagement",
+    ],
+    RoleType.DATA: [
+        "data", "schema", "metadata", "lineage", "catalog", "quality",
+    ],
+    RoleType.EXECUTIVE: [
+        "executive", "leadership", "board", "kpi", "summary", "health",
     ],
 }
 

@@ -8,7 +8,7 @@ Purpose: Calculate support metrics (response time, resolution time, SLAs)
 */
 
 WITH tickets AS (
-  SELECT * FROM `mock-project`.`mock_dataset_staging`.`stg_zendesk__tickets`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`staging`.`stg_zendesk__tickets`
 ),
 
 -- For now, we'll calculate basic metrics

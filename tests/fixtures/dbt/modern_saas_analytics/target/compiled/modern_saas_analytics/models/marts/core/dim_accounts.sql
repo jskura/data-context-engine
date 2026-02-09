@@ -15,7 +15,7 @@ Note: In ModernSaaS:
 */
 
 WITH sfdc_accounts AS (
-  SELECT * FROM `mock-project`.`mock_dataset_staging`.`stg_sfdc__accounts`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`staging`.`stg_sfdc__accounts`
 ),
 
 -- Aggregate opportunity data
@@ -26,7 +26,7 @@ account_opportunities AS (
     SUM(CASE WHEN is_won = TRUE THEN 1 ELSE 0 END) AS won_opportunities,
     SUM(CASE WHEN is_won = TRUE THEN deal_amount ELSE 0 END) AS total_won_amount,
     MAX(CASE WHEN is_won = TRUE THEN close_date END) AS latest_won_date
-  FROM `mock-project`.`mock_dataset_staging`.`stg_sfdc__opportunities`
+  FROM `jsk-dataplex-demo-380508`.`staging`.`stg_sfdc__opportunities`
   GROUP BY account_id
 ),
 

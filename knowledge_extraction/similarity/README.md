@@ -98,10 +98,13 @@ Default weights prioritize column overlap:
 from knowledge_extraction.similarity import SimilarityWeights
 
 weights = SimilarityWeights(
-    column_overlap=0.40,    # Most important
-    name_similarity=0.20,   # Moderate importance
-    schema_structure=0.25,  # Important for structure
-    statistical=0.15        # Supplementary
+    column_overlap=0.25,       # Schema signals
+    name_similarity=0.10,
+    schema_structure=0.15,
+    statistical=0.10,
+    lineage_overlap=0.15,      # Graph signals
+    neighbor_similarity=0.10,
+    tag_overlap=0.15,
 )
 
 engine = SimilarityEngine(storage=adapter, weights=weights)

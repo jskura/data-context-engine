@@ -14,7 +14,7 @@ THIS DEMONSTRATES "TICKET" AMBIGUITY:
 */
 
 WITH ticket_metrics AS (
-  SELECT * FROM `mock-project`.`mock_dataset_intermediate`.`int_ticket__metrics`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`intermediate`.`int_ticket__metrics`
 ),
 
 final AS (

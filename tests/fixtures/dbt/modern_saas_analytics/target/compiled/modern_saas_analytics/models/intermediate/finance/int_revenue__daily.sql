@@ -8,11 +8,11 @@ Purpose: Daily granularity revenue for flexible aggregation
 */
 
 WITH invoices AS (
-  SELECT * FROM `mock-project`.`mock_dataset_staging`.`stg_stripe__invoices`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`staging`.`stg_stripe__invoices`
 ),
 
 charges AS (
-  SELECT * FROM `mock-project`.`mock_dataset_staging`.`stg_stripe__charges`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`staging`.`stg_stripe__charges`
 ),
 
 -- Join invoices with successful charges

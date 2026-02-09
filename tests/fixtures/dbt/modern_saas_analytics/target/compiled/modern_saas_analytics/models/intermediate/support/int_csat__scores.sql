@@ -8,11 +8,11 @@ Purpose: Aggregate CSAT scores for support quality metrics
 */
 
 WITH satisfaction_ratings AS (
-  SELECT * FROM `mock-project`.`mock_dataset_staging`.`stg_zendesk__satisfaction`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`staging`.`stg_zendesk__satisfaction`
 ),
 
 tickets AS (
-  SELECT * FROM `mock-project`.`mock_dataset_staging`.`stg_zendesk__tickets`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`staging`.`stg_zendesk__tickets`
 ),
 
 -- Join ratings with ticket context
@@ -62,7 +62,7 @@ csat_by_agent_month AS (
 csat_by_ticket_type AS (
   SELECT
     ticket_type,
-    NULL AS agent_user_id,
+    CAST(NULL AS STRING) AS agent_user_id,
     rating_month AS period_start,
     'ticket_type_month' AS aggregation_level,
 
@@ -78,8 +78,8 @@ csat_by_ticket_type AS (
 
 csat_overall_monthly AS (
   SELECT
-    NULL AS ticket_type,
-    NULL AS agent_user_id,
+    CAST(NULL AS STRING) AS ticket_type,
+    CAST(NULL AS STRING) AS agent_user_id,
     rating_month AS period_start,
     'overall_month' AS aggregation_level,
 
@@ -96,7 +96,7 @@ csat_overall_monthly AS (
 combined AS (
   SELECT
     agent_user_id,
-    NULL AS ticket_type,
+    CAST(NULL AS STRING) AS ticket_type,
     period_start,
     aggregation_level,
     total_ratings,

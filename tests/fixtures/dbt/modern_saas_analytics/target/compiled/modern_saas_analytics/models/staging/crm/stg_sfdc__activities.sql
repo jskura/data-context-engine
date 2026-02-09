@@ -9,7 +9,7 @@ Purpose: Track sales team engagement with prospects/customers
 */
 
 WITH source AS (
-  SELECT * FROM `raw_data`.`salesforce`.`activities`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`salesforce`.`activities`
 ),
 
 renamed AS (

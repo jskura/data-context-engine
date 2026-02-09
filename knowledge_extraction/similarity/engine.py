@@ -183,7 +183,8 @@ class SimilarityEngine:
         self,
         entity_a_id: str,
         entity_b_id: str,
-        include_details: bool = True
+        include_details: bool = True,
+        algorithm: str = "composite",
     ) -> SimilarityScore:
         """
         Compare two specific entities.
@@ -192,13 +193,18 @@ class SimilarityEngine:
             entity_a_id: Canonical ID of first entity
             entity_b_id: Canonical ID of second entity
             include_details: Include matching column details
+            algorithm: "composite" for weighted multi-signal, "embedding" for cosine similarity
 
         Returns:
             SimilarityScore with component breakdown
 
         Raises:
             EntityNotFoundError: If either entity doesn't exist
+            SimilarityCalculationError: If embedding engine unavailable for embedding algorithm
         """
+        if algorithm == "embedding":
+            return await self._compare_by_embedding(entity_a_id, entity_b_id)
+
         # Check cache first
         cached_score = await self.cache.get_similarity_score(entity_a_id, entity_b_id)
         if cached_score is not None:
@@ -221,6 +227,69 @@ class SimilarityEngine:
         await self.cache.set_similarity_score(score)
 
         return score
+
+    async def _compare_by_embedding(
+        self,
+        entity_a_id: str,
+        entity_b_id: str,
+    ) -> SimilarityScore:
+        """
+        Compare two entities using embedding cosine similarity.
+
+        Calls find_similar on entity_a and looks for entity_b in results.
+
+        Args:
+            entity_a_id: Canonical ID of first entity
+            entity_b_id: Canonical ID of second entity
+
+        Returns:
+            SimilarityScore with overall_score from embedding similarity
+
+        Raises:
+            SimilarityCalculationError: If embedding engine not available
+        """
+        if not HAS_EMBEDDINGS or self._embedding_engine is None:
+            raise SimilarityCalculationError(
+                "Embedding engine not available for compare",
+                entity_a_id=entity_a_id,
+                entity_b_id=entity_b_id,
+            )
+
+        try:
+            embedding_mode = EmbeddingMode.HYBRID
+            search_result = await self._embedding_engine.find_similar(
+                entity_id=entity_a_id,
+                mode=embedding_mode,
+                min_similarity=0.0,
+                limit=200,
+            )
+        except Exception as e:
+            raise SimilarityCalculationError(
+                f"Embedding comparison failed: {e}",
+                entity_a_id=entity_a_id,
+                entity_b_id=entity_b_id,
+            )
+
+        # Find entity_b in the results
+        similarity = 0.0
+        for match in search_result.matches:
+            if match.entity_id == entity_b_id:
+                similarity = match.similarity_score
+                break
+
+        return SimilarityScore(
+            entity_a_id=entity_a_id,
+            entity_b_id=entity_b_id,
+            overall_score=similarity,
+            column_overlap=0.0,
+            name_similarity=0.0,
+            schema_structure=0.0,
+            statistical=0.0,
+            lineage_overlap=0.0,
+            neighbor_similarity=0.0,
+            tag_overlap=0.0,
+            matching_columns=[],
+        )
 
     async def find_duplicates(
         self,
@@ -378,13 +447,13 @@ class SimilarityEngine:
         if cached is not None:
             return cached
 
-        # Query graph for entity and columns
+        # Query graph for entity, columns, lineage neighbors, graph neighbors, and tags
         query = """
         MATCH (e:Entity {id: $entity_id})
-        OPTIONAL MATCH (e)-[r]->(c:Entity)
-        WHERE type(r) CONTAINS 'HAS_COLUMN'
+        OPTIONAL MATCH (e)-[rc]->(c:Entity)
+        WHERE type(rc) CONTAINS 'HAS_COLUMN'
         WITH e,
-             collect({
+             collect(DISTINCT {
                  name: c.name,
                  data_type: coalesce(c.data_type, 'STRING'),
                  nullable: coalesce(c.is_nullable, true),
@@ -393,12 +462,25 @@ class SimilarityEngine:
                  is_foreign_key: coalesce(c.is_foreign_key, false),
                  description: c.description
              }) as columns
+        OPTIONAL MATCH (e)-[rl]-(ln:Entity)
+        WHERE type(rl) CONTAINS 'DEPENDS_ON'
+           OR type(rl) CONTAINS 'DERIVED_FROM'
+           OR type(rl) CONTAINS 'SOURCES_FROM'
+        WITH e, columns, collect(DISTINCT ln.id) as lineage_ids
+        OPTIONAL MATCH (e)-[rn]-(gn:Entity)
+        WHERE NOT type(rn) CONTAINS 'HAS_COLUMN'
+        WITH e, columns, lineage_ids, collect(DISTINCT gn.id) as neighbor_ids
+        OPTIONAL MATCH (e)-[:HAS_TAG]->(t)
+        WITH e, columns, lineage_ids, neighbor_ids, collect(DISTINCT t.category) as tag_cats
         RETURN e.id as entity_id,
                e.name as name,
                e.entity_type as entity_type,
                e.source_system as source_system,
                e{.*} as properties,
-               columns
+               columns,
+               lineage_ids,
+               neighbor_ids,
+               tag_cats
         """
 
         try:
@@ -432,6 +514,17 @@ class SimilarityEngine:
                 size_bytes=props.get("size_bytes"),
             )
 
+            # Extract graph-aware data
+            lineage_neighbors = set(
+                lid for lid in record.get("lineage_ids", []) if lid
+            )
+            graph_neighbors = set(
+                nid for nid in record.get("neighbor_ids", []) if nid
+            )
+            tag_categories = set(
+                cat for cat in record.get("tag_cats", []) if cat
+            )
+
             entity_data = EntityData(
                 entity_id=record["entity_id"],
                 name=record["name"],
@@ -441,6 +534,9 @@ class SimilarityEngine:
                 schema=schema,
                 stats=stats,
                 properties=props,
+                lineage_neighbors=lineage_neighbors,
+                graph_neighbors=graph_neighbors,
+                tag_categories=tag_categories,
             )
 
             # Cache for future use

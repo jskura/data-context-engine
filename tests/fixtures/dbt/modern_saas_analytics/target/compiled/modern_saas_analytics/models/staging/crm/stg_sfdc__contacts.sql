@@ -9,7 +9,7 @@ Purpose: Clean and standardize contact information
 */
 
 WITH source AS (
-  SELECT * FROM `raw_data`.`salesforce`.`contacts`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`salesforce`.`contacts`
 ),
 
 renamed AS (

@@ -9,7 +9,7 @@ Purpose: Track sales pipeline and won deals
 */
 
 WITH source AS (
-  SELECT * FROM `raw_data`.`salesforce`.`opportunities`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`salesforce`.`opportunities`
 ),
 
 renamed AS (

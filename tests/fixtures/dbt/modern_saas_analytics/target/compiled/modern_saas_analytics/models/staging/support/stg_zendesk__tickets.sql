@@ -9,7 +9,7 @@ Purpose: Track customer support requests and resolution
 */
 
 WITH source AS (
-  SELECT * FROM `raw_data`.`zendesk`.`tickets`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`zendesk`.`tickets`
 ),
 
 renamed AS (

@@ -8,11 +8,11 @@ Purpose: Daily activity metrics for engagement tracking
 */
 
 WITH track_events AS (
-  SELECT * FROM `mock-project`.`mock_dataset_staging`.`stg_segment__tracks`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`staging`.`stg_segment__tracks`
 ),
 
 page_views AS (
-  SELECT * FROM `mock-project`.`mock_dataset_staging`.`stg_segment__pages`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`staging`.`stg_segment__pages`
 ),
 
 -- Aggregate daily user activity

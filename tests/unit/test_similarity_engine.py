@@ -29,6 +29,9 @@ from knowledge_extraction.similarity import (
     schema_structure_similarity,
     statistical_similarity,
     composite_similarity,
+    lineage_overlap_similarity,
+    neighbor_overlap_similarity,
+    tag_overlap_similarity,
     # Models
     ColumnSchema,
     EntityData,
@@ -36,6 +39,7 @@ from knowledge_extraction.similarity import (
     SimilarityWeights,
     StatisticalProfile,
     EntityNotFoundError,
+    SimilarityCalculationError,
     # Cache
     SimilarityCache,
     LRUCache,
@@ -410,7 +414,10 @@ class TestCompositeSimilarity:
             column_overlap=0.0,
             name_similarity=1.0,
             schema_structure=0.0,
-            statistical=0.0
+            statistical=0.0,
+            lineage_overlap=0.0,
+            neighbor_similarity=0.0,
+            tag_overlap=0.0,
         )
         result = composite_similarity(entity_a, entity_b, weights)
 
@@ -455,7 +462,10 @@ class TestSimilarityScore:
             column_overlap=0.9,
             name_similarity=0.7,
             schema_structure=0.8,
-            statistical=0.7
+            statistical=0.7,
+            lineage_overlap=0.5,
+            neighbor_similarity=0.4,
+            tag_overlap=0.6,
         )
 
         components = score.components
@@ -464,6 +474,9 @@ class TestSimilarityScore:
         assert components["name_similarity"] == 0.7
         assert components["schema_structure"] == 0.8
         assert components["statistical"] == 0.7
+        assert components["lineage_overlap"] == 0.5
+        assert components["neighbor_similarity"] == 0.4
+        assert components["tag_overlap"] == 0.6
 
 
 # ============================================================================
@@ -477,7 +490,9 @@ class TestSimilarityWeights:
         """Default weights should sum to 1.0."""
         weights = SimilarityWeights()
         total = (weights.column_overlap + weights.name_similarity +
-                 weights.schema_structure + weights.statistical)
+                 weights.schema_structure + weights.statistical +
+                 weights.lineage_overlap + weights.neighbor_similarity +
+                 weights.tag_overlap)
         assert abs(total - 1.0) < 0.01
 
     def test_invalid_weights_raises(self):
@@ -487,7 +502,10 @@ class TestSimilarityWeights:
                 column_overlap=0.5,
                 name_similarity=0.5,
                 schema_structure=0.5,
-                statistical=0.5  # Sum = 2.0
+                statistical=0.5,
+                lineage_overlap=0.0,
+                neighbor_similarity=0.0,
+                tag_overlap=0.0,  # Sum = 2.0
             )
 
     def test_to_dict(self):
@@ -498,6 +516,9 @@ class TestSimilarityWeights:
         assert "name_similarity" in d
         assert "schema_structure" in d
         assert "statistical" in d
+        assert "lineage_overlap" in d
+        assert "neighbor_similarity" in d
+        assert "tag_overlap" in d
 
 
 # ============================================================================
@@ -778,3 +799,174 @@ class TestEdgeCases:
         profile_b = StatisticalProfile(row_count=1_000_000_000)
         result = statistical_similarity(profile_a, profile_b)
         assert 0.0 <= result <= 1.0  # Should not crash
+
+
+# ============================================================================
+# Graph-Aware Similarity Algorithm Tests
+# ============================================================================
+
+class TestLineageOverlapSimilarity:
+    """Tests for lineage overlap Jaccard similarity."""
+
+    def test_identical_lineage_returns_1(self):
+        """Identical lineage sets should return 1.0."""
+        a = {"table:x", "table:y", "table:z"}
+        assert lineage_overlap_similarity(a, a) == 1.0
+
+    def test_no_overlap_returns_0(self):
+        """No common lineage neighbors should return 0.0."""
+        a = {"table:a", "table:b"}
+        b = {"table:c", "table:d"}
+        assert lineage_overlap_similarity(a, b) == 0.0
+
+    def test_partial_overlap(self):
+        """Partial overlap calculates correctly."""
+        a = {"table:a", "table:b", "table:c"}
+        b = {"table:b", "table:c", "table:d"}
+        # Jaccard = 2 / 4 = 0.5
+        assert lineage_overlap_similarity(a, b) == 0.5
+
+    def test_empty_sets_returns_0(self):
+        """Empty sets should return 0.0."""
+        assert lineage_overlap_similarity(set(), set()) == 0.0
+        assert lineage_overlap_similarity({"a"}, set()) == 0.0
+        assert lineage_overlap_similarity(set(), {"b"}) == 0.0
+
+
+class TestNeighborOverlapSimilarity:
+    """Tests for neighbor overlap Jaccard similarity."""
+
+    def test_identical_neighbors_returns_1(self):
+        a = {"node:1", "node:2"}
+        assert neighbor_overlap_similarity(a, a) == 1.0
+
+    def test_empty_sets_returns_0(self):
+        assert neighbor_overlap_similarity(set(), set()) == 0.0
+
+    def test_partial_overlap(self):
+        a = {"n:1", "n:2", "n:3"}
+        b = {"n:2", "n:3", "n:4"}
+        assert neighbor_overlap_similarity(a, b) == 0.5
+
+
+class TestTagOverlapSimilarity:
+    """Tests for tag overlap Jaccard similarity."""
+
+    def test_identical_tags_returns_1(self):
+        a = {"PII", "FINANCE", "CUSTOMER"}
+        assert tag_overlap_similarity(a, a) == 1.0
+
+    def test_empty_sets_returns_0(self):
+        assert tag_overlap_similarity(set(), set()) == 0.0
+
+    def test_partial_overlap(self):
+        a = {"PII", "FINANCE"}
+        b = {"PII", "MARKETING"}
+        # Jaccard = 1 / 3
+        result = tag_overlap_similarity(a, b)
+        assert abs(result - 1 / 3) < 0.01
+
+
+class TestCompositeWithGraphSignals:
+    """Tests that composite_similarity includes graph-aware signals."""
+
+    def test_graph_signals_contribute_to_score(self):
+        """Entities with matching lineage/neighbors/tags should score higher."""
+        shared_lineage = {"upstream:a", "upstream:b"}
+        shared_neighbors = {"neighbor:x", "neighbor:y"}
+        shared_tags = {"PII", "FINANCE"}
+
+        entity_a = EntityData(
+            entity_id="test:a", name="table_a", entity_type="table",
+            source_system="test", column_names={"id"},
+            lineage_neighbors=shared_lineage,
+            graph_neighbors=shared_neighbors,
+            tag_categories=shared_tags,
+        )
+        entity_b = EntityData(
+            entity_id="test:b", name="table_b", entity_type="table",
+            source_system="test", column_names={"id"},
+            lineage_neighbors=shared_lineage,
+            graph_neighbors=shared_neighbors,
+            tag_categories=shared_tags,
+        )
+        entity_c = EntityData(
+            entity_id="test:c", name="table_c", entity_type="table",
+            source_system="test", column_names={"id"},
+        )
+
+        score_with_graph = composite_similarity(entity_a, entity_b)
+        score_without_graph = composite_similarity(entity_a, entity_c)
+
+        assert score_with_graph.overall_score > score_without_graph.overall_score
+        assert score_with_graph.lineage_overlap == 1.0
+        assert score_with_graph.neighbor_similarity == 1.0
+        assert score_with_graph.tag_overlap == 1.0
+        assert score_without_graph.lineage_overlap == 0.0
+        assert score_without_graph.neighbor_similarity == 0.0
+        assert score_without_graph.tag_overlap == 0.0
+
+
+class TestCompareByEmbedding:
+    """Tests for compare(algorithm='embedding')."""
+
+    @pytest.fixture
+    def mock_storage(self):
+        storage = MagicMock()
+        storage.execute_query = MagicMock(return_value=[])
+        return storage
+
+    @pytest.mark.asyncio
+    async def test_embedding_compare_no_engine_raises(self, mock_storage):
+        """Should raise SimilarityCalculationError when embedding engine unavailable."""
+        engine = SimilarityEngine(storage=mock_storage, embedding_engine=None)
+        # Force no embeddings
+        engine._embedding_engine = None
+
+        with pytest.raises(SimilarityCalculationError):
+            await engine.compare("test:a", "test:b", algorithm="embedding")
+
+    @pytest.mark.asyncio
+    async def test_embedding_compare_returns_score(self, mock_storage):
+        """Should return SimilarityScore from embedding engine results."""
+        # Mock embedding engine
+        mock_match = MagicMock()
+        mock_match.entity_id = "test:b"
+        mock_match.similarity_score = 0.87
+
+        mock_result = MagicMock()
+        mock_result.matches = [mock_match]
+
+        mock_embedding = AsyncMock()
+        mock_embedding.find_similar = AsyncMock(return_value=mock_result)
+
+        engine = SimilarityEngine(storage=mock_storage, embedding_engine=mock_embedding)
+
+        score = await engine.compare("test:a", "test:b", algorithm="embedding")
+
+        assert isinstance(score, SimilarityScore)
+        assert score.overall_score == 0.87
+        assert score.entity_a_id == "test:a"
+        assert score.entity_b_id == "test:b"
+        # All component scores should be 0 for embedding
+        assert score.column_overlap == 0.0
+        assert score.lineage_overlap == 0.0
+
+    @pytest.mark.asyncio
+    async def test_embedding_compare_entity_not_found_returns_0(self, mock_storage):
+        """Should return 0.0 if entity_b not in embedding results."""
+        mock_match = MagicMock()
+        mock_match.entity_id = "test:other"  # Not test:b
+        mock_match.similarity_score = 0.9
+
+        mock_result = MagicMock()
+        mock_result.matches = [mock_match]
+
+        mock_embedding = AsyncMock()
+        mock_embedding.find_similar = AsyncMock(return_value=mock_result)
+
+        engine = SimilarityEngine(storage=mock_storage, embedding_engine=mock_embedding)
+
+        score = await engine.compare("test:a", "test:b", algorithm="embedding")
+
+        assert score.overall_score == 0.0

@@ -9,7 +9,7 @@ Purpose: Track individual payment transactions and refunds
 */
 
 WITH source AS (
-  SELECT * FROM `raw_data`.`stripe`.`charges`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`stripe`.`charges`
 ),
 
 renamed AS (

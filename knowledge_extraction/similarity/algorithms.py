@@ -640,6 +640,60 @@ def statistical_similarity(
     return sum(scores) / len(scores)
 
 
+def lineage_overlap_similarity(a: Set[str], b: Set[str]) -> float:
+    """
+    Calculate Jaccard similarity on lineage neighbors (upstream + downstream).
+
+    Args:
+        a: Lineage neighbor entity IDs for entity A
+        b: Lineage neighbor entity IDs for entity B
+
+    Returns:
+        Jaccard similarity (0.0 to 1.0)
+    """
+    if not a and not b:
+        return 0.0
+    intersection = a & b
+    union = a | b
+    return len(intersection) / len(union) if union else 0.0
+
+
+def neighbor_overlap_similarity(a: Set[str], b: Set[str]) -> float:
+    """
+    Calculate Jaccard similarity on 1-hop graph neighbors (excluding HAS_COLUMN).
+
+    Args:
+        a: Graph neighbor entity IDs for entity A
+        b: Graph neighbor entity IDs for entity B
+
+    Returns:
+        Jaccard similarity (0.0 to 1.0)
+    """
+    if not a and not b:
+        return 0.0
+    intersection = a & b
+    union = a | b
+    return len(intersection) / len(union) if union else 0.0
+
+
+def tag_overlap_similarity(a: Set[str], b: Set[str]) -> float:
+    """
+    Calculate Jaccard similarity on tag categories.
+
+    Args:
+        a: Tag categories for entity A
+        b: Tag categories for entity B
+
+    Returns:
+        Jaccard similarity (0.0 to 1.0)
+    """
+    if not a and not b:
+        return 0.0
+    intersection = a & b
+    union = a | b
+    return len(intersection) / len(union) if union else 0.0
+
+
 def composite_similarity(
     entity_a: EntityData,
     entity_b: EntityData,
@@ -679,6 +733,22 @@ def composite_similarity(
         entity_b.stats
     )
 
+    # Graph-aware signals
+    lineage_score = lineage_overlap_similarity(
+        entity_a.lineage_neighbors,
+        entity_b.lineage_neighbors
+    )
+
+    neighbor_score = neighbor_overlap_similarity(
+        entity_a.graph_neighbors,
+        entity_b.graph_neighbors
+    )
+
+    tag_score = tag_overlap_similarity(
+        entity_a.tag_categories,
+        entity_b.tag_categories
+    )
+
     # Get matching columns
     matching_cols = get_matching_columns(
         entity_a.column_names,
@@ -690,7 +760,10 @@ def composite_similarity(
         weights.column_overlap * column_overlap_score +
         weights.name_similarity * name_similarity_score +
         weights.schema_structure * schema_structure_score +
-        weights.statistical * statistical_score
+        weights.statistical * statistical_score +
+        weights.lineage_overlap * lineage_score +
+        weights.neighbor_similarity * neighbor_score +
+        weights.tag_overlap * tag_score
     )
 
     return SimilarityScore(
@@ -701,5 +774,8 @@ def composite_similarity(
         name_similarity=name_similarity_score,
         schema_structure=schema_structure_score,
         statistical=statistical_score,
+        lineage_overlap=lineage_score,
+        neighbor_similarity=neighbor_score,
+        tag_overlap=tag_score,
         matching_columns=matching_cols
     )

@@ -18,7 +18,7 @@ Usage Example:
 */
 
 WITH customer_spine AS (
-  SELECT * FROM `mock-project`.`mock_dataset_intermediate`.`int_customer__spine`
+  SELECT * FROM `jsk-dataplex-demo-380508`.`intermediate`.`int_customer__spine`
 ),
 
 final AS (
