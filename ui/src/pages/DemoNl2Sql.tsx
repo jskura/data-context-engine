@@ -225,8 +225,8 @@ export default function DemoNl2Sql() {
     [question, role, parseResult, traverseResult, contextResult, generateResult, mode],
   );
 
-  const runAll = useCallback(async () => {
-    const q = question.trim();
+  const runAll = useCallback(async (questionOverride?: string) => {
+    const q = (questionOverride ?? question).trim();
     if (!q) return;
 
     resetPipeline();
@@ -347,10 +347,11 @@ export default function DemoNl2Sql() {
 
   const handleClarificationSelect = (option: { label: string }) => {
     setClarification(null);
-    setQuestion(prev => `${prev} (${option.label})`);
-    // Re-run parse with disambiguated question
+    const updatedQuestion = `${question} (${option.label})`;
+    setQuestion(updatedQuestion);
+    // Re-run with the updated question directly to avoid stale closure
     if (mode === 'run') {
-      runAll();
+      runAll(updatedQuestion);
     }
   };
 

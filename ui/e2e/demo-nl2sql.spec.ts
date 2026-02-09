@@ -1,79 +1,126 @@
 import { test, expect } from '@playwright/test';
 
-// Mock API responses for the NL2SQL pipeline
+// Mock API responses matching the actual TypeScript types used by output components
 const MOCK_PARSE = {
-  question: 'Top 10 customers by revenue this quarter',
-  concepts: [
-    { text: 'revenue', type: 'METRIC', confidence: 0.98, position: 0 },
-    { text: 'customers', type: 'ENTITY', confidence: 0.92, position: 1 },
-    { text: 'this quarter', type: 'TEMPORAL', confidence: 0.90, position: 2 },
-    { text: 'top 10', type: 'RANKING', confidence: 0.95, position: 3 },
-  ],
-  intent: 'AGGREGATE_RANK',
-  intent_confidence: 0.88,
+  request_id: 'req-parse-1',
   status: 'SUCCESS',
+  concepts: [
+    { text: 'revenue', type: 'METRIC', confidence: 0.98 },
+    { text: 'customers', type: 'ENTITY', confidence: 0.92 },
+    { text: 'this quarter', type: 'TEMPORAL', confidence: 0.90 },
+    { text: 'top 10', type: 'RANKING', confidence: 0.95 },
+  ],
+  intent: { type: 'AGGREGATE_RANK', confidence: 0.88, secondary_intents: [] },
+  ambiguities: [],
+  confidence_scores: {},
+  resolved_terms: {},
+  processing_time_ms: 120,
 };
 
 const MOCK_TRAVERSE = {
-  traversal_strategy: 'concept_driven',
-  layers_traversed: ['business', 'semantic', 'logical', 'physical'],
-  glossary_matches: [
-    { term: 'revenue', entity_id: 'glossary_revenue', confidence: 0.95 },
-    { term: 'customer', entity_id: 'glossary_customer', confidence: 0.91 },
-  ],
+  request_id: 'req-traverse-1',
+  status: 'SUCCESS',
+  traversal_path: {
+    algorithm: 'concept_driven',
+    steps: [
+      { step: 1, action: 'Lookup glossary terms', input: ['revenue', 'customer'] },
+      { step: 2, action: 'Traverse to physical tables', from: ['glossary_revenue'], to: ['fct_orders'] },
+    ],
+    statistics: { nodes_visited: 12, edges_traversed: 18, max_depth: 3, time_ms: 45 },
+  },
   tables_found: [
-    { canonical_id: 'table_fct_orders', name: 'fct_orders', relevance: 0.94 },
-    { canonical_id: 'table_dim_customers', name: 'dim_customers', relevance: 0.91 },
+    { id: 'table_fct_orders', name: 'fct_orders', relevance_score: 0.94, reason: 'Glossary match: revenue', columns: ['customer_id', 'revenue', 'order_date'], layer: 'physical' },
+    { id: 'table_dim_customers', name: 'dim_customers', relevance_score: 0.91, reason: 'Join dependency', columns: ['customer_id', 'customer_name', 'segment'], layer: 'physical' },
   ],
   join_paths: [
-    { tables: ['fct_orders', 'dim_customers'], confidence: 0.92, join_keys: ['customer_id'] },
+    { tables: ['fct_orders', 'dim_customers'], condition: 'fct_orders.customer_id = dim_customers.customer_id', type: 'INNER', confidence: 0.92 },
   ],
-  graph_data: {
-    nodes: [
-      { id: 'n1', label: 'revenue', layer: 'business', entity_type: 'GlossaryTerm' },
-      { id: 'n2', label: 'fct_orders', layer: 'physical', entity_type: 'Table' },
-      { id: 'n3', label: 'dim_customers', layer: 'physical', entity_type: 'Table' },
-    ],
-    edges: [
-      { source: 'n1', target: 'n2', relationship_type: 'DEFINES', confidence: 0.95 },
-      { source: 'n2', target: 'n3', relationship_type: 'JOINS', confidence: 0.92 },
-    ],
-  },
+  processing_time_ms: 85,
 };
 
 const MOCK_CONTEXT = {
-  schema_tables: 2,
-  semantic_metrics: 3,
-  temporal_resolution: 'quarterly',
-  sample_queries_count: 5,
-  context_summary: 'Context assembled from 2 tables with 3 semantic metrics.',
-  tables: [
-    { name: 'fct_orders', columns: 12, relevance: 0.94 },
-    { name: 'dim_customers', columns: 8, relevance: 0.91 },
-  ],
-  metrics: [
-    { name: 'total_revenue', expression: 'SUM(revenue)', source: 'dbt' },
-  ],
+  request_id: 'req-context-1',
+  status: 'SUCCESS',
+  context_package: {
+    schema: {
+      tables: [
+        { name: 'fct_orders', full_name: 'project.dataset.fct_orders', columns: [
+          { name: 'customer_id', type: 'STRING' },
+          { name: 'revenue', type: 'FLOAT64' },
+          { name: 'order_date', type: 'DATE' },
+        ] },
+        { name: 'dim_customers', full_name: 'project.dataset.dim_customers', columns: [
+          { name: 'customer_id', type: 'STRING' },
+          { name: 'customer_name', type: 'STRING' },
+        ] },
+      ],
+      relationships: [
+        { from: 'fct_orders.customer_id', to: 'dim_customers.customer_id', type: 'FOREIGN_KEY' },
+      ],
+    },
+    semantic: {
+      metrics: [
+        { name: 'total_revenue', expression: 'SUM(revenue)', description: 'Total revenue from orders' },
+      ],
+      dimensions: [
+        { name: 'customer', table: 'dim_customers', key_column: 'customer_id' },
+      ],
+      business_terms: [
+        { term: 'Revenue', definition: 'Income from sales orders', synonyms: ['income', 'sales'], related_columns: ['fct_orders.revenue'] },
+      ],
+    },
+    temporal: { current_date: '2026-02-09', current_quarter: 'Q1 2026', fiscal_year_start_month: 1 },
+    samples: {
+      queries: [
+        { question: 'What is total revenue?', sql: 'SELECT SUM(revenue) FROM fct_orders' },
+      ],
+      values: {},
+    },
+  },
+  processing_time_ms: 200,
 };
 
 const MOCK_GENERATE = {
+  request_id: 'req-generate-1',
+  status: 'SUCCESS',
   sql: 'SELECT\n  c.customer_name,\n  SUM(o.revenue) AS total_revenue\nFROM `project.dataset.fct_orders` o\nJOIN `project.dataset.dim_customers` c\n  ON o.customer_id = c.customer_id\nWHERE o.order_date >= DATE_TRUNC(CURRENT_DATE(), QUARTER)\nGROUP BY c.customer_name\nORDER BY total_revenue DESC\nLIMIT 10',
   explanation: 'Joins orders with customers, filters to current quarter, ranks by total revenue.',
   confidence: 0.87,
-  dialect: 'BigQuery',
-  tables_used: ['fct_orders', 'dim_customers'],
-  llm_model: 'gemini-2.5-flash',
-  tokens_used: 1250,
-  latency_ms: 2340,
+  alternatives: [],
+  llm_trace: {
+    model: 'gemini-2.5-flash',
+    turns: [{ turn: 1, role: 'assistant', content: 'SQL generated', tokens: 1250 }],
+    total_tokens: 1250,
+    input_tokens: 900,
+    output_tokens: 350,
+    time_ms: 2340,
+  },
+  processing_time_ms: 2500,
 };
 
 const MOCK_VALIDATE = {
-  valid: true,
-  syntax_check: { passed: true },
-  table_existence: { passed: true },
-  permissions: { passed: true },
-  cost_estimate: { estimated_bytes: 52428800, estimated_cost_usd: 0.0025 },
-  execution_plan: { stages: 3, description: 'Scan → Join → Aggregate → Sort → Limit' },
+  request_id: 'req-validate-1',
+  status: 'SUCCESS',
+  validation: {
+    syntax_valid: true,
+    tables_exist: true,
+    columns_exist: true,
+    permissions_ok: true,
+    errors: [],
+  },
+  execution_plan: {
+    estimated_bytes_processed: 52428800,
+    estimated_bytes_billed: 52428800,
+    estimated_cost_usd: 0.0025,
+    stages: [
+      { stage: 1, operation: 'Scan', table: 'fct_orders', rows_estimated: 50000 },
+      { stage: 2, operation: 'Join', table: 'dim_customers', rows_estimated: 10000 },
+      { stage: 3, operation: 'Aggregate + Sort + Limit' },
+    ],
+  },
+  warnings: [],
+  suggestions: [],
+  processing_time_ms: 150,
 };
 
 function setupMockRoutes(page: import('@playwright/test').Page) {
@@ -121,8 +168,8 @@ test.describe('NL2SQL Demo Page', () => {
     await expect(page.getByRole('button', { name: 'Run All' })).toBeVisible();
 
     // Example question chips
-    await expect(page.getByText('Top 10 customers by revenue this quarter')).toBeVisible();
-    await expect(page.getByText('Monthly churn rate by product category')).toBeVisible();
+    await expect(page.getByText('What is our ARR by customer segment?')).toBeVisible();
+    await expect(page.getByText('Show me churn rate for enterprise customers this quarter')).toBeVisible();
   });
 
   test('pipeline stepper shows 5 phases in pending state initially', async ({ page }) => {
@@ -136,10 +183,10 @@ test.describe('NL2SQL Demo Page', () => {
 
   test('clicking example question populates input', async ({ page }) => {
     await page.goto('/demo/nl2sql');
-    await page.getByText('Top 10 customers by revenue this quarter').click();
+    await page.getByText('What is our ARR by customer segment?').click();
 
     const input = page.getByPlaceholder('Enter a business question...');
-    await expect(input).toHaveValue('Top 10 customers by revenue this quarter');
+    await expect(input).toHaveValue('What is our ARR by customer segment?');
   });
 
   test('Run All executes full pipeline and shows validate output', async ({ page }) => {
@@ -265,16 +312,22 @@ test.describe('NL2SQL Demo Page', () => {
         body: JSON.stringify({
           question: 'Show revenue',
           concepts: [{ text: 'revenue', type: 'METRIC', confidence: 0.6, position: 0 }],
-          intent: 'AGGREGATE',
-          intent_confidence: 0.5,
+          intent: { type: 'AGGREGATE', confidence: 0.5, secondary_intents: [] },
           status: 'CLARIFICATION_NEEDED',
+          ambiguities: [],
+          confidence_scores: {},
+          resolved_terms: {},
+          processing_time_ms: 100,
+          request_id: 'req-1',
           clarification: {
-            term: 'revenue',
+            question: 'What do you mean by "revenue"?',
             options: [
-              { label: 'Gross Revenue', description: 'Total before deductions', entity_id: 'e1' },
-              { label: 'Net Revenue', description: 'After refunds and discounts', entity_id: 'e2' },
-              { label: 'ARR', description: 'Annual Recurring Revenue', entity_id: 'e3' },
+              { value: 'e1', label: 'Gross Revenue', description: 'Total before deductions' },
+              { value: 'e2', label: 'Net Revenue', description: 'After refunds and discounts' },
+              { value: 'e3', label: 'ARR', description: 'Annual Recurring Revenue' },
             ],
+            round: 1,
+            max_rounds: 3,
           },
         }),
       })
@@ -286,10 +339,77 @@ test.describe('NL2SQL Demo Page', () => {
 
     // Clarification dialog should appear
     await expect(page.getByRole('heading', { name: 'Clarification Needed' })).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText('What do you mean by "revenue"?')).toBeVisible();
-    await expect(page.getByText('Gross Revenue')).toBeVisible();
-    await expect(page.getByText('Net Revenue')).toBeVisible();
-    await expect(page.getByText('ARR')).toBeVisible();
+    // The question text appears in both the parse output and the dialog; check the dialog specifically
+    const dialog = page.locator('.fixed.inset-0');
+    await expect(dialog.getByText('What do you mean by "revenue"?')).toBeVisible();
+    await expect(dialog.getByText('Gross Revenue')).toBeVisible();
+    await expect(dialog.getByText('Net Revenue')).toBeVisible();
+    await expect(dialog.getByText('ARR')).toBeVisible();
+  });
+
+  test('selecting a clarification option re-runs pipeline with disambiguated question', async ({ page }) => {
+    let parseCallCount = 0;
+
+    // First call returns CLARIFICATION_NEEDED, subsequent calls return SUCCESS
+    await page.route('**/api/v1/nl2sql/parse', route => {
+      parseCallCount++;
+      if (parseCallCount === 1) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            question: 'What is our ARR by customer segment?',
+            concepts: [{ text: 'ARR', type: 'METRIC', confidence: 0.6, position: 0 }],
+            intent: { type: 'AGGREGATE', confidence: 0.5, secondary_intents: [] },
+            status: 'CLARIFICATION_NEEDED',
+            ambiguities: [],
+            confidence_scores: {},
+            resolved_terms: {},
+            processing_time_ms: 100,
+            request_id: 'req-1',
+            clarification: {
+              question: 'Which segmentation do you mean?',
+              options: [
+                { value: 'account_id', label: 'Account Id', description: 'Segment by account identifier' },
+                { value: 'industry', label: 'Industry', description: 'Segment by industry vertical' },
+              ],
+              round: 1,
+              max_rounds: 3,
+            },
+          }),
+        });
+      }
+      // Second call: return SUCCESS (disambiguated question)
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(MOCK_PARSE),
+      });
+    });
+
+    await page.goto('/demo/nl2sql');
+    await page.getByPlaceholder('Enter a business question...').fill('What is our ARR by customer segment?');
+    await page.getByRole('button', { name: 'Run All' }).click();
+
+    // Clarification dialog should appear
+    await expect(page.getByRole('heading', { name: 'Clarification Needed' })).toBeVisible({ timeout: 10000 });
+
+    // Select "Account Id" option (click the button containing the label)
+    await page.getByRole('button', { name: /Account Id/ }).click();
+
+    // Dialog should close and pipeline should complete without looping
+    await expect(page.getByRole('heading', { name: 'Clarification Needed' })).not.toBeVisible({ timeout: 5000 });
+
+    // Pipeline should complete - feedback bar should appear
+    await expect(page.getByRole('button', { name: /Accept/ })).toBeVisible({ timeout: 10000 });
+
+    // The input should have the disambiguated question
+    await expect(page.getByPlaceholder('Enter a business question...')).toHaveValue(
+      'What is our ARR by customer segment? (Account Id)',
+    );
+
+    // Parse was called exactly twice (once for clarification, once for the disambiguated question)
+    expect(parseCallCount).toBe(2);
   });
 
   test('reasoning events are emitted during pipeline', async ({ page }) => {
