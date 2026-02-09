@@ -1,62 +1,65 @@
 import { test, expect } from '@playwright/test';
 
+// Mock backend response format (pre-mapping — mapResponse in sqlAssistant.ts transforms it)
 const MOCK_ANALYSIS = {
-  tables: [
+  request_id: 'req-analysis-1',
+  processing_time_ms: 50,
+  table_suggestions: [
     {
-      entity_id: 'table_dim_customers',
-      name: 'dim_customers',
-      confidence: 0.94,
+      table_id: 'table_dim_customers',
+      table_name: 'dim_customers',
+      fully_qualified_name: 'project.dataset.dim_customers',
+      confidence: 94, // 0-100 scale; mapped to 0.94 by frontend
       reasons: ['matches customer_name column reference', 'frequently joined with fct_orders'],
-      relevant_columns: [
+      columns: [
         { name: 'customer_id', data_type: 'INT64' },
         { name: 'customer_name', data_type: 'STRING' },
         { name: 'email', data_type: 'STRING', description: 'Customer email' },
       ],
-      match_type: 'column_reference',
     },
     {
-      entity_id: 'table_dim_products',
-      name: 'dim_products',
-      confidence: 0.72,
+      table_id: 'table_dim_products',
+      table_name: 'dim_products',
+      fully_qualified_name: 'project.dataset.dim_products',
+      confidence: 72,
       reasons: ['frequently co-queried with fct_orders'],
-      relevant_columns: [
+      columns: [
         { name: 'product_id', data_type: 'INT64' },
         { name: 'product_name', data_type: 'STRING' },
       ],
-      match_type: 'usage_pattern',
     },
   ],
-  joins: [
+  join_suggestions: [
     {
-      left_table: 'fct_orders',
-      right_table: 'dim_customers',
+      from_table: 'fct_orders',
+      to_table: 'dim_customers',
       join_condition: 'fct_orders.customer_id = dim_customers.customer_id',
-      confidence: 0.96,
+      confidence: 96,
       source: 'foreign_key',
-      sql_snippet: 'JOIN dim_customers ON fct_orders.customer_id = dim_customers.customer_id',
+      snippet: 'JOIN dim_customers ON fct_orders.customer_id = dim_customers.customer_id',
     },
   ],
-  security: [
+  security_warnings: [
     {
-      column: 'email',
-      table: 'dim_customers',
-      tag: 'PII_EMAIL',
+      type: 'PII_EMAIL',
       severity: 'high',
-      description: 'Email addresses are personally identifiable information',
-      remediation: 'Use HASH() or mask the column',
+      table: 'dim_customers',
+      column: 'email',
+      message: 'Email addresses are personally identifiable information',
+      suggestion: 'Use HASH() or mask the column',
       auto_fix_sql: 'SHA256(email)',
     },
   ],
-  performance: [
+  performance_warnings: [
     {
       type: 'Full Table Scan',
       severity: 'medium',
-      description: 'No partition filter on fct_orders',
+      message: 'No partition filter on fct_orders',
       suggestion: 'Add WHERE order_date filter to use partitioning',
       estimated_cost: 0.05,
     },
   ],
-  disambiguation: [
+  disambiguations: [
     {
       term: 'revenue',
       interpretations: [
@@ -92,20 +95,14 @@ test.describe('SQL Assistant Demo Page', () => {
     // Editor area (textarea)
     await expect(page.getByPlaceholder('Write your SQL query here...')).toBeVisible();
 
-    // Analyze button
-    await expect(page.getByRole('button', { name: 'Analyze' })).toBeVisible();
-
-    // Component checkboxes
-    await expect(page.getByText('Components:')).toBeVisible();
-    await expect(page.getByLabel('Tables')).toBeChecked();
-    await expect(page.getByLabel('Joins')).toBeChecked();
-    await expect(page.getByLabel('Security')).toBeChecked();
+    // Example chips (first line of each example SQL)
+    await expect(page.getByText('SELECT...').first()).toBeVisible();
   });
 
   test('clicking example SQL populates editor', async ({ page }) => {
     await page.goto('/demo/sql-assistant');
 
-    // Click first example
+    // Click first example chip
     const exampleChips = page.locator('button').filter({ hasText: 'SELECT' });
     await exampleChips.first().click();
 
@@ -113,55 +110,76 @@ test.describe('SQL Assistant Demo Page', () => {
     await expect(editor).not.toHaveValue('');
   });
 
-  test('analyze button triggers analysis and shows table suggestions', async ({ page }) => {
+  test('reactive analysis shows table suggestions when SQL is typed', async ({ page }) => {
     await page.goto('/demo/sql-assistant');
 
-    // Type SQL
+    // Type SQL — reactive analysis fires after debounce (300ms fast, 800ms full)
     await page.getByPlaceholder('Write your SQL query here...').fill(
       'SELECT c.customer_name, SUM(o.revenue) FROM fct_orders o'
     );
 
-    // Click Analyze
-    await page.getByRole('button', { name: 'Analyze' }).click();
-
-    // Table suggestions should appear
-    await expect(page.getByText('dim_customers')).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText('(0.94)')).toBeVisible();
-    await expect(page.getByText('matches customer_name column reference')).toBeVisible();
+    // Table suggestions should appear (via RecommendationStack)
+    await expect(page.getByText('dim_customers').first()).toBeVisible({ timeout: 5000 });
+    // Confidence is displayed as 0.94 (mapped from 94/100)
+    await expect(page.getByText('0.94')).toBeVisible();
   });
 
-  test('tab switching shows different analysis panels', async ({ page }) => {
+  test('recommendation stack shows all analysis sections', async ({ page }) => {
     await page.goto('/demo/sql-assistant');
 
-    await page.getByPlaceholder('Write your SQL query here...').fill('SELECT * FROM fct_orders');
-    await page.getByRole('button', { name: 'Analyze' }).click();
+    await page.getByPlaceholder('Write your SQL query here...').fill(
+      'SELECT email, revenue FROM fct_orders o'
+    );
 
-    // Wait for results
-    await expect(page.getByText('dim_customers')).toBeVisible({ timeout: 10000 });
+    // Wait for full reactive analysis (800ms debounce)
+    // Security section should appear (shown first in priority order)
+    await expect(page.getByText('Security Warnings')).toBeVisible({ timeout: 5000 });
 
-    // Switch to Joins tab
-    await page.getByRole('button', { name: 'Joins' }).first().click();
-    await expect(page.getByText('fct_orders → dim_customers')).toBeVisible();
-    await expect(page.getByText('FK')).toBeVisible();
+    // Table Suggestions section
+    await expect(page.getByText('Table Suggestions')).toBeVisible();
 
-    // Switch to Security tab
-    await page.getByRole('button', { name: 'Security' }).first().click();
-    await expect(page.getByText('dim_customers.email')).toBeVisible();
-    await expect(page.getByText('PII_EMAIL')).toBeVisible();
-    await expect(page.getByText('HIGH')).toBeVisible();
+    // Join Paths section
+    await expect(page.getByText('Join Paths')).toBeVisible();
 
-    // Switch to Performance tab
-    await page.getByRole('button', { name: 'Performance' }).first().click();
-    await expect(page.getByText('Full Table Scan')).toBeVisible();
+    // Performance section
+    await expect(page.getByText('Performance')).toBeVisible();
 
-    // Switch to Terms tab
-    await page.getByRole('button', { name: 'Terms' }).first().click();
-    await expect(page.getByText('"revenue" could mean:')).toBeVisible();
-    await expect(page.getByText('Gross Revenue')).toBeVisible();
-    await expect(page.getByText('Role default')).toBeVisible();
+    // Disambiguation section
+    await expect(page.getByText('Disambiguation')).toBeVisible();
   });
 
-  test('[+ Add] table suggestion inserts into editor and emits event', async ({ page }) => {
+  test('security card shows warning details', async ({ page }) => {
+    await page.goto('/demo/sql-assistant');
+
+    await page.getByPlaceholder('Write your SQL query here...').fill(
+      'SELECT email FROM dim_customers'
+    );
+
+    // Wait for security warnings
+    await expect(page.getByText('dim_customers.email')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText('PII_EMAIL')).toBeVisible();
+    await expect(page.getByText('high')).toBeVisible();
+  });
+
+  test('apply security fix modifies SQL', async ({ page }) => {
+    await page.goto('/demo/sql-assistant');
+
+    await page.getByPlaceholder('Write your SQL query here...').fill(
+      'SELECT email FROM dim_customers'
+    );
+
+    // Wait for security card
+    await expect(page.getByText('dim_customers.email')).toBeVisible({ timeout: 5000 });
+
+    // Click Fix button on the security card
+    await page.getByRole('button', { name: 'Fix' }).click();
+
+    // SQL should be modified with the fix
+    const editor = page.getByPlaceholder('Write your SQL query here...');
+    await expect(editor).toHaveValue(/SHA256\(email\)/);
+  });
+
+  test('add table suggestion inserts into editor and emits event', async ({ page }) => {
     const reasoningRequests: unknown[] = [];
     await page.route('**/api/v1/reasoning/events', route => {
       reasoningRequests.push(route.request().postDataJSON());
@@ -173,10 +191,9 @@ test.describe('SQL Assistant Demo Page', () => {
     await page.getByPlaceholder('Write your SQL query here...').fill(
       'SELECT c.customer_name\nFROM fct_orders o'
     );
-    await page.getByRole('button', { name: 'Analyze' }).click();
 
-    // Wait for results
-    await expect(page.getByText('dim_customers')).toBeVisible({ timeout: 10000 });
+    // Wait for table suggestions
+    await expect(page.getByText('dim_customers').first()).toBeVisible({ timeout: 5000 });
 
     // Click Add button for dim_customers
     const addButtons = page.getByRole('button', { name: 'Add' });
@@ -184,55 +201,37 @@ test.describe('SQL Assistant Demo Page', () => {
 
     // Editor should now contain dim_customers
     const editor = page.getByPlaceholder('Write your SQL query here...');
-    await expect(editor).toContainText('dim_customers');
+    await expect(editor).toHaveValue(/dim_customers/);
 
     // Reasoning event should have been emitted
+    await page.waitForTimeout(500);
     expect(reasoningRequests.length).toBeGreaterThan(0);
-  });
-
-  test('Apply security fix modifies SQL', async ({ page }) => {
-    await page.goto('/demo/sql-assistant');
-
-    await page.getByPlaceholder('Write your SQL query here...').fill(
-      'SELECT email FROM dim_customers'
-    );
-    await page.getByRole('button', { name: 'Analyze' }).click();
-
-    // Switch to Security tab
-    await page.getByRole('button', { name: 'Security' }).first().click();
-    await expect(page.getByText('dim_customers.email')).toBeVisible({ timeout: 10000 });
-
-    // Click Apply fix
-    await page.getByRole('button', { name: 'Apply' }).click();
-
-    // SQL should be modified with the fix
-    const editor = page.getByPlaceholder('Write your SQL query here...');
-    await expect(editor).toContainText('SHA256(email)');
   });
 
   test('feedback bar appears after analysis', async ({ page }) => {
     await page.goto('/demo/sql-assistant');
 
-    await page.getByPlaceholder('Write your SQL query here...').fill('SELECT * FROM fct_orders');
-    await page.getByRole('button', { name: 'Analyze' }).click();
+    await page.getByPlaceholder('Write your SQL query here...').fill(
+      'SELECT * FROM fct_orders'
+    );
 
-    // Wait for results
-    await expect(page.getByText('dim_customers')).toBeVisible({ timeout: 10000 });
+    // Wait for analysis results
+    await expect(page.getByText('dim_customers').first()).toBeVisible({ timeout: 5000 });
 
     // Feedback bar should be visible
     await expect(page.getByRole('button', { name: /Accept/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Reject/ })).toBeVisible();
   });
 
-  test('component checkboxes can be toggled', async ({ page }) => {
+  test('performance card shows warning info', async ({ page }) => {
     await page.goto('/demo/sql-assistant');
 
-    // Uncheck Security
-    await page.getByLabel('Security').uncheck();
-    await expect(page.getByLabel('Security')).not.toBeChecked();
+    await page.getByPlaceholder('Write your SQL query here...').fill(
+      'SELECT * FROM fct_orders'
+    );
 
-    // Re-check Security
-    await page.getByLabel('Security').check();
-    await expect(page.getByLabel('Security')).toBeChecked();
+    // Wait for performance section
+    await expect(page.getByText('Full Table Scan')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText('medium')).toBeVisible();
   });
 });

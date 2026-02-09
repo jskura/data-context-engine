@@ -1033,3 +1033,202 @@ class TestTraversalResultEnriched:
         result = TraversalResult()
         assert result.metric_definitions == []
         assert result.saved_queries == []
+
+
+# ==============================================================================
+# Test Join Inference (Phase A)
+# ==============================================================================
+
+def _make_table(name, canonical_id, columns):
+    """Helper to build a TableRecommendation with columns."""
+    return TableRecommendation(
+        canonical_id=canonical_id,
+        name=name,
+        description=f"Table {name}",
+        relevance_score=0.8,
+        relevance_reason="test",
+        columns=[
+            ColumnInfo(canonical_id=f"{canonical_id}:{c}", name=c, data_type="STRING")
+            for c in columns
+        ],
+    )
+
+
+class TestJoinInferenceColumnNames:
+    """Tests for _infer_joins_from_column_names."""
+
+    def test_shared_column_produces_join(self, mock_storage):
+        traverser = GraphTraverser(mock_storage)
+        t1 = _make_table("fct_orders", "t1", ["order_id", "customer_id", "amount"])
+        t2 = _make_table("dim_customers", "t2", ["customer_id", "customer_name", "segment"])
+        joins = traverser._infer_joins_from_column_names([t1, t2], [])
+        assert len(joins) == 1
+        assert joins[0].tables == ["t1", "t2"]
+        assert joins[0].conditions[0].left_column_name == "customer_id"
+        assert joins[0].conditions[0].source == "column_name_match"
+
+    def test_id_suffix_higher_confidence(self, mock_storage):
+        traverser = GraphTraverser(mock_storage)
+        t1 = _make_table("a", "t1", ["customer_id", "region"])
+        t2 = _make_table("b", "t2", ["customer_id", "region"])
+        joins = traverser._infer_joins_from_column_names([t1, t2], [])
+        assert len(joins) == 1
+        conds = {c.left_column_name: c.confidence for c in joins[0].conditions}
+        assert conds["customer_id"] == 0.85  # _id suffix
+        assert conds["region"] == 0.70  # no suffix
+
+    def test_generic_names_excluded(self, mock_storage):
+        traverser = GraphTraverser(mock_storage)
+        t1 = _make_table("a", "t1", ["id", "name", "type", "customer_id"])
+        t2 = _make_table("b", "t2", ["id", "name", "type", "customer_id"])
+        joins = traverser._infer_joins_from_column_names([t1, t2], [])
+        assert len(joins) == 1
+        col_names = [c.left_column_name for c in joins[0].conditions]
+        assert "id" not in col_names
+        assert "name" not in col_names
+        assert "type" not in col_names
+        assert "customer_id" in col_names
+
+    def test_short_names_excluded(self, mock_storage):
+        """Column names <= 3 chars are excluded."""
+        traverser = GraphTraverser(mock_storage)
+        t1 = _make_table("a", "t1", ["src", "dst", "customer_id"])
+        t2 = _make_table("b", "t2", ["src", "dst", "customer_id"])
+        joins = traverser._infer_joins_from_column_names([t1, t2], [])
+        assert len(joins) == 1
+        col_names = [c.left_column_name for c in joins[0].conditions]
+        assert "src" not in col_names
+        assert "customer_id" in col_names
+
+    def test_skip_already_joined_pairs(self, mock_storage):
+        traverser = GraphTraverser(mock_storage)
+        t1 = _make_table("a", "t1", ["customer_id"])
+        t2 = _make_table("b", "t2", ["customer_id"])
+        existing = [JoinPath(
+            tables=["t1", "t2"],
+            table_names=["a", "b"],
+            conditions=[],
+            path_confidence=0.95,
+            path_length=1,
+        )]
+        joins = traverser._infer_joins_from_column_names([t1, t2], existing)
+        assert len(joins) == 0
+
+    def test_no_shared_columns(self, mock_storage):
+        traverser = GraphTraverser(mock_storage)
+        t1 = _make_table("a", "t1", ["order_id", "amount"])
+        t2 = _make_table("b", "t2", ["customer_id", "name_long"])
+        joins = traverser._infer_joins_from_column_names([t1, t2], [])
+        assert len(joins) == 0
+
+    def test_single_table_returns_empty(self, mock_storage):
+        traverser = GraphTraverser(mock_storage)
+        t1 = _make_table("a", "t1", ["customer_id"])
+        joins = traverser._infer_joins_from_column_names([t1], [])
+        assert len(joins) == 0
+
+    def test_path_confidence_uses_best(self, mock_storage):
+        """Path confidence = max condition confidence."""
+        traverser = GraphTraverser(mock_storage)
+        t1 = _make_table("a", "t1", ["customer_id", "region"])
+        t2 = _make_table("b", "t2", ["customer_id", "region"])
+        joins = traverser._infer_joins_from_column_names([t1, t2], [])
+        assert joins[0].path_confidence == 0.85  # max of 0.85, 0.70
+
+
+class TestJoinInferenceSemanticEntities:
+    """Tests for _infer_joins_from_semantic_entities."""
+
+    @pytest.mark.asyncio
+    async def test_semantic_entity_join(self, mock_storage):
+        """Two tables sharing a foreign entity produce a join."""
+        mock_storage.query = MagicMock(return_value=[
+            {"table_id": "t1", "table_name": "fct_mrr", "entity_name": "customer",
+             "entity_type": "foreign", "entity_expr": "customer_id", "semantic_model_name": "mrr"},
+            {"table_id": "t2", "table_name": "dim_customers", "entity_name": "customer",
+             "entity_type": "primary", "entity_expr": "customer_id", "semantic_model_name": "customers"},
+        ])
+        traverser = GraphTraverser(mock_storage)
+        t1 = _make_table("fct_mrr", "t1", ["customer_id", "mrr_amount"])
+        t2 = _make_table("dim_customers", "t2", ["customer_id", "segment"])
+        joins = await traverser._infer_joins_from_semantic_entities([t1, t2])
+        assert len(joins) == 1
+        assert joins[0].path_confidence == 0.95
+        assert joins[0].conditions[0].source == "semantic_entity"
+        assert joins[0].conditions[0].left_column_name == "customer_id"
+
+    @pytest.mark.asyncio
+    async def test_semantic_no_results(self, mock_storage):
+        """No semantic model entities returns empty."""
+        mock_storage.query = MagicMock(return_value=[])
+        traverser = GraphTraverser(mock_storage)
+        t1 = _make_table("a", "t1", ["x"])
+        t2 = _make_table("b", "t2", ["y"])
+        joins = await traverser._infer_joins_from_semantic_entities([t1, t2])
+        assert len(joins) == 0
+
+    @pytest.mark.asyncio
+    async def test_semantic_query_failure(self, mock_storage):
+        """Query failure returns empty, doesn't crash."""
+        mock_storage.query = MagicMock(side_effect=Exception("Neo4j down"))
+        traverser = GraphTraverser(mock_storage)
+        t1 = _make_table("a", "t1", ["x"])
+        t2 = _make_table("b", "t2", ["y"])
+        joins = await traverser._infer_joins_from_semantic_entities([t1, t2])
+        assert len(joins) == 0
+
+    @pytest.mark.asyncio
+    async def test_semantic_multiple_shared_entities(self, mock_storage):
+        """Tables sharing multiple entities get multiple join conditions."""
+        mock_storage.query = MagicMock(return_value=[
+            {"table_id": "t1", "table_name": "a", "entity_name": "customer",
+             "entity_type": "foreign", "entity_expr": "customer_id", "semantic_model_name": "m1"},
+            {"table_id": "t1", "table_name": "a", "entity_name": "account",
+             "entity_type": "foreign", "entity_expr": "account_id", "semantic_model_name": "m1"},
+            {"table_id": "t2", "table_name": "b", "entity_name": "customer",
+             "entity_type": "primary", "entity_expr": "customer_id", "semantic_model_name": "m2"},
+            {"table_id": "t2", "table_name": "b", "entity_name": "account",
+             "entity_type": "foreign", "entity_expr": "account_id", "semantic_model_name": "m2"},
+        ])
+        traverser = GraphTraverser(mock_storage)
+        t1 = _make_table("a", "t1", ["customer_id", "account_id"])
+        t2 = _make_table("b", "t2", ["customer_id", "account_id"])
+        joins = await traverser._infer_joins_from_semantic_entities([t1, t2])
+        assert len(joins) == 1
+        assert len(joins[0].conditions) == 2
+        cond_names = {c.left_column_name for c in joins[0].conditions}
+        assert "customer_id" in cond_names
+        assert "account_id" in cond_names
+
+
+class TestDiscoverJoinPathsIntegration:
+    """Tests for the full _discover_join_paths pipeline."""
+
+    @pytest.mark.asyncio
+    async def test_discover_combines_semantic_and_name(self, mock_storage):
+        """Semantic joins found first, name joins fill gaps."""
+        # Semantic entities only for t1-t2 pair
+        mock_storage.query = MagicMock(return_value=[
+            {"table_id": "t1", "table_name": "a", "entity_name": "customer",
+             "entity_type": "foreign", "entity_expr": "customer_id", "semantic_model_name": "m1"},
+            {"table_id": "t2", "table_name": "b", "entity_name": "customer",
+             "entity_type": "primary", "entity_expr": "customer_id", "semantic_model_name": "m2"},
+        ])
+        traverser = GraphTraverser(mock_storage)
+        t1 = _make_table("a", "t1", ["customer_id", "plan_id"])
+        t2 = _make_table("b", "t2", ["customer_id", "segment"])
+        t3 = _make_table("c", "t3", ["plan_id", "plan_name"])
+        joins = await traverser._discover_join_paths([t1, t2, t3])
+        # t1-t2: semantic join (customer_id)
+        # t1-t3: column name join (plan_id)
+        assert len(joins) == 2
+        sources = {j.conditions[0].source for j in joins}
+        assert "semantic_entity" in sources
+        assert "column_name_match" in sources
+
+    @pytest.mark.asyncio
+    async def test_discover_single_table_returns_empty(self, mock_storage):
+        traverser = GraphTraverser(mock_storage)
+        t1 = _make_table("a", "t1", ["x"])
+        joins = await traverser._discover_join_paths([t1])
+        assert len(joins) == 0

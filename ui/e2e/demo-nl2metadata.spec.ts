@@ -31,6 +31,9 @@ const MOCK_CHAT_RESPONSE = {
   entities_referenced: ['table_dim_customers', 'table_fct_customer_orders', 'table_stg_customers'],
 };
 
+// Matches OnboardingCard STARTER_QUESTIONS[0]
+const STARTER_QUESTION = 'What tables contain customer data across Stripe and Salesforce?';
+
 function setupMockRoutes(page: import('@playwright/test').Page) {
   page.route('**/api/v1/nl2sql/model/chat', route =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_CHAT_RESPONSE) })
@@ -62,10 +65,10 @@ test.describe('NL2 Metadata Demo Page', () => {
     // Onboarding card
     await expect(page.getByText('Explore your data model')).toBeVisible();
 
-    // Starter questions
-    await expect(page.getByText('What tables contain customer data?')).toBeVisible();
-    await expect(page.getByText('Show lineage for dim_customers')).toBeVisible();
-    await expect(page.getByText('How many tables are in the system?')).toBeVisible();
+    // Starter questions (from OnboardingCard component)
+    await expect(page.getByText(STARTER_QUESTION)).toBeVisible();
+    await expect(page.getByText('Show lineage for fct_mrr')).toBeVisible();
+    await expect(page.getByText('What is the difference between revenue, MRR, and ARR?')).toBeVisible();
   });
 
   test('chat input is present', async ({ page }) => {
@@ -78,7 +81,7 @@ test.describe('NL2 Metadata Demo Page', () => {
     await page.goto('/demo/nl2metadata');
 
     // Click a starter question from the onboarding card
-    await page.getByRole('button', { name: 'What tables contain customer data?' }).click();
+    await page.getByRole('button', { name: STARTER_QUESTION }).click();
 
     // System response should appear
     await expect(page.getByText('Found 12 tables with customer-related data:')).toBeVisible({ timeout: 10000 });
@@ -102,7 +105,7 @@ test.describe('NL2 Metadata Demo Page', () => {
   test('citations are displayed in response', async ({ page }) => {
     await page.goto('/demo/nl2metadata');
 
-    await page.getByRole('button', { name: 'What tables contain customer data?' }).click();
+    await page.getByRole('button', { name: STARTER_QUESTION }).click();
 
     // Wait for response
     await expect(page.getByText('Found 12 tables')).toBeVisible({ timeout: 10000 });
@@ -115,7 +118,7 @@ test.describe('NL2 Metadata Demo Page', () => {
   test('follow-up suggestions are displayed and clickable', async ({ page }) => {
     await page.goto('/demo/nl2metadata');
 
-    await page.getByRole('button', { name: 'What tables contain customer data?' }).click();
+    await page.getByRole('button', { name: STARTER_QUESTION }).click();
 
     // Wait for response
     await expect(page.getByText('Found 12 tables')).toBeVisible({ timeout: 10000 });
@@ -140,7 +143,7 @@ test.describe('NL2 Metadata Demo Page', () => {
 
     await page.goto('/demo/nl2metadata');
 
-    await page.getByRole('button', { name: 'What tables contain customer data?' }).click();
+    await page.getByRole('button', { name: STARTER_QUESTION }).click();
     await expect(page.getByText('Found 12 tables')).toBeVisible({ timeout: 10000 });
 
     // Click thumbs up (use exact title to avoid matching "Not helpful")
@@ -160,7 +163,7 @@ test.describe('NL2 Metadata Demo Page', () => {
   test('thumbs down feedback works', async ({ page }) => {
     await page.goto('/demo/nl2metadata');
 
-    await page.getByRole('button', { name: 'What tables contain customer data?' }).click();
+    await page.getByRole('button', { name: STARTER_QUESTION }).click();
     await expect(page.getByText('Found 12 tables')).toBeVisible({ timeout: 10000 });
 
     // Click thumbs down
@@ -173,7 +176,7 @@ test.describe('NL2 Metadata Demo Page', () => {
   test('technical details expand/collapse', async ({ page }) => {
     await page.goto('/demo/nl2metadata');
 
-    await page.getByRole('button', { name: 'What tables contain customer data?' }).click();
+    await page.getByRole('button', { name: STARTER_QUESTION }).click();
     await expect(page.getByText('Found 12 tables')).toBeVisible({ timeout: 10000 });
 
     // Click Technical Details toggle
@@ -187,7 +190,7 @@ test.describe('NL2 Metadata Demo Page', () => {
   test('confidence score is displayed', async ({ page }) => {
     await page.goto('/demo/nl2metadata');
 
-    await page.getByRole('button', { name: 'What tables contain customer data?' }).click();
+    await page.getByRole('button', { name: STARTER_QUESTION }).click();
     await expect(page.getByText('Found 12 tables')).toBeVisible({ timeout: 10000 });
 
     // Confidence badge
@@ -198,7 +201,7 @@ test.describe('NL2 Metadata Demo Page', () => {
     await page.goto('/demo/nl2metadata');
 
     // Send first message
-    await page.getByRole('button', { name: 'What tables contain customer data?' }).click();
+    await page.getByRole('button', { name: STARTER_QUESTION }).click();
     await expect(page.getByText('Found 12 tables')).toBeVisible({ timeout: 10000 });
 
     // Send second message
@@ -207,7 +210,7 @@ test.describe('NL2 Metadata Demo Page', () => {
     await input.press('Enter');
 
     // Both messages should be in the chat
-    await expect(page.locator('text=What tables contain customer data?').first()).toBeVisible();
+    await expect(page.locator(`text=${STARTER_QUESTION}`).first()).toBeVisible();
     await expect(page.locator('text=Show lineage for dim_customers').first()).toBeVisible();
   });
 
@@ -223,7 +226,7 @@ test.describe('NL2 Metadata Demo Page', () => {
 
     await page.goto('/demo/nl2metadata');
 
-    await page.getByRole('button', { name: 'What tables contain customer data?' }).click();
+    await page.getByRole('button', { name: STARTER_QUESTION }).click();
 
     // Loading indicator should appear briefly
     await expect(page.getByText('Thinking...')).toBeVisible({ timeout: 5000 });

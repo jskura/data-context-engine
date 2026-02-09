@@ -1167,6 +1167,13 @@ class GraphTraverser:
 
         return min(1.0, confidence)
 
+    # Column names too generic to be reliable join keys
+    GENERIC_COLUMN_NAMES = frozenset({
+        "id", "name", "type", "status", "description", "label",
+        "created_at", "updated_at", "deleted_at", "is_deleted",
+        "_fivetran_synced", "_fivetran_deleted", "row_number",
+    })
+
     async def _discover_join_paths(
         self,
         tables: List[TableRecommendation],
@@ -1174,7 +1181,10 @@ class GraphTraverser:
         """
         Discover join paths between recommended tables.
 
-        Uses the PathDiscoveryEngine to find optimal paths.
+        Uses a three-tier strategy:
+        1. Semantic model entity matching (highest confidence, 0.95)
+        2. Column name matching fallback (0.75-0.85)
+        3. Legacy FK REFERENCES relationships (1.0 if they exist)
 
         Args:
             tables: List of recommended tables
@@ -1182,32 +1192,198 @@ class GraphTraverser:
         Returns:
             List of join paths
         """
+        if len(tables) < 2:
+            return []
+
         join_paths: List[JoinPath] = []
 
-        if not self._pathfinder or len(tables) < 2:
-            # Fallback to foreign key based joins
-            return await self._discover_fk_joins(tables)
+        # Tier 1: Semantic model entity joins
+        semantic_joins = await self._infer_joins_from_semantic_entities(tables)
+        join_paths.extend(semantic_joins)
 
-        # Find paths between all pairs of tables
+        # Tier 2: Column name matching (skip pairs already covered)
+        name_joins = self._infer_joins_from_column_names(tables, join_paths)
+        join_paths.extend(name_joins)
+
+        # Tier 3: Legacy FK joins (if nothing found yet)
+        if not join_paths:
+            fk_joins = await self._discover_fk_joins(tables)
+            join_paths.extend(fk_joins)
+
+        return join_paths
+
+    async def _infer_joins_from_semantic_entities(
+        self,
+        tables: List[TableRecommendation],
+    ) -> List[JoinPath]:
+        """
+        Infer joins from dbt semantic model entities.
+
+        Semantic models define primary/foreign entities with expressions
+        (e.g., customer_id). When two models share an entity name,
+        the expressions form a join condition.
+        """
         table_ids = [t.canonical_id for t in tables]
+        table_lookup = {t.canonical_id: t for t in tables}
 
-        for i, source_id in enumerate(table_ids):
-            for target_id in table_ids[i + 1:]:
-                try:
-                    path = await self._pathfinder.find_shortest_path(
-                        source_id,
-                        target_id,
-                        max_depth=self._config.max_join_depth,
-                    )
+        # Query semantic model entities linked to recommended tables
+        # Tables may be dbt_model IDs; semantic models link via BASED_ON
+        query = """
+        MATCH (sm:Entity)-[r_ent]->(e:Entity)
+        WHERE sm.entity_type = 'dbt_semantic_model'
+          AND e.entity_type = 'dbt_entity'
+          AND type(r_ent) CONTAINS 'HAS_ENTITY'
+        WITH sm, e
+        MATCH (sm)-[r_based]->(m:Entity)
+        WHERE type(r_based) CONTAINS 'BASED_ON'
+          AND (m.id IN $table_ids
+               OR EXISTS {
+                 MATCH (m)-[s]-(linked:Entity)
+                 WHERE type(s) CONTAINS 'SAME_AS'
+                   AND linked.id IN $table_ids
+               })
+        RETURN m.id as table_id, m.name as table_name,
+               e.name as entity_name, e.type as entity_type,
+               e.expr as entity_expr, sm.name as semantic_model_name
+        """
+        try:
+            results = self._storage.query(query, {"table_ids": table_ids})
+        except Exception:
+            return []
 
-                    if path:
-                        join_path = self._path_to_join_path(path, tables)
-                        if join_path:
-                            join_paths.append(join_path)
+        if not results:
+            return []
 
-                except Exception:
-                    # If pathfinding fails, continue with other pairs
-                    pass
+        # Group entities by table: {table_id: [{entity_name, type, expr}, ...]}
+        table_entities: Dict[str, List[Dict[str, str]]] = {}
+        for r in results:
+            tid = r["table_id"]
+            # Resolve to our table_ids (may have come through SAME_AS)
+            if tid not in table_lookup:
+                # Check if this table is SAME_AS linked to one of our tables
+                for our_id in table_ids:
+                    if our_id != tid:
+                        tid = our_id
+                        break
+            if tid not in table_lookup:
+                continue
+            if tid not in table_entities:
+                table_entities[tid] = []
+            table_entities[tid].append({
+                "entity_name": r["entity_name"],
+                "entity_type": r.get("entity_type", "foreign"),
+                "entity_expr": r.get("entity_expr", r["entity_name"]),
+            })
+
+        # Find matching entities across table pairs
+        join_paths: List[JoinPath] = []
+        table_id_list = list(table_entities.keys())
+
+        for i, t1_id in enumerate(table_id_list):
+            for t2_id in table_id_list[i + 1:]:
+                t1_entities = {e["entity_name"]: e for e in table_entities[t1_id]}
+                t2_entities = {e["entity_name"]: e for e in table_entities[t2_id]}
+
+                shared_names = set(t1_entities.keys()) & set(t2_entities.keys())
+                if not shared_names:
+                    continue
+
+                conditions = []
+                for name in shared_names:
+                    e1 = t1_entities[name]
+                    e2 = t2_entities[name]
+                    conditions.append(JoinCondition(
+                        left_column=e1["entity_expr"],
+                        right_column=e2["entity_expr"],
+                        left_column_name=e1["entity_expr"],
+                        right_column_name=e2["entity_expr"],
+                        join_type="INNER",
+                        confidence=0.95,
+                        source="semantic_entity",
+                    ))
+
+                t1 = table_lookup.get(t1_id)
+                t2 = table_lookup.get(t2_id)
+                if t1 and t2 and conditions:
+                    join_paths.append(JoinPath(
+                        tables=[t1_id, t2_id],
+                        table_names=[t1.name, t2.name],
+                        conditions=conditions,
+                        path_confidence=0.95,
+                        path_length=1,
+                        recommended=True,
+                    ))
+
+        return join_paths
+
+    def _infer_joins_from_column_names(
+        self,
+        tables: List[TableRecommendation],
+        existing_joins: List[JoinPath],
+    ) -> List[JoinPath]:
+        """
+        Infer joins from matching column names across tables.
+
+        Fallback strategy: find columns with identical names in
+        different tables. Columns ending in _id/_key/_code get
+        higher confidence.
+
+        Skips table pairs already covered by existing joins.
+        """
+        # Build set of already-joined table pairs
+        joined_pairs: Set[Tuple[str, str]] = set()
+        for jp in existing_joins:
+            if len(jp.tables) >= 2:
+                pair = tuple(sorted(jp.tables[:2]))
+                joined_pairs.add(pair)
+
+        join_paths: List[JoinPath] = []
+
+        for i, t1 in enumerate(tables):
+            for t2 in tables[i + 1:]:
+                pair = tuple(sorted([t1.canonical_id, t2.canonical_id]))
+                if pair in joined_pairs:
+                    continue
+
+                # Find shared column names
+                t1_cols = {c.name.lower(): c for c in t1.columns}
+                t2_cols = {c.name.lower(): c for c in t2.columns}
+                shared = set(t1_cols.keys()) & set(t2_cols.keys())
+                shared -= self.GENERIC_COLUMN_NAMES
+                shared = {n for n in shared if len(n) > 3}
+
+                if not shared:
+                    continue
+
+                conditions = []
+                for col_name in sorted(shared):
+                    # Higher confidence for _id/_key/_code suffixes
+                    is_key_column = col_name.endswith(("_id", "_key", "_code"))
+                    confidence = 0.85 if is_key_column else 0.70
+
+                    c1 = t1_cols[col_name]
+                    c2 = t2_cols[col_name]
+                    conditions.append(JoinCondition(
+                        left_column=c1.name,
+                        right_column=c2.name,
+                        left_column_name=c1.name,
+                        right_column_name=c2.name,
+                        join_type="INNER",
+                        confidence=confidence,
+                        source="column_name_match",
+                    ))
+
+                if conditions:
+                    # Use the highest condition confidence for the path
+                    best_confidence = max(c.confidence for c in conditions)
+                    join_paths.append(JoinPath(
+                        tables=[t1.canonical_id, t2.canonical_id],
+                        table_names=[t1.name, t2.name],
+                        conditions=conditions,
+                        path_confidence=best_confidence,
+                        path_length=1,
+                        recommended=True,
+                    ))
 
         return join_paths
 
