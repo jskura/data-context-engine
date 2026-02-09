@@ -33,6 +33,37 @@ export default function ContextGraph({ contextPackage }: ContextGraphProps) {
       });
     }
 
+    // Add metric definition nodes
+    for (const metric of contextPackage.metric_definitions ?? []) {
+      const id = `metric:${metric.name}`;
+      if (nodeIds.has(id)) continue;
+      nodeIds.add(id);
+      nodes.push({
+        group: 'nodes',
+        data: {
+          id,
+          label: metric.label || metric.name,
+          entity_type: 'dbt_metric',
+          source_system: 'semantic',
+          relationship_count: metric.measures.length + metric.dimensions.length,
+        },
+      });
+
+      // Connect concept → metric if a matching concept exists
+      const conceptId = `concept:${metric.name}`;
+      if (nodeIds.has(conceptId)) {
+        edges.push({
+          group: 'edges',
+          data: {
+            source: conceptId,
+            target: id,
+            relationship_type: 'RESOLVES_TO',
+            confidence: metric.relevance_score,
+          },
+        });
+      }
+    }
+
     // Add table nodes
     for (const table of contextPackage.recommended_tables ?? []) {
       const id = table.canonical_id || `table:${table.name}`;
@@ -56,7 +87,6 @@ export default function ContextGraph({ contextPackage }: ContextGraphProps) {
       const conceptId = `concept:${mapping.concept.concept}`;
       if (!nodeIds.has(conceptId)) continue;
       for (const modelRef of mapping.model_references ?? []) {
-        // Find matching table node
         const tableNode = (contextPackage.recommended_tables ?? []).find(
           t => t.canonical_id === modelRef || t.name === modelRef,
         );

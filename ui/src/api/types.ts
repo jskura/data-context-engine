@@ -492,18 +492,75 @@ export interface SemanticMapping {
   discovery_source?: DiscoverySource;
 }
 
+// --- Column Role (from ColumnRole enum in context/models.py) ---
+export type ColumnRole = 'dimension' | 'measure' | 'key' | 'attribute' | 'temporal';
+
+export interface ColumnDetail {
+  canonical_id: string;
+  name: string;
+  data_type: string;
+  description: string | null;
+  role?: ColumnRole;
+  measure_agg?: string;
+  measure_expr?: string;
+}
+
 export interface TableRecommendation {
   canonical_id: string;
   name: string;
   description: string | null;
   relevance_score: number;
   relevance_reason: string;
-  columns: { canonical_id: string; name: string; data_type: string; description: string | null }[];
+  columns: ColumnDetail[];
   row_count: number | null;
   quality_score: number | null;
   usage_frequency: number;
+  recommended_filters?: string[];
   warnings: string[];
   discovery_source?: DiscoverySource;
+}
+
+// --- Metric & Saved Query types (from context/models.py) ---
+export interface MeasureInfo {
+  id: string;
+  name: string;
+  agg: string;
+  expr: string;
+  description?: string;
+  semantic_model?: string;
+  column_id?: string | null;
+}
+
+export interface MetricDefinition {
+  id: string;
+  name: string;
+  label: string;
+  description: string;
+  metric_type: string; // simple, derived, cumulative, ratio
+  measures: MeasureInfo[];
+  dimensions: string[];
+  filters: string[];
+  expression?: string | null;
+  sql_snippet?: string | null;
+  relevance_score: number;
+}
+
+export interface SavedQueryInfo {
+  id: string;
+  name: string;
+  description: string;
+  metrics: string[];
+  group_by: string[];
+  where: string[];
+  relevance_score?: number;
+}
+
+export interface SqlGuidance {
+  metric_expressions: Record<string, string>;
+  recommended_aggregations: { column: string; agg: string }[];
+  recommended_filters: { table?: string; condition: string; metric?: string }[];
+  business_rules: string[];
+  grain_hints: { table: string; grain: string }[];
 }
 
 export interface JoinPath {
@@ -535,6 +592,9 @@ export interface ContextPackage {
   user_context: Record<string, unknown> | null;
   intents: string[];
   warnings: string[];
+  metric_definitions?: MetricDefinition[];
+  saved_queries?: SavedQueryInfo[];
+  sql_guidance?: SqlGuidance;
   metadata?: {
     embedding_discovery?: EmbeddingDiscoveryStats;
     discovery_source_counts?: Record<string, number>;
@@ -720,6 +780,42 @@ export interface LlmTraceEntry {
   tokens_prompt: number;
   tokens_completion: number;
   latency_ms: number;
+}
+
+// --- SQL Parse Result (lightweight, from /analyze/sql) ---
+export interface DetectedTable {
+  name: string;
+  alias?: string;
+  fully_qualified?: string;
+  schema?: string;
+}
+
+export interface DetectedColumn {
+  name: string;
+  table_ref?: string;
+  resolved_table?: string;
+}
+
+export interface IncompleteClause {
+  type: string;        // "SELECT" | "FROM" | "JOIN_ON" | "WHERE" | "GROUP_BY" etc.
+  position: number;
+  context: string;
+}
+
+export interface SqlSyntaxError {
+  message: string;
+  position?: number;
+  line?: number;
+  column?: number;
+}
+
+export interface SqlParseResult {
+  detected_tables: DetectedTable[];
+  detected_columns: DetectedColumn[];
+  incomplete_clauses: IncompleteClause[];
+  ambiguous_terms: string[];
+  syntax_errors: SqlSyntaxError[];
+  is_valid: boolean;
 }
 
 // --- SQL Assistant Types ---

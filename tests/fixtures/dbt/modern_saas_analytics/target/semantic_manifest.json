@@ -1,1 +1,1079 @@
-{"semantic_models": [], "metrics": [], "project_configuration": {"time_spine_table_configurations": [], "metadata": null, "dsi_package_version": {"major_version": "0", "minor_version": "9", "patch_version": "0"}, "time_spines": []}, "saved_queries": []}
+{
+  "semantic_models": [
+    {
+      "name": "mrr",
+      "description": "Monthly Recurring Revenue semantic model.\nTracks the predictable, recurring portion of revenue from subscriptions.\nPrimary metric for SaaS business health and growth.\n",
+      "model": "ref('fct_mrr')",
+      "defaults": {
+        "agg_time_dimension": "date_month"
+      },
+      "entities": [
+        {
+          "name": "mrr_record",
+          "type": "primary",
+          "expr": "mrr_id"
+        },
+        {
+          "name": "customer",
+          "type": "foreign",
+          "expr": "customer_id"
+        },
+        {
+          "name": "account",
+          "type": "foreign",
+          "expr": "account_id"
+        },
+        {
+          "name": "plan",
+          "type": "foreign",
+          "expr": "plan_id"
+        }
+      ],
+      "dimensions": [
+        {
+          "name": "date_month",
+          "type": "time",
+          "type_params": {
+            "time_granularity": "month"
+          },
+          "description": "The month this MRR is attributed to",
+          "expr": "date_month"
+        },
+        {
+          "name": "mrr_type",
+          "type": "categorical",
+          "description": "Type of MRR movement:\n- new: First payment from customer\n- expansion: Upgrade or add-on\n- contraction: Downgrade\n- churn: Cancellation\n- reactivation: Previously churned customer returns\n",
+          "expr": "mrr_type"
+        },
+        {
+          "name": "plan_tier",
+          "type": "categorical",
+          "description": "Subscription plan tier (free, starter, professional, enterprise)",
+          "expr": "plan_tier"
+        },
+        {
+          "name": "billing_interval",
+          "type": "categorical",
+          "description": "Monthly or annual billing",
+          "expr": "billing_interval"
+        },
+        {
+          "name": "customer_segment",
+          "type": "categorical",
+          "description": "Customer size segment (SMB, mid-market, enterprise)",
+          "expr": "customer_segment"
+        },
+        {
+          "name": "region",
+          "type": "categorical",
+          "description": "Geographic region (NA, EMEA, APAC, LATAM)",
+          "expr": "region"
+        },
+        {
+          "name": "acquisition_channel",
+          "type": "categorical",
+          "description": "How the customer was acquired (organic, paid, partner, referral)",
+          "expr": "acquisition_channel"
+        },
+        {
+          "name": "is_churned",
+          "type": "categorical",
+          "description": "Whether this record represents churned MRR",
+          "expr": "CASE WHEN mrr_type = 'churn' THEN 'Yes' ELSE 'No' END"
+        }
+      ],
+      "measures": [
+        {
+          "name": "mrr_amount",
+          "description": "Monthly recurring revenue amount in dollars",
+          "agg": "sum",
+          "expr": "mrr_amount",
+          "create_metric": true
+        },
+        {
+          "name": "mrr_change",
+          "description": "Change in MRR (positive for expansion, negative for churn)",
+          "agg": "sum",
+          "expr": "mrr_change"
+        },
+        {
+          "name": "new_mrr",
+          "description": "MRR from new customers",
+          "agg": "sum",
+          "expr": "CASE WHEN mrr_type = 'new' THEN mrr_amount ELSE 0 END"
+        },
+        {
+          "name": "expansion_mrr",
+          "description": "MRR from expansions and upgrades",
+          "agg": "sum",
+          "expr": "CASE WHEN mrr_type = 'expansion' THEN mrr_amount ELSE 0 END"
+        },
+        {
+          "name": "contraction_mrr",
+          "description": "MRR lost from downgrades",
+          "agg": "sum",
+          "expr": "CASE WHEN mrr_type = 'contraction' THEN ABS(mrr_amount) ELSE 0 END"
+        },
+        {
+          "name": "churned_mrr",
+          "description": "MRR lost from cancellations",
+          "agg": "sum",
+          "expr": "CASE WHEN mrr_type = 'churn' THEN ABS(mrr_amount) ELSE 0 END"
+        },
+        {
+          "name": "reactivation_mrr",
+          "description": "MRR from reactivated customers",
+          "agg": "sum",
+          "expr": "CASE WHEN mrr_type = 'reactivation' THEN mrr_amount ELSE 0 END"
+        },
+        {
+          "name": "customer_count",
+          "description": "Count of unique customers",
+          "agg": "count_distinct",
+          "expr": "customer_id"
+        },
+        {
+          "name": "subscription_count",
+          "description": "Count of active subscriptions",
+          "agg": "count_distinct",
+          "expr": "subscription_id"
+        }
+      ]
+    },
+    {
+      "name": "arr",
+      "description": "Annual Recurring Revenue semantic model.\nARR = MRR * 12 for each subscription.\nPrimary metric for investor reporting and annual planning.\n",
+      "model": "ref('fct_arr')",
+      "defaults": {
+        "agg_time_dimension": "date_day"
+      },
+      "entities": [
+        {
+          "name": "arr_record",
+          "type": "primary",
+          "expr": "arr_id"
+        },
+        {
+          "name": "customer",
+          "type": "foreign",
+          "expr": "customer_id"
+        },
+        {
+          "name": "account",
+          "type": "foreign",
+          "expr": "account_id"
+        }
+      ],
+      "dimensions": [
+        {
+          "name": "date_day",
+          "type": "time",
+          "type_params": {
+            "time_granularity": "day"
+          },
+          "expr": "date_day"
+        },
+        {
+          "name": "fiscal_quarter",
+          "type": "categorical",
+          "description": "Fiscal quarter (Q1-Q4)",
+          "expr": "fiscal_quarter"
+        },
+        {
+          "name": "fiscal_year",
+          "type": "categorical",
+          "description": "Fiscal year",
+          "expr": "fiscal_year"
+        },
+        {
+          "name": "movement_type",
+          "type": "categorical",
+          "description": "ARR movement type (new, expansion, contraction, churn, reactivation)",
+          "expr": "movement_type"
+        },
+        {
+          "name": "customer_tier",
+          "type": "categorical",
+          "description": "Customer value tier (A/B/C/D based on ARR)",
+          "expr": "customer_tier"
+        }
+      ],
+      "measures": [
+        {
+          "name": "arr_amount",
+          "description": "Annual recurring revenue",
+          "agg": "sum",
+          "expr": "arr_amount",
+          "create_metric": true
+        },
+        {
+          "name": "arr_delta",
+          "description": "Change in ARR",
+          "agg": "sum",
+          "expr": "arr_delta"
+        },
+        {
+          "name": "net_new_arr",
+          "description": "Net new ARR (new + expansion - churn - contraction)",
+          "agg": "sum",
+          "expr": "net_new_arr"
+        }
+      ]
+    },
+    {
+      "name": "customers",
+      "description": "Customer dimension semantic model.\nContains all customer attributes for segmentation, analysis, and reporting.\nSupports Type 2 SCD for historical analysis.\n",
+      "model": "ref('dim_customers')",
+      "defaults": {
+        "agg_time_dimension": "first_subscription_date"
+      },
+      "entities": [
+        {
+          "name": "customer",
+          "type": "primary",
+          "expr": "customer_id"
+        },
+        {
+          "name": "account",
+          "type": "foreign",
+          "expr": "account_id"
+        },
+        {
+          "name": "sales_rep",
+          "type": "foreign",
+          "expr": "sales_rep_id"
+        }
+      ],
+      "dimensions": [
+        {
+          "name": "first_subscription_date",
+          "type": "time",
+          "type_params": {
+            "time_granularity": "day"
+          },
+          "description": "Date of first paid subscription",
+          "expr": "first_subscription_date"
+        },
+        {
+          "name": "customer_name",
+          "type": "categorical",
+          "description": "Company or organization name",
+          "expr": "customer_name"
+        },
+        {
+          "name": "industry",
+          "type": "categorical",
+          "description": "Customer industry vertical",
+          "expr": "industry"
+        },
+        {
+          "name": "company_size",
+          "type": "categorical",
+          "description": "Employee count range (1-10, 11-50, 51-200, 201-1000, 1000+)",
+          "expr": "company_size"
+        },
+        {
+          "name": "segment",
+          "type": "categorical",
+          "description": "Customer segment based on ARR:\n- SMB: < $10K ARR\n- Mid-Market: $10K - $100K ARR\n- Enterprise: > $100K ARR\n",
+          "expr": "segment"
+        },
+        {
+          "name": "region",
+          "type": "categorical",
+          "description": "Geographic region",
+          "expr": "region"
+        },
+        {
+          "name": "country",
+          "type": "categorical",
+          "description": "Country of headquarters",
+          "expr": "country"
+        },
+        {
+          "name": "acquisition_source",
+          "type": "categorical",
+          "description": "How customer was acquired",
+          "expr": "acquisition_source"
+        },
+        {
+          "name": "lifecycle_stage",
+          "type": "categorical",
+          "description": "Current lifecycle stage (prospect, onboarding, active, at_risk, churned)",
+          "expr": "lifecycle_stage"
+        },
+        {
+          "name": "health_score_tier",
+          "type": "categorical",
+          "description": "Customer health tier (healthy, neutral, at_risk, critical)",
+          "expr": "health_score_tier"
+        },
+        {
+          "name": "current_plan",
+          "type": "categorical",
+          "description": "Current subscription plan name",
+          "expr": "current_plan"
+        },
+        {
+          "name": "is_active",
+          "type": "categorical",
+          "description": "Whether customer has active subscription",
+          "expr": "CASE WHEN lifecycle_stage NOT IN ('churned') THEN 'Yes' ELSE 'No' END"
+        }
+      ],
+      "measures": [
+        {
+          "name": "customer_count",
+          "description": "Count of customers",
+          "agg": "count_distinct",
+          "expr": "customer_id",
+          "create_metric": true
+        },
+        {
+          "name": "total_lifetime_value",
+          "description": "Sum of all revenue from customer",
+          "agg": "sum",
+          "expr": "lifetime_value"
+        },
+        {
+          "name": "average_contract_value",
+          "description": "Average contract value",
+          "agg": "average",
+          "expr": "current_arr"
+        },
+        {
+          "name": "active_users",
+          "description": "Count of active users across customers",
+          "agg": "sum",
+          "expr": "active_user_count"
+        }
+      ]
+    },
+    {
+      "name": "customer_health",
+      "description": "Customer health and engagement metrics.\nCombines product usage, support interactions, and financial signals\ninto a composite health score for churn prediction.\n",
+      "model": "ref('fct_customer_health')",
+      "defaults": {
+        "agg_time_dimension": "scored_at"
+      },
+      "entities": [
+        {
+          "name": "health_record",
+          "type": "primary",
+          "expr": "health_id"
+        },
+        {
+          "name": "customer",
+          "type": "foreign",
+          "expr": "customer_id"
+        }
+      ],
+      "dimensions": [
+        {
+          "name": "scored_at",
+          "type": "time",
+          "type_params": {
+            "time_granularity": "day"
+          },
+          "expr": "scored_at"
+        },
+        {
+          "name": "health_tier",
+          "type": "categorical",
+          "description": "Health score tier (healthy, neutral, at_risk, critical)",
+          "expr": "health_tier"
+        },
+        {
+          "name": "risk_reason",
+          "type": "categorical",
+          "description": "Primary reason for at-risk classification",
+          "expr": "risk_reason"
+        }
+      ],
+      "measures": [
+        {
+          "name": "health_score",
+          "description": "Composite health score (0-100)",
+          "agg": "average",
+          "expr": "health_score"
+        },
+        {
+          "name": "engagement_score",
+          "description": "Product engagement score (0-100)",
+          "agg": "average",
+          "expr": "engagement_score"
+        },
+        {
+          "name": "nps_score",
+          "description": "Net Promoter Score (-100 to 100)",
+          "agg": "average",
+          "expr": "nps_score"
+        },
+        {
+          "name": "at_risk_customer_count",
+          "description": "Count of at-risk customers",
+          "agg": "count_distinct",
+          "expr": "CASE WHEN health_tier IN ('at_risk', 'critical') THEN customer_id END"
+        }
+      ]
+    },
+    {
+      "name": "user_activity",
+      "description": "User activity and product engagement semantic model.\nTracks daily active users, session metrics, and feature adoption.\nEssential for product-led growth analysis.\n",
+      "model": "ref('int_user__activity_daily')",
+      "defaults": {
+        "agg_time_dimension": "activity_date"
+      },
+      "entities": [
+        {
+          "name": "activity_record",
+          "type": "primary",
+          "expr": "activity_id"
+        },
+        {
+          "name": "user",
+          "type": "foreign",
+          "expr": "user_id"
+        },
+        {
+          "name": "customer",
+          "type": "foreign",
+          "expr": "customer_id"
+        }
+      ],
+      "dimensions": [
+        {
+          "name": "activity_date",
+          "type": "time",
+          "type_params": {
+            "time_granularity": "day"
+          },
+          "expr": "activity_date"
+        },
+        {
+          "name": "day_of_week",
+          "type": "categorical",
+          "description": "Day of the week",
+          "expr": "day_of_week"
+        },
+        {
+          "name": "user_role",
+          "type": "categorical",
+          "description": "User role in the product (admin, member, viewer)",
+          "expr": "user_role"
+        },
+        {
+          "name": "device_type",
+          "type": "categorical",
+          "description": "Device used (desktop, mobile, tablet)",
+          "expr": "device_type"
+        },
+        {
+          "name": "is_power_user",
+          "type": "categorical",
+          "description": "Whether user is in top 10% by activity",
+          "expr": "CASE WHEN percentile_rank > 0.9 THEN 'Yes' ELSE 'No' END"
+        }
+      ],
+      "measures": [
+        {
+          "name": "daily_active_users",
+          "description": "Count of unique users active on a day",
+          "agg": "count_distinct",
+          "expr": "user_id",
+          "create_metric": true
+        },
+        {
+          "name": "session_count",
+          "description": "Total number of sessions",
+          "agg": "sum",
+          "expr": "session_count"
+        },
+        {
+          "name": "total_session_duration",
+          "description": "Total time spent in product (seconds)",
+          "agg": "sum",
+          "expr": "session_duration_seconds"
+        },
+        {
+          "name": "average_session_duration",
+          "description": "Average session duration (seconds)",
+          "agg": "average",
+          "expr": "session_duration_seconds"
+        },
+        {
+          "name": "actions_count",
+          "description": "Total actions taken",
+          "agg": "sum",
+          "expr": "actions_count"
+        },
+        {
+          "name": "features_used",
+          "description": "Count of distinct features used",
+          "agg": "count_distinct",
+          "expr": "feature_id"
+        }
+      ]
+    },
+    {
+      "name": "feature_adoption",
+      "description": "Feature adoption tracking semantic model.\nMeasures adoption rates, usage patterns, and feature stickiness.\nCritical for product roadmap decisions.\n",
+      "model": "ref('fct_adoption')",
+      "defaults": {
+        "agg_time_dimension": "adoption_date"
+      },
+      "entities": [
+        {
+          "name": "adoption_record",
+          "type": "primary",
+          "expr": "adoption_id"
+        },
+        {
+          "name": "feature",
+          "type": "foreign",
+          "expr": "feature_id"
+        },
+        {
+          "name": "customer",
+          "type": "foreign",
+          "expr": "customer_id"
+        }
+      ],
+      "dimensions": [
+        {
+          "name": "adoption_date",
+          "type": "time",
+          "type_params": {
+            "time_granularity": "day"
+          },
+          "expr": "adoption_date"
+        },
+        {
+          "name": "feature_name",
+          "type": "categorical",
+          "description": "Name of the feature",
+          "expr": "feature_name"
+        },
+        {
+          "name": "feature_category",
+          "type": "categorical",
+          "description": "Feature category (core, advanced, integration, reporting)",
+          "expr": "feature_category"
+        },
+        {
+          "name": "adoption_stage",
+          "type": "categorical",
+          "description": "Adoption stage (discovered, tried, adopted, champion)",
+          "expr": "adoption_stage"
+        },
+        {
+          "name": "plan_required",
+          "type": "categorical",
+          "description": "Minimum plan required for this feature",
+          "expr": "plan_required"
+        }
+      ],
+      "measures": [
+        {
+          "name": "adopters_count",
+          "description": "Count of customers who adopted the feature",
+          "agg": "count_distinct",
+          "expr": "customer_id"
+        },
+        {
+          "name": "usage_count",
+          "description": "Total times feature was used",
+          "agg": "sum",
+          "expr": "usage_count"
+        },
+        {
+          "name": "adoption_rate",
+          "description": "Percentage of eligible customers using feature",
+          "agg": "average",
+          "expr": "adoption_rate"
+        }
+      ]
+    }
+  ],
+  "metrics": [
+    {
+      "name": "total_mrr",
+      "label": "Total MRR",
+      "description": "Total Monthly Recurring Revenue across all active subscriptions.\nPrimary metric for tracking SaaS business health.\n",
+      "type": "simple",
+      "type_params": {
+        "measure": "mrr_amount"
+      },
+      "config": {
+        "group": "finance",
+        "meta": {
+          "tier": 1,
+          "owner": "finance_team"
+        }
+      }
+    },
+    {
+      "name": "total_arr",
+      "label": "Total ARR",
+      "description": "Annual Recurring Revenue (MRR \u00d7 12)",
+      "type": "simple",
+      "type_params": {
+        "measure": "arr_amount"
+      },
+      "config": {
+        "group": "finance"
+      }
+    },
+    {
+      "name": "new_mrr",
+      "label": "New MRR",
+      "description": "MRR from newly acquired customers",
+      "type": "simple",
+      "type_params": {
+        "measure": "new_mrr"
+      },
+      "filter": [
+        "{{ Dimension('mrr__mrr_type') }} = 'new'"
+      ],
+      "config": {
+        "group": "finance"
+      }
+    },
+    {
+      "name": "expansion_mrr",
+      "label": "Expansion MRR",
+      "description": "MRR growth from existing customers (upgrades, add-ons)",
+      "type": "simple",
+      "type_params": {
+        "measure": "expansion_mrr"
+      },
+      "config": {
+        "group": "finance"
+      }
+    },
+    {
+      "name": "churned_mrr",
+      "label": "Churned MRR",
+      "description": "MRR lost from customer cancellations",
+      "type": "simple",
+      "type_params": {
+        "measure": "churned_mrr"
+      },
+      "config": {
+        "group": "finance"
+      }
+    },
+    {
+      "name": "net_new_mrr",
+      "label": "Net New MRR",
+      "description": "Net change in MRR = New + Expansion + Reactivation - Churn - Contraction.\nPositive value indicates growth.\n",
+      "type": "derived",
+      "type_params": {
+        "expr": "new_mrr + expansion_mrr + reactivation_mrr - churned_mrr - contraction_mrr",
+        "metrics": [
+          {
+            "name": "new_mrr"
+          },
+          {
+            "name": "expansion_mrr"
+          },
+          {
+            "name": "churned_mrr",
+            "offset_window": "1 month"
+          },
+          {
+            "name": "contraction_mrr",
+            "alias": "contraction_mrr"
+          },
+          {
+            "name": "reactivation_mrr"
+          }
+        ]
+      },
+      "config": {
+        "group": "finance"
+      }
+    },
+    {
+      "name": "net_revenue_retention",
+      "label": "Net Revenue Retention (NRR)",
+      "description": "Percentage of revenue retained from existing customers including expansion.\nNRR > 100% indicates growth from existing customers.\nFormula: (Starting MRR + Expansion - Contraction - Churn) / Starting MRR\n",
+      "type": "derived",
+      "type_params": {
+        "expr": "(starting_mrr + expansion_mrr - contraction_mrr - churned_mrr) / NULLIF(starting_mrr, 0)",
+        "metrics": [
+          {
+            "name": "starting_mrr"
+          },
+          {
+            "name": "expansion_mrr"
+          },
+          {
+            "name": "contraction_mrr"
+          },
+          {
+            "name": "churned_mrr"
+          }
+        ]
+      },
+      "config": {
+        "group": "finance",
+        "meta": {
+          "tier": 1,
+          "target": "> 110%"
+        }
+      }
+    },
+    {
+      "name": "gross_revenue_retention",
+      "label": "Gross Revenue Retention (GRR)",
+      "description": "Percentage of revenue retained excluding expansion.\nMax is 100%. Below 85% is concerning.\nFormula: (Starting MRR - Contraction - Churn) / Starting MRR\n",
+      "type": "derived",
+      "type_params": {
+        "expr": "(starting_mrr - contraction_mrr - churned_mrr) / NULLIF(starting_mrr, 0)",
+        "metrics": [
+          {
+            "name": "starting_mrr"
+          },
+          {
+            "name": "contraction_mrr"
+          },
+          {
+            "name": "churned_mrr"
+          }
+        ]
+      },
+      "config": {
+        "group": "finance"
+      }
+    },
+    {
+      "name": "revenue_churn_rate",
+      "label": "Revenue Churn Rate",
+      "description": "Percentage of MRR lost to churn in the period",
+      "type": "ratio",
+      "type_params": {
+        "numerator": {
+          "name": "churned_mrr",
+          "filter": [
+            "{{ Dimension('mrr__mrr_type') }} = 'churn'"
+          ]
+        },
+        "denominator": {
+          "name": "total_mrr",
+          "offset_window": "1 month"
+        }
+      },
+      "config": {
+        "group": "finance",
+        "meta": {
+          "target": "< 2%"
+        }
+      }
+    },
+    {
+      "name": "logo_churn_rate",
+      "label": "Logo Churn Rate",
+      "description": "Percentage of customers who churned in the period",
+      "type": "ratio",
+      "type_params": {
+        "numerator": {
+          "name": "churned_customer_count"
+        },
+        "denominator": {
+          "name": "total_customers",
+          "offset_window": "1 month"
+        }
+      },
+      "config": {
+        "group": "finance"
+      }
+    },
+    {
+      "name": "average_revenue_per_customer",
+      "label": "ARPC (Average Revenue Per Customer)",
+      "description": "Average MRR per customer",
+      "type": "ratio",
+      "type_params": {
+        "numerator": {
+          "name": "total_mrr"
+        },
+        "denominator": {
+          "name": "total_customers"
+        }
+      },
+      "config": {
+        "group": "finance"
+      }
+    },
+    {
+      "name": "total_customers",
+      "label": "Total Customers",
+      "description": "Count of unique paying customers",
+      "type": "simple",
+      "type_params": {
+        "measure": "customer_count"
+      },
+      "filter": [
+        "{{ Dimension('customers__is_active') }} = 'Yes'"
+      ],
+      "config": {
+        "group": "customers"
+      }
+    },
+    {
+      "name": "new_customers",
+      "label": "New Customers",
+      "description": "Count of customers acquired in the period",
+      "type": "simple",
+      "type_params": {
+        "measure": "customer_count"
+      },
+      "filter": [
+        "{{ Dimension('customers__lifecycle_stage') }} = 'new'"
+      ],
+      "config": {
+        "group": "customers"
+      }
+    },
+    {
+      "name": "churned_customers",
+      "label": "Churned Customers",
+      "description": "Count of customers who cancelled in the period",
+      "type": "simple",
+      "type_params": {
+        "measure": "customer_count"
+      },
+      "filter": [
+        "{{ Dimension('customers__lifecycle_stage') }} = 'churned'"
+      ],
+      "config": {
+        "group": "customers"
+      }
+    },
+    {
+      "name": "at_risk_customers",
+      "label": "At-Risk Customers",
+      "description": "Customers with low health scores who may churn",
+      "type": "simple",
+      "type_params": {
+        "measure": "at_risk_customer_count"
+      },
+      "config": {
+        "group": "customers"
+      }
+    },
+    {
+      "name": "average_customer_health_score",
+      "label": "Average Health Score",
+      "description": "Average health score across all customers (0-100)",
+      "type": "simple",
+      "type_params": {
+        "measure": "health_score"
+      },
+      "config": {
+        "group": "customers"
+      }
+    },
+    {
+      "name": "cumulative_customers",
+      "label": "Cumulative Customers (All-Time)",
+      "description": "Total customers acquired since inception",
+      "type": "cumulative",
+      "type_params": {
+        "measure": "customer_count"
+      },
+      "config": {
+        "group": "customers"
+      }
+    },
+    {
+      "name": "weekly_active_users",
+      "label": "WAU (Weekly Active Users)",
+      "description": "Count of unique users active in the last 7 days",
+      "type": "cumulative",
+      "type_params": {
+        "measure": "daily_active_users",
+        "window": "7 days"
+      },
+      "config": {
+        "group": "product"
+      }
+    },
+    {
+      "name": "monthly_active_users",
+      "label": "MAU (Monthly Active Users)",
+      "description": "Count of unique users active in the last 30 days",
+      "type": "cumulative",
+      "type_params": {
+        "measure": "daily_active_users",
+        "window": "30 days"
+      },
+      "config": {
+        "group": "product"
+      }
+    },
+    {
+      "name": "dau_mau_ratio",
+      "label": "DAU/MAU Ratio (Stickiness)",
+      "description": "Product stickiness ratio. Higher is better.\n- > 50%: Highly engaged (daily habit)\n- 20-50%: Good engagement\n- < 20%: Low engagement\n",
+      "type": "ratio",
+      "type_params": {
+        "numerator": {
+          "name": "daily_active_users"
+        },
+        "denominator": {
+          "name": "monthly_active_users"
+        }
+      },
+      "config": {
+        "group": "product",
+        "meta": {
+          "target": "> 25%"
+        }
+      }
+    },
+    {
+      "name": "average_session_duration_minutes",
+      "label": "Avg Session Duration (min)",
+      "description": "Average time users spend per session",
+      "type": "derived",
+      "type_params": {
+        "expr": "average_session_duration / 60",
+        "metrics": [
+          {
+            "name": "average_session_duration"
+          }
+        ]
+      },
+      "config": {
+        "group": "product"
+      }
+    },
+    {
+      "name": "feature_adoption_rate",
+      "label": "Feature Adoption Rate",
+      "description": "Percentage of customers using key features",
+      "type": "simple",
+      "type_params": {
+        "measure": "adoption_rate"
+      },
+      "config": {
+        "group": "product"
+      }
+    },
+    {
+      "name": "customer_lifetime_value",
+      "label": "Customer Lifetime Value (LTV)",
+      "description": "Predicted total revenue from a customer over their lifetime.\nFormula: ARPC / Revenue Churn Rate\n",
+      "type": "derived",
+      "type_params": {
+        "expr": "arpc / NULLIF(revenue_churn_rate, 0)",
+        "metrics": [
+          {
+            "name": "average_revenue_per_customer",
+            "alias": "arpc"
+          },
+          {
+            "name": "revenue_churn_rate"
+          }
+        ]
+      },
+      "config": {
+        "group": "finance",
+        "meta": {
+          "tier": 1
+        }
+      }
+    },
+    {
+      "name": "ltv_cac_ratio",
+      "label": "LTV:CAC Ratio",
+      "description": "Ratio of customer lifetime value to acquisition cost.\n- > 3:1: Healthy unit economics\n- 1-3:1: Needs improvement\n- < 1:1: Losing money on customers\n",
+      "type": "ratio",
+      "type_params": {
+        "numerator": {
+          "name": "customer_lifetime_value"
+        },
+        "denominator": {
+          "name": "customer_acquisition_cost"
+        }
+      },
+      "config": {
+        "group": "finance",
+        "meta": {
+          "tier": 1,
+          "target": "> 3"
+        }
+      }
+    }
+  ],
+  "saved_queries": [
+    {
+      "name": "executive_dashboard",
+      "description": "Key metrics for executive leadership",
+      "label": "Executive Dashboard",
+      "query_params": {
+        "metrics": [
+          "total_arr",
+          "net_revenue_retention",
+          "total_customers",
+          "logo_churn_rate",
+          "average_customer_health_score"
+        ],
+        "group_by": [
+          "TimeDimension('mrr__date_month', 'month')",
+          "Dimension('customers__segment')"
+        ],
+        "where": [
+          "{{ TimeDimension('mrr__date_month', 'month') }} >= '2024-01-01'"
+        ]
+      }
+    },
+    {
+      "name": "product_engagement",
+      "description": "Product usage and engagement metrics",
+      "label": "Product Engagement Report",
+      "query_params": {
+        "metrics": [
+          "daily_active_users",
+          "weekly_active_users",
+          "monthly_active_users",
+          "dau_mau_ratio",
+          "feature_adoption_rate"
+        ],
+        "group_by": [
+          "TimeDimension('user_activity__activity_date', 'day')"
+        ]
+      }
+    },
+    {
+      "name": "revenue_waterfall",
+      "description": "MRR movement analysis (new, expansion, churn)",
+      "label": "Revenue Waterfall",
+      "query_params": {
+        "metrics": [
+          "total_mrr",
+          "new_mrr",
+          "expansion_mrr",
+          "churned_mrr",
+          "net_new_mrr"
+        ],
+        "group_by": [
+          "TimeDimension('mrr__date_month', 'month')",
+          "Dimension('mrr__customer_segment')"
+        ]
+      }
+    }
+  ],
+  "project_configuration": {
+    "time_spine_table_configurations": [],
+    "metadata": null,
+    "dsi_package_version": {
+      "major_version": "0",
+      "minor_version": "9",
+      "patch_version": "0"
+    },
+    "time_spines": []
+  }
+}

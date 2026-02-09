@@ -36,11 +36,15 @@ except ImportError:
 from .models import (
     BusinessConcept,
     ColumnInfo,
+    ColumnRole,
     ConceptType,
     GlossaryTermMatch,
     JoinCondition,
     JoinPath,
     MatchType,
+    MeasureInfo,
+    MetricDefinition,
+    SavedQueryInfo,
     SemanticMapping,
     TableRecommendation,
 )
@@ -84,6 +88,12 @@ class TraversalResult:
 
     # Join paths between tables
     join_paths: List[JoinPath] = field(default_factory=list)
+
+    # Metric definitions (Semantic Layer - Step 3.5)
+    metric_definitions: List[MetricDefinition] = field(default_factory=list)
+
+    # Saved queries (Semantic Layer - Step 3.5)
+    saved_queries: List[SavedQueryInfo] = field(default_factory=list)
 
     # Traversal metadata
     layers_traversed: List[str] = field(default_factory=list)
@@ -175,6 +185,13 @@ class GraphTraverser:
         result.layers_traversed.append("semantic")
         nodes_visited += len(semantic_entities)
 
+        # Step 3.5: Resolve metric chains and saved queries
+        metric_definitions = await self._resolve_metric_chains(semantic_entities)
+        result.metric_definitions = metric_definitions
+        saved_queries = await self._resolve_saved_queries(semantic_entities)
+        result.saved_queries = saved_queries
+        nodes_visited += len(metric_definitions) + len(saved_queries)
+
         # Step 4: Resolve to logical models (Logical Layer)
         logical_entities = await self._resolve_logical_models(semantic_entities)
         result.layers_traversed.append("logical")
@@ -188,6 +205,9 @@ class GraphTraverser:
         result.semantic_mappings = mappings
         result.layers_traversed.append("physical")
         nodes_visited += len(tables)
+
+        # Step 5.5: Classify columns by role
+        await self._classify_columns(tables)
 
         # Step 6: Discover join paths between tables
         if len(tables) > 1:
@@ -504,7 +524,9 @@ class GraphTraverser:
                 WHERE g.type IN ['glossary_term', 'glossary_category', 'glossary']
                   AND g.id IN $term_ids
                   AND (type(r) CONTAINS 'IMPLEMENTS' OR type(r) CONTAINS 'DEFINES' OR type(r) CONTAINS 'MAPS_TO')
-                  AND s.type IN ['metric', 'exposure', 'semantic_model', 'dimension']
+                  AND s.type IN ['metric', 'dbt_metric', 'exposure', 'semantic_model',
+                                 'dbt_semantic_model', 'dimension', 'dbt_dimension',
+                                 'dbt_measure', 'dbt_saved_query']
                 RETURN s.id as id,
                        s.name as name,
                        s.type as type,
@@ -524,7 +546,9 @@ class GraphTraverser:
         if concept_names:
             query = """
             MATCH (s:Entity)
-            WHERE s.type IN ['metric', 'exposure', 'semantic_model', 'dimension']
+            WHERE s.type IN ['metric', 'dbt_metric', 'exposure', 'semantic_model',
+                             'dbt_semantic_model', 'dimension', 'dbt_dimension',
+                             'dbt_measure', 'dbt_saved_query']
               AND (toLower(s.name) IN $names
                    OR any(name IN $names WHERE toLower(s.name) CONTAINS name))
             RETURN s.id as id,
@@ -548,6 +572,307 @@ class GraphTraverser:
                     seen_ids.add(r.get("id"))
 
         return semantic_entities
+
+    async def _resolve_metric_chains(
+        self,
+        semantic_entities: List[Dict[str, Any]],
+    ) -> List[MetricDefinition]:
+        """
+        Resolve full metric chains: metric -> measure -> column.
+
+        For each discovered metric entity, follows:
+        - (metric)-[USES_MEASURE]->(measure) to get agg and expr
+        - (measure)-[DERIVED_FROM]->(column) to link to physical column
+        - (metric)-[GROUPS_BY]->(dimension) for valid GROUP BY dimensions
+        - metric.filter property for default WHERE clause
+
+        Args:
+            semantic_entities: Semantic layer entities (from Step 3)
+
+        Returns:
+            List of resolved MetricDefinition objects
+        """
+        metric_ids = [
+            e.get("id") for e in semantic_entities
+            if e.get("type") in ("metric", "dbt_metric") and e.get("id")
+        ]
+        if not metric_ids:
+            return []
+
+        # Fetch metrics with their measures, dimensions, and filters
+        query = """
+        MATCH (m:Entity)
+        WHERE m.id IN $metric_ids
+          AND m.type IN ['metric', 'dbt_metric']
+        OPTIONAL MATCH (m)-[r_meas]->(meas:Entity)
+        WHERE type(r_meas) CONTAINS 'USES_MEASURE'
+          AND meas.type IN ['dbt_measure', 'measure']
+        OPTIONAL MATCH (meas)-[r_col]->(col:Entity)
+        WHERE type(r_col) CONTAINS 'DERIVED_FROM'
+          AND col.type = 'column'
+        OPTIONAL MATCH (m)-[r_dim]->(dim:Entity)
+        WHERE type(r_dim) CONTAINS 'GROUPS_BY'
+          AND dim.type IN ['dbt_dimension', 'dimension']
+        RETURN m.id as metric_id,
+               m.name as metric_name,
+               m.label as metric_label,
+               m.description as metric_description,
+               m.type as metric_type_tag,
+               m.metric_type as metric_type,
+               m.expression as metric_expression,
+               m.filter as metric_filter,
+               collect(DISTINCT {
+                   id: meas.id,
+                   name: meas.name,
+                   agg: meas.agg,
+                   expr: meas.expr,
+                   description: meas.description,
+                   semantic_model: meas.semantic_model,
+                   column_id: col.id
+               }) as measures,
+               collect(DISTINCT dim.name) as dimensions
+        """
+        try:
+            results = self._storage.query(query, {"metric_ids": metric_ids})
+        except Exception:
+            return []
+
+        definitions = []
+        for r in results:
+            measures = []
+            for m_data in r.get("measures", []):
+                if m_data.get("id"):
+                    measures.append(MeasureInfo(
+                        id=m_data.get("id", ""),
+                        name=m_data.get("name", ""),
+                        agg=m_data.get("agg", ""),
+                        expr=m_data.get("expr", ""),
+                        description=m_data.get("description", ""),
+                        semantic_model=m_data.get("semantic_model", ""),
+                        column_id=m_data.get("column_id"),
+                    ))
+
+            # Assemble sql_snippet from measures
+            sql_snippet = self._assemble_sql_snippet(
+                measures, r.get("metric_type", "simple"), r.get("metric_expression")
+            )
+
+            # Parse filters
+            filters = []
+            metric_filter = r.get("metric_filter")
+            if metric_filter:
+                if isinstance(metric_filter, list):
+                    filters = metric_filter
+                elif isinstance(metric_filter, str) and metric_filter.strip():
+                    filters = [metric_filter.strip()]
+
+            # Filter out None from dimensions
+            dimensions = [d for d in r.get("dimensions", []) if d]
+
+            definitions.append(MetricDefinition(
+                id=r.get("metric_id", ""),
+                name=r.get("metric_name", ""),
+                label=r.get("metric_label", "") or r.get("metric_name", ""),
+                description=r.get("metric_description", "") or "",
+                metric_type=r.get("metric_type", "simple") or "simple",
+                measures=measures,
+                dimensions=dimensions,
+                filters=filters,
+                expression=r.get("metric_expression"),
+                sql_snippet=sql_snippet,
+            ))
+
+        return definitions
+
+    @staticmethod
+    def _assemble_sql_snippet(
+        measures: List[MeasureInfo],
+        metric_type: Optional[str],
+        expression: Optional[str],
+    ) -> Optional[str]:
+        """
+        Assemble a SQL snippet from measure info.
+
+        For simple metrics: AGG(expr) e.g. SUM(amount)
+        For derived metrics: include the expression
+        For ratio metrics: numerator / denominator
+        """
+        if not measures:
+            return expression  # derived metrics may have an expression without measures
+
+        if metric_type == "derived" and expression:
+            return expression
+
+        # For simple/cumulative: use first measure
+        if measures:
+            m = measures[0]
+            agg = (m.agg or "").upper()
+            expr = m.expr or m.name
+            if agg and expr:
+                if agg == "COUNT_DISTINCT":
+                    return f"COUNT(DISTINCT {expr})"
+                return f"{agg}({expr})"
+
+        return None
+
+    async def _resolve_saved_queries(
+        self,
+        semantic_entities: List[Dict[str, Any]],
+    ) -> List[SavedQueryInfo]:
+        """
+        Fetch saved queries linked to discovered metrics.
+
+        Args:
+            semantic_entities: Semantic layer entities
+
+        Returns:
+            List of SavedQueryInfo objects
+        """
+        metric_ids = [
+            e.get("id") for e in semantic_entities
+            if e.get("type") in ("metric", "dbt_metric") and e.get("id")
+        ]
+        if not metric_ids:
+            # Also search for saved queries directly in semantic entities
+            sq_entities = [
+                e for e in semantic_entities
+                if e.get("type") == "dbt_saved_query" and e.get("id")
+            ]
+            if not sq_entities:
+                return []
+            # Build saved queries from direct entities
+            results = []
+            for sq in sq_entities:
+                results.append(SavedQueryInfo(
+                    id=sq.get("id", ""),
+                    name=sq.get("name", ""),
+                    description=sq.get("definition", "") or sq.get("description", "") or "",
+                ))
+            return results
+
+        query = """
+        MATCH (sq:Entity)-[r]->(m:Entity)
+        WHERE sq.type = 'dbt_saved_query'
+          AND type(r) CONTAINS 'USES_METRIC'
+          AND m.id IN $metric_ids
+        RETURN sq.id as id,
+               sq.name as name,
+               sq.description as description,
+               sq.group_by as group_by,
+               sq.where as where_clause,
+               collect(DISTINCT m.name) as metrics
+        LIMIT $limit
+        """
+        try:
+            results = self._storage.query(query, {
+                "metric_ids": metric_ids,
+                "limit": self._config.max_results_per_layer,
+            })
+        except Exception:
+            return []
+
+        saved_queries = []
+        for r in results:
+            group_by = r.get("group_by")
+            if isinstance(group_by, str):
+                group_by = [g.strip() for g in group_by.split(",") if g.strip()]
+            elif not isinstance(group_by, list):
+                group_by = []
+
+            where_clause = r.get("where_clause")
+            if isinstance(where_clause, str):
+                where_clause = [w.strip() for w in where_clause.split(",") if w.strip()]
+            elif not isinstance(where_clause, list):
+                where_clause = []
+
+            saved_queries.append(SavedQueryInfo(
+                id=r.get("id", ""),
+                name=r.get("name", ""),
+                description=r.get("description", "") or "",
+                metrics=r.get("metrics", []),
+                group_by=group_by,
+                where=where_clause,
+            ))
+
+        return saved_queries
+
+    async def _classify_columns(
+        self,
+        tables: List[TableRecommendation],
+    ) -> None:
+        """
+        Classify each column by its role in SQL generation.
+
+        Queries the graph for semantic layer links:
+        - dbt_dimension -> ColumnRole.DIMENSION or TEMPORAL
+        - dbt_measure -> ColumnRole.MEASURE
+        - dbt_entity with type='primary' -> ColumnRole.KEY
+        - PK/FK flags -> ColumnRole.KEY
+        - Default -> ColumnRole.ATTRIBUTE
+
+        Modifies columns in-place.
+        """
+        all_col_ids = []
+        for table in tables:
+            for col in table.columns:
+                if col.canonical_id:
+                    all_col_ids.append(col.canonical_id)
+
+        if not all_col_ids:
+            # Still classify by PK/FK flags
+            for table in tables:
+                for col in table.columns:
+                    if col.is_primary_key or col.is_foreign_key:
+                        col.role = ColumnRole.KEY
+            return
+
+        # Query semantic layer links for columns
+        query = """
+        MATCH (col:Entity)<-[r]-(sem:Entity)
+        WHERE col.id IN $col_ids
+          AND type(r) CONTAINS 'DERIVED_FROM'
+          AND sem.type IN ['dbt_dimension', 'dbt_measure', 'dbt_entity', 'dimension', 'measure']
+        RETURN col.id as col_id,
+               sem.type as sem_type,
+               sem.dimension_type as dim_type,
+               sem.agg as agg,
+               sem.expr as expr,
+               sem.entity_type as entity_type
+        """
+        try:
+            results = self._storage.query(query, {"col_ids": all_col_ids})
+        except Exception:
+            results = []
+
+        # Build a lookup of column_id -> semantic info
+        col_semantics: Dict[str, Dict[str, Any]] = {}
+        for r in results:
+            col_id = r.get("col_id")
+            if col_id:
+                col_semantics[col_id] = r
+
+        # Apply classifications
+        for table in tables:
+            for col in table.columns:
+                sem = col_semantics.get(col.canonical_id)
+                if sem:
+                    sem_type = sem.get("sem_type", "")
+                    dim_type = (sem.get("dim_type") or "").lower()
+
+                    if sem_type in ("dbt_dimension", "dimension"):
+                        if dim_type == "time":
+                            col.role = ColumnRole.TEMPORAL
+                        else:
+                            col.role = ColumnRole.DIMENSION
+                    elif sem_type in ("dbt_measure", "measure"):
+                        col.role = ColumnRole.MEASURE
+                        col.measure_agg = sem.get("agg")
+                        col.measure_expr = sem.get("expr")
+                    elif sem_type == "dbt_entity":
+                        if (sem.get("entity_type") or "").lower() == "primary":
+                            col.role = ColumnRole.KEY
+                elif col.is_primary_key or col.is_foreign_key:
+                    col.role = ColumnRole.KEY
 
     async def _resolve_logical_models(
         self,

@@ -1,0 +1,1035 @@
+"""
+Unit tests for context package SQL generation enrichment.
+
+Tests cover:
+- ColumnRole enum and column classification
+- MeasureInfo, MetricDefinition, SavedQueryInfo dataclasses
+- Metric resolution (GraphTraverser._resolve_metric_chains)
+- Saved query resolution (GraphTraverser._resolve_saved_queries)
+- Column classification (GraphTraverser._classify_columns)
+- SQL snippet assembly
+- SQL guidance building (ContextPackager._build_sql_guidance)
+- Role-based metric scoring, join path boosting, filter population
+- Prompt context generation with new sections
+- Graceful degradation when semantic layer data is absent
+"""
+
+import pytest
+from unittest.mock import AsyncMock, MagicMock
+from typing import Any, Dict, List
+
+from knowledge_extraction.context.models import (
+    BusinessConcept,
+    ColumnInfo,
+    ColumnRole,
+    ConceptType,
+    ConfidenceLevel,
+    ContextPackage,
+    ExampleQuery,
+    GlossaryTermMatch,
+    IntentType,
+    JoinPath,
+    MatchType,
+    MeasureInfo,
+    MetricDefinition,
+    SavedQueryInfo,
+    SemanticMapping,
+    TableRecommendation,
+    UserContext,
+)
+from knowledge_extraction.context.traversal import (
+    GraphTraverser,
+    TraversalConfig,
+    TraversalResult,
+)
+from knowledge_extraction.context.packaging import (
+    ContextPackager,
+    PackagingConfig,
+)
+from knowledge_extraction.context.generator import ContextGenerator
+
+
+# ==============================================================================
+# Fixtures
+# ==============================================================================
+
+@pytest.fixture
+def mock_storage():
+    """Create a mock storage adapter."""
+    storage = MagicMock()
+    storage.query = MagicMock(return_value=[])
+    return storage
+
+
+@pytest.fixture
+def sample_measure():
+    """Create a sample MeasureInfo."""
+    return MeasureInfo(
+        id="measure_amount",
+        name="amount",
+        agg="sum",
+        expr="amount",
+        description="Total amount",
+        semantic_model="orders_model",
+        column_id="col_amount",
+    )
+
+
+@pytest.fixture
+def sample_metric(sample_measure):
+    """Create a sample MetricDefinition."""
+    return MetricDefinition(
+        id="metric_revenue",
+        name="revenue",
+        label="Revenue",
+        description="Total recognized revenue",
+        metric_type="simple",
+        measures=[sample_measure],
+        dimensions=["date", "customer_segment", "product"],
+        filters=["is_refunded = false"],
+        sql_snippet="SUM(amount)",
+        relevance_score=0.0,
+    )
+
+
+@pytest.fixture
+def sample_saved_query():
+    """Create a sample SavedQueryInfo."""
+    return SavedQueryInfo(
+        id="sq_monthly_revenue",
+        name="monthly_revenue",
+        description="Monthly revenue breakdown",
+        metrics=["revenue", "customer_count"],
+        group_by=["metric_time__month", "customer_segment"],
+        where=["metric_time >= DATE_SUB(CURRENT_DATE(), INTERVAL 12 MONTH)"],
+    )
+
+
+@pytest.fixture
+def sample_tables():
+    """Create sample tables with columns for classification testing."""
+    return [
+        TableRecommendation(
+            canonical_id="table_orders",
+            name="fct_orders",
+            description="Fact table: one row per order line item",
+            relevance_score=0.9,
+            relevance_reason="Direct match",
+            columns=[
+                ColumnInfo(
+                    canonical_id="col_amount",
+                    name="amount",
+                    data_type="NUMERIC",
+                    description="Invoice line amount",
+                ),
+                ColumnInfo(
+                    canonical_id="col_customer_id",
+                    name="customer_id",
+                    data_type="STRING",
+                    description="Links to dim_customers",
+                    is_foreign_key=True,
+                    foreign_key_target="dim_customers.customer_id",
+                ),
+                ColumnInfo(
+                    canonical_id="col_order_date",
+                    name="order_date",
+                    data_type="DATE",
+                    description="Order creation date",
+                ),
+                ColumnInfo(
+                    canonical_id="col_order_id",
+                    name="order_id",
+                    data_type="STRING",
+                    is_primary_key=True,
+                ),
+            ],
+        ),
+    ]
+
+
+@pytest.fixture
+def sample_glossary_matches():
+    """Create sample glossary matches with SQL expressions."""
+    return [
+        GlossaryTermMatch(
+            term_id="term_revenue",
+            term_name="revenue",
+            definition="Total recognized revenue from non-refunded orders",
+            match_type=MatchType.EXACT,
+            match_confidence=1.0,
+            sql_expression="SUM(amount) WHERE is_refunded = false",
+        ),
+    ]
+
+
+# ==============================================================================
+# Test ColumnRole Enum
+# ==============================================================================
+
+class TestColumnRole:
+    def test_column_role_values(self):
+        assert ColumnRole.DIMENSION == "dimension"
+        assert ColumnRole.MEASURE == "measure"
+        assert ColumnRole.KEY == "key"
+        assert ColumnRole.ATTRIBUTE == "attribute"
+        assert ColumnRole.TEMPORAL == "temporal"
+
+    def test_column_info_default_role(self):
+        col = ColumnInfo(
+            canonical_id="col1",
+            name="test",
+            data_type="STRING",
+        )
+        assert col.role == ColumnRole.ATTRIBUTE
+
+    def test_column_info_explicit_role(self):
+        col = ColumnInfo(
+            canonical_id="col1",
+            name="amount",
+            data_type="NUMERIC",
+            role=ColumnRole.MEASURE,
+            measure_agg="sum",
+            measure_expr="amount",
+        )
+        assert col.role == ColumnRole.MEASURE
+        assert col.measure_agg == "sum"
+
+    def test_column_info_to_dict_with_role(self):
+        col = ColumnInfo(
+            canonical_id="col1",
+            name="amount",
+            data_type="NUMERIC",
+            role=ColumnRole.MEASURE,
+            measure_agg="sum",
+            measure_expr="amount",
+        )
+        d = col.to_dict()
+        assert d["role"] == "measure"
+        assert d["measure_agg"] == "sum"
+        assert d["measure_expr"] == "amount"
+
+    def test_column_info_to_dict_default_role(self):
+        col = ColumnInfo(
+            canonical_id="col1",
+            name="name",
+            data_type="STRING",
+        )
+        d = col.to_dict()
+        assert d["role"] == "attribute"
+        assert "measure_agg" not in d
+        assert "measure_expr" not in d
+
+
+# ==============================================================================
+# Test MeasureInfo
+# ==============================================================================
+
+class TestMeasureInfo:
+    def test_measure_info_creation(self, sample_measure):
+        assert sample_measure.name == "amount"
+        assert sample_measure.agg == "sum"
+        assert sample_measure.expr == "amount"
+        assert sample_measure.column_id == "col_amount"
+
+    def test_measure_info_to_dict(self, sample_measure):
+        d = sample_measure.to_dict()
+        assert d["id"] == "measure_amount"
+        assert d["agg"] == "sum"
+        assert d["expr"] == "amount"
+        assert d["semantic_model"] == "orders_model"
+        assert d["column_id"] == "col_amount"
+
+
+# ==============================================================================
+# Test MetricDefinition
+# ==============================================================================
+
+class TestMetricDefinition:
+    def test_metric_definition_creation(self, sample_metric):
+        assert sample_metric.name == "revenue"
+        assert sample_metric.metric_type == "simple"
+        assert sample_metric.sql_snippet == "SUM(amount)"
+        assert len(sample_metric.measures) == 1
+        assert len(sample_metric.dimensions) == 3
+        assert "is_refunded = false" in sample_metric.filters
+
+    def test_metric_definition_to_dict(self, sample_metric):
+        d = sample_metric.to_dict()
+        assert d["name"] == "revenue"
+        assert d["label"] == "Revenue"
+        assert d["metric_type"] == "simple"
+        assert d["sql_snippet"] == "SUM(amount)"
+        assert len(d["measures"]) == 1
+        assert d["measures"][0]["agg"] == "sum"
+        assert d["dimensions"] == ["date", "customer_segment", "product"]
+
+    def test_metric_definition_defaults(self):
+        m = MetricDefinition(
+            id="m1",
+            name="test",
+            label="Test",
+            description="A test metric",
+            metric_type="simple",
+        )
+        assert m.measures == []
+        assert m.dimensions == []
+        assert m.filters == []
+        assert m.expression is None
+        assert m.sql_snippet is None
+        assert m.relevance_score == 0.0
+
+
+# ==============================================================================
+# Test SavedQueryInfo
+# ==============================================================================
+
+class TestSavedQueryInfo:
+    def test_saved_query_creation(self, sample_saved_query):
+        assert sample_saved_query.name == "monthly_revenue"
+        assert len(sample_saved_query.metrics) == 2
+        assert len(sample_saved_query.group_by) == 2
+
+    def test_saved_query_to_dict(self, sample_saved_query):
+        d = sample_saved_query.to_dict()
+        assert d["name"] == "monthly_revenue"
+        assert d["metrics"] == ["revenue", "customer_count"]
+        assert d["group_by"] == ["metric_time__month", "customer_segment"]
+        assert len(d["where"]) == 1
+
+
+# ==============================================================================
+# Test ContextPackage with new fields
+# ==============================================================================
+
+class TestContextPackageEnriched:
+    def test_context_package_new_fields(self, sample_metric, sample_saved_query):
+        pkg = ContextPackage(
+            question="What is our revenue?",
+            confidence=0.9,
+            confidence_level=ConfidenceLevel.HIGH,
+            business_concepts=[],
+            semantic_mappings=[],
+            recommended_tables=[],
+            join_paths=[],
+            example_queries=[],
+            prompt_context="test",
+            metric_definitions=[sample_metric],
+            saved_queries=[sample_saved_query],
+            sql_guidance={"metric_expressions": {"revenue": "SUM(amount)"}},
+        )
+        d = pkg.to_dict()
+        assert len(d["metric_definitions"]) == 1
+        assert d["metric_definitions"][0]["name"] == "revenue"
+        assert len(d["saved_queries"]) == 1
+        assert d["saved_queries"][0]["name"] == "monthly_revenue"
+        assert d["sql_guidance"]["metric_expressions"]["revenue"] == "SUM(amount)"
+
+    def test_context_package_empty_new_fields(self):
+        pkg = ContextPackage(
+            question="test",
+            confidence=0.5,
+            confidence_level=ConfidenceLevel.MEDIUM,
+            business_concepts=[],
+            semantic_mappings=[],
+            recommended_tables=[],
+            join_paths=[],
+            example_queries=[],
+            prompt_context="test",
+        )
+        d = pkg.to_dict()
+        assert d["metric_definitions"] == []
+        assert d["saved_queries"] == []
+        assert d["sql_guidance"] == {}
+
+
+# ==============================================================================
+# Test SQL Snippet Assembly
+# ==============================================================================
+
+class TestSQLSnippetAssembly:
+    def test_simple_sum(self):
+        measures = [MeasureInfo(id="m1", name="amount", agg="sum", expr="amount")]
+        snippet = GraphTraverser._assemble_sql_snippet(measures, "simple", None)
+        assert snippet == "SUM(amount)"
+
+    def test_count_distinct(self):
+        measures = [MeasureInfo(id="m1", name="users", agg="count_distinct", expr="user_id")]
+        snippet = GraphTraverser._assemble_sql_snippet(measures, "simple", None)
+        assert snippet == "COUNT(DISTINCT user_id)"
+
+    def test_average(self):
+        measures = [MeasureInfo(id="m1", name="avg_order", agg="average", expr="order_total")]
+        snippet = GraphTraverser._assemble_sql_snippet(measures, "simple", None)
+        assert snippet == "AVERAGE(order_total)"
+
+    def test_derived_metric_uses_expression(self):
+        measures = [MeasureInfo(id="m1", name="amount", agg="sum", expr="amount")]
+        snippet = GraphTraverser._assemble_sql_snippet(
+            measures, "derived", "revenue / customer_count"
+        )
+        assert snippet == "revenue / customer_count"
+
+    def test_no_measures_returns_expression(self):
+        snippet = GraphTraverser._assemble_sql_snippet([], "derived", "a + b")
+        assert snippet == "a + b"
+
+    def test_no_measures_no_expression_returns_none(self):
+        snippet = GraphTraverser._assemble_sql_snippet([], "simple", None)
+        assert snippet is None
+
+    def test_measure_without_agg(self):
+        measures = [MeasureInfo(id="m1", name="amount", agg="", expr="amount")]
+        snippet = GraphTraverser._assemble_sql_snippet(measures, "simple", None)
+        assert snippet is None
+
+
+# ==============================================================================
+# Test Metric Chain Resolution
+# ==============================================================================
+
+class TestMetricChainResolution:
+    @pytest.mark.asyncio
+    async def test_resolve_metric_chains_with_results(self, mock_storage):
+        mock_storage.query.return_value = [
+            {
+                "metric_id": "metric_revenue",
+                "metric_name": "revenue",
+                "metric_label": "Revenue",
+                "metric_description": "Total revenue",
+                "metric_type_tag": "dbt_metric",
+                "metric_type": "simple",
+                "metric_expression": None,
+                "metric_filter": "is_refunded = false",
+                "measures": [
+                    {
+                        "id": "meas_amount",
+                        "name": "amount",
+                        "agg": "sum",
+                        "expr": "amount",
+                        "description": "Order amount",
+                        "semantic_model": "orders",
+                        "column_id": "col_amount",
+                    }
+                ],
+                "dimensions": ["date", "segment"],
+            },
+        ]
+
+        traverser = GraphTraverser(storage=mock_storage)
+        semantic_entities = [
+            {"id": "metric_revenue", "type": "dbt_metric", "name": "revenue"},
+        ]
+        result = await traverser._resolve_metric_chains(semantic_entities)
+
+        assert len(result) == 1
+        metric = result[0]
+        assert metric.name == "revenue"
+        assert metric.sql_snippet == "SUM(amount)"
+        assert len(metric.measures) == 1
+        assert metric.measures[0].agg == "sum"
+        assert metric.dimensions == ["date", "segment"]
+        assert "is_refunded = false" in metric.filters
+
+    @pytest.mark.asyncio
+    async def test_resolve_metric_chains_empty(self, mock_storage):
+        traverser = GraphTraverser(storage=mock_storage)
+        result = await traverser._resolve_metric_chains([])
+        assert result == []
+
+    @pytest.mark.asyncio
+    async def test_resolve_metric_chains_no_metrics_in_entities(self, mock_storage):
+        traverser = GraphTraverser(storage=mock_storage)
+        result = await traverser._resolve_metric_chains([
+            {"id": "table1", "type": "table", "name": "orders"},
+        ])
+        assert result == []
+
+    @pytest.mark.asyncio
+    async def test_resolve_metric_chains_query_failure(self, mock_storage):
+        mock_storage.query.side_effect = Exception("Neo4j error")
+        traverser = GraphTraverser(storage=mock_storage)
+        result = await traverser._resolve_metric_chains([
+            {"id": "m1", "type": "dbt_metric", "name": "test"},
+        ])
+        assert result == []
+
+    @pytest.mark.asyncio
+    async def test_resolve_metric_chains_list_filter(self, mock_storage):
+        """Test that list-type metric filters are handled."""
+        mock_storage.query.return_value = [
+            {
+                "metric_id": "m1",
+                "metric_name": "filtered_revenue",
+                "metric_label": "Filtered Revenue",
+                "metric_description": "",
+                "metric_type_tag": "dbt_metric",
+                "metric_type": "simple",
+                "metric_expression": None,
+                "metric_filter": ["status = 'active'", "amount > 0"],
+                "measures": [],
+                "dimensions": [],
+            },
+        ]
+
+        traverser = GraphTraverser(storage=mock_storage)
+        result = await traverser._resolve_metric_chains([
+            {"id": "m1", "type": "dbt_metric", "name": "test"},
+        ])
+        assert len(result) == 1
+        assert result[0].filters == ["status = 'active'", "amount > 0"]
+
+
+# ==============================================================================
+# Test Saved Query Resolution
+# ==============================================================================
+
+class TestSavedQueryResolution:
+    @pytest.mark.asyncio
+    async def test_resolve_saved_queries_with_metrics(self, mock_storage):
+        mock_storage.query.return_value = [
+            {
+                "id": "sq1",
+                "name": "monthly_revenue",
+                "description": "Monthly revenue report",
+                "group_by": "metric_time__month, segment",
+                "where_clause": "metric_time >= '2025-01-01'",
+                "metrics": ["revenue"],
+            },
+        ]
+
+        traverser = GraphTraverser(storage=mock_storage)
+        result = await traverser._resolve_saved_queries([
+            {"id": "m1", "type": "dbt_metric", "name": "revenue"},
+        ])
+
+        assert len(result) == 1
+        sq = result[0]
+        assert sq.name == "monthly_revenue"
+        assert sq.group_by == ["metric_time__month", "segment"]
+        assert sq.metrics == ["revenue"]
+
+    @pytest.mark.asyncio
+    async def test_resolve_saved_queries_empty(self, mock_storage):
+        traverser = GraphTraverser(storage=mock_storage)
+        result = await traverser._resolve_saved_queries([])
+        assert result == []
+
+    @pytest.mark.asyncio
+    async def test_resolve_saved_queries_from_direct_entities(self, mock_storage):
+        traverser = GraphTraverser(storage=mock_storage)
+        result = await traverser._resolve_saved_queries([
+            {"id": "sq1", "type": "dbt_saved_query", "name": "my_query", "definition": "A saved query"},
+        ])
+        assert len(result) == 1
+        assert result[0].name == "my_query"
+        assert result[0].description == "A saved query"
+
+    @pytest.mark.asyncio
+    async def test_resolve_saved_queries_query_failure(self, mock_storage):
+        mock_storage.query.side_effect = Exception("Connection error")
+        traverser = GraphTraverser(storage=mock_storage)
+        result = await traverser._resolve_saved_queries([
+            {"id": "m1", "type": "dbt_metric", "name": "revenue"},
+        ])
+        assert result == []
+
+
+# ==============================================================================
+# Test Column Classification
+# ==============================================================================
+
+class TestColumnClassification:
+    @pytest.mark.asyncio
+    async def test_classify_columns_from_semantic_layer(self, mock_storage, sample_tables):
+        mock_storage.query.return_value = [
+            {"col_id": "col_amount", "sem_type": "dbt_measure", "dim_type": None, "agg": "sum", "expr": "amount", "entity_type": None},
+            {"col_id": "col_order_date", "sem_type": "dbt_dimension", "dim_type": "time", "agg": None, "expr": None, "entity_type": None},
+            {"col_id": "col_customer_id", "sem_type": "dbt_entity", "dim_type": None, "agg": None, "expr": None, "entity_type": "primary"},
+        ]
+
+        traverser = GraphTraverser(storage=mock_storage)
+        await traverser._classify_columns(sample_tables)
+
+        cols = {c.name: c for c in sample_tables[0].columns}
+        assert cols["amount"].role == ColumnRole.MEASURE
+        assert cols["amount"].measure_agg == "sum"
+        assert cols["amount"].measure_expr == "amount"
+        assert cols["order_date"].role == ColumnRole.TEMPORAL
+        assert cols["customer_id"].role == ColumnRole.KEY
+        # order_id has is_primary_key=True, no semantic link, should be KEY
+        assert cols["order_id"].role == ColumnRole.KEY
+
+    @pytest.mark.asyncio
+    async def test_classify_columns_fallback_to_pk_fk(self, mock_storage, sample_tables):
+        """When no semantic layer data, fall back to PK/FK flags."""
+        mock_storage.query.return_value = []
+
+        traverser = GraphTraverser(storage=mock_storage)
+        await traverser._classify_columns(sample_tables)
+
+        cols = {c.name: c for c in sample_tables[0].columns}
+        assert cols["order_id"].role == ColumnRole.KEY
+        assert cols["customer_id"].role == ColumnRole.KEY
+        assert cols["amount"].role == ColumnRole.ATTRIBUTE
+        assert cols["order_date"].role == ColumnRole.ATTRIBUTE
+
+    @pytest.mark.asyncio
+    async def test_classify_columns_query_failure(self, mock_storage, sample_tables):
+        """Query failure should still classify by PK/FK flags."""
+        mock_storage.query.side_effect = Exception("Neo4j error")
+
+        traverser = GraphTraverser(storage=mock_storage)
+        await traverser._classify_columns(sample_tables)
+
+        cols = {c.name: c for c in sample_tables[0].columns}
+        assert cols["order_id"].role == ColumnRole.KEY
+        assert cols["customer_id"].role == ColumnRole.KEY
+
+    @pytest.mark.asyncio
+    async def test_classify_columns_empty_tables(self, mock_storage):
+        traverser = GraphTraverser(storage=mock_storage)
+        await traverser._classify_columns([])
+        # Should not raise
+
+    @pytest.mark.asyncio
+    async def test_classify_dimension_categorical(self, mock_storage):
+        tables = [
+            TableRecommendation(
+                canonical_id="t1", name="test", description=None,
+                relevance_score=0.9, relevance_reason="test",
+                columns=[
+                    ColumnInfo(canonical_id="col_seg", name="segment", data_type="STRING"),
+                ],
+            ),
+        ]
+        mock_storage.query.return_value = [
+            {"col_id": "col_seg", "sem_type": "dbt_dimension", "dim_type": "categorical", "agg": None, "expr": None, "entity_type": None},
+        ]
+
+        traverser = GraphTraverser(storage=mock_storage)
+        await traverser._classify_columns(tables)
+        assert tables[0].columns[0].role == ColumnRole.DIMENSION
+
+
+# ==============================================================================
+# Test SQL Guidance Building
+# ==============================================================================
+
+class TestSQLGuidanceBuilding:
+    def test_build_sql_guidance_with_metrics(self, sample_metric, sample_tables, sample_glossary_matches):
+        guidance = ContextPackager._build_sql_guidance(
+            [sample_metric], sample_tables, sample_glossary_matches
+        )
+        assert guidance["metric_expressions"]["revenue"] == "SUM(amount)"
+        assert len(guidance["business_rules"]) == 1
+        assert "revenue" in guidance["business_rules"][0]
+
+    def test_build_sql_guidance_with_measure_columns(self):
+        tables = [
+            TableRecommendation(
+                canonical_id="t1", name="fct_orders", description=None,
+                relevance_score=0.9, relevance_reason="test",
+                columns=[
+                    ColumnInfo(
+                        canonical_id="col1", name="amount", data_type="NUMERIC",
+                        role=ColumnRole.MEASURE, measure_agg="sum",
+                    ),
+                ],
+            ),
+        ]
+        guidance = ContextPackager._build_sql_guidance([], tables, None)
+        assert len(guidance["recommended_aggregations"]) == 1
+        agg = guidance["recommended_aggregations"][0]
+        assert agg["column"] == "fct_orders.amount"
+        assert agg["agg"] == "SUM"
+
+    def test_build_sql_guidance_with_recommended_filters(self):
+        tables = [
+            TableRecommendation(
+                canonical_id="t1", name="fct_orders", description=None,
+                relevance_score=0.9, relevance_reason="test",
+                columns=[],
+                recommended_filters=["is_refunded = false"],
+            ),
+        ]
+        guidance = ContextPackager._build_sql_guidance([], tables, None)
+        assert len(guidance["recommended_filters"]) == 1
+        assert guidance["recommended_filters"][0]["condition"] == "is_refunded = false"
+
+    def test_build_sql_guidance_grain_hints(self):
+        tables = [
+            TableRecommendation(
+                canonical_id="t1", name="fct_orders",
+                description="Fact table: one row per order line item",
+                relevance_score=0.9, relevance_reason="test",
+                columns=[],
+            ),
+        ]
+        guidance = ContextPackager._build_sql_guidance([], tables, None)
+        assert len(guidance["grain_hints"]) == 1
+        assert guidance["grain_hints"][0]["table"] == "fct_orders"
+
+    def test_build_sql_guidance_empty(self):
+        guidance = ContextPackager._build_sql_guidance([], [], None)
+        assert guidance["metric_expressions"] == {}
+        assert guidance["recommended_aggregations"] == []
+        assert guidance["recommended_filters"] == []
+        assert guidance["business_rules"] == []
+        assert guidance["grain_hints"] == []
+
+    def test_build_sql_guidance_metric_filters(self, sample_metric):
+        guidance = ContextPackager._build_sql_guidance([sample_metric], [], None)
+        metric_filters = [
+            f for f in guidance["recommended_filters"]
+            if f.get("metric") == "revenue"
+        ]
+        assert len(metric_filters) == 1
+        assert metric_filters[0]["condition"] == "is_refunded = false"
+
+
+# ==============================================================================
+# Test Prompt Context Generation with New Sections
+# ==============================================================================
+
+class TestPromptContextEnriched:
+    def test_prompt_includes_metric_definitions(self, sample_metric):
+        packager = ContextPackager()
+        prompt = packager._generate_prompt_context(
+            question="What is our revenue?",
+            concepts=[],
+            intents=[],
+            mappings=[],
+            tables=[],
+            join_paths=[],
+            examples=[],
+            user_context=None,
+            metric_definitions=[sample_metric],
+        )
+        assert "# Metric Definitions" in prompt
+        assert "## revenue (simple metric)" in prompt
+        assert "SQL: SUM(amount)" in prompt
+        assert "Valid dimensions: date, customer_segment, product" in prompt
+        assert "Default filter: is_refunded = false" in prompt
+
+    def test_prompt_includes_column_roles(self):
+        tables = [
+            TableRecommendation(
+                canonical_id="t1", name="fct_orders", description=None,
+                relevance_score=0.9, relevance_reason="test",
+                columns=[
+                    ColumnInfo(
+                        canonical_id="c1", name="amount", data_type="NUMERIC",
+                        role=ColumnRole.MEASURE, measure_agg="sum",
+                    ),
+                    ColumnInfo(
+                        canonical_id="c2", name="order_date", data_type="DATE",
+                        role=ColumnRole.TEMPORAL,
+                    ),
+                    ColumnInfo(
+                        canonical_id="c3", name="customer_id", data_type="STRING",
+                        role=ColumnRole.KEY,
+                    ),
+                    ColumnInfo(
+                        canonical_id="c4", name="segment", data_type="STRING",
+                        role=ColumnRole.DIMENSION,
+                    ),
+                ],
+            ),
+        ]
+        packager = ContextPackager()
+        prompt = packager._generate_prompt_context(
+            question="test",
+            concepts=[],
+            intents=[],
+            mappings=[],
+            tables=tables,
+            join_paths=[],
+            examples=[],
+            user_context=None,
+        )
+        assert "[MEASURE: SUM]" in prompt
+        assert "[TEMPORAL]" in prompt
+        assert "[KEY]" in prompt
+        assert "[DIMENSION]" in prompt
+
+    def test_prompt_includes_sql_guidance(self):
+        sql_guidance = {
+            "metric_expressions": {"revenue": "SUM(amount)"},
+            "recommended_aggregations": [],
+            "recommended_filters": [
+                {"table": "fct_orders", "condition": "is_refunded = false"},
+            ],
+            "business_rules": ["Revenue = SUM(amount) WHERE is_refunded = false"],
+            "grain_hints": [],
+        }
+        packager = ContextPackager()
+        prompt = packager._generate_prompt_context(
+            question="test",
+            concepts=[],
+            intents=[],
+            mappings=[],
+            tables=[],
+            join_paths=[],
+            examples=[],
+            user_context=None,
+            sql_guidance=sql_guidance,
+        )
+        assert "# SQL Generation Guidance" in prompt
+        assert "## Aggregations" in prompt
+        assert 'For "revenue": use SUM(amount)' in prompt
+        assert "## Business Rules" in prompt
+        assert "## Filters" in prompt
+        assert "is_refunded = false" in prompt
+
+    def test_prompt_includes_saved_query_templates(self, sample_saved_query):
+        packager = ContextPackager()
+        prompt = packager._generate_prompt_context(
+            question="test",
+            concepts=[],
+            intents=[],
+            mappings=[],
+            tables=[],
+            join_paths=[],
+            examples=[],
+            user_context=None,
+            saved_queries=[sample_saved_query],
+        )
+        assert "# Query Templates" in prompt
+        assert "## monthly_revenue" in prompt
+        assert "Metrics: revenue, customer_count" in prompt
+        assert "Group by: metric_time__month, customer_segment" in prompt
+
+    def test_prompt_omits_empty_sections(self):
+        packager = ContextPackager()
+        prompt = packager._generate_prompt_context(
+            question="test",
+            concepts=[],
+            intents=[],
+            mappings=[],
+            tables=[],
+            join_paths=[],
+            examples=[],
+            user_context=None,
+        )
+        assert "# Metric Definitions" not in prompt
+        assert "# SQL Generation Guidance" not in prompt
+        assert "# Query Templates" not in prompt
+
+    def test_prompt_attribute_columns_no_role_tag(self):
+        """Columns with ATTRIBUTE role should not show a role tag."""
+        tables = [
+            TableRecommendation(
+                canonical_id="t1", name="test", description=None,
+                relevance_score=0.9, relevance_reason="test",
+                columns=[
+                    ColumnInfo(
+                        canonical_id="c1", name="description", data_type="STRING",
+                        role=ColumnRole.ATTRIBUTE,
+                    ),
+                ],
+            ),
+        ]
+        packager = ContextPackager()
+        prompt = packager._generate_prompt_context(
+            question="test", concepts=[], intents=[], mappings=[],
+            tables=tables, join_paths=[], examples=[], user_context=None,
+        )
+        assert "[ATTRIBUTE]" not in prompt
+        assert "- description (STRING)" in prompt
+
+
+# ==============================================================================
+# Test Role-Based Metric Scoring
+# ==============================================================================
+
+class TestRoleBasedScoring:
+    def test_score_metrics_by_role(self, mock_storage):
+        """Test that metrics get scored based on role name patterns."""
+        generator = ContextGenerator(storage=mock_storage)
+
+        # Create mock role scorer
+        mock_scorer = MagicMock()
+        mock_scorer._score_name_patterns = MagicMock(side_effect=lambda name, role: 1.0 if "revenue" in name else 0.0)
+        generator._role_scorer = mock_scorer
+
+        from knowledge_extraction.personalization import RoleType
+        metrics = [
+            MetricDefinition(id="m1", name="revenue", label="Revenue", description="", metric_type="simple"),
+            MetricDefinition(id="m2", name="page_views", label="Page Views", description="", metric_type="simple"),
+        ]
+
+        generator._score_metrics_by_role(metrics, RoleType.FINANCE)
+
+        assert metrics[0].relevance_score == 1.0  # min(1.0, 0.7 + 0.3 * 1.0)
+        assert metrics[1].relevance_score == 0.0
+        # Revenue should be first after sorting
+        assert metrics[0].name == "revenue"
+
+    def test_score_metrics_empty(self, mock_storage):
+        generator = ContextGenerator(storage=mock_storage)
+        generator._score_metrics_by_role([], None)  # Should not raise
+
+    def test_boost_join_paths_by_role(self):
+        join_paths = [
+            JoinPath(tables=["t1", "t2"], path_confidence=0.8),
+            JoinPath(tables=["t3", "t4"], path_confidence=0.8),
+        ]
+        score_map = {"t1": 0.9, "t2": 0.8, "t3": 0.0, "t4": 0.0}
+
+        ContextGenerator._boost_join_paths_by_role(join_paths, score_map)
+
+        # First path should be boosted (both tables have role scores)
+        assert join_paths[0].path_confidence == pytest.approx(0.8 * 1.15, rel=1e-3)
+        # Second path should not be boosted
+        assert join_paths[1].path_confidence == 0.8
+        # First path should sort first
+        assert join_paths[0].path_confidence > join_paths[1].path_confidence
+
+    def test_boost_join_paths_empty(self):
+        ContextGenerator._boost_join_paths_by_role([], {})  # Should not raise
+
+    def test_populate_role_filters_finance(self, mock_storage):
+        generator = ContextGenerator(storage=mock_storage)
+        tables = [
+            TableRecommendation(
+                canonical_id="t1", name="fct_orders", description=None,
+                relevance_score=0.9, relevance_reason="test", columns=[],
+            ),
+            TableRecommendation(
+                canonical_id="t2", name="fct_invoices", description=None,
+                relevance_score=0.8, relevance_reason="test", columns=[],
+            ),
+        ]
+        from knowledge_extraction.personalization import RoleType
+        generator._populate_role_filters(tables, RoleType.FINANCE)
+
+        # fct_orders contains "order" -> should get finance filters
+        assert "is_refunded = false" in tables[0].recommended_filters
+        # fct_invoices contains "invoice" -> should get finance filters
+        assert "status = 'paid'" in tables[1].recommended_filters
+
+    def test_populate_role_filters_sales(self, mock_storage):
+        generator = ContextGenerator(storage=mock_storage)
+        tables = [
+            TableRecommendation(
+                canonical_id="t1", name="fct_orders", description=None,
+                relevance_score=0.9, relevance_reason="test", columns=[],
+            ),
+        ]
+        from knowledge_extraction.personalization import RoleType
+        generator._populate_role_filters(tables, RoleType.SALES)
+        assert "is_closed_won = true" in tables[0].recommended_filters
+
+    def test_populate_role_filters_no_match(self, mock_storage):
+        generator = ContextGenerator(storage=mock_storage)
+        tables = [
+            TableRecommendation(
+                canonical_id="t1", name="dim_countries", description=None,
+                relevance_score=0.9, relevance_reason="test", columns=[],
+            ),
+        ]
+        from knowledge_extraction.personalization import RoleType
+        generator._populate_role_filters(tables, RoleType.DATA)
+        assert tables[0].recommended_filters == []
+
+
+# ==============================================================================
+# Test Packaging Integration
+# ==============================================================================
+
+class TestPackagingIntegration:
+    def test_package_includes_new_fields(self, sample_metric, sample_saved_query, sample_glossary_matches):
+        packager = ContextPackager()
+        traversal_result = TraversalResult(
+            glossary_matches=sample_glossary_matches,
+            semantic_mappings=[],
+            recommended_tables=[
+                TableRecommendation(
+                    canonical_id="t1", name="fct_orders",
+                    description="one row per order",
+                    relevance_score=0.9, relevance_reason="test",
+                    columns=[
+                        ColumnInfo(
+                            canonical_id="c1", name="amount", data_type="NUMERIC",
+                            role=ColumnRole.MEASURE, measure_agg="sum",
+                        ),
+                    ],
+                ),
+            ],
+            join_paths=[],
+            metric_definitions=[sample_metric],
+            saved_queries=[sample_saved_query],
+        )
+
+        pkg = packager.package(
+            question="What is our revenue?",
+            concepts=[
+                BusinessConcept(concept="revenue", original_text="revenue", position=0, type=ConceptType.METRIC),
+            ],
+            intents=[IntentType.AGGREGATE],
+            traversal_result=traversal_result,
+            example_queries=[],
+        )
+
+        assert len(pkg.metric_definitions) == 1
+        assert pkg.metric_definitions[0].name == "revenue"
+        assert len(pkg.saved_queries) == 1
+        assert pkg.saved_queries[0].name == "monthly_revenue"
+        assert "metric_expressions" in pkg.sql_guidance
+        assert pkg.sql_guidance["metric_expressions"]["revenue"] == "SUM(amount)"
+
+        # Check prompt contains new sections
+        assert "# Metric Definitions" in pkg.prompt_context
+        assert "# SQL Generation Guidance" in pkg.prompt_context
+        assert "# Query Templates" in pkg.prompt_context
+
+    def test_package_graceful_degradation_no_metrics(self):
+        """Without semantic layer data, package should work identically to before."""
+        packager = ContextPackager()
+        traversal_result = TraversalResult(
+            recommended_tables=[
+                TableRecommendation(
+                    canonical_id="t1", name="orders", description=None,
+                    relevance_score=0.9, relevance_reason="test",
+                    columns=[
+                        ColumnInfo(canonical_id="c1", name="id", data_type="STRING", is_primary_key=True),
+                    ],
+                ),
+            ],
+        )
+
+        pkg = packager.package(
+            question="Show me orders",
+            concepts=[
+                BusinessConcept(concept="orders", original_text="orders", position=0, type=ConceptType.ENTITY),
+            ],
+            intents=[IntentType.LOOKUP],
+            traversal_result=traversal_result,
+            example_queries=[],
+        )
+
+        assert pkg.metric_definitions == []
+        assert pkg.saved_queries == []
+        assert pkg.sql_guidance["metric_expressions"] == {}
+        assert "# Metric Definitions" not in pkg.prompt_context
+        assert "# SQL Generation Guidance" not in pkg.prompt_context
+        assert "# Query Templates" not in pkg.prompt_context
+
+
+# ==============================================================================
+# Test TraversalResult with new fields
+# ==============================================================================
+
+class TestTraversalResultEnriched:
+    def test_traversal_result_new_fields(self, sample_metric, sample_saved_query):
+        result = TraversalResult(
+            metric_definitions=[sample_metric],
+            saved_queries=[sample_saved_query],
+        )
+        assert len(result.metric_definitions) == 1
+        assert len(result.saved_queries) == 1
+
+    def test_traversal_result_defaults(self):
+        result = TraversalResult()
+        assert result.metric_definitions == []
+        assert result.saved_queries == []

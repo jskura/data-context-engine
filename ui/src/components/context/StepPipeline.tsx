@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ConceptsDetail, MappingsDetail, SemanticDiscoveryDetail, TablesDetail, JoinPathsDetail, ExamplesDetail } from './StepDetail.tsx';
+import { ConceptsDetail, MappingsDetail, SemanticDiscoveryDetail, TablesDetail, JoinPathsDetail, ExamplesDetail, MetricsDetail } from './StepDetail.tsx';
 import type { ContextPackage } from '../../api/types.ts';
 
 interface Step {
@@ -24,6 +24,11 @@ function buildSteps(pkg: ContextPackage): Step[] {
       label: 'Semantic Discovery',
       count: pkg.metadata?.embedding_discovery?.raw_matches_count ?? 0,
       detail: <SemanticDiscoveryDetail stats={pkg.metadata?.embedding_discovery} />,
+    },
+    {
+      label: 'Metric Resolution',
+      count: pkg.metric_definitions?.length ?? 0,
+      detail: <MetricsDetail metrics={pkg.metric_definitions ?? []} />,
     },
     {
       label: 'Entity Discovery',

@@ -38,6 +38,7 @@ from .models import (
     EmbeddingDiscoveryResult,
     GlossaryTermMatch,
     MatchType,
+    MetricDefinition,
     TableRecommendation,
     UserContext,
 )
@@ -254,6 +255,21 @@ class ContextGenerator:
                     key=lambda t: t.relevance_score, reverse=True
                 )
 
+                # Score metrics by role relevance
+                self._score_metrics_by_role(
+                    traversal_result.metric_definitions, role
+                )
+
+                # Boost join paths connecting role-relevant tables
+                self._boost_join_paths_by_role(
+                    traversal_result.join_paths, score_map
+                )
+
+                # Populate recommended filters based on role
+                self._populate_role_filters(
+                    traversal_result.recommended_tables, role
+                )
+
         # Find similar example queries
         table_ids = [t.canonical_id for t in traversal_result.recommended_tables]
         example_queries = await self._example_finder.find_similar_queries(
@@ -444,6 +460,81 @@ class ContextGenerator:
         traversal_result.embedding_discovery = embedding_result.to_dict()
 
         return traversal_result
+
+    # Role-based filter suggestions by role
+    ROLE_DEFAULT_FILTERS = {
+        "sales": [
+            ("order", "is_closed_won = true"),
+            ("deal", "stage != 'Lost'"),
+            ("opportunity", "is_closed_won = true"),
+        ],
+        "finance": [
+            ("order", "is_refunded = false"),
+            ("invoice", "status = 'paid'"),
+            ("payment", "is_refunded = false"),
+            ("transaction", "is_refunded = false"),
+        ],
+        "executive": [
+            ("customer", "segment = 'Enterprise'"),
+            ("account", "segment = 'Enterprise'"),
+        ],
+        "marketing": [
+            ("campaign", "status = 'active'"),
+            ("lead", "is_qualified = true"),
+        ],
+    }
+
+    def _score_metrics_by_role(
+        self,
+        metrics: list,
+        role: RoleType,
+    ) -> None:
+        """Score and sort metrics by role relevance."""
+        if not metrics or not self._role_scorer:
+            return
+
+        for metric in metrics:
+            name_score = self._role_scorer._score_name_patterns(metric.name, role)
+            if name_score > 0:
+                metric.relevance_score = min(1.0, 0.7 + 0.3 * name_score)
+
+        metrics.sort(key=lambda m: m.relevance_score, reverse=True)
+
+    @staticmethod
+    def _boost_join_paths_by_role(
+        join_paths: list,
+        score_map: dict,
+    ) -> None:
+        """Boost join paths connecting role-relevant tables."""
+        if not join_paths or not score_map:
+            return
+
+        for jp in join_paths:
+            relevant_count = sum(
+                1 for tid in jp.tables
+                if tid in score_map and score_map[tid] > 0
+            )
+            if relevant_count == len(jp.tables) and relevant_count > 0:
+                jp.path_confidence = min(1.0, jp.path_confidence * 1.15)
+
+        join_paths.sort(key=lambda j: j.path_confidence, reverse=True)
+
+    def _populate_role_filters(
+        self,
+        tables: list,
+        role: RoleType,
+    ) -> None:
+        """Populate recommended_filters on tables based on role."""
+        role_filters = self.ROLE_DEFAULT_FILTERS.get(role.value, [])
+        if not role_filters:
+            return
+
+        for table in tables:
+            table_name_lower = table.name.lower()
+            for pattern, filter_expr in role_filters:
+                if pattern in table_name_lower:
+                    if filter_expr not in table.recommended_filters:
+                        table.recommended_filters.append(filter_expr)
 
     async def generate_from_request(
         self,

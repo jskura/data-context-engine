@@ -412,7 +412,7 @@ class TestRelationshipExtraction:
         ]
         assert len(stg_customers_deps) == 1
         assert stg_customers_deps[0].type == RelationshipType.SOURCES_FROM
-        assert stg_customers_deps[0].confidence == 1.0
+        assert stg_customers_deps[0].confidence == 0.95  # SourceConfidence.DBT_MANIFEST
 
         # Check model depends on model
         fct_orders_deps = [
@@ -775,10 +775,10 @@ class TestSemanticColumnLineage:
         return entities, relationships
 
     def test_join_key_entities_extracted(self, extraction_results):
-        """13 join key entities should be extracted from semantic manifest."""
+        """Join key entities should be extracted from semantic manifest."""
         entities, _ = extraction_results
         join_keys = [e for e in entities if e.type == EntityType.DBT_ENTITY]
-        assert len(join_keys) == 13
+        assert len(join_keys) == 18
 
     def test_join_key_has_properties(self, extraction_results):
         """Join key entities should have name, type, expr, semantic_model."""
@@ -817,7 +817,7 @@ class TestSemanticColumnLineage:
         """HAS_ENTITY relationships link semantic models to join keys."""
         _, relationships = extraction_results
         has_entity_rels = [r for r in relationships if r.type == RelationshipType.HAS_ENTITY]
-        assert len(has_entity_rels) == 13
+        assert len(has_entity_rels) == 18
 
     def test_has_entity_properties(self, extraction_results):
         """HAS_ENTITY relationships include entity_type property."""

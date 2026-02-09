@@ -74,6 +74,15 @@ class DiscoverySource(str, Enum):
     HYBRID = "hybrid"
 
 
+class ColumnRole(str, Enum):
+    """Role of a column in SQL generation."""
+    DIMENSION = "dimension"
+    MEASURE = "measure"
+    KEY = "key"            # primary/foreign key
+    ATTRIBUTE = "attribute" # default
+    TEMPORAL = "temporal"  # time dimension
+
+
 # =============================================================================
 # Core Dataclasses
 # =============================================================================
@@ -184,6 +193,83 @@ class EmbeddingDiscoveryResult:
 
 
 @dataclass
+class MeasureInfo:
+    """A measure from the semantic layer with its SQL expression."""
+    id: str
+    name: str
+    agg: str              # sum, count, count_distinct, average, min, max
+    expr: str             # SQL column expression (e.g. "amount", "CASE WHEN...")
+    description: str = ""
+    semantic_model: str = ""
+    column_id: Optional[str] = None  # linked physical column via DERIVED_FROM
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "agg": self.agg,
+            "expr": self.expr,
+            "description": self.description,
+            "semantic_model": self.semantic_model,
+            "column_id": self.column_id,
+        }
+
+
+@dataclass
+class MetricDefinition:
+    """A resolved metric with full SQL generation context."""
+    id: str
+    name: str
+    label: str
+    description: str
+    metric_type: str       # simple, derived, cumulative, ratio
+    measures: List[MeasureInfo] = field(default_factory=list)
+    dimensions: List[str] = field(default_factory=list)  # valid GROUP BY dimensions
+    filters: List[str] = field(default_factory=list)     # default filters
+    expression: Optional[str] = None  # for derived metrics
+    sql_snippet: Optional[str] = None # assembled SQL (e.g. "SUM(amount)")
+    relevance_score: float = 0.0
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "label": self.label,
+            "description": self.description,
+            "metric_type": self.metric_type,
+            "measures": [m.to_dict() for m in self.measures],
+            "dimensions": self.dimensions,
+            "filters": self.filters,
+            "expression": self.expression,
+            "sql_snippet": self.sql_snippet,
+            "relevance_score": self.relevance_score,
+        }
+
+
+@dataclass
+class SavedQueryInfo:
+    """A pre-built query template from the semantic layer."""
+    id: str
+    name: str
+    description: str
+    metrics: List[str] = field(default_factory=list)     # metric names
+    group_by: List[str] = field(default_factory=list)    # dimension names
+    where: List[str] = field(default_factory=list)       # filter conditions
+    relevance_score: float = 0.0
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "description": self.description,
+            "metrics": self.metrics,
+            "group_by": self.group_by,
+            "where": self.where,
+            "relevance_score": self.relevance_score,
+        }
+
+
+@dataclass
 class ColumnInfo:
     """Detailed information about a column."""
     canonical_id: str
@@ -196,9 +282,16 @@ class ColumnInfo:
     is_primary_key: bool = False
     is_foreign_key: bool = False
     foreign_key_target: Optional[str] = None
+    role: "ColumnRole" = None  # type: ignore[assignment]  # set in __post_init__
+    measure_agg: Optional[str] = None   # if role=MEASURE: "sum", "count", etc.
+    measure_expr: Optional[str] = None  # if role=MEASURE: SQL expression
+
+    def __post_init__(self):
+        if self.role is None:
+            self.role = ColumnRole.ATTRIBUTE
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        result = {
             "canonical_id": self.canonical_id,
             "name": self.name,
             "data_type": self.data_type,
@@ -209,7 +302,13 @@ class ColumnInfo:
             "is_primary_key": self.is_primary_key,
             "is_foreign_key": self.is_foreign_key,
             "foreign_key_target": self.foreign_key_target,
+            "role": self.role.value if isinstance(self.role, ColumnRole) else self.role,
         }
+        if self.measure_agg:
+            result["measure_agg"] = self.measure_agg
+        if self.measure_expr:
+            result["measure_expr"] = self.measure_expr
+        return result
 
 
 @dataclass
@@ -385,6 +484,9 @@ class ContextPackage:
     warnings: List[str] = field(default_factory=list)
     alternatives: List[Dict[str, Any]] = field(default_factory=list)
     metadata: Dict[str, Any] = field(default_factory=dict)
+    metric_definitions: List[MetricDefinition] = field(default_factory=list)
+    saved_queries: List[SavedQueryInfo] = field(default_factory=list)
+    sql_guidance: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -402,6 +504,9 @@ class ContextPackage:
             "warnings": self.warnings,
             "alternatives": self.alternatives,
             "metadata": self.metadata,
+            "metric_definitions": [m.to_dict() for m in self.metric_definitions],
+            "saved_queries": [s.to_dict() for s in self.saved_queries],
+            "sql_guidance": self.sql_guidance,
         }
 
     def to_json(self) -> str:

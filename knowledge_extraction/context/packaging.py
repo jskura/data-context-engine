@@ -19,12 +19,15 @@ from typing import Any, Dict, List, Optional
 from .models import (
     BusinessConcept,
     ColumnInfo,
+    ColumnRole,
     ConfidenceLevel,
     ContextPackage,
     ExampleQuery,
     GlossaryTermMatch,
     IntentType,
     JoinPath,
+    MetricDefinition,
+    SavedQueryInfo,
     SemanticMapping,
     TableRecommendation,
     UserContext,
@@ -132,6 +135,13 @@ class ContextPackager:
             traversal_result.join_paths,
         )
 
+        # Build SQL guidance
+        sql_guidance = self._build_sql_guidance(
+            traversal_result.metric_definitions,
+            tables,
+            traversal_result.glossary_matches,
+        )
+
         # Generate prompt context string
         prompt_context = self._generate_prompt_context(
             question,
@@ -144,6 +154,9 @@ class ContextPackager:
             user_context,
             glossary_matches=traversal_result.glossary_matches,
             warnings=warnings,
+            metric_definitions=traversal_result.metric_definitions,
+            saved_queries=traversal_result.saved_queries,
+            sql_guidance=sql_guidance,
         )
 
         # Build metadata
@@ -169,6 +182,9 @@ class ContextPackager:
             warnings=warnings,
             alternatives=alternatives,
             metadata=metadata,
+            metric_definitions=traversal_result.metric_definitions,
+            saved_queries=traversal_result.saved_queries,
+            sql_guidance=sql_guidance,
         )
 
     def _prioritize_tables(
@@ -379,6 +395,72 @@ class ContextPackager:
 
         return alternatives[:5]
 
+    @staticmethod
+    def _build_sql_guidance(
+        metric_definitions: List[MetricDefinition],
+        tables: List[TableRecommendation],
+        glossary_matches: Optional[List[GlossaryTermMatch]] = None,
+    ) -> Dict[str, Any]:
+        """Build structured SQL guidance from resolved metrics and columns."""
+        guidance: Dict[str, Any] = {
+            "metric_expressions": {},
+            "recommended_aggregations": [],
+            "recommended_filters": [],
+            "business_rules": [],
+            "grain_hints": [],
+        }
+
+        # metric_expressions from resolved MetricDefinition.sql_snippet
+        for metric in metric_definitions:
+            if metric.sql_snippet:
+                guidance["metric_expressions"][metric.name] = metric.sql_snippet
+
+        # recommended_aggregations from columns with role=MEASURE
+        for table in tables:
+            for col in table.columns:
+                if col.role == ColumnRole.MEASURE and col.measure_agg:
+                    guidance["recommended_aggregations"].append({
+                        "column": f"{table.name}.{col.name}",
+                        "agg": col.measure_agg.upper(),
+                        "alias": f"{col.measure_agg}_{col.name}",
+                    })
+
+        # recommended_filters from table recommended_filters + metric filters
+        for table in tables:
+            for f in table.recommended_filters:
+                guidance["recommended_filters"].append({
+                    "table": table.name,
+                    "condition": f,
+                })
+        for metric in metric_definitions:
+            for f in metric.filters:
+                guidance["recommended_filters"].append({
+                    "metric": metric.name,
+                    "condition": f,
+                    "reason": f"Default filter for {metric.name}",
+                })
+
+        # business_rules from glossary term definitions containing SQL-like expressions
+        if glossary_matches:
+            for g in glossary_matches:
+                if g.definition and g.sql_expression:
+                    guidance["business_rules"].append(
+                        f"{g.term_name} = {g.sql_expression}"
+                    )
+
+        # grain_hints from table descriptions containing "grain" or "one row per"
+        import re
+        for table in tables:
+            if table.description:
+                desc_lower = table.description.lower()
+                if "grain" in desc_lower or "one row per" in desc_lower:
+                    guidance["grain_hints"].append({
+                        "table": table.name,
+                        "grain": table.description,
+                    })
+
+        return guidance
+
     def _generate_prompt_context(
         self,
         question: str,
@@ -391,6 +473,9 @@ class ContextPackager:
         user_context: Optional[UserContext],
         glossary_matches: Optional[List[GlossaryTermMatch]] = None,
         warnings: Optional[List[str]] = None,
+        metric_definitions: Optional[List[MetricDefinition]] = None,
+        saved_queries: Optional[List[SavedQueryInfo]] = None,
+        sql_guidance: Optional[Dict[str, Any]] = None,
     ) -> str:
         """Generate a formatted prompt context string for LLMs."""
         sections = []
@@ -457,6 +542,24 @@ class ContextPackager:
             if glossary_lines:
                 sections.append("# Glossary Terms\n" + "\n".join(glossary_lines))
 
+        # Metric Definitions section
+        if metric_definitions:
+            metric_lines = []
+            for md in metric_definitions:
+                metric_lines.append(f"## {md.name} ({md.metric_type} metric)")
+                if md.description:
+                    metric_lines.append(f"Description: {md.description}")
+                if md.sql_snippet:
+                    metric_lines.append(f"SQL: {md.sql_snippet}")
+                if md.dimensions:
+                    metric_lines.append(f"Valid dimensions: {', '.join(md.dimensions)}")
+                if md.filters:
+                    metric_lines.append(f"Default filter: {'; '.join(md.filters)}")
+                if md.expression:
+                    metric_lines.append(f"Expression: {md.expression}")
+            if metric_lines:
+                sections.append("# Metric Definitions\n" + "\n".join(metric_lines))
+
         # Tables section
         if tables:
             table_sections = []
@@ -480,9 +583,22 @@ class ContextPackager:
                 table_lines.append("\nColumns:")
                 for col in t.columns:
                     col_desc = f"- {col.name} ({col.data_type})"
-                    if col.is_primary_key:
+                    # Add role annotation
+                    role = getattr(col, 'role', None)
+                    if role and role != ColumnRole.ATTRIBUTE:
+                        if role == ColumnRole.MEASURE and col.measure_agg:
+                            col_desc += f" [MEASURE: {col.measure_agg.upper()}]"
+                        elif role == ColumnRole.KEY:
+                            col_desc += " [KEY]"
+                        elif role == ColumnRole.TEMPORAL:
+                            col_desc += " [TEMPORAL]"
+                        elif role == ColumnRole.DIMENSION:
+                            col_desc += " [DIMENSION]"
+                        elif role == ColumnRole.MEASURE:
+                            col_desc += " [MEASURE]"
+                    elif col.is_primary_key:
                         col_desc += " [PK]"
-                    if col.is_foreign_key:
+                    elif col.is_foreign_key:
                         col_desc += f" [FK -> {col.foreign_key_target}]"
                     if col.description:
                         col_desc += f": {col.description}"
@@ -511,6 +627,46 @@ class ContextPackager:
 
             sections.append("# Join Paths\n" + "\n".join(join_lines))
 
+        # SQL Generation Guidance section
+        if sql_guidance:
+            guidance_lines = []
+
+            # Aggregations
+            metric_exprs = sql_guidance.get("metric_expressions", {})
+            if metric_exprs:
+                guidance_lines.append("## Aggregations")
+                for name, expr in metric_exprs.items():
+                    guidance_lines.append(f"- For \"{name}\": use {expr}")
+
+            # Business rules
+            rules = sql_guidance.get("business_rules", [])
+            if rules:
+                guidance_lines.append("## Business Rules")
+                for rule in rules:
+                    guidance_lines.append(f"- {rule}")
+
+            # Recommended filters
+            rec_filters = sql_guidance.get("recommended_filters", [])
+            if rec_filters:
+                guidance_lines.append("## Filters")
+                for f in rec_filters:
+                    table_or_metric = f.get("table") or f.get("metric", "")
+                    reason = f.get("reason", "")
+                    line = f"- {table_or_metric}: {f.get('condition', '')}"
+                    if reason:
+                        line += f" ({reason})"
+                    guidance_lines.append(line)
+
+            # Grain hints
+            grains = sql_guidance.get("grain_hints", [])
+            if grains:
+                guidance_lines.append("## Table Grain")
+                for g in grains:
+                    guidance_lines.append(f"- {g['table']}: {g['grain']}")
+
+            if guidance_lines:
+                sections.append("# SQL Generation Guidance\n" + "\n".join(guidance_lines))
+
         # Warnings section
         if warnings:
             sections.append("# Warnings\n" + "\n".join(f"- {w}" for w in warnings))
@@ -526,6 +682,22 @@ class ContextPackager:
                     example_lines.append("(Verified)")
 
             sections.append("# Similar Queries\n" + "\n\n".join(example_lines))
+
+        # Saved Query Templates section
+        if saved_queries:
+            sq_lines = []
+            for sq in saved_queries:
+                sq_lines.append(f"## {sq.name}")
+                if sq.description:
+                    sq_lines.append(f"Description: {sq.description}")
+                if sq.metrics:
+                    sq_lines.append(f"Metrics: {', '.join(sq.metrics)}")
+                if sq.group_by:
+                    sq_lines.append(f"Group by: {', '.join(sq.group_by)}")
+                if sq.where:
+                    sq_lines.append(f"Filter: {'; '.join(sq.where)}")
+            if sq_lines:
+                sections.append("# Query Templates\n" + "\n".join(sq_lines))
 
         return "\n\n".join(sections)
 

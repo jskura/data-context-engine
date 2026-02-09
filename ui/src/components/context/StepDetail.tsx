@@ -7,6 +7,7 @@ import type {
   TableRecommendation,
   JoinPath,
   ExampleQuery,
+  MetricDefinition,
 } from '../../api/types.ts';
 
 const CONCEPT_TYPE_COLORS: Record<string, string> = {
@@ -177,6 +178,61 @@ export function ExamplesDetail({ examples }: { examples: ExampleQuery[] }) {
             </div>
           </div>
           <pre className="text-xs font-mono text-[var(--text-muted)] bg-[var(--bg-surface)] rounded p-2 mt-2 overflow-x-auto">{e.sql}</pre>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const METRIC_TYPE_COLORS: Record<string, string> = {
+  simple: 'bg-blue-500/15 text-blue-400',
+  derived: 'bg-purple-500/15 text-purple-400',
+  cumulative: 'bg-cyan-500/15 text-cyan-400',
+  ratio: 'bg-amber-500/15 text-amber-400',
+};
+
+export function MetricsDetail({ metrics }: { metrics: MetricDefinition[] }) {
+  if (!metrics.length) return <p className="text-sm text-[var(--text-muted)]">No metrics resolved from semantic layer</p>;
+  return (
+    <div className="space-y-2">
+      {metrics.map((m, i) => (
+        <div key={i} className="rounded-lg border border-[var(--border)] bg-[var(--bg-card)] p-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-sm text-[var(--text-primary)]">{m.name}</span>
+              <span className={`text-[10px] px-1.5 py-0.5 rounded ${METRIC_TYPE_COLORS[m.metric_type] || 'bg-gray-500/15 text-gray-400'}`}>
+                {m.metric_type}
+              </span>
+            </div>
+            <ConfidenceIndicator value={m.relevance_score} size="sm" />
+          </div>
+          {m.label && m.label !== m.name && (
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">{m.label}</p>
+          )}
+          {m.sql_snippet && (
+            <pre className="text-xs font-mono text-emerald-400 bg-[var(--bg-surface)] rounded px-2 py-1 mt-1.5 overflow-x-auto">
+              {m.sql_snippet}
+            </pre>
+          )}
+          {m.dimensions.length > 0 && (
+            <div className="flex flex-wrap gap-1 mt-1.5">
+              <span className="text-[10px] text-[var(--text-muted)]">dims:</span>
+              {m.dimensions.slice(0, 5).map((d, j) => (
+                <span key={j} className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-400">{d}</span>
+              ))}
+              {m.dimensions.length > 5 && (
+                <span className="text-[10px] text-[var(--text-muted)]">+{m.dimensions.length - 5}</span>
+              )}
+            </div>
+          )}
+          {m.filters.length > 0 && (
+            <div className="flex flex-wrap gap-1 mt-1">
+              <span className="text-[10px] text-[var(--text-muted)]">filters:</span>
+              {m.filters.map((f, j) => (
+                <span key={j} className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400">{f}</span>
+              ))}
+            </div>
+          )}
         </div>
       ))}
     </div>
