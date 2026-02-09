@@ -1,4 +1,8 @@
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useState, useCallback } from 'react';
+import getCaretCoordinates from 'textarea-caret';
+import SchemaAutocomplete from './SchemaAutocomplete.tsx';
+import { detectAutocompleteContext } from '../../../lib/autocompleteContext.ts';
+import { extractPartialInput } from '../../../lib/autocompleteContext.ts';
 
 const SQL_KEYWORDS = new Set([
   'SELECT', 'FROM', 'WHERE', 'JOIN', 'LEFT', 'RIGHT', 'INNER', 'OUTER', 'FULL',
@@ -35,6 +39,11 @@ interface SqlEditorProps {
 export default function SqlEditor({ value, onChange, placeholder }: SqlEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const highlightRef = useRef<HTMLPreElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const [cursorPosition, setCursorPosition] = useState(0);
+  const [caretRect, setCaretRect] = useState<{ top: number; left: number } | null>(null);
+  const [autocompleteVisible, setAutocompleteVisible] = useState(false);
 
   // Sync scroll positions
   const handleScroll = () => {
@@ -48,11 +57,63 @@ export default function SqlEditor({ value, onChange, placeholder }: SqlEditorPro
     handleScroll();
   }, [value]);
 
+  // Update cursor position and caret coordinates
+  const updateCursorInfo = useCallback(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+
+    const pos = textarea.selectionStart;
+    setCursorPosition(pos);
+
+    // Compute caret pixel coordinates for autocomplete positioning
+    try {
+      const coords = getCaretCoordinates(textarea, pos);
+      // Offset by the textarea's position relative to the container
+      setCaretRect({
+        top: coords.top - textarea.scrollTop,
+        left: coords.left - textarea.scrollLeft + 40, // 40px for line numbers
+      });
+    } catch {
+      // Fallback: position at bottom-left of editor
+      setCaretRect({ top: textarea.offsetHeight - 30, left: 40 });
+    }
+
+    // Determine if autocomplete should be visible
+    const mode = detectAutocompleteContext(value, pos);
+    setAutocompleteVisible(mode.type !== 'none');
+  }, [value]);
+
+  const handleAcceptAutocomplete = useCallback((text: string) => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+
+    const partial = extractPartialInput(value, cursorPosition);
+    const before = value.slice(0, cursorPosition - partial.length);
+    const after = value.slice(cursorPosition);
+    const newValue = `${before}${text}${after}`;
+    onChange(newValue);
+    setAutocompleteVisible(false);
+
+    // Set cursor position after the inserted text
+    requestAnimationFrame(() => {
+      if (textareaRef.current) {
+        const newPos = before.length + text.length;
+        textareaRef.current.selectionStart = newPos;
+        textareaRef.current.selectionEnd = newPos;
+        textareaRef.current.focus();
+      }
+    });
+  }, [value, cursorPosition, onChange]);
+
+  const handleDismissAutocomplete = useCallback(() => {
+    setAutocompleteVisible(false);
+  }, []);
+
   const lines = value.split('\n');
   const lineCount = lines.length;
 
   return (
-    <div className="relative rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] overflow-hidden font-mono text-sm">
+    <div ref={containerRef} className="relative rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] overflow-hidden font-mono text-sm">
       {/* Line numbers */}
       <div className="absolute left-0 top-0 bottom-0 w-10 bg-[var(--bg-card)] border-r border-[var(--border)] select-none overflow-hidden">
         <div className="pt-3 px-1 text-right">
@@ -78,10 +139,23 @@ export default function SqlEditor({ value, onChange, placeholder }: SqlEditorPro
         value={value}
         onChange={e => onChange(e.target.value)}
         onScroll={handleScroll}
+        onSelect={updateCursorInfo}
+        onKeyUp={updateCursorInfo}
+        onClick={updateCursorInfo}
         placeholder={placeholder}
         spellCheck={false}
         className="relative w-full min-h-[300px] pl-13 pr-3 py-3 bg-transparent text-transparent caret-[var(--text-primary)] resize-none focus:outline-none leading-[1.5rem] placeholder:text-[var(--text-muted)]"
         style={{ caretColor: 'var(--text-primary)' }}
+      />
+
+      {/* Schema autocomplete popup */}
+      <SchemaAutocomplete
+        sql={value}
+        cursorPosition={cursorPosition}
+        caretRect={caretRect}
+        onAccept={handleAcceptAutocomplete}
+        onDismiss={handleDismissAutocomplete}
+        visible={autocompleteVisible}
       />
     </div>
   );

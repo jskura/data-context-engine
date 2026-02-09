@@ -1,25 +1,19 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { useRole } from '../hooks/useRole.ts';
+import { useReactiveAnalysis } from '../hooks/useReactiveAnalysis.ts';
 import SqlEditor from '../components/demos/sql-assistant/SqlEditor.tsx';
-import TableSuggestions from '../components/demos/sql-assistant/TableSuggestions.tsx';
-import JoinSuggestions from '../components/demos/sql-assistant/JoinSuggestions.tsx';
-import SecurityWarnings from '../components/demos/sql-assistant/SecurityWarnings.tsx';
-import PerformanceWarnings from '../components/demos/sql-assistant/PerformanceWarnings.tsx';
-import DisambiguationPanel from '../components/demos/sql-assistant/DisambiguationPanel.tsx';
-import AnalysisControls from '../components/demos/sql-assistant/AnalysisControls.tsx';
+import RecommendationStack from '../components/demos/sql-assistant/RecommendationStack.tsx';
 import FeedbackBar from '../components/demos/shared/FeedbackBar.tsx';
 import { createReasoningEvent, emitEvents } from '../components/demos/shared/ReasoningEmitter.ts';
-import { analyzeSql } from '../api/sqlAssistant.ts';
-import type { AnalysisComponent } from '../api/sqlAssistant.ts';
+import { insertTable, insertJoin, applySecurityFix, applyTermReplacement } from '../lib/queryRewriter.ts';
+import type { RewriteResult } from '../lib/queryRewriter.ts';
 import type {
-  SqlAnalysisResponse,
   TableSuggestion as TableSuggestionType,
   JoinSuggestion as JoinSuggestionType,
   SecurityWarning as SecurityWarningType,
+  PerformanceWarning as PerformanceWarningType,
   TermDisambiguation,
 } from '../api/types.ts';
-
-type AnalysisTab = 'tables' | 'joins' | 'security' | 'performance' | 'terms';
 
 const EXAMPLE_SQLS = [
   `SELECT\n  c.segment,\n  SUM(m.mrr_amount) as total_mrr\nFROM fct_mrr m\nJOIN dim_customers c ON m.customer_id = c.customer_id\nGROUP BY c.segment`,
@@ -27,43 +21,81 @@ const EXAMPLE_SQLS = [
   `SELECT\n  email,\n  health_score,\n  risk_category\nFROM fct_customer_health\nWHERE risk_category = 'Critical'`,
 ];
 
+const SUPPRESSION_TTL_MS = 5000;
+
 export default function DemoSqlAssistant() {
   const { role } = useRole();
   const sessionId = useRef(crypto.randomUUID());
-
   const [sql, setSql] = useState('');
-  const [components, setComponents] = useState<AnalysisComponent[]>(['tables', 'joins', 'security', 'performance', 'disambiguation']);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<SqlAnalysisResponse | null>(null);
-  const [activeTab, setActiveTab] = useState<AnalysisTab>('tables');
 
-  const handleAnalyze = useCallback(async () => {
-    if (!sql.trim()) return;
-    setLoading(true);
-    setError(null);
+  // Reactive analysis replaces manual handleAnalyze (tiered: 300ms fast, 800ms full)
+  const { result, analyzing, error } = useReactiveAnalysis(sql, role);
 
-    try {
-      const data = await analyzeSql(sql, role, components);
-      setResult(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Analysis failed');
-    } finally {
-      setLoading(false);
+  // Undo stack: push pre-rewrite SQL before every apply action
+  const [undoStack, setUndoStack] = useState<string[]>([]);
+
+  // Applied ID suppression: entity IDs with timestamps
+  const [suppressedIds, setSuppressedIds] = useState<Map<string, number>>(new Map());
+
+  /** Apply a rewrite with undo tracking + suppression. */
+  const applyRewrite = useCallback((
+    rewrite: RewriteResult,
+    entityId?: string,
+  ) => {
+    if (!rewrite.sql) return;
+
+    // Push current SQL onto undo stack
+    setUndoStack(prev => [...prev, sql]);
+    setSql(rewrite.sql);
+
+    // Suppress this entity for 5 seconds
+    if (entityId) {
+      setSuppressedIds(prev => {
+        const next = new Map(prev);
+        next.set(entityId, Date.now());
+        return next;
+      });
+      setTimeout(() => {
+        setSuppressedIds(prev => {
+          const next = new Map(prev);
+          next.delete(entityId);
+          return next;
+        });
+      }, SUPPRESSION_TTL_MS);
     }
-  }, [sql, role, components]);
+  }, [sql]);
 
-  const handleAcceptTable = (accepted: TableSuggestionType) => {
-    // Insert table reference into SQL
-    const tableRef = accepted.name;
-    setSql(prev => {
-      if (prev.includes(tableRef)) return prev;
-      // Append JOIN or FROM clause
-      if (prev.toUpperCase().includes('FROM')) {
-        return `${prev}\nJOIN ${tableRef}`;
+  // Ctrl+Z undo handler
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'z' && undoStack.length > 0) {
+        e.preventDefault();
+        const prev = undoStack[undoStack.length - 1];
+        setUndoStack(stack => stack.slice(0, -1));
+        setSql(prev);
       }
-      return `${prev}\nFROM ${tableRef}`;
-    });
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [undoStack]);
+
+  // Filter suppressed IDs from results before passing to RecommendationStack
+  const filteredResult = useMemo(() => {
+    if (!result) return null;
+    const now = Date.now();
+    const isActive = (id: string) => {
+      const ts = suppressedIds.get(id);
+      return ts != null && now - ts < SUPPRESSION_TTL_MS;
+    };
+    return {
+      ...result,
+      tables: result.tables?.filter(t => !isActive(t.entity_id)),
+    };
+  }, [result, suppressedIds]);
+
+  const handleAcceptTable = useCallback((accepted: TableSuggestionType) => {
+    const rewrite = insertTable(sql, accepted);
+    applyRewrite(rewrite, accepted.entity_id);
 
     emitEvents([
       createReasoningEvent({
@@ -80,10 +112,11 @@ export default function DemoSqlAssistant() {
         context_snapshot: { sql, suggestion_count: result?.tables?.length ?? 0 },
       }),
     ]);
-  };
+  }, [sql, applyRewrite, role, result]);
 
-  const handleAcceptJoin = (accepted: JoinSuggestionType) => {
-    setSql(prev => `${prev}\n${accepted.sql_snippet}`);
+  const handleAcceptJoin = useCallback((accepted: JoinSuggestionType) => {
+    const rewrite = insertJoin(sql, accepted);
+    applyRewrite(rewrite);
 
     emitEvents([
       createReasoningEvent({
@@ -97,14 +130,11 @@ export default function DemoSqlAssistant() {
         context_snapshot: { sql, source: accepted.source },
       }),
     ]);
-  };
+  }, [sql, applyRewrite, role]);
 
-  const handleApplySecurityFix = (warning: SecurityWarningType) => {
-    if (!warning.auto_fix_sql) return;
-    setSql(prev => prev.replace(
-      new RegExp(`\\b${warning.column}\\b`, 'g'),
-      warning.auto_fix_sql!,
-    ));
+  const handleApplySecurityFix = useCallback((warning: SecurityWarningType) => {
+    const rewrite = applySecurityFix(sql, warning);
+    applyRewrite(rewrite);
 
     emitEvents([
       createReasoningEvent({
@@ -121,9 +151,16 @@ export default function DemoSqlAssistant() {
         },
       }),
     ]);
-  };
+  }, [sql, applyRewrite, role]);
 
-  const handleDisambiguationSelect = (term: string, interp: TermDisambiguation['interpretations'][0]) => {
+  const handleApplyPerfFix = useCallback((_warning: PerformanceWarningType) => {
+    // Performance warnings are informational — no auto-fix
+  }, []);
+
+  const handleDisambiguationSelect = useCallback((term: string, interp: TermDisambiguation['interpretations'][0]) => {
+    const rewrite = applyTermReplacement(sql, term, interp);
+    applyRewrite(rewrite);
+
     emitEvents([
       createReasoningEvent({
         event_type: 'disambiguation',
@@ -139,15 +176,7 @@ export default function DemoSqlAssistant() {
         context_snapshot: { term, selected: interp.label },
       }),
     ]);
-  };
-
-  const tabs: { key: AnalysisTab; label: string; count?: number }[] = [
-    { key: 'tables', label: 'Tables', count: result?.tables?.length },
-    { key: 'joins', label: 'Joins', count: result?.joins?.length },
-    { key: 'security', label: 'Security', count: result?.security?.length },
-    { key: 'performance', label: 'Performance', count: result?.performance?.length },
-    { key: 'terms', label: 'Terms', count: result?.disambiguation?.length },
-  ];
+  }, [sql, applyRewrite, role, result]);
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -167,86 +196,31 @@ export default function DemoSqlAssistant() {
         ))}
       </div>
 
-      {/* Split pane: editor + analysis */}
+      {/* Split pane: editor + stacked recommendations */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Left: SQL Editor */}
         <div>
-          <SqlEditor
-            value={sql}
-            onChange={setSql}
-            placeholder="Write your SQL query here..."
-          />
+          <SqlEditor value={sql} onChange={setSql} placeholder="Write your SQL query here..." />
         </div>
 
-        {/* Right: Analysis Results */}
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] overflow-hidden">
-          {/* Tab bar */}
-          <div className="flex border-b border-[var(--border)]">
-            {tabs.map(t => (
-              <button
-                key={t.key}
-                onClick={() => setActiveTab(t.key)}
-                className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
-                  activeTab === t.key
-                    ? 'border-blue-500 text-blue-500'
-                    : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {t.label}
-                {t.count != null && t.count > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-[var(--bg-card)] text-[10px] font-mono">
-                    {t.count}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-
-          {/* Panel content */}
-          <div className="p-4 min-h-[300px] max-h-[500px] overflow-auto">
-            {!result && !loading && (
-              <div className="text-center py-12 text-[var(--text-muted)]">
-                <p className="text-sm">Write SQL and click Analyze to get suggestions</p>
-              </div>
-            )}
-
-            {error && (
-              <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-400 mb-3">
-                {error}
-              </div>
-            )}
-
-            {activeTab === 'tables' && result?.tables && (
-              <TableSuggestions suggestions={result.tables} onAccept={handleAcceptTable} />
-            )}
-
-            {activeTab === 'joins' && result?.joins && (
-              <JoinSuggestions suggestions={result.joins} onAccept={handleAcceptJoin} />
-            )}
-
-            {activeTab === 'security' && result?.security && (
-              <SecurityWarnings warnings={result.security} onApplyFix={handleApplySecurityFix} />
-            )}
-
-            {activeTab === 'performance' && result?.performance && (
-              <PerformanceWarnings warnings={result.performance} />
-            )}
-
-            {activeTab === 'terms' && result?.disambiguation && (
-              <DisambiguationPanel disambiguations={result.disambiguation} onSelect={handleDisambiguationSelect} />
-            )}
-          </div>
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] overflow-hidden max-h-[600px]">
+          <RecommendationStack
+            result={filteredResult}
+            analyzing={analyzing}
+            currentSql={sql}
+            onAcceptTable={handleAcceptTable}
+            onAcceptJoin={handleAcceptJoin}
+            onApplySecurityFix={handleApplySecurityFix}
+            onApplyPerfFix={handleApplyPerfFix}
+            onSelectTerm={handleDisambiguationSelect}
+          />
         </div>
       </div>
 
-      {/* Analysis controls */}
-      <AnalysisControls
-        components={components}
-        onChange={setComponents}
-        onAnalyze={handleAnalyze}
-        loading={loading}
-        disabled={!sql.trim()}
-      />
+      {error && (
+        <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-2 text-xs text-red-400">
+          {error}
+        </div>
+      )}
 
       {/* Feedback bar */}
       {result && (
@@ -256,7 +230,7 @@ export default function DemoSqlAssistant() {
           role={role}
           entityIds={result.tables?.map(t => t.entity_id) ?? []}
           originalSql={sql}
-          contextSnapshot={{ sql, components }}
+          contextSnapshot={{ sql }}
         />
       )}
     </div>
