@@ -512,18 +512,22 @@ class SimilarityEngine:
         limit: int
     ) -> List[str]:
         """Get candidate entities for similarity comparison."""
-        # Default entity types for comparison
+        # Broad defaults — covers all table-like and model-like entity types
         if entity_types is None:
-            entity_types = ["table", "view", "dbt_model", "dbt_source"]
+            entity_types = [
+                "table", "view", "dbt_model", "dbt_source",
+                "catalog_entry", "dataform_table",
+                "dbt_semantic_model", "dbt_saved_query",
+            ]
 
         query = """
         MATCH (source:Entity {id: $source_id})
         MATCH (candidate:Entity)
         WHERE candidate.id <> source.id
-          AND candidate.entity_type IN $entity_types
+          AND (candidate.entity_type IN $entity_types
+               OR candidate.entity_type = source.entity_type)
           AND ($source_systems IS NULL
                OR candidate.source_system IN $source_systems)
-          AND NOT EXISTS((source)-[:SIMILAR_TO]-(candidate))
         RETURN DISTINCT candidate.id as entity_id
         LIMIT $limit
         """

@@ -329,6 +329,46 @@ class DuplicatesResponse(BaseModel):
     )
 
 
+class TextSearchRequest(BaseModel):
+    """Request for text-based similarity search."""
+    query: str = Field(
+        description="Natural language text to find similar entities for"
+    )
+    min_score: float = Field(
+        default=0.3,
+        ge=0.0,
+        le=1.0,
+        description="Minimum similarity score threshold"
+    )
+    limit: int = Field(
+        default=10,
+        ge=1,
+        le=100,
+        description="Maximum results to return"
+    )
+    entity_types: Optional[List[str]] = Field(
+        default=None,
+        description="Filter by entity types"
+    )
+
+
+class TextSearchMatch(BaseModel):
+    """A single text search match."""
+    entity_id: str = Field(description="Canonical entity ID")
+    name: str = Field(description="Entity name")
+    entity_type: str = Field(description="Entity type")
+    similarity_score: float = Field(ge=0.0, le=1.0, description="Similarity score")
+    match_reason: str = Field(description="Why this entity matched")
+
+
+class TextSearchResponse(BaseModel):
+    """Response for text-based similarity search."""
+    results: List[TextSearchMatch] = Field(description="Matching entities")
+    total_found: int = Field(description="Total matches found")
+    query: str = Field(description="Original search query")
+    took_ms: int = Field(description="Query execution time in milliseconds")
+
+
 class BatchCompareRequest(BaseModel):
     """Request for batch entity comparison."""
     pairs: List[List[str]] = Field(

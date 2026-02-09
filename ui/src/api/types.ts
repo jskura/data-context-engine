@@ -315,6 +315,22 @@ export interface DuplicatesResponse {
   took_ms: number;
 }
 
+// --- Text Similarity Search ---
+export interface TextSimilarityMatch {
+  entity_id: string;
+  name: string;
+  entity_type: string;
+  similarity_score: number;
+  match_reason: string;
+}
+
+export interface TextSimilarityResponse {
+  results: TextSimilarityMatch[];
+  total_found: number;
+  query: string;
+  took_ms: number;
+}
+
 // --- Tags ---
 export interface Tag {
   id: string;

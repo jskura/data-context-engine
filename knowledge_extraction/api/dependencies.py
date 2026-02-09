@@ -202,9 +202,21 @@ def get_similarity_engine(
 
         # Create engine with sync adapter (engine handles async internally)
         neo4j_adapter = get_neo4j_adapter()
+
+        # Create embedding engine for semantic similarity
+        embedding_engine = None
+        try:
+            from ..embeddings import DualEmbeddingEngine, EmbeddingConfig
+            embedding_engine = DualEmbeddingEngine(
+                neo4j_adapter, EmbeddingConfig(), use_mock_gemini=True
+            )
+        except Exception as e:
+            logger.warning(f"Embedding engine unavailable for similarity: {e}")
+
         _similarity_engine = SimilarityEngine(
             storage=neo4j_adapter,
-            cache=cache
+            cache=cache,
+            embedding_engine=embedding_engine,
         )
 
         logger.info("Similarity engine created")
@@ -217,6 +229,16 @@ def get_feedback_service(
 ) -> FeedbackService:
     """Get feedback service instance."""
     return FeedbackService(storage)
+
+
+from .services.reasoning_service import ReasoningService
+
+
+def get_reasoning_service(
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+) -> ReasoningService:
+    """Get reasoning service instance."""
+    return ReasoningService(storage)
 
 
 def get_context_generator(

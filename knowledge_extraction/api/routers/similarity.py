@@ -23,6 +23,9 @@ from ..models.similarity_models import (
     BatchCompareRequest,
     BatchCompareResponse,
     BatchCompareResult,
+    TextSearchRequest,
+    TextSearchResponse,
+    TextSearchMatch,
 )
 from ..models.responses import EntityResponse
 from ..dependencies import get_similarity_engine, get_storage
@@ -30,6 +33,7 @@ from ...similarity import (
     SimilarityEngine,
     SimilarityWeights,
     EntityNotFoundError,
+    SimilarityCalculationError,
 )
 
 
@@ -130,7 +134,7 @@ async def find_similar_entities(
     ),
     algorithm: str = Query(
         default="composite",
-        pattern="^(composite|column_overlap|name|structure)$",
+        pattern="^(composite|column_overlap|name|structure|embedding)$",
         description="Similarity algorithm to use"
     ),
     engine: SimilarityEngine = Depends(get_similarity_engine)
@@ -140,13 +144,21 @@ async def find_similar_entities(
     decoded_id = unquote(entity_id)
 
     try:
-        scores = await engine.find_similar(
-            entity_id=decoded_id,
-            min_score=min_score,
-            limit=limit,
-            entity_types=entity_type,
-            source_systems=source_system
-        )
+        if algorithm == "embedding":
+            scores = await engine.find_similar_by_embedding(
+                entity_id=decoded_id,
+                min_score=min_score,
+                limit=limit,
+                mode="hybrid",
+            )
+        else:
+            scores = await engine.find_similar(
+                entity_id=decoded_id,
+                min_score=min_score,
+                limit=limit,
+                entity_types=entity_type,
+                source_systems=source_system,
+            )
 
         # Build response
         similar_entities = []
@@ -198,6 +210,64 @@ async def find_similar_entities(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error finding similar entities: {str(e)}"
+        )
+
+
+@router.post(
+    "/search",
+    response_model=TextSearchResponse,
+    summary="Search similar entities by text",
+    description="""
+    Find entities similar to a natural language description using semantic embeddings.
+
+    Enables queries like "customer revenue tables" or "order processing models".
+
+    **Requires:** Embedding engine must be available (gracefully errors if not).
+    """
+)
+async def search_similar_by_text(
+    request: TextSearchRequest,
+    engine: SimilarityEngine = Depends(get_similarity_engine),
+) -> TextSearchResponse:
+    """Search for similar entities using text query."""
+    start_time = time.time()
+
+    try:
+        results = await engine.find_similar_by_text(
+            text_query=request.query,
+            min_score=request.min_score,
+            limit=request.limit,
+            entity_types=request.entity_types,
+        )
+
+        elapsed_ms = int((time.time() - start_time) * 1000)
+
+        return TextSearchResponse(
+            results=[
+                TextSearchMatch(
+                    entity_id=r["entity_id"],
+                    name=r["name"],
+                    entity_type=r["entity_type"],
+                    similarity_score=r["similarity_score"],
+                    match_reason=r.get("match_reason", ""),
+                )
+                for r in results
+            ],
+            total_found=len(results),
+            query=request.query,
+            took_ms=elapsed_ms,
+        )
+
+    except SimilarityCalculationError as e:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail=str(e)
+        )
+    except Exception as e:
+        logger.error(f"Error in text similarity search: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error in text similarity search: {str(e)}"
         )
 
 
