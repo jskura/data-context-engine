@@ -3,7 +3,7 @@
 Load demo data into Neo4j and enrich the graph.
 
 Full pipeline:
-  1. Extract dbt data (models, sources, columns, semantic layer)
+  1. Extract dbt data (models, sources, columns, semantic layer: metrics, dimensions, measures)
   2. Load Dataplex glossary terms and catalog entries
   3. Run entity resolution (SAME_AS cross-system links)
   4. Run relationship discovery (co-occurrence)
@@ -444,7 +444,11 @@ def load_and_store():
         rel_counts = Counter(r.type for r in all_rels)
 
         print(f"\n--- Extraction Summary ---")
+        dbt_entity_counts = Counter(e.type for e in dbt_entities)
         print(f"dbt entities:      {len(dbt_entities)}")
+        for etype, count in sorted(dbt_entity_counts.items(), key=lambda x: -x[1]):
+            etype_name = etype.value if hasattr(etype, "value") else str(etype)
+            print(f"  {etype_name}: {count}")
         print(f"Dataplex entities: {len(all_entities)}")
         for etype, count in sorted(entity_counts.items(), key=lambda x: -x[1]):
             etype_name = etype.value if hasattr(etype, "value") else str(etype)

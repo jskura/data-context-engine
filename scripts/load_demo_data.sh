@@ -3,12 +3,13 @@
 #
 # Pipeline:
 #   1. (Optional) Setup BQ tables + run BigQueryExtractor
-#   2. Load dbt + Dataplex demo data
-#   3. Entity resolution (SAME_AS cross-system links)
-#   4. Relationship discovery (structural similarity, patterns)
-#   5. Health snapshot
+#   2. Load dbt data (models, sources, columns, semantic layer metrics)
+#      + Dataplex demo data (glossary, catalog)
+#   3. Daily intelligence: entity resolution, column resolution, usage ingestion,
+#      relationship discovery, tag enrichment, learning, health snapshot
 #
-# Steps 2-5 are handled by load_dataplex_demo.py in a single run.
+# Step 2 is handled by load_dataplex_demo.py (extraction only).
+# Step 3 is handled by daily_intelligence.sh (full intelligence pipeline).
 # Step 1 requires GCP credentials and is skipped if unavailable.
 #
 # Usage:
@@ -49,9 +50,15 @@ else
     echo ""
 fi
 
-# Steps 2-5: dbt + Dataplex extraction, entity resolution, discovery, health
-echo "=== Steps 2-5: Load demo data + enrich graph ==="
-python3 scripts/load_dataplex_demo.py
+# Step 2: dbt + Dataplex extraction (no enrichment — daily_intelligence handles that)
+echo "=== Step 2: Load demo data ==="
+python3 scripts/load_dataplex_demo.py --skip-enrich
+
+echo ""
+
+# Step 3: Full intelligence pipeline (resolution, discovery, tags, learning, health)
+echo "=== Step 3: Run daily intelligence pipeline ==="
+"$SCRIPT_DIR/daily_intelligence.sh"
 
 echo ""
 echo "=== Done ==="
