@@ -20,6 +20,7 @@ from ..models.responses import (
     PatternTemplateListResponse,
     PatternMatch,
     PatternExecutionResponse,
+    PatternSuggestionsResponse,
 )
 from ...storage.neo4j_adapter import Neo4jAdapter
 
@@ -46,7 +47,7 @@ PATTERN_TEMPLATES: Dict[str, Dict[str, Any]] = {
         "description": "Find entities downstream of tagged entities that lack tags themselves.",
         "category": "governance",
         "parameters": [
-            {"name": "tag_category", "type": "string", "description": "Filter by tag category", "required": False, "default": None},
+            {"name": "tag_category", "type": "string", "description": "Filter by tag category", "required": False, "default": None, "suggestions_key": "tag_category"},
             {"name": "max_depth", "type": "integer", "description": "Maximum traversal depth", "required": False, "default": 3},
             {"name": "limit", "type": "integer", "description": "Maximum results", "required": False, "default": 100},
         ],
@@ -89,7 +90,7 @@ PATTERN_TEMPLATES: Dict[str, Dict[str, Any]] = {
         "description": "Find entities with no relationships (isolated nodes).",
         "category": "quality",
         "parameters": [
-            {"name": "entity_type", "type": "string", "description": "Filter by entity type", "required": False, "default": None},
+            {"name": "entity_type", "type": "string", "description": "Filter by entity type", "required": False, "default": None, "suggestions_key": "entity_type"},
             {"name": "limit", "type": "integer", "description": "Maximum results", "required": False, "default": 100},
         ],
         "cypher": """
@@ -130,12 +131,12 @@ PATTERN_TEMPLATES: Dict[str, Dict[str, Any]] = {
         "category": "quality",
         "parameters": [
             {"name": "stale_days", "type": "integer", "description": "Days since last update to consider stale", "required": False, "default": 90},
-            {"name": "entity_type", "type": "string", "description": "Filter by entity type", "required": False, "default": None},
+            {"name": "entity_type", "type": "string", "description": "Filter by entity type", "required": False, "default": None, "suggestions_key": "entity_type"},
             {"name": "limit", "type": "integer", "description": "Maximum results", "required": False, "default": 100},
         ],
         "cypher": """
             MATCH (e:Entity)
-            WHERE e.extracted_at < datetime() - duration({{days: $stale_days}})
+            WHERE e.extracted_at < datetime() - duration({days: $stale_days})
             {type_filter}
             RETURN e.id AS entity_id, e.entity_type AS entity_type, e.name AS name,
                    e.extracted_at AS last_updated
@@ -149,8 +150,8 @@ PATTERN_TEMPLATES: Dict[str, Dict[str, Any]] = {
         "description": "Find entities in one system that lack SAME_AS links to another system.",
         "category": "discovery",
         "parameters": [
-            {"name": "source_system", "type": "string", "description": "Source system name", "required": True, "default": None},
-            {"name": "target_system", "type": "string", "description": "Target system name", "required": True, "default": None},
+            {"name": "source_system", "type": "string", "description": "Source system name", "required": True, "default": None, "suggestions_key": "source_system"},
+            {"name": "target_system", "type": "string", "description": "Target system name", "required": True, "default": None, "suggestions_key": "source_system"},
             {"name": "limit", "type": "integer", "description": "Maximum results", "required": False, "default": 100},
         ],
         "cypher": """
@@ -275,6 +276,54 @@ async def list_templates():
         ))
 
     return PatternTemplateListResponse(templates=templates, total=len(templates))
+
+
+@router.get(
+    "/suggestions",
+    response_model=PatternSuggestionsResponse,
+    summary="Get parameter suggestions",
+    description="Get available values for pattern parameters (entity types, source systems, tag categories).",
+)
+async def get_suggestions(
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+):
+    """Return distinct values for pattern parameter lookahead."""
+    entity_types: list[str] = []
+    source_systems: list[str] = []
+    tag_categories: list[str] = []
+
+    try:
+        rows = storage.query(
+            "MATCH (e:Entity) "
+            "RETURN DISTINCT e.entity_type AS val ORDER BY val"
+        )
+        entity_types = [r["val"] for r in rows if r.get("val")]
+    except Exception:
+        pass
+
+    try:
+        rows = storage.query(
+            "MATCH (e:Entity) "
+            "RETURN DISTINCT e.source_system AS val ORDER BY val"
+        )
+        source_systems = [r["val"] for r in rows if r.get("val")]
+    except Exception:
+        pass
+
+    try:
+        rows = storage.query(
+            "MATCH (t:Tag) "
+            "RETURN DISTINCT t.category AS val ORDER BY val"
+        )
+        tag_categories = [r["val"] for r in rows if r.get("val")]
+    except Exception:
+        pass
+
+    return PatternSuggestionsResponse(
+        entity_type=entity_types,
+        source_system=source_systems,
+        tag_category=tag_categories,
+    )
 
 
 @router.post(
