@@ -3,13 +3,14 @@ import { useEntityDetail } from '../hooks/useEntityDetail.ts';
 import TemplateGallery from '../components/patterns/TemplateGallery.tsx';
 import ParameterForm from '../components/patterns/ParameterForm.tsx';
 import PatternResults from '../components/patterns/PatternResults.tsx';
-import { getPatternTemplates, executePattern } from '../api/patterns.ts';
-import type { PatternTemplate, PatternExecutionResponse } from '../api/types.ts';
+import { getPatternTemplates, getPatternSuggestions, executePattern } from '../api/patterns.ts';
+import type { PatternTemplate, PatternExecutionResponse, PatternSuggestions } from '../api/types.ts';
 import { ArrowLeft } from 'lucide-react';
 
 export default function Patterns() {
   const { open: openEntity } = useEntityDetail();
   const [templates, setTemplates] = useState<PatternTemplate[]>([]);
+  const [suggestions, setSuggestions] = useState<PatternSuggestions>({ entity_type: [], source_system: [], tag_category: [] });
   const [selectedTemplate, setSelectedTemplate] = useState<PatternTemplate | null>(null);
   const [results, setResults] = useState<PatternExecutionResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -17,8 +18,11 @@ export default function Patterns() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    getPatternTemplates()
-      .then(setTemplates)
+    Promise.all([
+      getPatternTemplates(),
+      getPatternSuggestions().catch(() => ({ entity_type: [], source_system: [], tag_category: [] })),
+    ])
+      .then(([t, s]) => { setTemplates(t); setSuggestions(s); })
       .catch(err => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
@@ -89,6 +93,7 @@ export default function Patterns() {
             <h3 className="text-sm font-medium text-[var(--text-muted)] mb-3">Parameters</h3>
             <ParameterForm
               parameters={selectedTemplate.parameters}
+              suggestions={suggestions}
               onSubmit={handleRun}
               loading={executing}
             />
