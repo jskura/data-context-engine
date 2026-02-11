@@ -41,7 +41,12 @@ def _fetch_graph_data(
     Fetch nodes and relationships from the graph.
 
     If entity_ids provided, fetch those + their relationships.
-    Otherwise, fetch top N entities by degree (most connected).
+    Otherwise, fetch top N entities by degree (most connected),
+    excluding column-level entities (pulled in on demand via expand).
+
+    After fetching edges, removes orphan nodes that have no edges
+    within the selected set, then backfills their slots with neighbor
+    nodes that would connect to existing nodes.
 
     Returns (nodes_list, edges_list).
     """
@@ -59,9 +64,11 @@ def _fetch_graph_data(
             "max_nodes": max_nodes,
         })
     else:
-        # Fetch top N by degree
+        # Fetch top N by degree, excluding column entities (too granular
+        # for an overview graph; they get loaded on node expand instead)
         node_query = """
         MATCH (e:Entity)
+        WHERE NOT e.entity_type IN ['column']
         OPTIONAL MATCH (e)-[r]-()
         WITH e, count(r) AS degree
         ORDER BY degree DESC
@@ -82,6 +89,48 @@ def _fetch_graph_data(
                    coalesce(r.confidence, 1.0) AS confidence
             """
             edges = storage.query(edge_query, {"node_ids": node_ids})
+
+        # Remove orphan nodes (no edges within selected set) and backfill
+        # with their neighbors to keep the graph connected
+        if edges:
+            connected_ids = set()
+            for e in edges:
+                connected_ids.add(e.get("source"))
+                connected_ids.add(e.get("target"))
+
+            orphan_ids = [nid for nid in node_ids if nid not in connected_ids]
+
+            if orphan_ids:
+                # Find neighbors of orphan nodes that aren't already in the set
+                backfill_query = """
+                MATCH (orphan:Entity)-[r]-(neighbor:Entity)
+                WHERE orphan.id IN $orphan_ids
+                  AND NOT neighbor.id IN $existing_ids
+                  AND NOT neighbor.entity_type IN ['column']
+                WITH DISTINCT neighbor
+                LIMIT $limit
+                RETURN neighbor.id AS id, neighbor.entity_type AS entity_type,
+                       neighbor.name AS name, neighbor.source_system AS source_system
+                """
+                backfill_nodes = storage.query(backfill_query, {
+                    "orphan_ids": orphan_ids,
+                    "existing_ids": node_ids,
+                    "limit": len(orphan_ids) * 2,
+                })
+
+                if backfill_nodes:
+                    nodes.extend(backfill_nodes)
+                    # Re-fetch edges with expanded node set
+                    all_ids = node_ids + [n.get("id") for n in backfill_nodes if n.get("id")]
+                    edges = storage.query(edge_query, {"node_ids": all_ids})
+
+                # Remove any remaining orphans (no backfill found)
+                if edges:
+                    connected_ids = set()
+                    for e in edges:
+                        connected_ids.add(e.get("source"))
+                        connected_ids.add(e.get("target"))
+                    nodes = [n for n in nodes if n.get("id") in connected_ids]
 
     return nodes, edges
 
