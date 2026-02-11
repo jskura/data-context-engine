@@ -41,7 +41,7 @@ class PackagingConfig:
     """Configuration for context packaging."""
 
     # Maximum tables to include
-    max_tables: int = 10
+    max_tables: int = 5
 
     # Maximum columns per table
     max_columns_per_table: int = 30
@@ -512,9 +512,13 @@ class ContextPackager:
         for jp in join_paths:
             for cond in jp.conditions:
                 if cond.left_column_name:
-                    join_columns.add(cond.left_column_name.lower())
+                    name = cond.left_column_name.lower()
+                    if name.endswith(("_id", "_key", "_code")):
+                        join_columns.add(name)
                 if cond.right_column_name:
-                    join_columns.add(cond.right_column_name.lower())
+                    name = cond.right_column_name.lower()
+                    if name.endswith(("_id", "_key", "_code")):
+                        join_columns.add(name)
 
         glossary_terms: set = set()
         if glossary_matches:

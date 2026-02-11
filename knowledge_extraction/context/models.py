@@ -309,6 +309,8 @@ class ColumnInfo:
             result["measure_agg"] = self.measure_agg
         if self.measure_expr:
             result["measure_expr"] = self.measure_expr
+        if self.is_relevant:
+            result["is_relevant"] = True
         return result
 
 

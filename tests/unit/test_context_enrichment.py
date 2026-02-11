@@ -571,8 +571,11 @@ class TestColumnClassification:
         cols = {c.name: c for c in sample_tables[0].columns}
         assert cols["order_id"].role == ColumnRole.KEY
         assert cols["customer_id"].role == ColumnRole.KEY
+        # amount → MEASURE via name heuristic (*_amount suffix is not present,
+        # but "amount" doesn't match any pattern, so stays ATTRIBUTE)
         assert cols["amount"].role == ColumnRole.ATTRIBUTE
-        assert cols["order_date"].role == ColumnRole.ATTRIBUTE
+        # order_date → TEMPORAL via name heuristic (*_date suffix)
+        assert cols["order_date"].role == ColumnRole.TEMPORAL
 
     @pytest.mark.asyncio
     async def test_classify_columns_query_failure(self, mock_storage, sample_tables):
@@ -1079,9 +1082,10 @@ class TestJoinInferenceColumnNames:
         t2 = _make_table("b", "t2", ["customer_id", "region"])
         joins = traverser._infer_joins_from_column_names([t1, t2], [])
         assert len(joins) == 1
+        # Only _id/_key/_code columns are used as join keys
         conds = {c.left_column_name: c.confidence for c in joins[0].conditions}
         assert conds["customer_id"] == 0.85  # _id suffix
-        assert conds["region"] == 0.70  # no suffix
+        assert "region" not in conds  # non-key columns excluded from joins
 
     def test_generic_names_excluded(self, mock_storage):
         traverser = GraphTraverser(mock_storage)
