@@ -92,20 +92,33 @@ ABBREVIATIONS = {
 }
 ```
 
+### Additional Matching Locations
+
+These downstream methods also use `concept.synonyms` for complete abbreviation support:
+
+| File | Function | Change |
+|------|----------|--------|
+| `knowledge_extraction/context/traversal.py` | `_map_physical_columns()` | Expand `concept_names` with synonyms for table search |
+| `knowledge_extraction/context/traversal.py` | `_column_matches_concept()` | Match columns against all synonym forms |
+| `knowledge_extraction/context/traversal.py` | `ExampleQueryFinder` (2 locations) | Use all forms for keyword matching and relevance scoring |
+| `knowledge_extraction/context/subgraph.py` | `SubgraphExtractor.extract()` | Include synonyms in focus detection `concept_terms` set |
+
 ### Test Expectations
 
-**Unit tests** (`tests/unit/test_context_generator.py`):
+**Unit tests** (`tests/unit/test_context_assembly_fixes.py`):
 
-1. `test_normalize_concept_abbreviation`: `_normalize_concept("arr")` returns `("annual recurring revenue", ["arr", "annual recurring revenue", "revenue", "recurring"])`
-2. `test_normalize_concept_plain`: `_normalize_concept("revenue")` returns `("revenue", ["revenue"])`
-3. `test_extract_populates_synonyms`: After `extract("What is my ARR?")`, the ARR concept has `synonyms` containing `"arr"`
-4. `test_glossary_match_uses_synonyms`: Mock storage, verify `_query_glossary_exact` is called with both `"annual recurring revenue"` and `"arr"`
-5. `test_semantic_search_uses_synonyms`: Verify `concept_names` list passed to Cypher query includes synonym forms
+1. `test_abbreviation_returns_tuple`: `_normalize_concept("arr")` returns `("annual recurring revenue", ["arr", "annual recurring revenue", ...])`
+2. `test_non_abbreviation_returns_tuple`: `_normalize_concept("revenue")` returns `("revenue", ["revenue"])`
+3. `test_arr_extraction_has_synonyms`: After `extract("What is my ARR?")`, the ARR concept has `synonyms` containing `"arr"`
+4. `test_glossary_matches_on_abbreviation`: Mock storage, verify glossary term found via `"arr"` synonym form
+5. `test_concept_name_search_uses_synonyms`: Verify `concept_names` list passed to Cypher query includes synonym forms
+6. `test_matches_on_abbreviation_synonym`: Column `arr_amount` matches concept with `"arr"` synonym
+7. `test_column_marked_relevant_via_synonym`: Column relevance marking works via synonym forms
 
 **Integration tests** (`tests/e2e/test_context_assembly_e2e.py`):
 
-6. `test_arr_query_returns_glossary_match`: Full pipeline with "What is my ARR?" returns non-empty `glossary_matches`
-7. `test_arr_query_returns_semantic_model`: Full pipeline returns `semantic_mappings` or `metric_definitions` containing "arr"
+8. `test_arr_query_returns_glossary_match`: Full pipeline with "What is my ARR?" returns non-empty `glossary_matches`
+9. `test_arr_query_returns_semantic_model`: Full pipeline returns `semantic_mappings` or `metric_definitions` containing "arr"
 
 ---
 
@@ -118,6 +131,7 @@ ABBREVIATIONS = {
 | File | Function/Area | Change |
 |------|---------------|--------|
 | `knowledge_extraction/context/traversal.py` | `_find_semantic_definitions()` | Add bridge query after the direct glossary->semantic query |
+| `knowledge_extraction/context/traversal.py` | `_find_semantic_definitions()` | Add child entity discovery from found semantic models (HAS_MEASURE, HAS_DIMENSION, HAS_METRIC) |
 
 ### Graph Data Model Context
 
@@ -167,15 +181,16 @@ LIMIT $limit
 
 ### Test Expectations
 
-**Unit tests** (`tests/unit/test_context_generator.py`):
+**Unit tests** (`tests/unit/test_context_assembly_fixes.py`):
 
-1. `test_bridge_query_discovers_semantic_model`: Mock storage to return `dbt_model` from DEFINES traversal and `semantic_model` from BASED_ON reverse traversal. Verify bridge query is executed and `semantic_model` appears in result.
-2. `test_bridge_query_deduplicates`: If direct query and bridge both find the same semantic model, result contains it only once.
-3. `test_bridge_query_failure_non_fatal`: Mock bridge query to raise an exception. Verify pipeline continues with results from other queries.
+1. `test_bridge_discovers_semantic_model`: Mock storage to return `semantic_model` from bridge traversal (glossary→dbt_model←semantic_model). Verify semantic model appears in result.
+2. `test_bridge_discovers_child_entities`: After finding semantic model via bridge, verify child entities (metrics, measures, dimensions) are discovered via HAS_MEASURE/HAS_DIMENSION/HAS_METRIC.
+3. `test_no_duplicate_entities`: If direct query and bridge both find the same semantic model, result contains it only once.
+4. `test_bridge_query_failure_non_fatal`: Mock bridge query to raise an exception. Verify pipeline continues with results from other queries.
 
 **Integration tests** (`tests/e2e/test_context_assembly_e2e.py`):
 
-4. `test_glossary_to_semantic_bridge`: Create graph with `glossary_term -> dbt_model <- semantic_model`. Run full pipeline. Verify semantic model appears in context.
+5. `test_glossary_to_semantic_bridge`: Create graph with `glossary_term -> dbt_model <- semantic_model`. Run full pipeline. Verify semantic model appears in context.
 
 ---
 

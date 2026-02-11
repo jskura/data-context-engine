@@ -180,7 +180,70 @@ This ensures the direct semantic entity search (by name) includes all synonym fo
 
 ---
 
-## Change 5: Column Relevance Already Uses Synonyms (No Change Needed)
+## Change 5: Child Entity Discovery from Semantic Models
+
+**File:** `knowledge_extraction/context/traversal.py`
+**Lines:** 645-677
+
+After the bridge query discovers semantic models, a follow-up query discovers their child entities (metrics, measures, dimensions):
+
+```python
+# Lines 645-677: Discover child entities of found semantic models
+sm_ids = [
+    e.get("id") for e in semantic_entities
+    if e.get("type") in ("semantic_model", "dbt_semantic_model") and e.get("id")
+]
+if sm_ids:
+    children_query = """
+    MATCH (sm:Entity)-[r]->(child:Entity)
+    WHERE sm.id IN $sm_ids
+      AND (type(r) CONTAINS 'HAS_MEASURE' OR type(r) CONTAINS 'HAS_DIMENSION'
+           OR type(r) CONTAINS 'HAS_METRIC' OR type(r) CONTAINS 'HAS_ENTITY')
+      AND child.type IN ['metric', 'dbt_metric', 'dbt_measure', 'dbt_dimension',
+                         'dimension', 'dbt_entity', 'dbt_saved_query']
+    RETURN child.id as id, child.name as name, child.type as type, ...
+    """
+```
+
+This ensures that finding the `arr` semantic model also surfaces `arr_amount` measure, `total_arr` metric, and all its dimensions. Non-fatal error handling like the bridge query.
+
+---
+
+## Change 6: Additional Synonym Usage in Downstream Methods
+
+Several downstream methods also expanded to use synonyms:
+
+### `_map_physical_columns()` (traversal.py)
+```python
+concept_names = []
+for c in concepts:
+    concept_names.append(c.concept)
+    for syn in c.synonyms:
+        if syn.lower() != c.concept.lower():
+            concept_names.append(syn)
+```
+
+### `_column_matches_concept()` (traversal.py)
+```python
+forms = [concept.concept.lower()]
+for syn in concept.synonyms:
+    s = syn.lower()
+    if s not in forms:
+        forms.append(s)
+for form in forms:
+    if form in col_name_lower or col_name_lower in form:
+        return True
+```
+
+### `ExampleQueryFinder` (traversal.py, 2 locations)
+`find_similar_queries()` and `_calculate_example_relevance()` both expand concept names with synonym forms.
+
+### `SubgraphExtractor.extract()` (subgraph.py)
+Focus detection includes synonyms in `concept_terms` set.
+
+---
+
+## Change 7: Column Relevance Already Uses Synonyms (No Change Needed)
 
 **File:** `knowledge_extraction/context/packaging.py`
 **Lines:** 505-509
@@ -201,7 +264,7 @@ This was already in place. Columns matching any synonym form (e.g., `arr_amount`
 
 ### Unit Tests
 
-**File:** `tests/unit/test_context_generator.py`
+**File:** `tests/unit/test_context_assembly_fixes.py`
 
 | Test | Assertion |
 |------|-----------|
@@ -232,9 +295,9 @@ This was already in place. Columns matching any synonym form (e.g., `arr_amount`
 ### 1. Unit Tests
 
 ```bash
-python3 -m pytest tests/unit/test_context_generator.py -v -k "normalize" -o "addopts="
-python3 -m pytest tests/unit/test_context_generator.py -v -k "synonym" -o "addopts="
-python3 -m pytest tests/unit/test_context_generator.py -v -o "addopts="
+python3 -m pytest tests/unit/test_context_assembly_fixes.py -v -k "normalize" -o "addopts="
+python3 -m pytest tests/unit/test_context_assembly_fixes.py -v -k "synonym" -o "addopts="
+python3 -m pytest tests/unit/test_context_assembly_fixes.py -v -o "addopts="
 ```
 
 ### 2. Integration Tests (requires Neo4j)
@@ -286,5 +349,9 @@ python3 -m pytest tests/e2e/test_context_assembly_e2e.py tests/e2e/test_semantic
 | `knowledge_extraction/context/traversal.py` | 352-403 | `_match_glossary_terms()` iterates synonym forms |
 | `knowledge_extraction/context/traversal.py` | 578-608 | 2-hop bridge query in `_find_semantic_definitions()` |
 | `knowledge_extraction/context/traversal.py` | 610-616 | Concept names expanded with synonyms |
-| `knowledge_extraction/context/packaging.py` | 508-509 | Already uses synonyms (no change) |
+| `knowledge_extraction/context/traversal.py` | 645-677 | Child entity discovery from semantic models |
+| `knowledge_extraction/context/traversal.py` | ~955, ~1121-1144, ~1546, ~1602 | `_map_physical_columns`, `_column_matches_concept`, `ExampleQueryFinder` use synonyms |
+| `knowledge_extraction/context/subgraph.py` | 96-99 | Focus detection includes synonyms |
+| `knowledge_extraction/context/packaging.py` | 508-509 | Already uses synonyms (no change needed) |
 | `knowledge_extraction/context/models.py` | 102 | `synonyms: List[str]` field (already existed, now populated) |
+| `tests/unit/test_context_assembly_fixes.py` | New file | 30 unit tests covering both fixes |
