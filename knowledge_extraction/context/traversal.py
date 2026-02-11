@@ -332,6 +332,17 @@ class GraphTraverser:
 
         return concepts
 
+    @staticmethod
+    def _build_definition(match: Dict[str, Any]) -> str:
+        """Build definition string, combining definition and overview."""
+        definition = match.get("definition", "") or ""
+        overview = match.get("overview", "") or ""
+        if overview and overview not in definition:
+            if definition:
+                return f"{definition} ({overview})"
+            return overview
+        return definition
+
     async def _match_glossary_terms(
         self,
         concepts: List[BusinessConcept],
@@ -380,7 +391,7 @@ class GraphTraverser:
                 matches.append(GlossaryTermMatch(
                     term_id=tid,
                     term_name=match.get("name", ""),
-                    definition=match.get("definition", ""),
+                    definition=self._build_definition(match),
                     match_type=MatchType.EXACT,
                     match_confidence=1.0,
                     sql_expression=match.get("sql_expression"),
@@ -395,7 +406,7 @@ class GraphTraverser:
                 matches.append(GlossaryTermMatch(
                     term_id=tid,
                     term_name=match.get("name", ""),
-                    definition=match.get("definition", ""),
+                    definition=self._build_definition(match),
                     match_type=MatchType.SYNONYM,
                     match_confidence=0.9,
                     sql_expression=match.get("sql_expression"),
@@ -417,7 +428,7 @@ class GraphTraverser:
                     matches.append(GlossaryTermMatch(
                         term_id=tid,
                         term_name=match.get("name", ""),
-                        definition=match.get("definition", ""),
+                        definition=self._build_definition(match),
                         match_type=MatchType.FUZZY,
                         match_confidence=match.get("similarity", 0.6),
                         sql_expression=match.get("sql_expression"),
@@ -437,8 +448,9 @@ class GraphTraverser:
         WHERE r.type IN ['glossary_term', 'glossary_category', 'glossary']
           AND type(r_rel) CONTAINS 'RELATED_TO'
         RETURN g.id as id,
-               g.name as name,
-               g.definition as definition,
+               COALESCE(g.display_name, g.name) as name,
+               COALESCE(g.definition, g.description, '') as definition,
+               g.overview as overview,
                g.sql_expression as sql_expression,
                [] as synonyms,
                collect(DISTINCT r.name) as related_terms
@@ -462,8 +474,9 @@ class GraphTraverser:
         WHERE r.type IN ['glossary_term', 'glossary_category', 'glossary']
           AND type(r_rel) CONTAINS 'RELATED_TO'
         RETURN g.id as id,
-               g.name as name,
-               g.definition as definition,
+               COALESCE(g.display_name, g.name) as name,
+               COALESCE(g.definition, g.description, '') as definition,
+               g.overview as overview,
                g.sql_expression as sql_expression,
                collect(DISTINCT r.name) as related_terms
         LIMIT $limit
@@ -489,8 +502,9 @@ class GraphTraverser:
              apoc.text.levenshteinSimilarity(toLower(g.name), toLower($term)) as similarity
         WHERE similarity >= $threshold
         RETURN g.id as id,
-               g.name as name,
-               g.definition as definition,
+               COALESCE(g.display_name, g.name) as name,
+               COALESCE(g.definition, g.description, '') as definition,
+               g.overview as overview,
                g.sql_expression as sql_expression,
                similarity
         ORDER BY similarity DESC
@@ -510,8 +524,9 @@ class GraphTraverser:
               AND (toLower(g.name) CONTAINS toLower($term)
                    OR toLower($term) CONTAINS toLower(g.name))
             RETURN g.id as id,
-                   g.name as name,
-                   g.definition as definition,
+                   COALESCE(g.display_name, g.name) as name,
+                   COALESCE(g.definition, g.description, '') as definition,
+                   g.overview as overview,
                    g.sql_expression as sql_expression,
                    0.7 as similarity
             LIMIT $limit
@@ -1012,6 +1027,39 @@ class GraphTraverser:
                             col.role = ColumnRole.KEY
                 elif col.is_primary_key or col.is_foreign_key:
                     col.role = ColumnRole.KEY
+                # Heuristic fallback for unclassified columns
+                if col.role == ColumnRole.ATTRIBUTE:
+                    col.role = self._classify_column_by_name(col.name)
+
+    @staticmethod
+    def _classify_column_by_name(name: str) -> ColumnRole:
+        """Classify column role by name heuristics when semantic links are absent."""
+        name_lower = name.lower()
+
+        # KEY patterns
+        if name_lower.endswith(("_id", "_key", "_code")):
+            return ColumnRole.KEY
+
+        # MEASURE patterns
+        if name_lower.endswith(("_amount", "_value", "_count", "_total", "_rate", "_pct", "_score")):
+            return ColumnRole.MEASURE
+
+        # TEMPORAL patterns
+        if name_lower.endswith(("_date", "_time", "_at", "_timestamp")):
+            return ColumnRole.TEMPORAL
+        if name_lower.startswith(("month_", "year_")):
+            return ColumnRole.TEMPORAL
+
+        # DIMENSION patterns
+        dimension_exact = {"segment", "region", "category", "tier", "type", "status"}
+        if name_lower in dimension_exact:
+            return ColumnRole.DIMENSION
+        if name_lower.startswith("plan_"):
+            return ColumnRole.DIMENSION
+        if name_lower.endswith(("_type", "_tier", "_bucket", "_category", "_status", "_segment")):
+            return ColumnRole.DIMENSION
+
+        return ColumnRole.ATTRIBUTE
 
     async def _resolve_logical_models(
         self,
@@ -1098,7 +1146,7 @@ class GraphTraverser:
                 if syn.lower() != c.concept.lower():
                     concept_names.append(syn)
         if concept_names:
-            direct_tables = await self._query_tables_by_concepts(concept_names)
+            direct_tables = await self._query_tables_by_concepts(concept_names, concepts)
 
             # Deduplicate
             seen_ids = {t.canonical_id for t in tables}
@@ -1106,6 +1154,10 @@ class GraphTraverser:
                 if t.canonical_id not in seen_ids:
                     tables.append(t)
                     seen_ids.add(t.canonical_id)
+
+        # Merge columns from SAME_AS linked entities
+        if tables:
+            await self._merge_same_as_columns(tables)
 
         # Build semantic mappings
         for concept in concepts:
@@ -1187,8 +1239,9 @@ class GraphTraverser:
     async def _query_tables_by_concepts(
         self,
         concept_names: List[str],
+        concepts: Optional[List[BusinessConcept]] = None,
     ) -> List[TableRecommendation]:
-        """Query tables directly matching concept names."""
+        """Query tables directly matching concept names with relevance scoring."""
         query = """
         MATCH (t:Entity)
         WHERE t.type IN ['table', 'view', 'dataset']
@@ -1224,10 +1277,117 @@ class GraphTraverser:
             "limit": self._config.max_results_per_layer,
         })
 
-        return [
-            self._record_to_table(r, 0.7, "Name/tag match")
-            for r in results
-        ]
+        tables = []
+        for r in results:
+            table_name_lower = (r.get("name") or "").lower()
+            relevance = 0.65
+            reason = "Name/tag match"
+
+            if concepts:
+                for c in concepts:
+                    cword = c.concept.lower()
+                    if cword not in table_name_lower:
+                        continue
+                    # Metric concept → highest score
+                    if c.type == ConceptType.METRIC:
+                        if relevance < 0.90:
+                            relevance = 0.90
+                            reason = f"Metric table for '{c.concept}'"
+                    # Entity/dimension concept → medium score
+                    elif c.type in (ConceptType.ENTITY, ConceptType.DIMENSION):
+                        if relevance < 0.75:
+                            relevance = 0.75
+                            reason = f"Entity match: '{c.concept}'"
+                    else:
+                        if relevance < 0.70:
+                            relevance = 0.70
+                            reason = f"Concept match: '{c.concept}'"
+
+            # Fact table prefix bonus
+            if relevance < 0.90 and table_name_lower.startswith(("fct_", "fact_")):
+                for c in (concepts or []):
+                    if c.concept.lower() in table_name_lower:
+                        relevance = 0.90
+                        reason = f"Fact table: '{c.concept}'"
+                        break
+
+            tables.append(self._record_to_table(r, relevance, reason))
+        return tables
+
+    async def _merge_same_as_columns(
+        self,
+        tables: List[TableRecommendation],
+    ) -> None:
+        """Merge columns from SAME_AS-linked entities into table column lists."""
+        table_ids = [t.canonical_id for t in tables if t.canonical_id]
+        if not table_ids:
+            return
+
+        query = """
+        MATCH (t:Entity)-[sa]-(linked:Entity)
+        WHERE t.id IN $table_ids
+          AND type(sa) CONTAINS 'SAME_AS'
+        MATCH (linked)-[r_col]->(c:Entity)
+        WHERE type(r_col) CONTAINS 'HAS_COLUMN'
+          AND c.type = 'column'
+        RETURN t.id as table_id,
+               c.id as col_id,
+               c.name as col_name,
+               c.data_type as col_type,
+               c.description as col_description,
+               c.is_primary_key as is_pk,
+               c.is_foreign_key as is_fk,
+               c.foreign_key_target as fk_target,
+               c.sample_values as sample_values
+        """
+        try:
+            results = self._storage.query(query, {"table_ids": table_ids})
+        except Exception:
+            return
+
+        if not results:
+            return
+
+        # Group by table_id
+        table_extra: Dict[str, List[Dict]] = {}
+        for r in results:
+            tid = r.get("table_id")
+            if tid:
+                table_extra.setdefault(tid, []).append(r)
+
+        # Merge into tables
+        table_lookup = {t.canonical_id: t for t in tables}
+        for tid, extra_cols in table_extra.items():
+            table = table_lookup.get(tid)
+            if not table:
+                continue
+
+            existing_names = {c.name.lower() for c in table.columns}
+            for col_data in extra_cols:
+                col_name = col_data.get("col_name") or ""
+                if not col_name or not col_data.get("col_id"):
+                    continue
+
+                if col_name.lower() in existing_names:
+                    # Enrich existing column with missing metadata
+                    for existing_col in table.columns:
+                        if existing_col.name.lower() == col_name.lower():
+                            if not existing_col.description and col_data.get("col_description"):
+                                existing_col.description = col_data["col_description"]
+                            break
+                else:
+                    # Add new column from SAME_AS linked entity
+                    table.columns.append(ColumnInfo(
+                        canonical_id=col_data.get("col_id", ""),
+                        name=col_data.get("col_name", ""),
+                        data_type=col_data.get("col_type", "STRING"),
+                        description=col_data.get("col_description"),
+                        sample_values=(col_data.get("sample_values") or [])[:self._config.max_sample_values],
+                        is_primary_key=col_data.get("is_pk", False),
+                        is_foreign_key=col_data.get("is_fk", False),
+                        foreign_key_target=col_data.get("fk_target"),
+                    ))
+                    existing_names.add(col_name.lower())
 
     def _record_to_table(
         self,
@@ -1500,7 +1660,7 @@ class GraphTraverser:
                 t2_cols = {c.name.lower(): c for c in t2.columns}
                 shared = set(t1_cols.keys()) & set(t2_cols.keys())
                 shared -= self.GENERIC_COLUMN_NAMES
-                shared = {n for n in shared if len(n) > 3}
+                shared = {n for n in shared if n.endswith(("_id", "_key", "_code"))}
 
                 if not shared:
                     continue
