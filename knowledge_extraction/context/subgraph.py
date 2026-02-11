@@ -92,10 +92,12 @@ class SubgraphExtractor:
         node_ids: Set[str] = set()
         focus_ids: Set[str] = set()
 
-        # Concept terms for focus detection
+        # Concept terms for focus detection (include synonyms)
         concept_terms = set()
         for c in concepts:
             concept_terms.add(c.concept.lower())
+            for syn in c.synonyms:
+                concept_terms.add(syn.lower())
 
         # 1. Add table nodes
         for table in tables:

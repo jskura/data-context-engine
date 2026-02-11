@@ -1,0 +1,290 @@
+# Context Assembly Fix -- Developer Handoff
+
+**Date:** 2026-02-11
+**Issue:** #20
+**Status:** Implementation complete in codebase. This document describes the changes for verification and future reference.
+
+---
+
+## Change 1: `_normalize_concept()` Returns Synonyms
+
+**File:** `knowledge_extraction/context/extraction.py`
+**Lines:** 366-391
+
+### Current Implementation
+
+```python
+# Line 342: Class-level constant
+ABBREVIATIONS = {
+    "clv": "customer lifetime value",
+    "ltv": "lifetime value",
+    "arpu": "average revenue per user",
+    "mrr": "monthly recurring revenue",
+    "arr": "annual recurring revenue",
+    # ... 15 more entries
+}
+
+# Lines 366-391: Returns tuple (normalized, synonyms)
+def _normalize_concept(self, text: str) -> Tuple[str, List[str]]:
+    text = " ".join(text.split())
+    lower_text = text.lower()
+
+    if lower_text in self.ABBREVIATIONS:
+        expanded = self.ABBREVIATIONS[lower_text]
+        synonyms = [lower_text, expanded]
+        for word in expanded.split():
+            if len(word) > 3 and word not in {"per", "the", "and", "for"}:
+                synonyms.append(word)
+        return expanded, synonyms
+
+    return lower_text, [lower_text]
+```
+
+### Pattern Followed
+
+All five `_extract_*` methods unpack the tuple and pass synonyms to `BusinessConcept`:
+
+```python
+# Example from _extract_metrics (line 200-208)
+normalized, synonyms = self._normalize_concept(concept_text)
+concepts.append(BusinessConcept(
+    concept=normalized,
+    original_text=original,
+    position=match.start(),
+    type=ConceptType.METRIC,
+    confidence=base_confidence,
+    synonyms=synonyms,
+))
+```
+
+This pattern is consistent across all five methods:
+- `_extract_metrics()` -- line 200
+- `_extract_dimensions()` -- line 232
+- `_extract_filters()` -- line 264
+- `_extract_temporal()` -- line 292
+- `_extract_entities()` -- line 324
+
+---
+
+## Change 2: `_match_glossary_terms()` Searches All Synonym Forms
+
+**File:** `knowledge_extraction/context/traversal.py`
+**Lines:** 335-403
+
+### Current Implementation
+
+```python
+async def _match_glossary_terms(self, concepts):
+    matches = []
+    for concept in concepts:
+        # Build all searchable forms (normalized concept + synonyms)
+        search_forms = [concept.concept]                    # Line 353
+        for syn in concept.synonyms:                        # Line 355
+            if syn.lower() != concept.concept.lower():      # Line 356
+                search_forms.append(syn)                    # Line 357
+
+        all_exact = []
+        all_synonym = []
+
+        for form in search_forms:                           # Line 362
+            exact_matches = await self._query_glossary_exact(form)    # Line 364
+            all_exact.extend(exact_matches)
+
+            if not exact_matches:
+                synonym_matches = await self._query_glossary_synonyms(form)
+                all_synonym.extend(synonym_matches)
+
+        # Deduplicate by term id                            # Line 372
+        seen_ids = set()
+        for match in all_exact:
+            tid = match.get("id", "")
+            if tid in seen_ids:
+                continue
+            seen_ids.add(tid)
+            matches.append(GlossaryTermMatch(...))
+
+        for match in all_synonym:
+            # Same dedup pattern
+            ...
+
+    return matches
+```
+
+**Key behavior:** For an ARR concept, `search_forms` = `["annual recurring revenue", "arr", "revenue", "recurring"]`. The glossary term with `name: "arr"` is found by the exact match on the `"arr"` form.
+
+---
+
+## Change 3: 2-Hop Bridge Query in `_find_semantic_definitions()`
+
+**File:** `knowledge_extraction/context/traversal.py`
+**Lines:** 578-608
+
+### Current Implementation
+
+The bridge query runs immediately after the direct glossary-to-semantic query (which only finds direct semantic entity targets). It is placed within the `if term_ids:` block.
+
+```python
+# Lines 578-608: Bridge query
+bridge_query = """
+MATCH (g:Entity)-[r1]->(model:Entity)<-[r2]-(sm:Entity)
+WHERE g.type IN ['glossary_term', 'glossary_category', 'glossary']
+  AND g.id IN $term_ids
+  AND (type(r1) CONTAINS 'DEFINES' OR type(r1) CONTAINS 'MAPS_TO')
+  AND model.type IN ['dbt_model', 'dbt_source']
+  AND type(r2) CONTAINS 'BASED_ON'
+  AND sm.type IN ['semantic_model', 'dbt_semantic_model']
+RETURN sm.id as id,
+       sm.name as name,
+       sm.type as type,
+       sm.definition as definition,
+       sm.sql_expression as sql_expression,
+       sm.calculation as calculation
+LIMIT $limit
+"""
+try:
+    bridge_results = self._storage.query(bridge_query, {
+        "term_ids": term_ids,
+        "limit": self._config.max_results_per_layer,
+    })
+    for r in bridge_results:
+        rid = r.get("id")
+        if rid and rid not in seen_ids:
+            semantic_entities.append(r)
+            seen_ids.add(rid)
+except Exception:
+    pass  # Bridge query failure is non-fatal
+```
+
+**Location context:** This block sits between the direct glossary query (lines 548-569) and the concept-name direct search (lines 610-643) inside `_find_semantic_definitions()`.
+
+---
+
+## Change 4: Concept Name Search Includes Synonyms
+
+**File:** `knowledge_extraction/context/traversal.py`
+**Lines:** 610-616
+
+### Current Implementation
+
+```python
+# Lines 610-616: Expand concept names with synonyms
+concept_names: List[str] = []
+for c in concepts:
+    concept_names.append(c.concept)
+    for syn in c.synonyms:
+        if syn.lower() != c.concept.lower():
+            concept_names.append(syn)
+```
+
+This ensures the direct semantic entity search (by name) includes all synonym forms. For an ARR concept, `concept_names` includes `"annual recurring revenue"`, `"arr"`, `"revenue"`, `"recurring"`.
+
+---
+
+## Change 5: Column Relevance Already Uses Synonyms (No Change Needed)
+
+**File:** `knowledge_extraction/context/packaging.py`
+**Lines:** 505-509
+
+```python
+concept_terms: set = set()
+for c in concepts:
+    concept_terms.add(c.concept.lower())
+    for syn in c.synonyms:                    # Line 508
+        concept_terms.add(syn.lower())        # Line 509
+```
+
+This was already in place. Columns matching any synonym form (e.g., `arr_amount` matches `"arr"`) are marked as relevant.
+
+---
+
+## Test Expectations
+
+### Unit Tests
+
+**File:** `tests/unit/test_context_generator.py`
+
+| Test | Assertion |
+|------|-----------|
+| Normalize abbreviation | `_normalize_concept("arr")` == `("annual recurring revenue", ["arr", "annual recurring revenue", "revenue", "recurring"])` |
+| Normalize plain text | `_normalize_concept("revenue")` == `("revenue", ["revenue"])` |
+| Normalize multi-word | `_normalize_concept("total sales")` == `("total sales", ["total sales"])` |
+| Extract populates synonyms | After `extract("What is my ARR?")`, the concept with `concept="annual recurring revenue"` has `"arr"` in `synonyms` |
+| Glossary search forms | Mock `_query_glossary_exact`. After `_match_glossary_terms([arr_concept])`, verify it was called with `"arr"` (not just the expanded form) |
+| Bridge dedup | If bridge and direct both return id `"sm-arr"`, result contains it once |
+| Bridge failure is silent | Mock bridge query to raise. Pipeline returns without error, with results from direct queries |
+| Concept names include synonyms | After building `concept_names` list, verify `"arr"` is present alongside `"annual recurring revenue"` |
+
+### Integration Tests (Require Neo4j)
+
+**File:** `tests/e2e/test_context_assembly_e2e.py`
+
+| Test | Setup | Assertion |
+|------|-------|-----------|
+| ARR glossary match | Graph has `glossary_term(name="arr")` | `generate("What is my ARR?")` returns non-empty `glossary_matches` with term name `"arr"` |
+| ARR semantic bridge | Graph has `glossary_term("arr") -DEFINES-> dbt_model("fct_arr") <-BASED_ON- semantic_model("arr")` | `generate("What is my ARR?")` returns context with semantic model or metric definitions |
+| Full ARR pipeline | Full modern_saas_analytics fixture | Context includes glossary term, semantic model, fact table, and relevant columns |
+| Non-abbreviation regression | No abbreviations in query | `generate("What is our total revenue by region?")` returns same results as before |
+
+---
+
+## Verification Plan
+
+### 1. Unit Tests
+
+```bash
+python3 -m pytest tests/unit/test_context_generator.py -v -k "normalize" -o "addopts="
+python3 -m pytest tests/unit/test_context_generator.py -v -k "synonym" -o "addopts="
+python3 -m pytest tests/unit/test_context_generator.py -v -o "addopts="
+```
+
+### 2. Integration Tests (requires Neo4j)
+
+```bash
+# Start Neo4j
+./scripts/start_neo4j.sh
+
+# Run context assembly E2E tests
+python3 -m pytest tests/e2e/test_context_assembly_e2e.py -v -o "addopts="
+
+# Run semantic layer context tests
+python3 -m pytest tests/e2e/test_semantic_layer_context_e2e.py -v -o "addopts="
+```
+
+### 3. Manual Verification via API
+
+```bash
+# Start API
+./scripts/start_api.sh --bg
+
+# Test the reference scenario
+curl -s http://localhost:8000/api/v1/deep/context/generate \
+  -H "Content-Type: application/json" \
+  -d '{"question": "What is my ARR per customer segment?"}' | python3 -m json.tool
+
+# Verify response contains:
+# - glossary_matches with term_name "arr"
+# - tables including fct_arr
+# - semantic model or metric definitions for arr
+```
+
+### 4. Regression Check
+
+```bash
+# Run full test suite
+python3 -m pytest tests/unit/ -v -o "addopts=" --timeout=60
+python3 -m pytest tests/e2e/test_context_assembly_e2e.py tests/e2e/test_semantic_layer_context_e2e.py -v -o "addopts="
+```
+
+---
+
+## Files Summary
+
+| File | Lines Changed | Nature |
+|------|--------------|--------|
+| `knowledge_extraction/context/extraction.py` | 342-391 | `ABBREVIATIONS` dict + `_normalize_concept()` returns tuple |
+| `knowledge_extraction/context/extraction.py` | 200, 232, 264, 292, 324 | All `_extract_*` methods unpack tuple, pass synonyms |
+| `knowledge_extraction/context/traversal.py` | 352-403 | `_match_glossary_terms()` iterates synonym forms |
+| `knowledge_extraction/context/traversal.py` | 578-608 | 2-hop bridge query in `_find_semantic_definitions()` |
+| `knowledge_extraction/context/traversal.py` | 610-616 | Concept names expanded with synonyms |
+| `knowledge_extraction/context/packaging.py` | 508-509 | Already uses synonyms (no change) |
+| `knowledge_extraction/context/models.py` | 102 | `synonyms: List[str]` field (already existed, now populated) |

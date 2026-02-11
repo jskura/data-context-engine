@@ -7,7 +7,7 @@ keyword extraction.
 """
 
 import re
-from typing import List, Set, Tuple
+from typing import Dict, List, Set, Tuple
 
 from .models import BusinessConcept, ConceptType, IntentType
 
@@ -197,12 +197,14 @@ class ConceptExtractor:
                 # Get original case text
                 original = question[match.start():match.end()]
 
+                normalized, synonyms = self._normalize_concept(concept_text)
                 concepts.append(BusinessConcept(
-                    concept=self._normalize_concept(concept_text),
+                    concept=normalized,
                     original_text=original,
                     position=match.start(),
                     type=ConceptType.METRIC,
                     confidence=base_confidence,
+                    synonyms=synonyms,
                 ))
 
         return concepts
@@ -227,12 +229,14 @@ class ConceptExtractor:
 
                 original = question[match.start():match.end()]
 
+                normalized, synonyms = self._normalize_concept(concept_text)
                 concepts.append(BusinessConcept(
-                    concept=self._normalize_concept(concept_text),
+                    concept=normalized,
                     original_text=original,
                     position=match.start(),
                     type=ConceptType.DIMENSION,
                     confidence=base_confidence,
+                    synonyms=synonyms,
                 ))
 
         return concepts
@@ -257,12 +261,14 @@ class ConceptExtractor:
 
                 original = question[match.start():match.end()]
 
+                normalized, synonyms = self._normalize_concept(concept_text)
                 concepts.append(BusinessConcept(
-                    concept=self._normalize_concept(concept_text),
+                    concept=normalized,
                     original_text=original,
                     position=match.start(),
                     type=ConceptType.FILTER,
                     confidence=base_confidence,
+                    synonyms=synonyms,
                 ))
 
         return concepts
@@ -283,12 +289,14 @@ class ConceptExtractor:
                 concept_text = match.group(0)
                 original = question[match.start():match.end()]
 
+                normalized, synonyms = self._normalize_concept(concept_text)
                 concepts.append(BusinessConcept(
-                    concept=self._normalize_concept(concept_text),
+                    concept=normalized,
                     original_text=original,
                     position=match.start(),
                     type=ConceptType.TEMPORAL,
                     confidence=base_confidence,
+                    synonyms=synonyms,
                 ))
 
         return concepts
@@ -313,12 +321,14 @@ class ConceptExtractor:
 
                 original = question[match.start():match.end()]
 
+                normalized, synonyms = self._normalize_concept(concept_text)
                 concepts.append(BusinessConcept(
-                    concept=self._normalize_concept(concept_text),
+                    concept=normalized,
                     original_text=original,
                     position=match.start(),
                     type=ConceptType.ENTITY,
                     confidence=base_confidence,
+                    synonyms=synonyms,
                 ))
 
         return concepts
@@ -331,37 +341,54 @@ class ConceptExtractor:
                 return True
         return False
 
-    def _normalize_concept(self, text: str) -> str:
-        """Normalize concept text."""
+    # Abbreviation mappings shared across normalization
+    ABBREVIATIONS = {
+        "clv": "customer lifetime value",
+        "ltv": "lifetime value",
+        "arpu": "average revenue per user",
+        "mrr": "monthly recurring revenue",
+        "arr": "annual recurring revenue",
+        "aov": "average order value",
+        "cac": "customer acquisition cost",
+        "nps": "net promoter score",
+        "dau": "daily active users",
+        "mau": "monthly active users",
+        "gmv": "gross merchandise value",
+        "ndr": "net dollar retention",
+        "nrr": "net revenue retention",
+        "csat": "customer satisfaction score",
+        "frt": "first response time",
+        "sla": "service level agreement",
+        "acv": "average contract value",
+        "ytd": "year to date",
+        "mtd": "month to date",
+        "qtd": "quarter to date",
+    }
+
+    def _normalize_concept(self, text: str) -> Tuple[str, List[str]]:
+        """
+        Normalize concept text and return searchable synonyms.
+
+        Returns:
+            Tuple of (normalized_name, synonyms_list) where synonyms
+            contains all forms that should be searched in the graph
+            (original abbreviation, expanded form, cleaned text).
+        """
         # Remove extra whitespace
         text = " ".join(text.split())
-        # Convert common abbreviations
-        abbreviations = {
-            "clv": "customer lifetime value",
-            "ltv": "lifetime value",
-            "arpu": "average revenue per user",
-            "mrr": "monthly recurring revenue",
-            "arr": "annual recurring revenue",
-            "aov": "average order value",
-            "cac": "customer acquisition cost",
-            "nps": "net promoter score",
-            "dau": "daily active users",
-            "mau": "monthly active users",
-            "gmv": "gross merchandise value",
-            "ndr": "net dollar retention",
-            "nrr": "net revenue retention",
-            "csat": "customer satisfaction score",
-            "frt": "first response time",
-            "sla": "service level agreement",
-            "acv": "average contract value",
-            "ytd": "year to date",
-            "mtd": "month to date",
-            "qtd": "quarter to date",
-        }
         lower_text = text.lower()
-        if lower_text in abbreviations:
-            return abbreviations[lower_text]
-        return text.lower()
+
+        if lower_text in self.ABBREVIATIONS:
+            expanded = self.ABBREVIATIONS[lower_text]
+            # Synonyms: abbreviation + expanded form + individual words from expanded
+            synonyms = [lower_text, expanded]
+            # Also add individual significant words (e.g. "arr" -> "revenue", "recurring")
+            for word in expanded.split():
+                if len(word) > 3 and word not in {"per", "the", "and", "for"}:
+                    synonyms.append(word)
+            return expanded, synonyms
+
+        return lower_text, [lower_text]
 
     def _deduplicate_concepts(self, concepts: List[BusinessConcept]) -> List[BusinessConcept]:
         """Remove duplicate concepts, keeping highest confidence."""
