@@ -769,6 +769,74 @@ class TestGlossarySemanticBridge:
         assert "revenue" in names
 
     @pytest.mark.asyncio
+    async def test_same_as_bridge_discovers_semantic_model(self, mock_storage):
+        """SAME_AS bridge: glossary → table ↔ SAME_AS ↔ dbt_model ← semantic_model."""
+
+        def query_side_effect(query_str, params):
+            # Direct glossary → semantic (returns nothing)
+            if "g.id IN $term_ids" in query_str and "model.type" not in query_str and "child" not in query_str:
+                return []
+
+            # 2-hop bridge (returns nothing — no direct dbt_model link)
+            if "model.type" in query_str and "BASED_ON" in query_str and "SAME_AS" not in query_str:
+                return []
+
+            # SAME_AS bridge (this is the path that works)
+            if "SAME_AS" in query_str and "BASED_ON" in query_str:
+                return [{
+                    "id": "semantic:arr",
+                    "name": "arr",
+                    "type": "dbt_semantic_model",
+                    "definition": "ARR semantic model",
+                    "sql_expression": None,
+                    "calculation": None,
+                }]
+
+            # Concept name search
+            if "toLower(s.name) IN $names" in query_str:
+                return []
+
+            # Child entity discovery
+            if "sm.id IN $sm_ids" in query_str:
+                return []
+
+            return []
+
+        mock_storage.query.side_effect = query_side_effect
+
+        traverser = GraphTraverser(storage=mock_storage, hybrid_search=None)
+
+        concepts = [
+            BusinessConcept(
+                concept="annual recurring revenue",
+                original_text="ARR",
+                position=0,
+                type=ConceptType.METRIC,
+                confidence=0.95,
+                synonyms=["arr", "annual recurring revenue"],
+            ),
+        ]
+
+        glossary_matches = [
+            GlossaryTermMatch(
+                term_id="glossary:arr",
+                term_name="ARR",
+                definition="Annual Recurring Revenue",
+                match_type=MatchType.EXACT,
+                match_confidence=1.0,
+            ),
+        ]
+
+        semantic_entities = await traverser._find_semantic_definitions(
+            concepts, glossary_matches
+        )
+
+        # Should find the semantic model via SAME_AS bridge
+        sm_entities = [e for e in semantic_entities if e.get("type") == "dbt_semantic_model"]
+        assert len(sm_entities) >= 1
+        assert sm_entities[0]["name"] == "arr"
+
+    @pytest.mark.asyncio
     async def test_bridge_query_failure_non_fatal(self, mock_storage):
         """Bridge query failure should not break the pipeline."""
         call_count = 0

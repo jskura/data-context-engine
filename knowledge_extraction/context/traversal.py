@@ -575,15 +575,15 @@ class GraphTraverser:
                         semantic_entities.append(r)
                         seen_ids.add(rid)
 
-                # 2-hop bridge: glossary → dbt_model ← semantic_model
-                # This discovers semantic models connected to dbt_models
+                # 2-hop bridge: glossary → dbt_model/table ← semantic_model
+                # This discovers semantic models connected to models/tables
                 # that glossary terms DEFINE (e.g. ARR term → fct_arr model ← arr semantic_model)
                 bridge_query = """
                 MATCH (g:Entity)-[r1]->(model:Entity)<-[r2]-(sm:Entity)
                 WHERE g.type IN ['glossary_term', 'glossary_category', 'glossary']
                   AND g.id IN $term_ids
                   AND (type(r1) CONTAINS 'DEFINES' OR type(r1) CONTAINS 'MAPS_TO')
-                  AND model.type IN ['dbt_model', 'dbt_source']
+                  AND model.type IN ['dbt_model', 'dbt_source', 'table']
                   AND type(r2) CONTAINS 'BASED_ON'
                   AND sm.type IN ['semantic_model', 'dbt_semantic_model']
                 RETURN sm.id as id,
@@ -606,6 +606,40 @@ class GraphTraverser:
                             seen_ids.add(rid)
                 except Exception:
                     pass  # Bridge query failure is non-fatal
+
+                # 3-hop bridge via SAME_AS: glossary → table ↔ SAME_AS ↔ dbt_model ← semantic_model
+                # In many graphs, glossary terms DEFINE tables (not dbt_models directly).
+                # The dbt_model is linked to the table via SAME_AS from entity resolution.
+                same_as_bridge_query = """
+                MATCH (g:Entity)-[r1]->(t:Entity)-[sa]-(model:Entity)<-[r2]-(sm:Entity)
+                WHERE g.type IN ['glossary_term', 'glossary_category', 'glossary']
+                  AND g.id IN $term_ids
+                  AND (type(r1) CONTAINS 'DEFINES' OR type(r1) CONTAINS 'MAPS_TO')
+                  AND t.type IN ['table', 'dbt_model', 'dbt_source']
+                  AND type(sa) CONTAINS 'SAME_AS'
+                  AND model.type IN ['dbt_model', 'dbt_source', 'table']
+                  AND type(r2) CONTAINS 'BASED_ON'
+                  AND sm.type IN ['semantic_model', 'dbt_semantic_model']
+                RETURN sm.id as id,
+                       sm.name as name,
+                       sm.type as type,
+                       sm.definition as definition,
+                       sm.sql_expression as sql_expression,
+                       sm.calculation as calculation
+                LIMIT $limit
+                """
+                try:
+                    sa_results = self._storage.query(same_as_bridge_query, {
+                        "term_ids": term_ids,
+                        "limit": self._config.max_results_per_layer,
+                    })
+                    for r in sa_results:
+                        rid = r.get("id")
+                        if rid and rid not in seen_ids:
+                            semantic_entities.append(r)
+                            seen_ids.add(rid)
+                except Exception:
+                    pass  # SAME_AS bridge failure is non-fatal
 
         # Expand concept names with synonyms for broader matching
         concept_names: List[str] = []
