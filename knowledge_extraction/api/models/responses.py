@@ -157,6 +157,10 @@ class EntityWithRelationshipsResponse(BaseModel):
     """
     entity: EntityResponse
     relationships: List[RelationshipResponse]
+    neighbors: List[EntityResponse] = Field(
+        default_factory=list,
+        description="Full entity data for neighbor nodes referenced by relationships"
+    )
     total_relationships: int = Field(
         description="Total number of relationships (may be paginated)"
     )
