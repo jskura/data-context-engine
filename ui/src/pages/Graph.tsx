@@ -85,11 +85,24 @@ export default function Graph() {
             }
           }
 
+          // Add neighbor nodes so edges have targets to connect to
+          for (const neighbor of (result.neighbors ?? [])) {
+            if (!elements.some(el => el.data.id === neighbor.canonical_id) && !newNodes.some(n => n.data.id === neighbor.canonical_id)) {
+              newNodes.push({
+                group: 'nodes',
+                data: {
+                  id: neighbor.canonical_id,
+                  label: neighbor.name.length > 20 ? neighbor.name.slice(0, 20) + '...' : neighbor.name,
+                  entity_type: neighbor.entity_type,
+                  source_system: neighbor.source_system,
+                },
+              });
+            }
+          }
+
           for (const rel of result.relationships) {
             const edgeId = `${rel.source_id}-${rel.target_id}-${rel.relationship_type}`;
-            const sourceExists = elements.some(el => el.data.id === rel.source_id) || newNodes.some(n => n.data.id === rel.source_id);
-            const targetExists = elements.some(el => el.data.id === rel.target_id) || newNodes.some(n => n.data.id === rel.target_id);
-            if (sourceExists && targetExists && !elements.some(el => el.data.id === edgeId)) {
+            if (!elements.some(el => el.data.id === edgeId)) {
               newEdges.push({
                 group: 'edges',
                 data: {
@@ -174,6 +187,21 @@ export default function Graph() {
               label: result.entity.name.length > 20 ? result.entity.name.slice(0, 20) + '...' : result.entity.name,
               entity_type: result.entity.entity_type,
               source_system: result.entity.source_system,
+            },
+          });
+        }
+      }
+
+      // Add neighbor nodes so edges have targets to connect to
+      for (const neighbor of (result.neighbors ?? [])) {
+        if (!elements.some(el => el.data.id === neighbor.canonical_id) && !newNodes.some(n => n.data.id === neighbor.canonical_id)) {
+          newNodes.push({
+            group: 'nodes',
+            data: {
+              id: neighbor.canonical_id,
+              label: neighbor.name.length > 20 ? neighbor.name.slice(0, 20) + '...' : neighbor.name,
+              entity_type: neighbor.entity_type,
+              source_system: neighbor.source_system,
             },
           });
         }

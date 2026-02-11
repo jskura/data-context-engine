@@ -180,14 +180,26 @@ class EntityService:
                 limit=limit
             )
 
+            # Collect neighbor IDs referenced by relationships
+            neighbor_ids: set[str] = set()
+            for r in relationships:
+                neighbor_ids.add(r.source_id)
+                neighbor_ids.add(r.target_id)
+            # Exclude the central entity itself
+            neighbor_ids.discard(entity_id)
+            neighbor_ids.discard(entity.canonical_id)
+
+            neighbors = await self._repository.get_entities_by_ids(list(neighbor_ids))
+
             self._logger.info(
-                f"Retrieved {len(relationships)} relationships for entity {entity_id}",
+                f"Retrieved {len(relationships)} relationships and {len(neighbors)} neighbors for entity {entity_id}",
                 extra={"direction": direction, "total": total}
             )
 
             return EntityWithRelationshipsResponse(
                 entity=entity,
                 relationships=relationships,
+                neighbors=neighbors,
                 total_relationships=total
             )
 

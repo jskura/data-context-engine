@@ -22,6 +22,7 @@ export interface Relationship {
 export interface EntityWithRelationships {
   entity: Entity;
   relationships: Relationship[];
+  neighbors?: Entity[];
   total_relationships: number;
 }
 

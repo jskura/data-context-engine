@@ -213,6 +213,37 @@ class EntityRepository:
         node = results[0].get("n")
         return self._node_to_entity(node) if node else None
 
+    async def get_entities_by_ids(self, entity_ids: List[str]) -> List[EntityResponse]:
+        """
+        Fetch multiple entities by their IDs in a single query.
+
+        Args:
+            entity_ids: List of canonical entity IDs
+
+        Returns:
+            List of found entities (missing IDs are silently skipped)
+        """
+        if not entity_ids:
+            return []
+
+        query = """
+            MATCH (e:Entity)
+            WHERE e.id IN $ids OR e.canonical_id IN $ids
+            RETURN e
+        """
+        params = {"ids": entity_ids}
+
+        self._logger.debug(f"Batch fetching {len(entity_ids)} entities")
+
+        results = await self._storage.execute_query(query, params)
+
+        entities = []
+        for record in results:
+            node = record.get("e")
+            if node:
+                entities.append(self._node_to_entity(node))
+        return entities
+
     async def get_relationships(
         self,
         entity_id: str,
