@@ -350,12 +350,35 @@ class GraphTraverser:
         matches: List[GlossaryTermMatch] = []
 
         for concept in concepts:
-            # Try exact match first
-            exact_matches = await self._query_glossary_exact(concept.concept)
+            # Build all searchable forms (normalized concept + synonyms)
+            search_forms = [concept.concept]
+            for syn in concept.synonyms:
+                if syn.lower() != concept.concept.lower():
+                    search_forms.append(syn)
 
-            for match in exact_matches:
+            all_exact = []
+            all_synonym = []
+
+            for form in search_forms:
+                # Try exact match first
+                exact_matches = await self._query_glossary_exact(form)
+                all_exact.extend(exact_matches)
+
+                # Try synonym match if no exact match for this form
+                if not exact_matches:
+                    synonym_matches = await self._query_glossary_synonyms(form)
+                    all_synonym.extend(synonym_matches)
+
+            # Deduplicate by term id
+            seen_ids: Set[str] = set()
+
+            for match in all_exact:
+                tid = match.get("id", "")
+                if tid in seen_ids:
+                    continue
+                seen_ids.add(tid)
                 matches.append(GlossaryTermMatch(
-                    term_id=match.get("id", ""),
+                    term_id=tid,
                     term_name=match.get("name", ""),
                     definition=match.get("definition", ""),
                     match_type=MatchType.EXACT,
@@ -364,31 +387,35 @@ class GraphTraverser:
                     related_terms=match.get("related_terms", []),
                 ))
 
-            # Try synonym match if no exact match
-            if not exact_matches:
-                synonym_matches = await self._query_glossary_synonyms(concept.concept)
+            for match in all_synonym:
+                tid = match.get("id", "")
+                if tid in seen_ids:
+                    continue
+                seen_ids.add(tid)
+                matches.append(GlossaryTermMatch(
+                    term_id=tid,
+                    term_name=match.get("name", ""),
+                    definition=match.get("definition", ""),
+                    match_type=MatchType.SYNONYM,
+                    match_confidence=0.9,
+                    sql_expression=match.get("sql_expression"),
+                    related_terms=match.get("related_terms", []),
+                ))
 
-                for match in synonym_matches:
-                    matches.append(GlossaryTermMatch(
-                        term_id=match.get("id", ""),
-                        term_name=match.get("name", ""),
-                        definition=match.get("definition", ""),
-                        match_type=MatchType.SYNONYM,
-                        match_confidence=0.9,
-                        sql_expression=match.get("sql_expression"),
-                        related_terms=match.get("related_terms", []),
-                    ))
-
-            # Try fuzzy match if still no matches
-            if not exact_matches and not synonym_matches:
+            # Try fuzzy match if still no matches from any form
+            if not all_exact and not all_synonym:
                 fuzzy_matches = await self._query_glossary_fuzzy(
                     concept.concept,
                     threshold=self._config.fuzzy_match_threshold,
                 )
 
                 for match in fuzzy_matches:
+                    tid = match.get("id", "")
+                    if tid in seen_ids:
+                        continue
+                    seen_ids.add(tid)
                     matches.append(GlossaryTermMatch(
-                        term_id=match.get("id", ""),
+                        term_id=tid,
                         term_name=match.get("name", ""),
                         definition=match.get("definition", ""),
                         match_type=MatchType.FUZZY,
@@ -514,11 +541,14 @@ class GraphTraverser:
         """
         semantic_entities: List[Dict[str, Any]] = []
 
+        seen_ids: Set[str] = set()
+
         # Get semantic entities linked to glossary terms
         if glossary_matches:
             term_ids = [m.term_id for m in glossary_matches if m.term_id]
 
             if term_ids:
+                # Direct: glossary → semantic entity
                 query = """
                 MATCH (g:Entity)-[r]->(s:Entity)
                 WHERE g.type IN ['glossary_term', 'glossary_category', 'glossary']
@@ -539,10 +569,86 @@ class GraphTraverser:
                     "term_ids": term_ids,
                     "limit": self._config.max_results_per_layer,
                 })
-                semantic_entities.extend(results)
+                for r in results:
+                    rid = r.get("id")
+                    if rid and rid not in seen_ids:
+                        semantic_entities.append(r)
+                        seen_ids.add(rid)
 
-        # Also search by concept names directly
-        concept_names = [c.concept for c in concepts]
+                # 2-hop bridge: glossary → dbt_model/table ← semantic_model
+                # This discovers semantic models connected to models/tables
+                # that glossary terms DEFINE (e.g. ARR term → fct_arr model ← arr semantic_model)
+                bridge_query = """
+                MATCH (g:Entity)-[r1]->(model:Entity)<-[r2]-(sm:Entity)
+                WHERE g.type IN ['glossary_term', 'glossary_category', 'glossary']
+                  AND g.id IN $term_ids
+                  AND (type(r1) CONTAINS 'DEFINES' OR type(r1) CONTAINS 'MAPS_TO')
+                  AND model.type IN ['dbt_model', 'dbt_source', 'table']
+                  AND type(r2) CONTAINS 'BASED_ON'
+                  AND sm.type IN ['semantic_model', 'dbt_semantic_model']
+                RETURN sm.id as id,
+                       sm.name as name,
+                       sm.type as type,
+                       sm.definition as definition,
+                       sm.sql_expression as sql_expression,
+                       sm.calculation as calculation
+                LIMIT $limit
+                """
+                try:
+                    bridge_results = self._storage.query(bridge_query, {
+                        "term_ids": term_ids,
+                        "limit": self._config.max_results_per_layer,
+                    })
+                    for r in bridge_results:
+                        rid = r.get("id")
+                        if rid and rid not in seen_ids:
+                            semantic_entities.append(r)
+                            seen_ids.add(rid)
+                except Exception:
+                    pass  # Bridge query failure is non-fatal
+
+                # 3-hop bridge via SAME_AS: glossary → table ↔ SAME_AS ↔ dbt_model ← semantic_model
+                # In many graphs, glossary terms DEFINE tables (not dbt_models directly).
+                # The dbt_model is linked to the table via SAME_AS from entity resolution.
+                same_as_bridge_query = """
+                MATCH (g:Entity)-[r1]->(t:Entity)-[sa]-(model:Entity)<-[r2]-(sm:Entity)
+                WHERE g.type IN ['glossary_term', 'glossary_category', 'glossary']
+                  AND g.id IN $term_ids
+                  AND (type(r1) CONTAINS 'DEFINES' OR type(r1) CONTAINS 'MAPS_TO')
+                  AND t.type IN ['table', 'dbt_model', 'dbt_source']
+                  AND type(sa) CONTAINS 'SAME_AS'
+                  AND model.type IN ['dbt_model', 'dbt_source', 'table']
+                  AND type(r2) CONTAINS 'BASED_ON'
+                  AND sm.type IN ['semantic_model', 'dbt_semantic_model']
+                RETURN sm.id as id,
+                       sm.name as name,
+                       sm.type as type,
+                       sm.definition as definition,
+                       sm.sql_expression as sql_expression,
+                       sm.calculation as calculation
+                LIMIT $limit
+                """
+                try:
+                    sa_results = self._storage.query(same_as_bridge_query, {
+                        "term_ids": term_ids,
+                        "limit": self._config.max_results_per_layer,
+                    })
+                    for r in sa_results:
+                        rid = r.get("id")
+                        if rid and rid not in seen_ids:
+                            semantic_entities.append(r)
+                            seen_ids.add(rid)
+                except Exception:
+                    pass  # SAME_AS bridge failure is non-fatal
+
+        # Expand concept names with synonyms for broader matching
+        concept_names: List[str] = []
+        for c in concepts:
+            concept_names.append(c.concept)
+            for syn in c.synonyms:
+                if syn.lower() != c.concept.lower():
+                    concept_names.append(syn)
+
         if concept_names:
             query = """
             MATCH (s:Entity)
@@ -564,12 +670,45 @@ class GraphTraverser:
                 "limit": self._config.max_results_per_layer,
             })
 
-            # Deduplicate
-            seen_ids = {e.get("id") for e in semantic_entities}
             for r in results:
-                if r.get("id") not in seen_ids:
+                rid = r.get("id")
+                if rid and rid not in seen_ids:
                     semantic_entities.append(r)
-                    seen_ids.add(r.get("id"))
+                    seen_ids.add(rid)
+
+        # Discover child entities (metrics, measures, dimensions) of found semantic models
+        sm_ids = [
+            e.get("id") for e in semantic_entities
+            if e.get("type") in ("semantic_model", "dbt_semantic_model") and e.get("id")
+        ]
+        if sm_ids:
+            children_query = """
+            MATCH (sm:Entity)-[r]->(child:Entity)
+            WHERE sm.id IN $sm_ids
+              AND (type(r) CONTAINS 'HAS_MEASURE' OR type(r) CONTAINS 'HAS_DIMENSION'
+                   OR type(r) CONTAINS 'HAS_METRIC' OR type(r) CONTAINS 'HAS_ENTITY')
+              AND child.type IN ['metric', 'dbt_metric', 'dbt_measure', 'dbt_dimension',
+                                 'dimension', 'dbt_entity', 'dbt_saved_query']
+            RETURN child.id as id,
+                   child.name as name,
+                   child.type as type,
+                   child.definition as definition,
+                   child.sql_expression as sql_expression,
+                   child.calculation as calculation
+            LIMIT $limit
+            """
+            try:
+                children = self._storage.query(children_query, {
+                    "sm_ids": sm_ids,
+                    "limit": self._config.max_results_per_layer,
+                })
+                for r in children:
+                    rid = r.get("id")
+                    if rid and rid not in seen_ids:
+                        semantic_entities.append(r)
+                        seen_ids.add(rid)
+            except Exception:
+                pass  # Child discovery failure is non-fatal
 
         return semantic_entities
 
@@ -951,8 +1090,13 @@ class GraphTraverser:
                 tables_from_logical = await self._query_physical_tables(entity_ids)
                 tables.extend(tables_from_logical)
 
-        # Also search for tables directly matching concepts
-        concept_names = [c.concept for c in concepts]
+        # Also search for tables directly matching concepts (include synonyms)
+        concept_names = []
+        for c in concepts:
+            concept_names.append(c.concept)
+            for syn in c.synonyms:
+                if syn.lower() != c.concept.lower():
+                    concept_names.append(syn)
         if concept_names:
             direct_tables = await self._query_tables_by_concepts(concept_names)
 
@@ -1123,23 +1267,29 @@ class GraphTraverser:
         column: ColumnInfo,
         concept: BusinessConcept,
     ) -> bool:
-        """Check if a column matches a concept."""
-        concept_lower = concept.concept.lower()
+        """Check if a column matches a concept (including all synonym forms)."""
         col_name_lower = column.name.lower()
 
-        # Direct name match
-        if concept_lower in col_name_lower or col_name_lower in concept_lower:
-            return True
+        # Build all searchable forms
+        forms = [concept.concept.lower()]
+        for syn in concept.synonyms:
+            s = syn.lower()
+            if s not in forms:
+                forms.append(s)
 
-        # Check description
-        if column.description:
-            if concept_lower in column.description.lower():
+        for form in forms:
+            # Direct name match
+            if form in col_name_lower or col_name_lower in form:
                 return True
 
-        # Check business terms
-        for term in column.business_terms:
-            if concept_lower in term.lower():
+            # Check description
+            if column.description and form in column.description.lower():
                 return True
+
+            # Check business terms
+            for term in column.business_terms:
+                if form in term.lower():
+                    return True
 
         return False
 
@@ -1542,8 +1692,14 @@ class ExampleQueryFinder:
         if not concepts and not table_ids:
             return []
 
-        # Build search criteria
-        concept_names = [c.concept.lower() for c in concepts]
+        # Build search criteria (include all synonym forms)
+        concept_names = []
+        for c in concepts:
+            concept_names.append(c.concept.lower())
+            for syn in c.synonyms:
+                s = syn.lower()
+                if s not in concept_names:
+                    concept_names.append(s)
 
         # Query for similar examples
         query = """
@@ -1597,9 +1753,13 @@ class ExampleQueryFinder:
             overlap = len(example_tables & query_tables)
             score += 0.4 * (overlap / max(len(example_tables), len(query_tables)))
 
-        # Keyword/concept overlap
+        # Keyword/concept overlap (include all synonym forms)
         example_keywords = set(k.lower() for k in example.get("keywords", []))
-        query_concepts = set(c.concept.lower() for c in concepts)
+        query_concepts = set()
+        for c in concepts:
+            query_concepts.add(c.concept.lower())
+            for syn in c.synonyms:
+                query_concepts.add(syn.lower())
         if example_keywords and query_concepts:
             overlap = len(example_keywords & query_concepts)
             score += 0.3 * (overlap / max(len(example_keywords), len(query_concepts)))
