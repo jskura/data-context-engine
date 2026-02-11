@@ -114,48 +114,58 @@ async def _match_glossary_terms(self, concepts):
 
 ---
 
-## Change 3: 2-Hop Bridge Query in `_find_semantic_definitions()`
+## Change 3: Bridge Queries in `_find_semantic_definitions()`
 
 **File:** `knowledge_extraction/context/traversal.py`
-**Lines:** 578-608
+**Lines:** 578-640
 
 ### Current Implementation
 
-The bridge query runs immediately after the direct glossary-to-semantic query (which only finds direct semantic entity targets). It is placed within the `if term_ids:` block.
+Two bridge queries run immediately after the direct glossary-to-semantic query. They are placed within the `if term_ids:` block.
+
+#### Bridge 1: 2-Hop (glossary → dbt_model/table ← semantic_model)
 
 ```python
-# Lines 578-608: Bridge query
+# Lines 578-608: 2-hop bridge query
 bridge_query = """
 MATCH (g:Entity)-[r1]->(model:Entity)<-[r2]-(sm:Entity)
 WHERE g.type IN ['glossary_term', 'glossary_category', 'glossary']
   AND g.id IN $term_ids
   AND (type(r1) CONTAINS 'DEFINES' OR type(r1) CONTAINS 'MAPS_TO')
-  AND model.type IN ['dbt_model', 'dbt_source']
+  AND model.type IN ['dbt_model', 'dbt_source', 'table']
   AND type(r2) CONTAINS 'BASED_ON'
   AND sm.type IN ['semantic_model', 'dbt_semantic_model']
-RETURN sm.id as id,
-       sm.name as name,
-       sm.type as type,
-       sm.definition as definition,
-       sm.sql_expression as sql_expression,
-       sm.calculation as calculation
+RETURN sm.id as id, sm.name as name, sm.type as type, ...
 LIMIT $limit
 """
-try:
-    bridge_results = self._storage.query(bridge_query, {
-        "term_ids": term_ids,
-        "limit": self._config.max_results_per_layer,
-    })
-    for r in bridge_results:
-        rid = r.get("id")
-        if rid and rid not in seen_ids:
-            semantic_entities.append(r)
-            seen_ids.add(rid)
-except Exception:
-    pass  # Bridge query failure is non-fatal
 ```
 
-**Location context:** This block sits between the direct glossary query (lines 548-569) and the concept-name direct search (lines 610-643) inside `_find_semantic_definitions()`.
+**Key detail:** `model.type` includes `'table'` because in some graphs, glossary terms DEFINE table entities directly (not dbt_models).
+
+#### Bridge 2: 3-Hop via SAME_AS (glossary → table ↔ SAME_AS ↔ dbt_model ← semantic_model)
+
+```python
+# Lines 610-640: SAME_AS bridge query
+same_as_bridge_query = """
+MATCH (g:Entity)-[r1]->(t:Entity)-[sa]-(model:Entity)<-[r2]-(sm:Entity)
+WHERE g.type IN ['glossary_term', 'glossary_category', 'glossary']
+  AND g.id IN $term_ids
+  AND (type(r1) CONTAINS 'DEFINES' OR type(r1) CONTAINS 'MAPS_TO')
+  AND t.type IN ['table', 'dbt_model', 'dbt_source']
+  AND type(sa) CONTAINS 'SAME_AS'
+  AND model.type IN ['dbt_model', 'dbt_source', 'table']
+  AND type(r2) CONTAINS 'BASED_ON'
+  AND sm.type IN ['semantic_model', 'dbt_semantic_model']
+RETURN sm.id as id, sm.name as name, sm.type as type, ...
+LIMIT $limit
+"""
+```
+
+**Why this is needed:** In the real graph, the path is: `glossary_term("ARR") --DEFINES--> fct_arr (table) --SAME_AS-- fct_arr (dbt_model) <--BASED_ON-- arr (semantic_model)`. The glossary term targets a `table` entity, and the `dbt_model` is linked via SAME_AS from entity resolution. The 2-hop bridge misses this because it needs 3 hops.
+
+Both queries use `try/except` (failure is non-fatal) and dedup against `seen_ids`.
+
+**Location context:** These blocks sit between the direct glossary query (lines 548-569) and the concept-name direct search (lines 644+) inside `_find_semantic_definitions()`.
 
 ---
 
