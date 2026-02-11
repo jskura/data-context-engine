@@ -575,6 +575,7 @@ class PatternParameter(BaseModel):
     description: str = Field(description="Parameter description")
     required: bool = Field(default=False, description="Whether parameter is required")
     default: Optional[Any] = Field(default=None, description="Default value")
+    suggestions_key: Optional[str] = Field(default=None, description="Key into /patterns/suggestions for lookahead values")
 
 
 class PatternTemplate(BaseModel):
@@ -606,6 +607,13 @@ class PatternExecutionResponse(BaseModel):
     matches: List[PatternMatch] = Field(description="Pattern matches")
     total: int = Field(description="Total number of matches")
     took_ms: int = Field(description="Execution time in milliseconds")
+
+
+class PatternSuggestionsResponse(BaseModel):
+    """Available suggestion values for pattern parameters."""
+    entity_type: List[str] = Field(default_factory=list, description="Available entity types")
+    source_system: List[str] = Field(default_factory=list, description="Available source systems")
+    tag_category: List[str] = Field(default_factory=list, description="Available tag categories")
 
 
 # ============================================================================

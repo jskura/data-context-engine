@@ -389,6 +389,13 @@ export interface PatternParameter {
   description: string;
   required: boolean;
   default?: unknown;
+  suggestions_key?: string;
+}
+
+export interface PatternSuggestions {
+  entity_type: string[];
+  source_system: string[];
+  tag_category: string[];
 }
 
 export interface PatternTemplate {
