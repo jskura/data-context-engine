@@ -100,6 +100,8 @@ class ContextGenerator:
         layer_classifier: Optional[LayerClassifier] = None,
         config: Optional[ContextGeneratorConfig] = None,
         embedding_engine: Optional[Any] = None,
+        llm_client: Optional[Any] = None,
+        extraction_config: Optional[Any] = None,
     ):
         """
         Initialize the context generator.
@@ -117,8 +119,14 @@ class ContextGenerator:
         self._config = config or ContextGeneratorConfig()
         self._embedding_engine = embedding_engine
 
-        # Initialize components
-        self._concept_extractor = ConceptExtractor()
+        # Initialize components with strategy support
+        self._concept_extractor = ConceptExtractor(
+            strategy=getattr(extraction_config, 'default_strategy', 'regex') if extraction_config else 'regex',
+            storage=storage,
+            embedding_engine=embedding_engine,
+            llm_client=llm_client,
+            config=extraction_config,
+        )
         self._keyword_extractor = KeywordExtractor()
         self._traverser = GraphTraverser(
             storage=storage,
@@ -169,6 +177,7 @@ class ContextGenerator:
         max_examples: int = 5,
         include_sample_values: bool = True,
         output_format: str = "standard",
+        extraction_strategy: Optional[str] = None,
     ) -> ContextPackage:
         """
         Generate context for a natural language question.
@@ -190,7 +199,7 @@ class ContextGenerator:
         start_time = time.time()
 
         # Check cache
-        cache_key = self._make_cache_key(question, user_context)
+        cache_key = self._make_cache_key(question, user_context, extraction_strategy)
         if self._config.enable_caching and cache_key in self._cache:
             return self._cache[cache_key]
 
@@ -200,10 +209,19 @@ class ContextGenerator:
             parsed_user_context = UserContext.from_dict(user_context)
 
         # Step 1: Extract business concepts from the question
-        concepts = await self._concept_extractor.extract(question)
+        extraction_result = await self._concept_extractor.extract(
+            question=question,
+            strategy=extraction_strategy,
+            user_context=user_context,
+        )
 
-        # Also detect intents
-        intents = self._concept_extractor.detect_intents(question)
+        # Handle both ExtractionResult objects and plain lists (backward compat)
+        if hasattr(extraction_result, 'concepts'):
+            concepts = extraction_result.concepts
+            intents = extraction_result.intents
+        else:
+            concepts = extraction_result
+            intents = self._concept_extractor.detect_intents(question)
 
         # Steps 2-6: Traverse the graph (with parallel embedding discovery)
         if (
@@ -290,6 +308,10 @@ class ContextGenerator:
         # Add processing time to metadata
         processing_time = (time.time() - start_time) * 1000
         context.metadata["total_processing_time_ms"] = processing_time
+
+        # Add extraction metadata
+        if hasattr(extraction_result, 'to_dict'):
+            context.metadata["extraction"] = extraction_result.to_dict()
 
         # Add embedding discovery metadata
         if traversal_result.embedding_discovery:
@@ -566,6 +588,7 @@ class ContextGenerator:
                 max_examples=request.max_examples,
                 include_sample_values=request.include_sample_values,
                 output_format=request.output_format,
+                extraction_strategy=getattr(request, 'extraction_strategy', None),
             )
 
             # Format output
@@ -828,11 +851,14 @@ class ContextGenerator:
         self,
         question: str,
         user_context: Optional[Dict[str, Any]],
+        extraction_strategy: Optional[str] = None,
     ) -> str:
-        """Create a cache key from question and context."""
+        """Create a cache key from question, context, and strategy."""
         import hashlib
 
         key_parts = [question.lower().strip()]
+        if extraction_strategy:
+            key_parts.append(f"strategy:{extraction_strategy}")
         if user_context:
             # Include relevant context fields
             for field in ["role", "department", "user_id"]:

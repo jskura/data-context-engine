@@ -6,7 +6,7 @@ must implement, plus a factory for creating clients.
 """
 
 from abc import ABC, abstractmethod
-from typing import AsyncIterator, Optional, Dict, Type
+from typing import Any, AsyncIterator, Dict, Optional, Type
 
 from .models import (
     SQLGenerationRequest,
@@ -98,6 +98,53 @@ class BaseLLMClient(ABC):
         """
         input_cost, output_cost = self.get_cost_per_token(model)
         return (input_tokens * input_cost / 1000) + (output_tokens * output_cost / 1000)
+
+    async def extract_concepts(
+        self,
+        question: str,
+        vocabulary_prompt: str,
+        system_prompt: str,
+    ) -> Dict[str, Any]:
+        """
+        Extract structured concepts from a question using the LLM.
+
+        Default implementation builds a prompt and calls generate_sql
+        with a modified request. Providers can override for native
+        structured output support.
+
+        Args:
+            question: Natural language question
+            vocabulary_prompt: Graph vocabulary text for grounding
+            system_prompt: Extraction system prompt
+
+        Returns:
+            Parsed JSON dict with concepts, intents, ambiguities
+        """
+        import json
+        import re as _re
+
+        full_prompt = f"{system_prompt}\n\n{vocabulary_prompt}\n\n## QUESTION\n{question}"
+
+        request = SQLGenerationRequest(
+            question=full_prompt,
+            context_package={},
+            provider=self.provider,
+            model=self.get_default_model(),
+            max_tokens=1024,
+            temperature=0.1,
+        )
+
+        response = await self.generate_sql(request)
+
+        # Parse JSON from response
+        try:
+            return json.loads(response.sql)
+        except json.JSONDecodeError:
+            # Try to extract JSON from markdown code block
+            json_match = _re.search(r"```(?:json)?\s*(\{.*?\})\s*```", response.sql, _re.DOTALL)
+            if json_match:
+                return json.loads(json_match.group(1))
+            raise ValueError(f"LLM did not return valid JSON: {response.sql[:200]}")
 
 
 class LLMClientFactory:

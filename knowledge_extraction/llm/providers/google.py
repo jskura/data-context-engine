@@ -9,7 +9,7 @@ import os
 import re
 import time
 import logging
-from typing import AsyncIterator, Optional
+from typing import Any, AsyncIterator, Dict, Optional
 
 from ..client import BaseLLMClient, LLMClientFactory
 from ..models import (
@@ -230,6 +230,39 @@ class GoogleClient(BaseLLMClient):
             GEMINI_FLASH as default (good balance of speed/cost).
         """
         return LLMModel.GEMINI_FLASH
+
+    async def extract_concepts(
+        self,
+        question: str,
+        vocabulary_prompt: str,
+        system_prompt: str,
+    ) -> dict:
+        """Extract concepts using Gemini with JSON mode."""
+        import asyncio
+        import json
+
+        model = genai.GenerativeModel(
+            self.MODEL_NAMES[self.get_default_model()],
+            generation_config=genai.types.GenerationConfig(
+                response_mime_type="application/json",
+                max_output_tokens=1024,
+                temperature=0.1,
+            ),
+        )
+
+        full_prompt = (
+            f"{system_prompt}\n\n"
+            f"{vocabulary_prompt}\n\n"
+            f"## QUESTION\n{question}"
+        )
+
+        loop = asyncio.get_event_loop()
+        response = await loop.run_in_executor(
+            None,
+            lambda: model.generate_content(full_prompt),
+        )
+
+        return json.loads(response.text)
 
     def _parse_response(self, text: str) -> tuple[str, str, float, list]:
         """Parse SQL, explanation, and confidence from response.

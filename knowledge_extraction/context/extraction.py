@@ -7,12 +7,12 @@ keyword extraction.
 """
 
 import re
-from typing import Dict, List, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 from .models import BusinessConcept, ConceptType, IntentType
 
 
-class ConceptExtractor:
+class RegexConceptExtractor:
     """
     Extracts business concepts from natural language questions.
 
@@ -454,3 +454,150 @@ class KeywordExtractor:
                 unique.append(kw)
 
         return unique
+
+
+class ConceptExtractor:
+    """
+    Orchestrates concept extraction with configurable strategy.
+    Supports regex, embedding, llm_hybrid with automatic fallback.
+    """
+
+    FALLBACK_ORDER = ["llm_hybrid", "embedding", "regex"]
+
+    def __init__(
+        self,
+        strategy: str = "regex",
+        storage=None,
+        embedding_engine=None,
+        llm_client=None,
+        config=None,
+    ):
+        import asyncio as _asyncio
+        from .extraction_strategies.config import ExtractionConfig
+        from .extraction_strategies.base import ExtractionStrategy, ExtractionResult
+        from .extraction_strategies.regex_strategy import RegexExtractionStrategy
+
+        self._config = config or ExtractionConfig()
+        self._strategies: Dict[str, ExtractionStrategy] = {}
+
+        # Regex is always available
+        self._strategies["regex"] = RegexExtractionStrategy()
+
+        # Embedding requires storage + embedding engine
+        if storage and embedding_engine:
+            from .extraction_strategies.embedding_strategy import EmbeddingExtractionStrategy
+            self._strategies["embedding"] = EmbeddingExtractionStrategy(
+                storage=storage,
+                embedding_engine=embedding_engine,
+                config=self._config.embedding,
+            )
+
+        # LLM hybrid requires all three
+        if storage and embedding_engine and llm_client:
+            from .extraction_strategies.llm_hybrid_strategy import LLMHybridExtractionStrategy
+            self._strategies["llm_hybrid"] = LLMHybridExtractionStrategy(
+                storage=storage,
+                embedding_engine=embedding_engine,
+                llm_client=llm_client,
+                config=self._config.llm_hybrid,
+                vocabulary_config=self._config.vocabulary,
+            )
+
+        self._default_strategy = strategy
+        self._keyword_extractor = KeywordExtractor()
+
+    async def extract(
+        self,
+        question: str,
+        strategy: Optional[str] = None,
+        user_context: Optional[Dict] = None,
+    ):
+        """Extract concepts using strategy with fallback chain."""
+        import asyncio as _asyncio
+        from .extraction_strategies.base import ExtractionResult
+        from .models import IntentType
+
+        target = strategy or self._default_strategy
+
+        # Build fallback chain from target onwards
+        fallback_chain = self._build_fallback_chain(target)
+
+        last_error = None
+        for strat_name in fallback_chain:
+            if strat_name not in self._strategies:
+                continue
+
+            try:
+                result = await _asyncio.wait_for(
+                    self._strategies[strat_name].extract(
+                        question=question,
+                        user_context=user_context,
+                    ),
+                    timeout=self._get_timeout(strat_name),
+                )
+
+                # Check for empty results (potential fallback trigger)
+                if (
+                    self._config.fallback_on_empty
+                    and not result.concepts
+                    and self._has_meaningful_content(question)
+                    and strat_name != "regex"
+                ):
+                    last_error = f"Empty result from {strat_name}"
+                    continue
+
+                # Record fallback info if we're not on the original target
+                if strat_name != target:
+                    result.metadata["fallback_from"] = target
+                    result.metadata["fallback_reason"] = last_error
+
+                return result
+
+            except _asyncio.TimeoutError:
+                last_error = (
+                    f"{strat_name} timeout after "
+                    f"{self._get_timeout(strat_name)}s"
+                )
+            except Exception as e:
+                last_error = f"{strat_name} error: {str(e)}"
+
+        # All strategies failed - return empty result
+        return ExtractionResult(
+            concepts=[],
+            intents=[IntentType.LOOKUP],
+            extraction_strategy="none",
+            extraction_time_ms=0.0,
+            metadata={"fallback_reason": last_error, "all_strategies_failed": True},
+        )
+
+    def _build_fallback_chain(self, target: str) -> List[str]:
+        """Build fallback chain starting from target."""
+        try:
+            idx = self.FALLBACK_ORDER.index(target)
+            return self.FALLBACK_ORDER[idx:]
+        except ValueError:
+            return [target] + ["regex"]
+
+    def _get_timeout(self, strategy: str) -> float:
+        """Get timeout in seconds for a strategy."""
+        timeouts = {
+            "regex": self._config.regex_timeout_ms / 1000,
+            "embedding": self._config.embedding_timeout_ms / 1000,
+            "llm_hybrid": self._config.llm_hybrid_timeout_ms / 1000,
+        }
+        return timeouts.get(strategy, 5.0)
+
+    def _has_meaningful_content(self, question: str) -> bool:
+        """Check if question has enough non-stop-word content to expect results."""
+        keywords = self._keyword_extractor.extract_keywords(question)
+        return len(keywords) >= 2
+
+    # Backward compatibility: expose legacy methods
+    def detect_intents(self, question: str) -> List:
+        """Detect intents (delegates to regex strategy's legacy extractor)."""
+        from .extraction_strategies.regex_strategy import RegexExtractionStrategy
+        regex = self._strategies.get("regex")
+        if isinstance(regex, RegexExtractionStrategy):
+            return regex._legacy.detect_intents(question)
+        from .models import IntentType
+        return [IntentType.LOOKUP]

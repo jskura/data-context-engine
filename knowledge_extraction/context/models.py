@@ -101,16 +101,28 @@ class BusinessConcept:
     type: ConceptType
     synonyms: List[str] = field(default_factory=list)
     confidence: float = 1.0
+    extraction_source: str = "regex"
+    matched_entity_id: Optional[str] = None
+    grounding_score: Optional[float] = None
+    reasoning: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        result = {
             "concept": self.concept,
             "original_text": self.original_text,
             "position": self.position,
             "type": self.type.value if isinstance(self.type, ConceptType) else self.type,
             "synonyms": self.synonyms,
             "confidence": self.confidence,
+            "extraction_source": self.extraction_source,
         }
+        if self.matched_entity_id:
+            result["matched_entity_id"] = self.matched_entity_id
+        if self.grounding_score is not None:
+            result["grounding_score"] = self.grounding_score
+        if self.reasoning:
+            result["reasoning"] = self.reasoning
+        return result
 
 
 @dataclass
@@ -559,6 +571,11 @@ class ContextGenerateRequest(BaseModel):
     enable_embeddings: bool = Field(
         default=True,
         description="Enable embedding-based semantic discovery"
+    )
+    extraction_strategy: Optional[str] = Field(
+        default=None,
+        pattern=r"^(regex|embedding|llm_hybrid)$",
+        description="Concept extraction strategy. Default: service-level config (regex)."
     )
 
     model_config = ConfigDict(

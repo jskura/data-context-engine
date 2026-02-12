@@ -77,7 +77,19 @@ from .models import (
 # Extraction
 from .extraction import (
     ConceptExtractor,
+    RegexConceptExtractor,
     KeywordExtractor,
+)
+
+# Extraction strategies
+from .extraction_strategies import (
+    ExtractionStrategy,
+    ExtractionResult,
+    ExtractionConfig,
+    EmbeddingExtractionConfig,
+    LLMHybridConfig,
+    VocabularyConfig,
+    ConfidenceCalibrator,
 )
 
 # Traversal
@@ -149,7 +161,16 @@ __all__ = [
     "ExampleQueryResponse",
     # Extraction
     "ConceptExtractor",
+    "RegexConceptExtractor",
     "KeywordExtractor",
+    # Extraction strategies
+    "ExtractionStrategy",
+    "ExtractionResult",
+    "ExtractionConfig",
+    "EmbeddingExtractionConfig",
+    "LLMHybridConfig",
+    "VocabularyConfig",
+    "ConfidenceCalibrator",
     # Traversal
     "TraversalConfig",
     "TraversalResult",

@@ -11,7 +11,7 @@ import pytest
 from unittest.mock import MagicMock
 from typing import List
 
-from knowledge_extraction.context.extraction import ConceptExtractor
+from knowledge_extraction.context.extraction import RegexConceptExtractor
 from knowledge_extraction.context.models import (
     BusinessConcept,
     ColumnInfo,
@@ -40,7 +40,7 @@ from knowledge_extraction.context.traversal import (
 
 @pytest.fixture
 def extractor():
-    return ConceptExtractor()
+    return RegexConceptExtractor()
 
 
 @pytest.fixture

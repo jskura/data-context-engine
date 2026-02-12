@@ -74,6 +74,12 @@ class ContextGenerationRequest(BaseModel):
         description="Enable embedding-based semantic discovery"
     )
 
+    # Extraction strategy
+    extraction_strategy: Optional[str] = Field(
+        default=None,
+        description="Concept extraction strategy: regex, embedding, llm_hybrid. Default: regex."
+    )
+
     # Explainability
     explanation_level: ExplainabilityLevel = Field(
         default=ExplainabilityLevel.PATH_CONFIDENCE
@@ -297,6 +303,7 @@ async def generate_context(
         question=request.question,
         user_context=user_context if user_context else None,
         max_examples=5 if request.include_examples else 0,
+        extraction_strategy=request.extraction_strategy,
     )
 
     # Generate explanation if requested
