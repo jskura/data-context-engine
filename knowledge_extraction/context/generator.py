@@ -75,6 +75,7 @@ class ContextGeneratorConfig:
     enable_embedding_discovery: bool = True
     embedding_min_similarity: float = 0.4
     embedding_max_results: int = 20
+    embedding_mode: str = "semantic"  # structural, semantic, or hybrid
 
 
 class ContextGenerator:
@@ -343,8 +344,18 @@ class ContextGenerator:
         )
 
         try:
+            # Convert mode string to EmbeddingMode enum
+            embedding_mode = None
+            try:
+                from ..embeddings.models import EmbeddingMode
+                mode_map = {"structural": EmbeddingMode.STRUCTURAL, "semantic": EmbeddingMode.SEMANTIC, "hybrid": EmbeddingMode.HYBRID}
+                embedding_mode = mode_map.get(self._config.embedding_mode)
+            except ImportError:
+                pass
+
             search_result = await self._embedding_engine.find_similar_by_text(
                 query_text=question,
+                mode=embedding_mode,
                 min_similarity=self._config.embedding_min_similarity,
                 limit=self._config.embedding_max_results,
             )

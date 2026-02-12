@@ -9,9 +9,13 @@ import type { ContextGenerationResponse } from '../api/types.ts';
 
 type Tab = 'pipeline' | 'graph' | 'output' | 'compare';
 
+type EmbeddingStrategy = 'semantic' | 'structural' | 'hybrid';
+
 export default function Context() {
   const { role } = useRole();
   const [question, setQuestion] = useState('');
+  const [enableEmbeddings, setEnableEmbeddings] = useState(true);
+  const [embeddingStrategy, setEmbeddingStrategy] = useState<EmbeddingStrategy>('semantic');
   const [result, setResult] = useState<ContextGenerationResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,6 +31,8 @@ export default function Context() {
         question: question.trim(),
         user_role: role,
         include_examples: true,
+        enable_embeddings: enableEmbeddings,
+        embedding_mode: enableEmbeddings ? embeddingStrategy : undefined,
       });
       setResult(data);
     } catch (err) {
@@ -34,7 +40,7 @@ export default function Context() {
     } finally {
       setLoading(false);
     }
-  }, [question, role]);
+  }, [question, role, enableEmbeddings, embeddingStrategy]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -81,6 +87,36 @@ export default function Context() {
             'Generate'
           )}
         </button>
+      </div>
+
+      {/* Embedding controls */}
+      <div className="flex flex-wrap items-center gap-4 text-sm">
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={enableEmbeddings}
+            onChange={e => setEnableEmbeddings(e.target.checked)}
+            className="accent-blue-500"
+          />
+          <span className="text-[var(--text-secondary)]">Embedding Discovery</span>
+        </label>
+        {enableEmbeddings && (
+          <div className="flex items-center gap-2">
+            <span className="text-[var(--text-muted)]">Strategy:</span>
+            {(['semantic', 'hybrid', 'structural'] as const).map(s => (
+              <label key={s} className="flex items-center gap-1 cursor-pointer">
+                <input
+                  type="radio"
+                  name="ctxEmbeddingStrategy"
+                  checked={embeddingStrategy === s}
+                  onChange={() => setEmbeddingStrategy(s)}
+                  className="accent-purple-500"
+                />
+                <span className="text-[var(--text-secondary)] capitalize">{s}</span>
+              </label>
+            ))}
+          </div>
+        )}
       </div>
 
       {error && (

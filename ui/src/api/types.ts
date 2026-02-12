@@ -473,6 +473,7 @@ export interface ContextGenerationRequest {
   include_examples?: boolean;
   explanation_level?: string;
   enable_embeddings?: boolean;
+  embedding_mode?: 'structural' | 'semantic' | 'hybrid';
 }
 
 export interface BusinessConcept {
@@ -950,4 +951,146 @@ export interface ReasoningEvent {
   context_snapshot: Record<string, unknown>;
   user_accepted?: boolean;
   user_correction?: string;
+}
+
+// =====================================================
+// Evaluation & Benchmarking Types (Phase 23.3)
+// =====================================================
+
+export type EvalType = 'nl2sql' | 'graph_traversal' | 'context_assembly';
+
+export type EvalRunStatus = 'pass' | 'fail' | 'warning';
+
+export interface EvalTypeSummary {
+  eval_type: EvalType;
+  display_name: string;
+  total_runs: number;
+  last_run_timestamp: string | null;
+  last_run_status: EvalRunStatus | null;
+}
+
+export interface EvalRunSummary {
+  run_id: string;
+  eval_type: EvalType;
+  timestamp: string;
+  git_commit: string;
+  git_branch: string;
+  total_runs: number;
+  questions: number;
+  roles: number;
+  success_rate: number;
+  clarification_rate: number;
+  error_rate: number;
+  validation_pass_rate: number;
+  table_match_rate: number;
+  avg_confidence: number;
+  avg_latency_ms: number;
+  deltas: Record<string, number> | null;
+}
+
+export interface PaginatedEvalRuns {
+  runs: EvalRunSummary[];
+  total: number;
+}
+
+export interface CategoryStats {
+  total: number;
+  success_rate: number;
+  clarification_rate: number;
+  error_rate: number;
+  avg_confidence: number;
+}
+
+export interface RoleStats {
+  total: number;
+  success_rate: number;
+  avg_confidence: number;
+}
+
+export interface EvalResultItem {
+  question_id: string;
+  question_text: string;
+  category: string;
+  role: string;
+  pipeline_status: 'SUCCESS' | 'CLARIFICATION_NEEDED' | 'LOW_CONFIDENCE' | 'ERROR';
+  confidence: number | null;
+  total_time_ms: number;
+  concepts_extracted: string[];
+  ambiguities_detected: string[];
+  clarification_question: string | null;
+  tables_selected: string[];
+  join_paths_found: number;
+  validation_pass: boolean | null;
+  validation_errors: string[];
+  table_match: boolean | null;
+  disambiguation_correct: boolean | null;
+  error_message: string | null;
+}
+
+export interface EvalRunDetail extends EvalRunSummary {
+  by_category: Record<string, CategoryStats>;
+  by_role: Record<string, RoleStats>;
+  results: EvalResultItem[];
+}
+
+export interface TrendDataPoint {
+  timestamp: string;
+  git_commit: string;
+  eval_type: EvalType;
+  success_rate: number;
+  avg_confidence: number;
+  avg_latency_ms: number;
+  validation_pass_rate: number;
+  table_match_rate: number;
+}
+
+export interface BaselineScores {
+  success_rate: number;
+  avg_confidence: number;
+  avg_latency_ms: number;
+  validation_pass_rate: number;
+  table_match_rate: number;
+  established_at: string;
+  run_id: string;
+}
+
+// =====================================================
+// Evaluation Compare Types (Phase 23.4)
+// =====================================================
+
+export interface CategoryDiff {
+  run_a: number;
+  run_b: number;
+  delta: number;
+}
+
+export interface RoleDiff {
+  run_a: number;
+  run_b: number;
+  delta: number;
+}
+
+export interface ChangedQuestion {
+  question_id: string;
+  question_text: string;
+  category: string;
+  role: string;
+  status_a: string;
+  status_b: string;
+  confidence_a: number | null;
+  confidence_b: number | null;
+}
+
+export interface CompareResult {
+  run_a: EvalRunSummary;
+  run_b: EvalRunSummary;
+  summary_deltas: Record<string, number>;
+  by_category: Record<string, CategoryDiff>;
+  by_role: Record<string, RoleDiff>;
+  changed_questions: ChangedQuestion[];
+}
+
+export interface EvalResultsResponse {
+  results: EvalResultItem[];
+  total: number;
 }

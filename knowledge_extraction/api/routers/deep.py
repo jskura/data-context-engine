@@ -73,6 +73,11 @@ class ContextGenerationRequest(BaseModel):
         default=True,
         description="Enable embedding-based semantic discovery"
     )
+    embedding_mode: str = Field(
+        default="semantic",
+        pattern="^(structural|semantic|hybrid)$",
+        description="Embedding strategy: structural, semantic, or hybrid"
+    )
 
     # Extraction strategy
     extraction_strategy: Optional[str] = Field(
@@ -298,6 +303,7 @@ async def generate_context(
 
     # Generate context
     generator._config.enable_embedding_discovery = request.enable_embeddings
+    generator._config.embedding_mode = request.embedding_mode
 
     context_package = await generator.generate(
         question=request.question,
