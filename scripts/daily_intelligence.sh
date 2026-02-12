@@ -15,6 +15,7 @@
 #   4. Tag enrichment: seed tags from column patterns + propagate along lineage
 #   5. Learning: process feedback and detect patterns
 #   6. Health snapshot for trend tracking
+#   7. Generate embeddings (Gemini semantic + structural fallback) for all entities
 #
 # Each step logs to $LOG_DIR with timestamps. The script continues on
 # non-critical failures (usage ingestion, learning) but aborts on critical ones.
@@ -46,13 +47,15 @@ log() {
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG_FILE"
 }
 
+EMBEDDING_BATCH_SIZE="${EMBEDDING_BATCH_SIZE:-50}"
+
 log "=== Daily Intelligence Run ==="
 log "Config:  $CONFIG"
 log "Project: ${PROJECT_ID:-<none — usage ingestion will be skipped>}"
 log "Location: $BQ_LOCATION"
 
 # --- Step 1: Entity Resolution ---
-log "Step 1/6: Running entity resolution..."
+log "Step 1/7: Running entity resolution..."
 knowledge-extract -c "$CONFIG" resolve \
     --rule all \
     2>&1 | tee -a "$LOG_FILE"
@@ -83,7 +86,7 @@ log "Step 1b complete: Column resolution finished"
 
 # --- Step 2: Ingest usage data (requires GCP project ID) ---
 if [[ -n "$PROJECT_ID" ]]; then
-    log "Step 2/6: Ingesting BigQuery usage data..."
+    log "Step 2/7: Ingesting BigQuery usage data..."
     if knowledge-extract -c "$CONFIG" ingest-usage \
         --project-id "$PROJECT_ID" \
         --location "$BQ_LOCATION" \
@@ -95,35 +98,96 @@ if [[ -n "$PROJECT_ID" ]]; then
         log "WARNING: Step 2 failed (usage ingestion) - continuing with existing data"
     fi
 else
-    log "Step 2/6: Skipped (no GCP project ID — pass as 2nd arg to enable)"
+    log "Step 2/7: Skipped (no GCP project ID — pass as 2nd arg to enable)"
 fi
 
 # --- Step 3: Discovery ---
-log "Step 3/6: Running relationship discovery..."
+log "Step 3/7: Running relationship discovery..."
 knowledge-extract -c "$CONFIG" discover \
     --strategy co_occurrence \
     2>&1 | tee -a "$LOG_FILE"
 log "Step 3 complete: Discovery finished"
 
 # --- Step 4: Tag enrichment ---
-log "Step 4/6: Running tag seeding and propagation..."
+log "Step 4/7: Running tag seeding and propagation..."
 knowledge-extract -c "$CONFIG" enrich \
     --strategy tags \
     2>&1 | tee -a "$LOG_FILE"
 log "Step 4 complete: Tags enriched"
 
 # --- Step 5: Learning ---
-log "Step 5/6: Processing feedback and detecting patterns..."
+log "Step 5/7: Processing feedback and detecting patterns..."
 knowledge-extract -c "$CONFIG" learn \
     --all \
     2>&1 | tee -a "$LOG_FILE"
 log "Step 5 complete: Learning finished"
 
 # --- Step 6: Health snapshot ---
-log "Step 6/6: Taking health snapshot..."
+log "Step 6/7: Taking health snapshot..."
 knowledge-extract -c "$CONFIG" snapshot \
     2>&1 | tee -a "$LOG_FILE"
 log "Step 6 complete: Snapshot recorded"
+
+# --- Step 7: Generate embeddings (requires GCP ADC for Gemini) ---
+log "Step 7/7: Generating embeddings for all entities..."
+if python3 -c "
+import asyncio, os, sys
+from knowledge_extraction.core.storage_adapter import StorageConfig
+from knowledge_extraction.storage.neo4j_adapter import Neo4jAdapter
+from knowledge_extraction.embeddings.dual_engine import DualEmbeddingEngine
+from knowledge_extraction.embeddings.models import EmbeddingConfig
+
+BATCH_SIZE = int(os.getenv('EMBEDDING_BATCH_SIZE', '50'))
+
+async def main():
+    cfg = StorageConfig(
+        uri=os.getenv('NEO4J_URI', 'bolt://localhost:7687'),
+        username=os.getenv('NEO4J_USER', 'neo4j'),
+        password=os.getenv('NEO4J_PASSWORD', 'knowledge_graph_password'),
+        database=os.getenv('NEO4J_DATABASE', 'neo4j'),
+        encrypted=False,
+    )
+    adapter = Neo4jAdapter(cfg)
+    adapter.connect()
+
+    # Get all entity IDs that are missing semantic embeddings
+    results = adapter.query('''
+        MATCH (e:Entity)
+        WHERE e.semantic_embedding IS NULL
+        RETURN e.id AS id
+    ''')
+    entity_ids = [r['id'] for r in results if r.get('id')]
+
+    if not entity_ids:
+        print('  All entities already have embeddings — nothing to do')
+        adapter.close()
+        return
+
+    print(f'  Generating embeddings for {len(entity_ids)} entities (batch size {BATCH_SIZE})...')
+
+    engine = DualEmbeddingEngine(adapter, EmbeddingConfig(), use_mock_gemini=False)
+
+    generated = 0
+    failed = 0
+    for i in range(0, len(entity_ids), BATCH_SIZE):
+        batch = entity_ids[i:i + BATCH_SIZE]
+        try:
+            await engine.generate_embeddings(batch, store=True)
+            generated += len(batch)
+            print(f'  Progress: {generated}/{len(entity_ids)} entities')
+        except Exception as e:
+            failed += len(batch)
+            print(f'  WARNING: Batch {i//BATCH_SIZE + 1} failed: {e}', file=sys.stderr)
+
+    print(f'  Done: {generated} generated, {failed} failed')
+    adapter.close()
+
+asyncio.run(main())
+" 2>&1 | tee -a "$LOG_FILE"; then
+    log "Step 7 complete: Embeddings generated"
+else
+    log "WARNING: Step 7 failed (embedding generation) — continuing without embeddings"
+fi
 
 log "=== Daily Intelligence Run Complete ==="
 log "Log file: $LOG_FILE"
