@@ -20,6 +20,7 @@ import type {
 type Tab = 'paths' | 'similarity' | 'duplicates';
 type SimMode = 'entity' | 'text';
 type SimAlgorithm = 'composite' | 'embedding';
+type EmbeddingStrategy = 'hybrid' | 'semantic' | 'structural';
 
 export default function Paths() {
   const { open: openEntity } = useEntityDetail();
@@ -37,6 +38,7 @@ export default function Paths() {
   // Similarity state
   const [simMode, setSimMode] = useState<SimMode>('entity');
   const [simAlgorithm, setSimAlgorithm] = useState<SimAlgorithm>('composite');
+  const [embeddingStrategy, setEmbeddingStrategy] = useState<EmbeddingStrategy>('hybrid');
   const [simMinScore, setSimMinScore] = useState(0.1);
   const [simEntityId, setSimEntityId] = useState('');
   const [simTextQuery, setSimTextQuery] = useState('');
@@ -87,6 +89,7 @@ export default function Paths() {
           algorithm: simAlgorithm,
           min_score: simMinScore,
           include_components: true,
+          ...(simAlgorithm === 'embedding' ? { embedding_mode: embeddingStrategy } : {}),
         });
         setSimResults(data);
       }
@@ -96,7 +99,7 @@ export default function Paths() {
     } finally {
       setSimLoading(false);
     }
-  }, [simMode, simAlgorithm, simMinScore, simEntityId, simTextQuery]);
+  }, [simMode, simAlgorithm, embeddingStrategy, simMinScore, simEntityId, simTextQuery]);
 
   const handleCompare = useCallback(async (otherId: string) => {
     if (!simEntityId) return;
@@ -291,6 +294,23 @@ export default function Paths() {
                 </label>
               ))}
             </div>
+            {simAlgorithm === 'embedding' && (
+              <div className="flex items-center gap-2 text-sm">
+                <span className="text-[var(--text-muted)]">Strategy:</span>
+                {(['hybrid', 'semantic', 'structural'] as const).map(s => (
+                  <label key={s} className="flex items-center gap-1 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="embeddingStrategy"
+                      checked={embeddingStrategy === s}
+                      onChange={() => setEmbeddingStrategy(s)}
+                      className="accent-purple-500"
+                    />
+                    <span className="text-[var(--text-secondary)] capitalize">{s}</span>
+                  </label>
+                ))}
+              </div>
+            )}
             <label className="flex items-center gap-2 text-sm">
               <span className="text-[var(--text-muted)]">Min Score: {simMinScore.toFixed(2)}</span>
               <input

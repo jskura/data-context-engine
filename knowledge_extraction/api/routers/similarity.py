@@ -138,6 +138,11 @@ async def find_similar_entities(
         pattern="^(composite|column_overlap|name|structure|embedding)$",
         description="Similarity algorithm to use"
     ),
+    embedding_mode: str = Query(
+        default="hybrid",
+        pattern="^(structural|semantic|hybrid)$",
+        description="Embedding strategy when algorithm=embedding (structural, semantic, hybrid)"
+    ),
     engine: SimilarityEngine = Depends(get_similarity_engine)
 ) -> SimilarEntitiesResponse:
     """Find entities similar to the given entity."""
@@ -150,7 +155,7 @@ async def find_similar_entities(
                 entity_id=decoded_id,
                 min_score=min_score,
                 limit=limit,
-                mode="hybrid",
+                mode=embedding_mode,
             )
         else:
             scores = await engine.find_similar(
