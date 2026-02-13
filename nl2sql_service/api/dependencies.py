@@ -139,6 +139,42 @@ class GraphAPIClient:
         except Exception:
             pass  # Fire and forget
 
+    async def create_query_record(self, data: dict) -> dict:
+        """Create a QueryRecord via Graph API. Fire-and-forget safe."""
+        import httpx
+        try:
+            async with httpx.AsyncClient(base_url=self.base_url, timeout=5.0) as client:
+                resp = await client.post("/api/v1/learning/query-records", json=data)
+                resp.raise_for_status()
+                return resp.json()
+        except Exception:
+            return {}
+
+    async def update_query_record_outcome(
+        self, request_id: str, outcome: str, corrected_sql: str = None, score: int = None
+    ) -> dict:
+        """Update QueryRecord outcome. Looks up by request_id first."""
+        import httpx
+        try:
+            async with httpx.AsyncClient(base_url=self.base_url, timeout=5.0) as client:
+                resp = await client.get("/api/v1/learning/query-records", params={"request_id": request_id})
+                if resp.status_code != 200:
+                    return {}
+                records = resp.json()
+                if not records:
+                    return {}
+                qr_id = records[0]["query_record_id"]
+                payload = {"outcome": outcome}
+                if corrected_sql:
+                    payload["corrected_sql"] = corrected_sql
+                if score is not None:
+                    payload["score"] = score
+                resp = await client.patch(f"/api/v1/learning/query-records/{qr_id}/outcome", json=payload)
+                resp.raise_for_status()
+                return resp.json()
+        except Exception:
+            return {}
+
 
 def get_graph_api_client() -> GraphAPIClient:
     """Get or create Graph API client."""

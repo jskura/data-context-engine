@@ -14,7 +14,30 @@ from ..models.requests import FeedbackRequest
 from ..dependencies import get_graph_api_client
 from ..reasoning_emitter import build_reasoning_event, emit_events
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/feedback", tags=["feedback"])
+
+
+async def _update_query_record_outcome(
+    graph_client,
+    request_id: str,
+    outcome: str,
+    corrected_sql: str,
+    score: int,
+) -> None:
+    """Fire-and-forget: update QueryRecord outcome via Graph API."""
+    try:
+        await graph_client.update_query_record_outcome(
+            request_id=request_id,
+            outcome=outcome,
+            corrected_sql=corrected_sql,
+            score=score,
+        )
+    except Exception as e:
+        logger.debug(f"Failed to update QueryRecord outcome: {e}")
 
 
 class FeedbackResponse(BaseModel):
@@ -89,6 +112,26 @@ async def submit_feedback(
     )
     graph_client = get_graph_api_client()
     background_tasks.add_task(emit_events, graph_client, [event])
+
+    # Update QueryRecord outcome in background
+    if request.score == 1:
+        outcome = "accepted"
+    elif request.corrected_sql:
+        outcome = "corrected"
+    elif request.score == -1:
+        outcome = "abandoned"
+    else:
+        outcome = None
+
+    if outcome:
+        background_tasks.add_task(
+            _update_query_record_outcome,
+            graph_client,
+            request.request_id,
+            outcome,
+            request.corrected_sql,
+            request.score,
+        )
 
     return FeedbackResponse(
         feedback_id=feedback_id,

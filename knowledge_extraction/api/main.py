@@ -42,6 +42,8 @@ from .routers import (
     resolution_router,
     reasoning_router,
     personalization_router,
+    eval_router,
+    learning_router,
 )
 from ..utils.logging import get_logger, setup_logging as configure_logging
 
@@ -89,6 +91,17 @@ async def lifespan(app: FastAPI):
         logger.info("Reasoning event indexes created")
     except Exception as e:
         logger.warning(f"Failed to create reasoning indexes: {e}")
+
+    # Create learning indexes (Phase 24)
+    try:
+        from .services.learning_service import LearningService
+        from .dependencies import get_neo4j_adapter
+        neo4j = get_neo4j_adapter()
+        learning_svc = LearningService(neo4j)
+        await learning_svc.ensure_indexes()
+        logger.info("Learning indexes created")
+    except Exception as e:
+        logger.warning(f"Failed to create learning indexes: {e}")
 
     yield
 
@@ -271,6 +284,8 @@ app.include_router(paths_router, prefix=API_V1_PREFIX)
 app.include_router(resolution_router, prefix=API_V1_PREFIX)
 app.include_router(reasoning_router, prefix=API_V1_PREFIX)
 app.include_router(personalization_router, prefix=API_V1_PREFIX)
+app.include_router(eval_router, prefix=API_V1_PREFIX)
+app.include_router(learning_router, prefix=API_V1_PREFIX)
 
 
 # ============================================================================
@@ -321,6 +336,8 @@ async def root():
             "resolution": f"{API_V1_PREFIX}/resolution",
             "reasoning": f"{API_V1_PREFIX}/reasoning",
             "personalization": f"{API_V1_PREFIX}/personalization",
+            "eval": f"{API_V1_PREFIX}/eval",
+            "learning": f"{API_V1_PREFIX}/learning",
         },
         "timestamp": datetime.utcnow().isoformat() + "Z",
     }

@@ -23,6 +23,7 @@ Routers:
     - patterns: Pattern template execution (Phase 21.8)
     - impact: Impact analysis (Phase 21.8)
     - export: Graph export in multiple formats (Phase 21.8)
+    - learning: Query intent reconstruction and resolution learning (Phase 24)
 """
 
 from .entities import router as entities_router
@@ -48,6 +49,8 @@ from .paths import router as paths_router
 from .resolution import router as resolution_router
 from .reasoning import router as reasoning_router
 from .personalization import router as personalization_router
+from .eval import router as eval_router
+from .learning import router as learning_router
 
 __all__ = [
     "entities_router",
@@ -73,4 +76,6 @@ __all__ = [
     "resolution_router",
     "reasoning_router",
     "personalization_router",
+    "eval_router",
+    "learning_router",
 ]

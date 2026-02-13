@@ -22,7 +22,47 @@ from .validate import validate_sql
 from ..dependencies import get_graph_api_client
 from ..reasoning_emitter import build_reasoning_event, emit_events
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/pipeline", tags=["pipeline"])
+
+
+async def _create_query_record(
+    graph_client,
+    question: str,
+    sql: str,
+    request_id: str,
+    offered_table_ids: list,
+    concepts: list,
+    user_id: str,
+    user_role: str,
+    session_id: str,
+    confidence: float,
+    processing_time_ms: int,
+) -> None:
+    """Fire-and-forget: create QueryRecord via Graph API."""
+    try:
+        concept_data = [
+            {"text": c.text, "resolved_to": None, "method": "pipeline"}
+            for c in concepts
+        ]
+        await graph_client.create_query_record({
+            "nl_question": question,
+            "sql": sql,
+            "sql_source": "pipeline",
+            "request_id": request_id,
+            "user_id": user_id,
+            "user_role": user_role,
+            "session_id": session_id,
+            "confidence": confidence,
+            "offered_tables": offered_table_ids,
+            "concepts": concept_data,
+            "processing_time_ms": processing_time_ms,
+        })
+    except Exception as e:
+        logger.debug(f"Failed to create QueryRecord: {e}")
 
 
 @router.post("", response_model=PipelineResponse)
@@ -204,6 +244,28 @@ async def run_pipeline(
     follow_up_suggestions = _generate_follow_ups(request.question, generate_result.sql)
 
     total_time = int((time.time() - start_time) * 1000)
+
+    # Extract offered table IDs from context response
+    offered_table_ids = [
+        t.get("canonical_id", t.get("name", ""))
+        for t in recommended_tables
+    ]
+
+    # Create QueryRecord in background (fire-and-forget)
+    background_tasks.add_task(
+        _create_query_record,
+        graph_client,
+        request.question,
+        generate_result.sql,
+        request_id,
+        offered_table_ids,
+        parse_result.concepts,
+        request.user_id,
+        user_role,
+        request.session_id,
+        generate_result.confidence,
+        total_time,
+    )
 
     return PipelineResponse(
         request_id=request_id,

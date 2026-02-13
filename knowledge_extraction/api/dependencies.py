@@ -28,6 +28,7 @@ from ..utils.logging import get_logger
 from ..similarity import SimilarityEngine, SimilarityCache, CacheConfig
 from ..context import ContextGenerator, ContextGeneratorConfig
 from .services.feedback_service import FeedbackService
+from .services.eval_service import EvalService
 
 
 logger = get_logger(__name__)
@@ -38,6 +39,7 @@ _storage_adapter: AsyncNeo4jAdapter = None
 _neo4j_adapter: Neo4jAdapter = None
 _similarity_engine: SimilarityEngine = None
 _context_generator: ContextGenerator = None
+_eval_adapter: Neo4jAdapter = None
 
 
 def get_neo4j_adapter() -> Neo4jAdapter:
@@ -232,6 +234,10 @@ def get_feedback_service(
 
 
 from .services.reasoning_service import ReasoningService
+from .services.learning_service import LearningService
+
+
+_learning_service: LearningService = None
 
 
 def get_reasoning_service(
@@ -239,6 +245,70 @@ def get_reasoning_service(
 ) -> ReasoningService:
     """Get reasoning service instance."""
     return ReasoningService(storage)
+
+
+def get_learning_service(
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+) -> LearningService:
+    """Get learning service instance (singleton)."""
+    global _learning_service
+
+    if _learning_service is None:
+        logger.info("Creating learning service")
+        _learning_service = LearningService(storage)
+        logger.info("Learning service created")
+
+    return _learning_service
+
+
+def get_eval_storage() -> Neo4jAdapter:
+    """
+    Get Neo4j adapter for eval data (singleton).
+
+    Tries the dedicated `eval` database first. If Neo4j Community Edition
+    is detected (no multi-database support), falls back to the default
+    `neo4j` database where eval data uses label-based isolation.
+    """
+    global _eval_adapter
+
+    if _eval_adapter is None:
+        # Try 'eval' database first, fall back to 'neo4j' for Community Edition
+        for db_name in ("eval", "neo4j"):
+            try:
+                logger.info(f"Trying eval storage with database='{db_name}'")
+                eval_config = StorageConfig(
+                    uri=config.neo4j_uri,
+                    username=config.neo4j_username,
+                    password=config.neo4j_password,
+                    database=db_name,
+                    max_connection_pool_size=10,
+                    encrypted=config.neo4j_encrypted,
+                )
+                adapter = Neo4jAdapter(eval_config)
+                adapter.connect()
+                # Verify connectivity with a simple query
+                adapter.query("RETURN 1 AS n", {})
+                _eval_adapter = adapter
+                logger.info(f"Eval database Neo4j adapter connected (database='{db_name}')")
+                break
+            except Exception as e:
+                logger.warning(f"Could not connect to '{db_name}' database: {e}")
+                try:
+                    adapter.close()
+                except Exception:
+                    pass
+
+        if _eval_adapter is None:
+            raise RuntimeError("Failed to connect to Neo4j for eval storage")
+
+    return _eval_adapter
+
+
+def get_eval_service(
+    storage: Neo4jAdapter = Depends(get_eval_storage),
+) -> EvalService:
+    """Get eval service instance."""
+    return EvalService(storage)
 
 
 def get_context_generator(
@@ -281,9 +351,13 @@ async def close_storage():
 
     Called by FastAPI lifespan event.
     """
-    global _storage_adapter, _neo4j_adapter, _similarity_engine, _context_generator
+    global _storage_adapter, _neo4j_adapter, _similarity_engine, _context_generator, _eval_adapter, _learning_service
 
     logger.info("Closing storage connections")
+
+    # Clear learning service
+    if _learning_service:
+        _learning_service = None
 
     # Clear context generator (cache will be garbage collected)
     if _context_generator:
@@ -301,5 +375,10 @@ async def close_storage():
     if _neo4j_adapter:
         _neo4j_adapter.close()
         _neo4j_adapter = None
+
+    if _eval_adapter:
+        _eval_adapter.close()
+        _eval_adapter = None
+        logger.info("Eval database connection closed")
 
     logger.info("Storage connections closed")
