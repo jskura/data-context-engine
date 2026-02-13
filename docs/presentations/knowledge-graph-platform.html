@@ -926,10 +926,165 @@
 </div>
 
 <!-- ═══════════════════════════════════════════════════════ -->
-<!-- SLIDE 6 - By The Numbers -->
+<!-- SLIDE 6 - My Toolkit -->
 <!-- ═══════════════════════════════════════════════════════ -->
 <div class="slide" data-slide="6">
   <span class="slide-number">06 / 25</span>
+  <h2>My Toolkit</h2>
+  <div class="three-col">
+    <div class="info-card accent-border">
+      <h3>Claude Code (CLI)</h3>
+      <p>Terminal-based AI development partner. Not an IDE plugin -- a full CLI that reads, writes, refactors, tests, and commits. Runs in any terminal, any project.</p>
+    </div>
+    <div class="info-card green-border">
+      <h3>CLAUDE.md</h3>
+      <p>A living markdown file (~300 lines) that Claude reads on every session. Architecture decisions, gotchas, naming conventions, API shapes. <strong>Persistent project memory.</strong></p>
+    </div>
+    <div class="info-card purple-border">
+      <h3>Playwright MCP</h3>
+      <p>Browser automation via MCP server. Claude navigates to running services, takes screenshots, inspects the DOM, clicks through flows. <strong>Visual verification in the loop.</strong></p>
+    </div>
+    <div class="info-card amber-border">
+      <h3>PRDs &amp; TDDs</h3>
+      <p>Every feature starts as a design document. PRD defines <em>what</em> and <em>why</em>. TDD specifies <em>how</em> down to function signatures. Critical analysis challenges both.</p>
+    </div>
+    <div class="info-card cyan-border">
+      <h3>GitHub + Branch Workflow</h3>
+      <p>Branch-per-feature development. 28 PRs merged. Claude creates branches, commits with conventional messages, pushes. Standard engineering workflow.</p>
+    </div>
+    <div class="info-card red-border">
+      <h3>pytest + vitest</h3>
+      <p>3,495 tests across Python and TypeScript. Tests run after every implementation. E2E tests against real Neo4j in Docker. No untested code ships.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 7 - Collaboration Model (moved from 11) -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="7">
+  <span class="slide-number">07 / 25</span>
+  <h2>The Collaboration Model</h2>
+  <div class="workflow">
+    <div class="workflow-step human">
+      <div class="step-label">Human</div>
+      <div class="step-text">Define the<br>problem (PRD)</div>
+    </div>
+    <div class="workflow-arrow">&rarr;</div>
+    <div class="workflow-step ai">
+      <div class="step-label">Claude Code</div>
+      <div class="step-text">Design the<br>solution (TDD)</div>
+    </div>
+    <div class="workflow-arrow">&rarr;</div>
+    <div class="workflow-step human">
+      <div class="step-label">Human</div>
+      <div class="step-text">Review,<br>challenge</div>
+    </div>
+    <div class="workflow-arrow">&rarr;</div>
+    <div class="workflow-step ai">
+      <div class="step-label">Claude Code</div>
+      <div class="step-text">Implement<br>+ test</div>
+    </div>
+    <div class="workflow-arrow">&rarr;</div>
+    <div class="workflow-step human">
+      <div class="step-label">Human</div>
+      <div class="step-text">Verify via<br>Playwright</div>
+    </div>
+  </div>
+  <div style="display: flex; justify-content: center; margin-top: 40px;">
+    <div class="big-quote" style="text-align: center;">
+      "I'm the <span class="highlight">architect and product manager</span>.<br>Claude Code is the engineering team."
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 8 - CLAUDE.md (moved from 12) -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="8">
+  <span class="slide-number">08 / 25</span>
+  <h2>CLAUDE.md -- Persistent Project Memory</h2>
+  <div class="two-col">
+    <div>
+      <ul>
+        <li><strong>Living document</strong> that Claude Code reads on every session start</li>
+        <li><strong>~300 lines</strong> of distilled architecture decisions, gotchas, and conventions</li>
+        <li><strong>Institutional memory</strong> that persists across hundreds of sessions</li>
+        <li><strong>Updated continuously</strong> -- every debugging session adds a gotcha</li>
+      </ul>
+      <div class="callout" style="margin-top: 20px;">
+        <p>Without CLAUDE.md, every session starts from scratch. With it, the AI remembers 87 days of context and hard-won lessons.</p>
+      </div>
+    </div>
+    <div>
+      <div class="code-block"><span class="comment">## Neo4j RelationshipType Gotcha</span>
+
+<span class="comment">`RelationshipType` is `(str, Enum)`</span>
+<span class="comment">`str()` produces</span>
+<span class="comment">`RelationshipType.DEPENDS_ON`</span>
+<span class="comment">(with class prefix).</span>
+
+<span class="comment">In Cypher queries, use:</span>
+<span class="keyword">WHERE</span> type(r) <span class="keyword">CONTAINS</span> <span class="string">'DEPENDS_ON'</span>
+<span class="comment">instead of:</span>
+<span class="keyword">MATCH</span> ()-[r:<span class="string">DEPENDS_ON</span>]->()
+
+<span class="comment">## ConceptExtractor Rename Gotcha</span>
+<span class="comment">`ConceptExtractor` is now the</span>
+<span class="comment">**orchestrator**. Original regex</span>
+<span class="comment">extractor renamed to</span>
+<span class="comment">`RegexConceptExtractor`.</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 9 - Visual Verification with Playwright -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="9">
+  <span class="slide-number">09 / 25</span>
+  <h2>Visual Verification with <span class="purple" style="color: var(--purple);">Playwright</span></h2>
+  <div class="two-col">
+    <div>
+      <ul>
+        <li><strong>Playwright MCP server</strong> gives Claude Code a real browser -- it can navigate, click, screenshot, and inspect</li>
+        <li><strong>Build &rarr; verify &rarr; fix loop:</strong> Claude implements a component, opens it in the browser, screenshots it, assesses the result, and iterates</li>
+        <li><strong>Not just testing</strong> -- interactive visual verification during development. Claude sees what the user will see.</li>
+        <li><strong>API verification too</strong> -- navigate to Swagger docs, test endpoints live, check response shapes in the browser</li>
+      </ul>
+      <div class="callout" style="margin-top: 16px;">
+        <p>This presentation was built and verified the same way: Claude wrote the HTML, opened it in Playwright, screenshotted each slide, and iterated on the design.</p>
+      </div>
+    </div>
+    <div>
+      <div class="code-block" style="font-size: 13px;"><span class="comment">// The verification loop</span>
+
+<span class="keyword">1.</span> Claude writes React component
+   <span class="comment">// or HTML, or fixes a bug</span>
+
+<span class="keyword">2.</span> <span class="string">browser_navigate</span>
+   <span class="comment">// open the running dev server</span>
+
+<span class="keyword">3.</span> <span class="string">browser_snapshot</span>
+   <span class="comment">// capture the DOM state</span>
+
+<span class="keyword">4.</span> <span class="string">browser_take_screenshot</span>
+   <span class="comment">// visual check of the result</span>
+
+<span class="keyword">5.</span> Claude assesses the output
+   <span class="comment">// "the layout is off, fixing..."</span>
+
+<span class="keyword">6.</span> Edit code &rarr; repeat
+   <span class="comment">// until it looks right</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 10 - By The Numbers -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="10">
+  <span class="slide-number">10 / 25</span>
   <h2>By The Numbers</h2>
   <div class="stat-grid">
     <div class="stat-card">
@@ -975,10 +1130,10 @@
 </div>
 
 <!-- ═══════════════════════════════════════════════════════ -->
-<!-- SLIDE 7 - The First 4 Days -->
+<!-- SLIDE 11 - The First 4 Days -->
 <!-- ═══════════════════════════════════════════════════════ -->
-<div class="slide" data-slide="7">
-  <span class="slide-number">07 / 25</span>
+<div class="slide" data-slide="11">
+  <span class="slide-number">11 / 25</span>
   <h2>The First 4 Days</h2>
   <div class="timeline">
     <div class="timeline-item">
@@ -1012,11 +1167,11 @@
 </div>
 
 <!-- ═══════════════════════════════════════════════════════ -->
-<!-- SLIDE 8 - Full Project Timeline -->
+<!-- SLIDE 12 - Full Project Timeline -->
 <!-- ═══════════════════════════════════════════════════════ -->
-<div class="slide" data-slide="8">
-  <span class="slide-number">08 / 25</span>
-  <h2>87 Days: Zero to Platform</h2>
+<div class="slide" data-slide="12">
+  <span class="slide-number">12 / 25</span>
+  <h2>32 Working Days: Zero to Platform</h2>
   <div class="milestone-bar">
     <div class="milestone-segment" style="background: var(--accent); flex: 1;"></div>
     <div class="milestone-segment" style="background: var(--green); flex: 1;"></div>
@@ -1064,10 +1219,10 @@
 </div>
 
 <!-- ═══════════════════════════════════════════════════════ -->
-<!-- SLIDE 9 - Documentation Discipline -->
+<!-- SLIDE 13 - Documentation Discipline -->
 <!-- ═══════════════════════════════════════════════════════ -->
-<div class="slide" data-slide="9">
-  <span class="slide-number">09 / 25</span>
+<div class="slide" data-slide="13">
+  <span class="slide-number">13 / 25</span>
   <h2>Not Just Code -- <span class="accent">136 Design Documents</span></h2>
   <div class="two-col">
     <div>
@@ -1110,10 +1265,10 @@
 </div>
 
 <!-- ═══════════════════════════════════════════════════════ -->
-<!-- SLIDE 10 - Test Coverage -->
+<!-- SLIDE 14 - Test Coverage -->
 <!-- ═══════════════════════════════════════════════════════ -->
-<div class="slide" data-slide="10">
-  <span class="slide-number">10 / 25</span>
+<div class="slide" data-slide="14">
+  <span class="slide-number">14 / 25</span>
   <h2>3,495 Tests: Trust, Don't Hope</h2>
   <div class="two-col">
     <div>
@@ -1133,7 +1288,7 @@
         <li><strong>Every resolver tested</strong> -- blocking, matching, merging pipeline</li>
         <li><strong>Every API endpoint tested</strong> -- request validation, response shapes, error cases</li>
         <li><strong>E2E with real Neo4j</strong> -- Docker container, real dbt extraction data</li>
-        <li><strong>Tests written alongside</strong> -- often before implementation</li>
+        <li><strong>Visual verification</strong> -- Playwright screenshots validate UI output</li>
       </ul>
       <div class="callout-green callout" style="margin-top: 16px;">
         <p>AI code doesn't have to be sloppy. Testing discipline is built into the workflow, not bolted on after the fact.</p>
@@ -1143,89 +1298,10 @@
 </div>
 
 <!-- ═══════════════════════════════════════════════════════ -->
-<!-- SLIDE 11 - Collaboration Model -->
+<!-- SLIDE 15 - The Strategic Pivot -->
 <!-- ═══════════════════════════════════════════════════════ -->
-<div class="slide" data-slide="11">
-  <span class="slide-number">11 / 25</span>
-  <h2>The Collaboration Model</h2>
-  <div class="workflow">
-    <div class="workflow-step human">
-      <div class="step-label">Human</div>
-      <div class="step-text">Define the<br>problem (PRD)</div>
-    </div>
-    <div class="workflow-arrow">&rarr;</div>
-    <div class="workflow-step ai">
-      <div class="step-label">Claude Code</div>
-      <div class="step-text">Design the<br>solution (TDD)</div>
-    </div>
-    <div class="workflow-arrow">&rarr;</div>
-    <div class="workflow-step human">
-      <div class="step-label">Human</div>
-      <div class="step-text">Review,<br>challenge</div>
-    </div>
-    <div class="workflow-arrow">&rarr;</div>
-    <div class="workflow-step ai">
-      <div class="step-label">Claude Code</div>
-      <div class="step-text">Implement<br>+ test</div>
-    </div>
-    <div class="workflow-arrow">&rarr;</div>
-    <div class="workflow-step human">
-      <div class="step-label">Human</div>
-      <div class="step-text">Verify,<br>integrate</div>
-    </div>
-  </div>
-  <div style="display: flex; justify-content: center; margin-top: 40px;">
-    <div class="big-quote" style="text-align: center;">
-      "I'm the <span class="highlight">architect and product manager</span>.<br>Claude Code is the engineering team."
-    </div>
-  </div>
-</div>
-
-<!-- ═══════════════════════════════════════════════════════ -->
-<!-- SLIDE 12 - CLAUDE.md -->
-<!-- ═══════════════════════════════════════════════════════ -->
-<div class="slide" data-slide="12">
-  <span class="slide-number">12 / 25</span>
-  <h2>CLAUDE.md -- Persistent Project Memory</h2>
-  <div class="two-col">
-    <div>
-      <ul>
-        <li><strong>Living document</strong> that Claude Code reads on every session start</li>
-        <li><strong>~300 lines</strong> of distilled architecture decisions, gotchas, and conventions</li>
-        <li><strong>Institutional memory</strong> that persists across hundreds of sessions</li>
-        <li><strong>Updated continuously</strong> -- every debugging session adds a gotcha</li>
-      </ul>
-      <div class="callout" style="margin-top: 20px;">
-        <p>Without CLAUDE.md, every session starts from scratch. With it, the AI remembers 87 days of context and hard-won lessons.</p>
-      </div>
-    </div>
-    <div>
-      <div class="code-block"><span class="comment">## Neo4j RelationshipType Gotcha</span>
-
-<span class="comment">`RelationshipType` is `(str, Enum)`</span>
-<span class="comment">`str()` produces</span>
-<span class="comment">`RelationshipType.DEPENDS_ON`</span>
-<span class="comment">(with class prefix).</span>
-
-<span class="comment">In Cypher queries, use:</span>
-<span class="keyword">WHERE</span> type(r) <span class="keyword">CONTAINS</span> <span class="string">'DEPENDS_ON'</span>
-<span class="comment">instead of:</span>
-<span class="keyword">MATCH</span> ()-[r:<span class="string">DEPENDS_ON</span>]->()
-
-<span class="comment">## ConceptExtractor Rename Gotcha</span>
-<span class="comment">`ConceptExtractor` is now the</span>
-<span class="comment">**orchestrator**. Original regex</span>
-<span class="comment">extractor renamed to</span>
-<span class="comment">`RegexConceptExtractor`.</span></div>
-    </div>
-  </div>
-</div>
-
-<!-- ═══════════════════════════════════════════════════════ -->
-<!-- SLIDE 13 - The Strategic Pivot -->
-<!-- ═══════════════════════════════════════════════════════ -->
-<div class="slide" data-slide="13">
-  <span class="slide-number">13 / 25</span>
+<div class="slide" data-slide="15">
+  <span class="slide-number">15 / 25</span>
   <h2>Day 73: The Audit That Changed Everything</h2>
   <div class="two-col">
     <div>
@@ -1255,10 +1331,10 @@
 </div>
 
 <!-- ═══════════════════════════════════════════════════════ -->
-<!-- SLIDE 14 - Building the UI -->
+<!-- SLIDE 16 - Building the UI -->
 <!-- ═══════════════════════════════════════════════════════ -->
-<div class="slide" data-slide="14">
-  <span class="slide-number">14 / 25</span>
+<div class="slide" data-slide="16">
+  <span class="slide-number">16 / 25</span>
   <h2>A Full React Application in <span class="amber">48 Hours</span></h2>
   <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;">
     <div class="info-card accent-border">
@@ -1302,10 +1378,10 @@
 </div>
 
 <!-- ═══════════════════════════════════════════════════════ -->
-<!-- SLIDE 15 - Where AI Shines -->
+<!-- SLIDE 17 - Where AI Shines -->
 <!-- ═══════════════════════════════════════════════════════ -->
-<div class="slide" data-slide="15">
-  <span class="slide-number">15 / 25</span>
+<div class="slide" data-slide="17">
+  <span class="slide-number">17 / 25</span>
   <h2>Where AI Shines</h2>
   <div class="three-col">
     <div class="info-card accent-border">
@@ -1336,10 +1412,10 @@
 </div>
 
 <!-- ═══════════════════════════════════════════════════════ -->
-<!-- SLIDE 16 - Where the Human Is Irreplaceable -->
+<!-- SLIDE 18 - Where the Human Is Irreplaceable -->
 <!-- ═══════════════════════════════════════════════════════ -->
-<div class="slide" data-slide="16">
-  <span class="slide-number">16 / 25</span>
+<div class="slide" data-slide="18">
+  <span class="slide-number">18 / 25</span>
   <h2>Where the Human Is Irreplaceable</h2>
   <div class="two-col">
     <div>
@@ -1363,44 +1439,10 @@
 </div>
 
 <!-- ═══════════════════════════════════════════════════════ -->
-<!-- SLIDE 17 - Engineering Communication -->
+<!-- SLIDE 19 - Failure Modes -->
 <!-- ═══════════════════════════════════════════════════════ -->
-<div class="slide" data-slide="17">
-  <span class="slide-number">17 / 25</span>
-  <h2>It's Not Prompting -- It's <span class="accent">Engineering Communication</span></h2>
-  <div class="two-col">
-    <div>
-      <ul>
-        <li><strong>CLAUDE.md</strong> captures gotchas, conventions, and context (~300 lines of distilled knowledge)</li>
-        <li><strong>PRDs</strong> define the "what" and "why" with precision</li>
-        <li><strong>TDDs</strong> specify implementation down to function signatures and Cypher queries</li>
-        <li><strong>Branch-per-feature</strong> -- Claude Code works on parallel branches</li>
-        <li><strong>28 PRs merged</strong> -- each with Claude-generated branches</li>
-      </ul>
-    </div>
-    <div>
-      <div class="callout" style="margin: 0;">
-        <p style="font-size: 22px; font-style: normal;">"The skill isn't prompt engineering. It's the same skill as <span style="color: var(--accent-light);">leading a team</span>: clear requirements, good architecture, fast feedback loops."</p>
-      </div>
-      <div class="info-card accent-border" style="margin-top: 16px;">
-        <h3>The Real Skill Stack</h3>
-        <ul>
-          <li>System design</li>
-          <li>Requirements writing</li>
-          <li>Code review</li>
-          <li>Technical judgment</li>
-          <li>Strategic prioritization</li>
-        </ul>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ═══════════════════════════════════════════════════════ -->
-<!-- SLIDE 18 - Failure Modes -->
-<!-- ═══════════════════════════════════════════════════════ -->
-<div class="slide" data-slide="18">
-  <span class="slide-number">18 / 25</span>
+<div class="slide" data-slide="19">
+  <span class="slide-number">19 / 25</span>
   <h2>Honest Mistakes &amp; Course Corrections</h2>
   <div class="three-col">
     <div class="info-card red-border">
@@ -1431,10 +1473,10 @@
 </div>
 
 <!-- ═══════════════════════════════════════════════════════ -->
-<!-- SLIDE 19 - The Multiplier Effect -->
+<!-- SLIDE 20 - The Multiplier Effect -->
 <!-- ═══════════════════════════════════════════════════════ -->
-<div class="slide" data-slide="19">
-  <span class="slide-number">19 / 25</span>
+<div class="slide" data-slide="20">
+  <span class="slide-number">20 / 25</span>
   <h2>What's the Actual Multiplier?</h2>
   <div class="vs-layout">
     <div class="info-card red-border" style="text-align: center;">
@@ -1455,43 +1497,6 @@
   </div>
   <div class="callout" style="margin-top: 24px;">
     <p>Conservative multiplier: <strong style="color: var(--accent-light);">10-20x</strong> individual productivity. But it's not just speed -- it's more consistent architecture, better test coverage, and more documentation than most team projects.</p>
-  </div>
-</div>
-
-<!-- ═══════════════════════════════════════════════════════ -->
-<!-- SLIDE 20 - The New Engineering Model -->
-<!-- ═══════════════════════════════════════════════════════ -->
-<div class="slide" data-slide="20">
-  <span class="slide-number">20 / 25</span>
-  <h2>The New Engineering Model</h2>
-  <div class="two-col">
-    <div class="info-card red-border">
-      <h3 style="color: var(--red);">Before</h3>
-      <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 12px;">
-        <div class="flow-step" style="background: var(--red-dim); padding: 10px 16px; border-radius: 8px; text-align: center; color: var(--text-muted); font-size: 15px;">Architect designs</div>
-        <div style="text-align: center; color: var(--text-dim);">&darr;</div>
-        <div class="flow-step" style="background: var(--red-dim); padding: 10px 16px; border-radius: 8px; text-align: center; color: var(--text-muted); font-size: 15px;">Team implements</div>
-        <div style="text-align: center; color: var(--text-dim);">&darr;</div>
-        <div class="flow-step" style="background: var(--red-dim); padding: 10px 16px; border-radius: 8px; text-align: center; color: var(--text-muted); font-size: 15px;">Integration pain</div>
-        <div style="text-align: center; color: var(--text-dim);">&darr;</div>
-        <div class="flow-step" style="background: var(--red-dim); padding: 10px 16px; border-radius: 8px; text-align: center; color: var(--text-muted); font-size: 15px;">Rework</div>
-      </div>
-    </div>
-    <div class="info-card green-border">
-      <h3 style="color: var(--green);">After</h3>
-      <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 12px;">
-        <div class="flow-step" style="background: var(--green-dim); padding: 10px 16px; border-radius: 8px; text-align: center; color: var(--text-muted); font-size: 15px;">Architect designs AND implements</div>
-        <div style="text-align: center; color: var(--text-dim);">&darr;</div>
-        <div class="flow-step" style="background: var(--green-dim); padding: 10px 16px; border-radius: 8px; text-align: center; color: var(--text-muted); font-size: 15px;">Zero communication overhead</div>
-        <div style="text-align: center; color: var(--text-dim);">&darr;</div>
-        <div class="flow-step" style="background: var(--green-dim); padding: 10px 16px; border-radius: 8px; text-align: center; color: var(--text-muted); font-size: 15px;">No design-to-implementation drift</div>
-        <div style="text-align: center; color: var(--text-dim);">&darr;</div>
-        <div class="flow-step" style="background: var(--green-dim); padding: 10px 16px; border-radius: 8px; text-align: center; color: var(--text-muted); font-size: 15px;">Audit &rarr; pivot &rarr; execute in hours</div>
-      </div>
-    </div>
-  </div>
-  <div class="callout-green callout" style="margin-top: 24px;">
-    <p>This isn't about replacing teams. It's about what one senior engineer can now accomplish. The differentiator is vision and architecture, not headcount.</p>
   </div>
 </div>
 
@@ -1576,6 +1581,7 @@
 <!-- ═══════════════════════════════════════════════════════ -->
 <div class="slide" data-slide="23">
   <span class="slide-number">23 / 25</span>
+
   <h2>The Platform Keeps Growing</h2>
   <div class="two-col">
     <div>
