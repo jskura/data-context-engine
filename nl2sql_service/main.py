@@ -39,6 +39,7 @@ from nl2sql_service.api.routers import (
 )
 from nl2sql_service.chat import get_chat_service
 from nl2sql_service.model import get_model_chat_service
+from nl2sql_service.api.dependencies import get_neo4j_adapter
 
 
 # =============================================================================
@@ -74,7 +75,8 @@ async def lifespan(app: FastAPI):
 
         # Initialize model chat service (Phase 19 - Talk to My Data Model)
         model_chat_service = get_model_chat_service()
-        await model_chat_service.initialize()
+        neo4j_adapter = get_neo4j_adapter()
+        await model_chat_service.initialize(storage=neo4j_adapter)
         print("  Model chat service initialized")
     except Exception as e:
         print(f"  Warning: Some dependencies failed to initialize: {e}")
