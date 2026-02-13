@@ -1,0 +1,1731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>32 Working Days, 1 Engineer, 1 AI: Building an Enterprise Knowledge Graph Platform</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+  :root {
+    --bg: #0a0a0f;
+    --bg-card: #12121a;
+    --bg-card-hover: #1a1a28;
+    --text: #e8e8f0;
+    --text-muted: #8888a0;
+    --text-dim: #555570;
+    --accent: #6366f1;
+    --accent-light: #818cf8;
+    --accent-glow: rgba(99, 102, 241, 0.15);
+    --green: #22c55e;
+    --green-dim: rgba(34, 197, 94, 0.15);
+    --amber: #f59e0b;
+    --amber-dim: rgba(245, 158, 11, 0.15);
+    --red: #ef4444;
+    --red-dim: rgba(239, 68, 68, 0.15);
+    --cyan: #06b6d4;
+    --cyan-dim: rgba(6, 182, 212, 0.15);
+    --purple: #a855f7;
+    --purple-dim: rgba(168, 85, 247, 0.15);
+    --border: #1e1e30;
+    --radius: 12px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  /* ── Slide Container ── */
+  .deck {
+    width: 100vw;
+    height: 100vh;
+    position: relative;
+  }
+
+  .slide {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    padding: 60px 100px;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+  }
+
+  .slide.active {
+    display: flex;
+    opacity: 1;
+  }
+
+  /* ── Typography ── */
+  .slide-number {
+    position: absolute;
+    top: 28px;
+    right: 40px;
+    font-size: 13px;
+    color: var(--text-dim);
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+  }
+
+  h1 {
+    font-size: 52px;
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    margin-bottom: 16px;
+  }
+
+  h1 .accent { color: var(--accent-light); }
+  h1 .green { color: var(--green); }
+  h1 .amber { color: var(--amber); }
+
+  h2 {
+    font-size: 38px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+    margin-bottom: 40px;
+  }
+
+  h3 {
+    font-size: 22px;
+    font-weight: 600;
+    margin-bottom: 16px;
+    color: var(--accent-light);
+    letter-spacing: -0.01em;
+  }
+
+  .subtitle {
+    font-size: 22px;
+    color: var(--text-muted);
+    font-weight: 400;
+    line-height: 1.5;
+    max-width: 700px;
+  }
+
+  p, li {
+    font-size: 20px;
+    line-height: 1.65;
+    color: var(--text-muted);
+  }
+
+  ul {
+    list-style: none;
+    padding: 0;
+  }
+
+  ul li {
+    padding: 6px 0;
+    padding-left: 28px;
+    position: relative;
+  }
+
+  ul li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 14px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  ul li strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .mono {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.9em;
+    color: var(--accent-light);
+  }
+
+  /* ── Layout Helpers ── */
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 48px;
+    align-items: start;
+  }
+
+  .three-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 24px;
+  }
+
+  .four-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 1fr;
+    gap: 20px;
+  }
+
+  .center-content {
+    text-align: center;
+    align-items: center;
+  }
+
+  /* ── Stat Cards ── */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-top: 16px;
+  }
+
+  .stat-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    text-align: center;
+    transition: border-color 0.3s;
+  }
+
+  .stat-card:hover {
+    border-color: var(--accent);
+  }
+
+  .stat-value {
+    font-size: 42px;
+    font-weight: 800;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+
+  .stat-value.accent { color: var(--accent-light); }
+  .stat-value.green { color: var(--green); }
+  .stat-value.amber { color: var(--amber); }
+  .stat-value.cyan { color: var(--cyan); }
+  .stat-value.purple { color: var(--purple); }
+
+  .stat-label {
+    font-size: 13px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-top: 8px;
+    font-weight: 500;
+  }
+
+  /* ── Info Cards ── */
+  .info-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px;
+  }
+
+  .info-card h3 {
+    margin-bottom: 12px;
+    font-size: 18px;
+  }
+
+  .info-card p, .info-card li {
+    font-size: 17px;
+  }
+
+  .info-card.accent-border { border-left: 3px solid var(--accent); }
+  .info-card.green-border { border-left: 3px solid var(--green); }
+  .info-card.amber-border { border-left: 3px solid var(--amber); }
+  .info-card.cyan-border { border-left: 3px solid var(--cyan); }
+  .info-card.purple-border { border-left: 3px solid var(--purple); }
+  .info-card.red-border { border-left: 3px solid var(--red); }
+
+  /* ── Timeline ── */
+  .timeline {
+    position: relative;
+    padding-left: 36px;
+  }
+
+  .timeline::before {
+    content: '';
+    position: absolute;
+    left: 8px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: linear-gradient(to bottom, var(--accent), var(--green), var(--amber), var(--purple));
+  }
+
+  .timeline-item {
+    position: relative;
+    margin-bottom: 20px;
+    padding: 16px 20px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .timeline-item::before {
+    content: '';
+    position: absolute;
+    left: -34px;
+    top: 22px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid var(--bg);
+  }
+
+  .timeline-day {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent-light);
+    margin-bottom: 4px;
+  }
+
+  .timeline-content {
+    font-size: 16px;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+
+  .timeline-content strong { color: var(--text); }
+
+  /* ── Workflow Diagram ── */
+  .workflow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .workflow-step {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 24px;
+    text-align: center;
+    min-width: 160px;
+  }
+
+  .workflow-step.human {
+    border-color: var(--green);
+    background: var(--green-dim);
+  }
+
+  .workflow-step.ai {
+    border-color: var(--accent);
+    background: var(--accent-glow);
+  }
+
+  .workflow-step .step-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+
+  .workflow-step.human .step-label { color: var(--green); }
+  .workflow-step.ai .step-label { color: var(--accent-light); }
+
+  .workflow-step .step-text {
+    font-size: 15px;
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  .workflow-arrow {
+    font-size: 22px;
+    color: var(--text-dim);
+  }
+
+  /* ── Code Block ── */
+  .code-block {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    line-height: 1.7;
+    color: var(--text-muted);
+    overflow-x: auto;
+    white-space: pre;
+  }
+
+  .code-block .comment { color: var(--text-dim); }
+  .code-block .keyword { color: var(--purple); }
+  .code-block .string { color: var(--green); }
+  .code-block .number { color: var(--amber); }
+
+  /* ── Callout / Quote ── */
+  .callout {
+    background: var(--accent-glow);
+    border: 1px solid rgba(99, 102, 241, 0.3);
+    border-radius: var(--radius);
+    padding: 28px 32px;
+    margin-top: 20px;
+  }
+
+  .callout p {
+    font-size: 20px;
+    color: var(--text);
+    font-weight: 500;
+    font-style: italic;
+    line-height: 1.6;
+  }
+
+  .callout-green {
+    background: var(--green-dim);
+    border-color: rgba(34, 197, 94, 0.3);
+  }
+
+  .callout-amber {
+    background: var(--amber-dim);
+    border-color: rgba(245, 158, 11, 0.3);
+  }
+
+  .callout-red {
+    background: var(--red-dim);
+    border-color: rgba(239, 68, 68, 0.3);
+  }
+
+  /* ── Architecture Diagram ── */
+  .arch-diagram {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 16px;
+    margin-top: 12px;
+  }
+
+  .arch-box {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    background: var(--bg-card);
+    text-align: center;
+  }
+
+  .arch-box .arch-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+
+  .arch-box .arch-port {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--accent-light);
+    margin-bottom: 10px;
+  }
+
+  .arch-box .arch-detail {
+    font-size: 13px;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+
+  .arch-box.primary { border-color: var(--accent); }
+  .arch-box.secondary { border-color: var(--green); }
+  .arch-box.tertiary { border-color: var(--amber); }
+  .arch-box.storage { border-color: var(--cyan); }
+
+  .arch-flow {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    padding: 12px;
+    color: var(--text-dim);
+    font-size: 14px;
+  }
+
+  .arch-flow .flow-step {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+
+  .arch-flow .flow-arrow {
+    color: var(--accent);
+  }
+
+  /* ── Test Pyramid ── */
+  .pyramid {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    margin-top: 16px;
+  }
+
+  .pyramid-level {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 52px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 15px;
+    color: var(--text);
+  }
+
+  .pyramid-level:nth-child(1) { width: 30%; background: var(--red-dim); border: 1px solid rgba(239,68,68,0.3); }
+  .pyramid-level:nth-child(2) { width: 50%; background: var(--amber-dim); border: 1px solid rgba(245,158,11,0.3); }
+  .pyramid-level:nth-child(3) { width: 70%; background: var(--cyan-dim); border: 1px solid rgba(6,182,212,0.3); }
+  .pyramid-level:nth-child(4) { width: 90%; background: var(--green-dim); border: 1px solid rgba(34,197,94,0.3); }
+
+  /* ── Tech Stack Grid ── */
+  .tech-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+
+  .tech-category {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px;
+  }
+
+  .tech-category h3 {
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 12px;
+  }
+
+  .tech-tag {
+    display: inline-block;
+    background: var(--accent-glow);
+    border: 1px solid rgba(99, 102, 241, 0.2);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 13px;
+    color: var(--text-muted);
+    margin: 3px;
+    font-weight: 500;
+  }
+
+  /* ── Tip List ── */
+  .tip-list {
+    counter-reset: tip;
+    list-style: none;
+    padding: 0;
+  }
+
+  .tip-list li {
+    counter-increment: tip;
+    padding: 14px 0 14px 48px;
+    position: relative;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .tip-list li:last-child { border-bottom: none; }
+
+  .tip-list li::before {
+    content: counter(tip);
+    position: absolute;
+    left: 0;
+    top: 14px;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: var(--accent-glow);
+    border: 1px solid rgba(99, 102, 241, 0.3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--accent-light);
+  }
+
+  /* ── Bottom Bar ── */
+  .bottom-bar {
+    position: absolute;
+    bottom: 24px;
+    left: 100px;
+    right: 100px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    color: var(--text-dim);
+  }
+
+  /* ── Navigation ── */
+  .nav-hint {
+    position: fixed;
+    bottom: 12px;
+    right: 20px;
+    font-size: 12px;
+    color: var(--text-dim);
+    font-family: 'JetBrains Mono', monospace;
+    z-index: 100;
+    opacity: 0.5;
+  }
+
+  .progress-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--accent), var(--purple));
+    transition: width 0.3s ease;
+    z-index: 100;
+  }
+
+  /* ── Badges ── */
+  .badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .badge-green { background: var(--green-dim); color: var(--green); border: 1px solid rgba(34,197,94,0.3); }
+  .badge-amber { background: var(--amber-dim); color: var(--amber); border: 1px solid rgba(245,158,11,0.3); }
+  .badge-accent { background: var(--accent-glow); color: var(--accent-light); border: 1px solid rgba(99,102,241,0.3); }
+  .badge-red { background: var(--red-dim); color: var(--red); border: 1px solid rgba(239,68,68,0.3); }
+
+  /* ── Big Quote ── */
+  .big-quote {
+    font-size: 32px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--text);
+    max-width: 800px;
+    letter-spacing: -0.02em;
+  }
+
+  .big-quote .highlight { color: var(--accent-light); }
+
+  /* ── Scrollable content area ── */
+  .slide-body {
+    flex: 1;
+    overflow-y: auto;
+    padding-right: 8px;
+  }
+
+  /* Custom scrollbar */
+  .slide-body::-webkit-scrollbar { width: 4px; }
+  .slide-body::-webkit-scrollbar-track { background: transparent; }
+  .slide-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  /* ── Comparison layout ── */
+  .vs-layout {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 24px;
+    align-items: start;
+  }
+  .vs-divider {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--text-dim);
+    padding-top: 40px;
+  }
+
+  /* ── Milestone bar ── */
+  .milestone-bar {
+    display: flex;
+    gap: 4px;
+    margin-top: 20px;
+    margin-bottom: 16px;
+  }
+  .milestone-segment {
+    height: 6px;
+    border-radius: 3px;
+    flex: 1;
+  }
+
+  /* ── Title slide special ── */
+  .title-slide {
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+  }
+
+  .title-slide h1 {
+    font-size: 56px;
+    max-width: 900px;
+    margin-bottom: 24px;
+  }
+
+  .title-meta {
+    display: flex;
+    gap: 32px;
+    margin-top: 40px;
+    font-size: 14px;
+    color: var(--text-dim);
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* ── Closing slide ── */
+  .closing-stats {
+    display: flex;
+    gap: 40px;
+    justify-content: center;
+    margin: 40px 0;
+  }
+
+  .closing-stat {
+    text-align: center;
+  }
+
+  .closing-stat .stat-value {
+    font-size: 52px;
+  }
+
+  /* ── Numbered grid ── */
+  .numbered-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .numbered-item {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 20px;
+    display: flex;
+    gap: 14px;
+    align-items: start;
+  }
+
+  .numbered-item .num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--accent-light);
+    min-width: 28px;
+  }
+
+  .numbered-item .item-text {
+    font-size: 15px;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+
+  .numbered-item .item-text strong { color: var(--text); }
+</style>
+</head>
+<body>
+
+<div class="progress-bar" id="progress"></div>
+<div class="nav-hint">Arrow keys or click to navigate</div>
+
+<div class="deck" id="deck">
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 1 - Title -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide title-slide active" data-slide="1">
+  <span class="slide-number">01 / 25</span>
+  <h1>
+    <span class="green">32 Working Days</span>, 1 Engineer, 1 AI:<br>
+    Building an Enterprise Knowledge Graph Platform
+  </h1>
+  <p class="subtitle">
+    How Claude Code transformed a solo developer into a full engineering team
+  </p>
+  <div class="title-meta">
+    <span>32 of 87 Calendar Days</span>
+    <span>|</span>
+    <span>229 Commits</span>
+    <span>|</span>
+    <span>3,495 Tests</span>
+    <span>|</span>
+    <span>570 Python Files</span>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 2 - The Challenge -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="2">
+  <span class="slide-number">02 / 25</span>
+  <h2>The Problem</h2>
+  <div class="two-col">
+    <div>
+      <ul>
+        <li><strong>Metadata silos everywhere</strong> -- BigQuery tables, dbt models, Dataform workflows, Dataplex catalogs, glossaries. Six systems, zero unified view.</li>
+        <li><strong>Engineers build duplicates</strong> -- No way to discover what already exists across systems.</li>
+        <li><strong>Business users can't self-serve</strong> -- Context is scattered, undocumented, and role-agnostic.</li>
+        <li><strong>Traditional solution</strong> -- 5-10 engineers, 6-12 months, enterprise budget.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="info-card red-border">
+        <h3>The Reality</h3>
+        <p>Most organizations have metadata about their data spread across a dozen tools. None of them talk to each other. The institutional knowledge lives in people's heads.</p>
+      </div>
+      <div class="info-card amber-border" style="margin-top: 16px;">
+        <h3>The Typical Approach</h3>
+        <p>Assemble a platform team. Spend a quarter on design. Another quarter on v1. Six months later: a catalog that nobody uses.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 3 - The Vision -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="3">
+  <span class="slide-number">03 / 25</span>
+  <h2>What If <span class="accent">One Person</span> Could Build It?</h2>
+  <div class="three-col">
+    <div class="info-card accent-border">
+      <h3>Extract</h3>
+      <p>Plugin-based extractors for 6 data sources. Any new source = one new file.</p>
+    </div>
+    <div class="info-card green-border">
+      <h3>Resolve</h3>
+      <p>Entity resolution across systems. A BigQuery table = dbt model = catalog entry.</p>
+    </div>
+    <div class="info-card amber-border">
+      <h3>Connect</h3>
+      <p>Dense knowledge graph. 900+ relationships. Cross-domain connections.</p>
+    </div>
+    <div class="info-card cyan-border">
+      <h3>Serve</h3>
+      <p>173 REST API endpoints. Role-based personalization. Embedding-enhanced search.</p>
+    </div>
+    <div class="info-card purple-border">
+      <h3>Explore</h3>
+      <p>Full React UI. 14 pages, 87 components. Graph visualization with Cytoscape.js.</p>
+    </div>
+    <div class="info-card accent-border">
+      <h3>Learn</h3>
+      <p>Usage-based confidence adjustment. Query pattern detection. Feedback loops.</p>
+    </div>
+  </div>
+  <div class="callout" style="margin-top: 24px;">
+    <p>The bet: Claude Code as a true development partner -- not autocomplete, but an engineering team.</p>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 4 - The Result (Hero Shot) -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="4">
+  <span class="slide-number">04 / 25</span>
+  <h2>What Got Built</h2>
+  <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 32px; align-items: start;">
+    <div style="background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 40px; min-height: 320px; display: flex; align-items: center; justify-content: center;">
+      <div style="text-align: center;">
+        <div style="font-size: 64px; margin-bottom: 16px; opacity: 0.3;">[ Graph Explorer UI ]</div>
+        <p style="color: var(--text-dim); font-size: 14px;">Insert screenshot: Graph Explorer showing knowledge graph visualization<br>Cytoscape.js canvas with entity nodes, relationship edges, sidebar, role selector</p>
+      </div>
+    </div>
+    <div>
+      <div class="stat-card" style="margin-bottom: 12px;">
+        <div class="stat-value accent">570</div>
+        <div class="stat-label">Python Files</div>
+      </div>
+      <div class="stat-card" style="margin-bottom: 12px;">
+        <div class="stat-value green">16,250+</div>
+        <div class="stat-label">Lines TypeScript</div>
+      </div>
+      <div class="stat-card" style="margin-bottom: 12px;">
+        <div class="stat-value amber">51 / 47</div>
+        <div class="stat-label">Entity / Relationship Types</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value purple">6</div>
+        <div class="stat-label">Extraction Plugins</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 5 - Architecture -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="5">
+  <span class="slide-number">05 / 25</span>
+  <h2>Two-Service Architecture</h2>
+  <div class="arch-diagram">
+    <div class="arch-box primary">
+      <div class="arch-title">Graph API</div>
+      <div class="arch-port">port 8000</div>
+      <div class="arch-detail">
+        25 routers &middot; 125 endpoints<br>
+        Entity resolution, traversal,<br>
+        context assembly, search
+      </div>
+    </div>
+    <div class="arch-box secondary">
+      <div class="arch-title">NL2SQL Service</div>
+      <div class="arch-port">port 8001</div>
+      <div class="arch-detail">
+        11 routers &middot; 48 endpoints<br>
+        Consumes Graph API via HTTP<br>
+        (not direct imports)
+      </div>
+    </div>
+    <div class="arch-box tertiary">
+      <div class="arch-title">React UI</div>
+      <div class="arch-port">port 5173</div>
+      <div class="arch-detail">
+        14 pages &middot; 87 components<br>
+        17 API service modules<br>
+        Cytoscape.js &middot; Recharts
+      </div>
+    </div>
+  </div>
+  <div class="arch-flow">
+    <span class="flow-step">6 Plugins</span>
+    <span class="flow-arrow">&rarr;</span>
+    <span class="flow-step">Extract</span>
+    <span class="flow-arrow">&rarr;</span>
+    <span class="flow-step">Resolve</span>
+    <span class="flow-arrow">&rarr;</span>
+    <span class="flow-step">Discover</span>
+    <span class="flow-arrow">&rarr;</span>
+    <span class="flow-step">Graph</span>
+    <span class="flow-arrow">&rarr;</span>
+    <span class="flow-step">Traverse</span>
+    <span class="flow-arrow">&rarr;</span>
+    <span class="flow-step">Context</span>
+    <span class="flow-arrow">&rarr;</span>
+    <span class="flow-step">API</span>
+  </div>
+  <div style="display: flex; justify-content: center; margin-top: 8px;">
+    <div class="arch-box storage" style="min-width: 300px;">
+      <div class="arch-title">Neo4j Graph Database</div>
+      <div class="arch-port">bolt://localhost:7687</div>
+      <div class="arch-detail">417 entities &middot; 900+ relationships &middot; 117 SAME_AS links</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 6 - By The Numbers -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="6">
+  <span class="slide-number">06 / 25</span>
+  <h2>By The Numbers</h2>
+  <div class="stat-grid">
+    <div class="stat-card">
+      <div class="stat-value accent">87</div>
+      <div class="stat-label">Calendar Days</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value green">32</div>
+      <div class="stat-label">Active Working Days</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value amber">229</div>
+      <div class="stat-label">Total Commits</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value purple">570</div>
+      <div class="stat-label">Python Files</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value cyan">3,495</div>
+      <div class="stat-label">Test Functions</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value accent">173</div>
+      <div class="stat-label">API Endpoints</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value green">87</div>
+      <div class="stat-label">UI Components</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value amber">14</div>
+      <div class="stat-label">UI Pages</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value purple">211</div>
+      <div class="stat-label">Pydantic Models</div>
+    </div>
+  </div>
+  <div class="callout" style="margin-top: 20px;">
+    <p>7.2 commits per working day. 109 test functions written per working day. Let that sink in.</p>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 7 - The First 4 Days -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="7">
+  <span class="slide-number">07 / 25</span>
+  <h2>The First 4 Days</h2>
+  <div class="timeline">
+    <div class="timeline-item">
+      <div class="timeline-day">Day 0 &mdash; Nov 17</div>
+      <div class="timeline-content">
+        <strong>Project init.</strong> Core models (51 entity types, 47 relationship types), plugin base class, storage abstraction, CLI scaffolding.
+      </div>
+    </div>
+    <div class="timeline-item">
+      <div class="timeline-day">Day 1 &mdash; Nov 18</div>
+      <div class="timeline-content">
+        <strong>Column-level graph modeling.</strong> Dataplex catalog extractor. Full test suite for entity resolution candidates.
+      </div>
+    </div>
+    <div class="timeline-item">
+      <div class="timeline-day">Day 2 &mdash; Nov 19</div>
+      <div class="timeline-content">
+        <strong>Neo4j storage adapter</strong> + 3 production extractors: BigQuery, dbt, Dataform. Each with comprehensive tests.
+      </div>
+    </div>
+    <div class="timeline-item">
+      <div class="timeline-day">Day 3 &mdash; Nov 20</div>
+      <div class="timeline-content">
+        <strong>3 more extractors</strong> (Dataplex Catalog/Lineage/Glossary) + Plugin Manager + CLI + Security audit. <span class="badge badge-green">21 commits</span>
+      </div>
+    </div>
+  </div>
+  <div class="callout-green callout" style="margin-top: 16px;">
+    <p>In 4 days: a complete extraction platform with 6 production plugins, Neo4j persistence, and a plugin manager. Not scaffolds -- production code with test suites.</p>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 8 - Full Project Timeline -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="8">
+  <span class="slide-number">08 / 25</span>
+  <h2>87 Days: Zero to Platform</h2>
+  <div class="milestone-bar">
+    <div class="milestone-segment" style="background: var(--accent); flex: 1;"></div>
+    <div class="milestone-segment" style="background: var(--green); flex: 1;"></div>
+    <div class="milestone-segment" style="background: var(--cyan); flex: 2;"></div>
+    <div class="milestone-segment" style="background: var(--amber); flex: 2;"></div>
+    <div class="milestone-segment" style="background: var(--purple); flex: 1;"></div>
+    <div class="milestone-segment" style="background: var(--accent-light); flex: 1;"></div>
+  </div>
+  <div class="slide-body">
+    <div class="numbered-grid">
+      <div class="numbered-item">
+        <div class="num" style="color: var(--accent-light);">W1</div>
+        <div class="item-text"><strong>Nov 17-23</strong><br>Core platform + 6 extractors + REST API + E2E testing <span class="badge badge-accent">56 commits</span></div>
+      </div>
+      <div class="numbered-item">
+        <div class="num" style="color: var(--green);">W3</div>
+        <div class="item-text"><strong>Nov 30</strong><br>Glossary support, API endpoints, documentation infrastructure</div>
+      </div>
+      <div class="numbered-item">
+        <div class="num" style="color: var(--cyan);">W5</div>
+        <div class="item-text"><strong>Dec 16</strong><br>Entity Resolution engine + Relationship Discovery (blocking &rarr; matching &rarr; merging)</div>
+      </div>
+      <div class="numbered-item">
+        <div class="num" style="color: var(--cyan);">W8</div>
+        <div class="item-text"><strong>Jan 10-16</strong><br>Demo data, LLM integration, NL2SQL pipeline <span class="badge badge-accent">43 commits in 4 days</span></div>
+      </div>
+      <div class="numbered-item">
+        <div class="num" style="color: var(--amber);">W9</div>
+        <div class="item-text"><strong>Jan 29</strong><br>SQL Assistant, walkthroughs, chat interfaces (later frozen)</div>
+      </div>
+      <div class="numbered-item">
+        <div class="num" style="color: var(--amber);">W11</div>
+        <div class="item-text"><strong>Feb 6</strong><br>Codebase audit &rarr; strategic pivot &rarr; Graph Intelligence Layer <span class="badge badge-green">8 features in 1 day</span></div>
+      </div>
+      <div class="numbered-item">
+        <div class="num" style="color: var(--purple);">W12</div>
+        <div class="item-text"><strong>Feb 7-8</strong><br>Complete React UI: 10 pages, 87 components <span class="badge badge-amber">2 days</span></div>
+      </div>
+      <div class="numbered-item">
+        <div class="num" style="color: var(--accent-light);">W13</div>
+        <div class="item-text"><strong>Feb 9-12</strong><br>Context assembly, embedding discovery, multi-strategy extraction, eval framework</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 9 - Documentation Discipline -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="9">
+  <span class="slide-number">09 / 25</span>
+  <h2>Not Just Code -- <span class="accent">136 Design Documents</span></h2>
+  <div class="two-col">
+    <div>
+      <div class="stat-grid" style="grid-template-columns: 1fr 1fr;">
+        <div class="stat-card">
+          <div class="stat-value accent">71</div>
+          <div class="stat-label">TDDs</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value green">13</div>
+          <div class="stat-label">PRDs</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value amber">13</div>
+          <div class="stat-label">ADRs</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value purple">39</div>
+          <div class="stat-label">Other Docs</div>
+        </div>
+      </div>
+      <div class="callout" style="margin-top: 20px;">
+        <p>Every feature followed the cycle:<br><strong>PRD &rarr; TDD &rarr; Critical Analysis &rarr; Revised TDD &rarr; Implementation &rarr; Tests</strong></p>
+      </div>
+    </div>
+    <div>
+      <div class="info-card accent-border">
+        <h3>The TDD-First Discipline</h3>
+        <ul>
+          <li>Design documents <strong>before</strong> any code</li>
+          <li>Critical analysis challenges the design</li>
+          <li>Revisions address identified risks</li>
+          <li>Implementation follows the spec</li>
+          <li>Tests verify the behavior</li>
+        </ul>
+        <p style="margin-top: 12px;">This is what keeps the architecture clean at velocity. Claude Code generates both the thinking artifacts and the implementation.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 10 - Test Coverage -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="10">
+  <span class="slide-number">10 / 25</span>
+  <h2>3,495 Tests: Trust, Don't Hope</h2>
+  <div class="two-col">
+    <div>
+      <div class="pyramid">
+        <div class="pyramid-level">E2E &amp; Perf ~450</div>
+        <div class="pyramid-level">Integration ~550</div>
+        <div class="pyramid-level">Component / API ~900</div>
+        <div class="pyramid-level">Unit ~2,500+</div>
+      </div>
+      <div style="text-align: center; margin-top: 16px;">
+        <span class="badge badge-green" style="font-size: 14px; padding: 6px 16px;">179 test files (162 Python + 17 TypeScript)</span>
+      </div>
+    </div>
+    <div>
+      <ul>
+        <li><strong>Every extractor tested</strong> -- mock Google APIs, verify entity/relationship output</li>
+        <li><strong>Every resolver tested</strong> -- blocking, matching, merging pipeline</li>
+        <li><strong>Every API endpoint tested</strong> -- request validation, response shapes, error cases</li>
+        <li><strong>E2E with real Neo4j</strong> -- Docker container, real dbt extraction data</li>
+        <li><strong>Tests written alongside</strong> -- often before implementation</li>
+      </ul>
+      <div class="callout-green callout" style="margin-top: 16px;">
+        <p>AI code doesn't have to be sloppy. Testing discipline is built into the workflow, not bolted on after the fact.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 11 - Collaboration Model -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="11">
+  <span class="slide-number">11 / 25</span>
+  <h2>The Collaboration Model</h2>
+  <div class="workflow">
+    <div class="workflow-step human">
+      <div class="step-label">Human</div>
+      <div class="step-text">Define the<br>problem (PRD)</div>
+    </div>
+    <div class="workflow-arrow">&rarr;</div>
+    <div class="workflow-step ai">
+      <div class="step-label">Claude Code</div>
+      <div class="step-text">Design the<br>solution (TDD)</div>
+    </div>
+    <div class="workflow-arrow">&rarr;</div>
+    <div class="workflow-step human">
+      <div class="step-label">Human</div>
+      <div class="step-text">Review,<br>challenge</div>
+    </div>
+    <div class="workflow-arrow">&rarr;</div>
+    <div class="workflow-step ai">
+      <div class="step-label">Claude Code</div>
+      <div class="step-text">Implement<br>+ test</div>
+    </div>
+    <div class="workflow-arrow">&rarr;</div>
+    <div class="workflow-step human">
+      <div class="step-label">Human</div>
+      <div class="step-text">Verify,<br>integrate</div>
+    </div>
+  </div>
+  <div style="display: flex; justify-content: center; margin-top: 40px;">
+    <div class="big-quote" style="text-align: center;">
+      "I'm the <span class="highlight">architect and product manager</span>.<br>Claude Code is the engineering team."
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 12 - CLAUDE.md -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="12">
+  <span class="slide-number">12 / 25</span>
+  <h2>CLAUDE.md -- Persistent Project Memory</h2>
+  <div class="two-col">
+    <div>
+      <ul>
+        <li><strong>Living document</strong> that Claude Code reads on every session start</li>
+        <li><strong>~300 lines</strong> of distilled architecture decisions, gotchas, and conventions</li>
+        <li><strong>Institutional memory</strong> that persists across hundreds of sessions</li>
+        <li><strong>Updated continuously</strong> -- every debugging session adds a gotcha</li>
+      </ul>
+      <div class="callout" style="margin-top: 20px;">
+        <p>Without CLAUDE.md, every session starts from scratch. With it, the AI remembers 87 days of context and hard-won lessons.</p>
+      </div>
+    </div>
+    <div>
+      <div class="code-block"><span class="comment">## Neo4j RelationshipType Gotcha</span>
+
+<span class="comment">`RelationshipType` is `(str, Enum)`</span>
+<span class="comment">`str()` produces</span>
+<span class="comment">`RelationshipType.DEPENDS_ON`</span>
+<span class="comment">(with class prefix).</span>
+
+<span class="comment">In Cypher queries, use:</span>
+<span class="keyword">WHERE</span> type(r) <span class="keyword">CONTAINS</span> <span class="string">'DEPENDS_ON'</span>
+<span class="comment">instead of:</span>
+<span class="keyword">MATCH</span> ()-[r:<span class="string">DEPENDS_ON</span>]->()
+
+<span class="comment">## ConceptExtractor Rename Gotcha</span>
+<span class="comment">`ConceptExtractor` is now the</span>
+<span class="comment">**orchestrator**. Original regex</span>
+<span class="comment">extractor renamed to</span>
+<span class="comment">`RegexConceptExtractor`.</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 13 - The Strategic Pivot -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="13">
+  <span class="slide-number">13 / 25</span>
+  <h2>Day 73: The Audit That Changed Everything</h2>
+  <div class="two-col">
+    <div>
+      <div class="info-card red-border" style="margin-bottom: 16px;">
+        <h3>The Finding</h3>
+        <p>Full codebase audit revealed: solid infrastructure, but attention had drifted to use-case apps (NL2SQL, Chat, SQL Assistant) before the core graph was smart enough.</p>
+      </div>
+      <div class="info-card green-border">
+        <h3>The Correction</h3>
+        <p><strong>Freeze</strong> all use-case development. <strong>Focus</strong> on graph intelligence. The graph is the product -- everything else is a consumer.</p>
+      </div>
+    </div>
+    <div>
+      <h3 style="color: var(--green);">Implemented in ONE DAY:</h3>
+      <div class="numbered-grid" style="grid-template-columns: 1fr;">
+        <div class="numbered-item"><div class="num">1</div><div class="item-text">Confidence scoring infrastructure</div></div>
+        <div class="numbered-item"><div class="num">2</div><div class="item-text">Entity resolution activation</div></div>
+        <div class="numbered-item"><div class="num">3</div><div class="item-text">Tag propagation (5 transformation-aware rules)</div></div>
+        <div class="numbered-item"><div class="num">4</div><div class="item-text">Dense graph construction</div></div>
+        <div class="numbered-item"><div class="num">5</div><div class="item-text">Personalization engine (6 roles)</div></div>
+        <div class="numbered-item"><div class="num">6</div><div class="item-text">Usage-based learning loop</div></div>
+        <div class="numbered-item"><div class="num">7</div><div class="item-text">Graph health metrics</div></div>
+        <div class="numbered-item"><div class="num">8</div><div class="item-text">API enrichment (patterns, impact, export)</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 14 - Building the UI -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="14">
+  <span class="slide-number">14 / 25</span>
+  <h2>A Full React Application in <span class="amber">48 Hours</span></h2>
+  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;">
+    <div class="info-card accent-border">
+      <h3>Day 1 (Feb 7)</h3>
+      <p>Core shell, Overview page, Explore page. WorkspaceRail, CommandPalette (Cmd+K), RoleSelector, chart components.</p>
+    </div>
+    <div class="info-card green-border">
+      <h3>Day 2 (Feb 8)</h3>
+      <p>7 more pages: Graph Explorer, Lineage, Glossary, Paths, Governance, Patterns, Health. All with live API integration.</p>
+    </div>
+  </div>
+  <div class="four-col">
+    <div class="stat-card">
+      <div class="stat-value accent">14</div>
+      <div class="stat-label">Pages</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value green">87</div>
+      <div class="stat-label">Components</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value amber">17</div>
+      <div class="stat-label">API Services</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value purple">13</div>
+      <div class="stat-label">Component Dirs</div>
+    </div>
+  </div>
+  <div style="display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap;">
+    <span class="tech-tag">React 19</span>
+    <span class="tech-tag">Vite 7</span>
+    <span class="tech-tag">TypeScript 5.9</span>
+    <span class="tech-tag">Tailwind CSS 4</span>
+    <span class="tech-tag">Cytoscape.js</span>
+    <span class="tech-tag">Recharts</span>
+    <span class="tech-tag">cmdk</span>
+    <span class="tech-tag">Dark/Light Theme</span>
+    <span class="tech-tag">Keyboard Nav (Ctrl+1-9)</span>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 15 - Where AI Shines -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="15">
+  <span class="slide-number">15 / 25</span>
+  <h2>Where AI Shines</h2>
+  <div class="three-col">
+    <div class="info-card accent-border">
+      <h3>Boilerplate at Scale</h3>
+      <p>211 Pydantic models, 25 API routers -- consistent patterns, zero typos. The kind of work that's tedious for humans but trivial for AI.</p>
+    </div>
+    <div class="info-card green-border">
+      <h3>Test Generation</h3>
+      <p>3,495 tests covering edge cases a human would skip. Every error path, every boundary condition, every API response shape.</p>
+    </div>
+    <div class="info-card amber-border">
+      <h3>Cross-File Consistency</h3>
+      <p>TypeScript types that <em>exactly</em> match Python Pydantic models. 17 API service modules, all verified against backend schemas.</p>
+    </div>
+    <div class="info-card purple-border">
+      <h3>Documentation</h3>
+      <p>71 TDDs with consistent structure, each 1,000-3,000 lines. Comprehensive, structured, and maintained.</p>
+    </div>
+    <div class="info-card cyan-border">
+      <h3>Refactoring</h3>
+      <p>Rename across 50 files without missing a reference. Move interfaces, update imports, fix tests -- all atomically.</p>
+    </div>
+    <div class="info-card accent-border">
+      <h3>Pattern Replication</h3>
+      <p>"Build this extractor like the BigQuery one" -- and it nails the structure, tests, error handling, and documentation.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 16 - Where the Human Is Irreplaceable -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="16">
+  <span class="slide-number">16 / 25</span>
+  <h2>Where the Human Is Irreplaceable</h2>
+  <div class="two-col">
+    <div>
+      <ul>
+        <li><strong>Strategic direction</strong> -- "Stop building NL2SQL features. The graph is the product."</li>
+        <li><strong>Architecture decisions</strong> -- Plugin-based extraction, link-not-merge resolution, two-service boundary.</li>
+        <li><strong>Domain knowledge</strong> -- Understanding that BigQuery tables, dbt models, and catalog entries represent the same real-world object.</li>
+      </ul>
+    </div>
+    <div>
+      <ul>
+        <li><strong>Quality judgment</strong> -- "This entity resolution is double-counting -- use directed patterns."</li>
+        <li><strong>Prioritization</strong> -- Knowing when to audit, when to pivot, when to freeze.</li>
+        <li><strong>User empathy</strong> -- What the Graph Explorer should <em>feel</em> like to a data engineer at 4pm on a Friday.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="callout" style="margin-top: 32px;">
+    <p>AI doesn't replace judgment -- it amplifies execution. The human decides <em>what</em> to build and <em>why</em>. The AI figures out <em>how</em> and builds it at 10x speed.</p>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 17 - Engineering Communication -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="17">
+  <span class="slide-number">17 / 25</span>
+  <h2>It's Not Prompting -- It's <span class="accent">Engineering Communication</span></h2>
+  <div class="two-col">
+    <div>
+      <ul>
+        <li><strong>CLAUDE.md</strong> captures gotchas, conventions, and context (~300 lines of distilled knowledge)</li>
+        <li><strong>PRDs</strong> define the "what" and "why" with precision</li>
+        <li><strong>TDDs</strong> specify implementation down to function signatures and Cypher queries</li>
+        <li><strong>Branch-per-feature</strong> -- Claude Code works on parallel branches</li>
+        <li><strong>28 PRs merged</strong> -- each with Claude-generated branches</li>
+      </ul>
+    </div>
+    <div>
+      <div class="callout" style="margin: 0;">
+        <p style="font-size: 22px; font-style: normal;">"The skill isn't prompt engineering. It's the same skill as <span style="color: var(--accent-light);">leading a team</span>: clear requirements, good architecture, fast feedback loops."</p>
+      </div>
+      <div class="info-card accent-border" style="margin-top: 16px;">
+        <h3>The Real Skill Stack</h3>
+        <ul>
+          <li>System design</li>
+          <li>Requirements writing</li>
+          <li>Code review</li>
+          <li>Technical judgment</li>
+          <li>Strategic prioritization</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 18 - Failure Modes -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="18">
+  <span class="slide-number">18 / 25</span>
+  <h2>Honest Mistakes &amp; Course Corrections</h2>
+  <div class="three-col">
+    <div class="info-card red-border">
+      <h3>Drift</h3>
+      <p>Built 4 use-case apps (NL2SQL, Chat, SQL Assistant, Model Chat) before the core graph was smart enough. The codebase audit on Day 73 caught this and forced a pivot.</p>
+    </div>
+    <div class="info-card amber-border">
+      <h3>Neo4j Gotchas</h3>
+      <p>RelationshipType enum stringification broke Cypher queries. Took 3+ debugging sessions to fully resolve. Now documented in CLAUDE.md so it never happens again.</p>
+    </div>
+    <div class="info-card red-border">
+      <h3>Over-Generation</h3>
+      <p>Claude sometimes adds features you didn't ask for -- extra error handling, unnecessary abstractions, bonus configurability. Requires active pruning.</p>
+    </div>
+    <div class="info-card amber-border">
+      <h3>Context Window Limits</h3>
+      <p>Large refactors that touch many files require careful session management. CLAUDE.md and focused PRDs help, but multi-file orchestration remains a challenge.</p>
+    </div>
+    <div class="info-card red-border">
+      <h3>API Shape Surprises</h3>
+      <p>Backend returns different shapes than you'd expect (flattened dicts vs. wrapped results, dict-keyed vs. array). Led to 3 documented gotchas in CLAUDE.md.</p>
+    </div>
+    <div class="info-card amber-border">
+      <h3>Security Blind Spots</h3>
+      <p>6 CRITICAL vulnerabilities in extractors (path traversal, SQL injection) found during audit. AI writes fast but doesn't always think about adversarial inputs.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 19 - The Multiplier Effect -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="19">
+  <span class="slide-number">19 / 25</span>
+  <h2>What's the Actual Multiplier?</h2>
+  <div class="vs-layout">
+    <div class="info-card red-border" style="text-align: center;">
+      <h3 style="color: var(--red);">Traditional</h3>
+      <div style="font-size: 48px; font-weight: 800; margin: 16px 0; color: var(--text-dim);">5-8</div>
+      <p>engineers</p>
+      <div style="font-size: 48px; font-weight: 800; margin: 16px 0; color: var(--text-dim);">6-12</div>
+      <p>months</p>
+    </div>
+    <div class="vs-divider">vs.</div>
+    <div class="info-card green-border" style="text-align: center;">
+      <h3 style="color: var(--green);">With Claude Code</h3>
+      <div style="font-size: 48px; font-weight: 800; margin: 16px 0; color: var(--green);">1</div>
+      <p>engineer</p>
+      <div style="font-size: 48px; font-weight: 800; margin: 16px 0; color: var(--green);">32</div>
+      <p>working days</p>
+    </div>
+  </div>
+  <div class="callout" style="margin-top: 24px;">
+    <p>Conservative multiplier: <strong style="color: var(--accent-light);">10-20x</strong> individual productivity. But it's not just speed -- it's more consistent architecture, better test coverage, and more documentation than most team projects.</p>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 20 - The New Engineering Model -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="20">
+  <span class="slide-number">20 / 25</span>
+  <h2>The New Engineering Model</h2>
+  <div class="two-col">
+    <div class="info-card red-border">
+      <h3 style="color: var(--red);">Before</h3>
+      <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 12px;">
+        <div class="flow-step" style="background: var(--red-dim); padding: 10px 16px; border-radius: 8px; text-align: center; color: var(--text-muted); font-size: 15px;">Architect designs</div>
+        <div style="text-align: center; color: var(--text-dim);">&darr;</div>
+        <div class="flow-step" style="background: var(--red-dim); padding: 10px 16px; border-radius: 8px; text-align: center; color: var(--text-muted); font-size: 15px;">Team implements</div>
+        <div style="text-align: center; color: var(--text-dim);">&darr;</div>
+        <div class="flow-step" style="background: var(--red-dim); padding: 10px 16px; border-radius: 8px; text-align: center; color: var(--text-muted); font-size: 15px;">Integration pain</div>
+        <div style="text-align: center; color: var(--text-dim);">&darr;</div>
+        <div class="flow-step" style="background: var(--red-dim); padding: 10px 16px; border-radius: 8px; text-align: center; color: var(--text-muted); font-size: 15px;">Rework</div>
+      </div>
+    </div>
+    <div class="info-card green-border">
+      <h3 style="color: var(--green);">After</h3>
+      <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 12px;">
+        <div class="flow-step" style="background: var(--green-dim); padding: 10px 16px; border-radius: 8px; text-align: center; color: var(--text-muted); font-size: 15px;">Architect designs AND implements</div>
+        <div style="text-align: center; color: var(--text-dim);">&darr;</div>
+        <div class="flow-step" style="background: var(--green-dim); padding: 10px 16px; border-radius: 8px; text-align: center; color: var(--text-muted); font-size: 15px;">Zero communication overhead</div>
+        <div style="text-align: center; color: var(--text-dim);">&darr;</div>
+        <div class="flow-step" style="background: var(--green-dim); padding: 10px 16px; border-radius: 8px; text-align: center; color: var(--text-muted); font-size: 15px;">No design-to-implementation drift</div>
+        <div style="text-align: center; color: var(--text-dim);">&darr;</div>
+        <div class="flow-step" style="background: var(--green-dim); padding: 10px 16px; border-radius: 8px; text-align: center; color: var(--text-muted); font-size: 15px;">Audit &rarr; pivot &rarr; execute in hours</div>
+      </div>
+    </div>
+  </div>
+  <div class="callout-green callout" style="margin-top: 24px;">
+    <p>This isn't about replacing teams. It's about what one senior engineer can now accomplish. The differentiator is vision and architecture, not headcount.</p>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 21 - Practical Tips -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="21">
+  <span class="slide-number">21 / 25</span>
+  <h2>How to Start</h2>
+  <div class="slide-body">
+    <ol class="tip-list">
+      <li><strong>Start with CLAUDE.md</strong> -- Write architecture decisions, gotchas, and conventions from day one. This is your project's persistent memory.</li>
+      <li><strong>TDD-first</strong> -- Make Claude write the design doc before the code. PRD &rarr; TDD &rarr; critical analysis &rarr; only then implement.</li>
+      <li><strong>Be the architect</strong> -- Define interfaces and boundaries. Let AI implement within those constraints. You decide <em>what</em>, AI figures out <em>how</em>.</li>
+      <li><strong>Test immediately</strong> -- Don't let untested code accumulate. Tests are how you verify AI output at scale.</li>
+      <li><strong>Audit regularly</strong> -- Step back every few weeks. Assess what's built vs. what should be built. Course-correct early.</li>
+      <li><strong>Document gotchas</strong> -- Every debugging session should update CLAUDE.md. The AI learns from your documentation.</li>
+      <li><strong>Branch per feature</strong> -- Claude Code can work on parallel branches. Use clear naming conventions for organization.</li>
+    </ol>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 22 - Tech Stack -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="22">
+  <span class="slide-number">22 / 25</span>
+  <h2>What's Under the Hood</h2>
+  <div class="tech-grid">
+    <div class="tech-category" style="border-color: var(--accent);">
+      <h3 style="color: var(--accent-light);">Backend</h3>
+      <span class="tech-tag">Python</span>
+      <span class="tech-tag">FastAPI</span>
+      <span class="tech-tag">Pydantic</span>
+      <span class="tech-tag">Neo4j</span>
+      <span class="tech-tag">asyncio</span>
+    </div>
+    <div class="tech-category" style="border-color: var(--green);">
+      <h3 style="color: var(--green);">Frontend</h3>
+      <span class="tech-tag">React 19</span>
+      <span class="tech-tag">Vite 7</span>
+      <span class="tech-tag">TypeScript 5.9</span>
+      <span class="tech-tag">Tailwind CSS 4</span>
+      <span class="tech-tag">Cytoscape.js</span>
+      <span class="tech-tag">Recharts</span>
+    </div>
+    <div class="tech-category" style="border-color: var(--purple);">
+      <h3 style="color: var(--purple);">AI / ML</h3>
+      <span class="tech-tag">Vertex AI Embeddings</span>
+      <span class="tech-tag">Gemini</span>
+      <span class="tech-tag">Dual Embedding Engine</span>
+      <span class="tech-tag">LLM Hybrid Extraction</span>
+    </div>
+    <div class="tech-category" style="border-color: var(--amber);">
+      <h3 style="color: var(--amber);">Infrastructure</h3>
+      <span class="tech-tag">Docker</span>
+      <span class="tech-tag">Bash Scripts</span>
+      <span class="tech-tag">Daily Pipeline</span>
+      <span class="tech-tag">GitHub PRs</span>
+    </div>
+    <div class="tech-category" style="border-color: var(--cyan);">
+      <h3 style="color: var(--cyan);">Data Sources</h3>
+      <span class="tech-tag">BigQuery</span>
+      <span class="tech-tag">dbt</span>
+      <span class="tech-tag">Dataform</span>
+      <span class="tech-tag">Dataplex Catalog</span>
+      <span class="tech-tag">Dataplex Lineage</span>
+      <span class="tech-tag">Dataplex Glossary</span>
+    </div>
+    <div class="tech-category" style="border-color: var(--accent);">
+      <h3 style="color: var(--accent-light);">Dev Tools</h3>
+      <span class="tech-tag">Claude Code</span>
+      <span class="tech-tag">pytest (3,495)</span>
+      <span class="tech-tag">vitest</span>
+      <span class="tech-tag">testing-library</span>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 23 - What's Next -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide" data-slide="23">
+  <span class="slide-number">23 / 25</span>
+  <h2>The Platform Keeps Growing</h2>
+  <div class="two-col">
+    <div>
+      <div class="info-card red-border" style="margin-bottom: 16px;">
+        <h3>Security Hardening</h3>
+        <p>Phase 18: 6 critical vulnerabilities identified in the codebase audit. Path traversal, SQL injection in extractors. Fix, don't ship.</p>
+      </div>
+      <div class="info-card accent-border" style="margin-bottom: 16px;">
+        <h3>Eval Framework</h3>
+        <p>Phase 23: Measuring graph traversal and context assembly quality. Regression detection, role-based scoring, trend analysis.</p>
+      </div>
+      <div class="info-card green-border">
+        <h3>More Plugins</h3>
+        <p>Any new data source = 1 new plugin file. The architecture makes growth trivial. Looker, Tableau, Airflow -- each is a single module.</p>
+      </div>
+    </div>
+    <div>
+      <div class="info-card purple-border">
+        <h3>Daily Intelligence Pipeline</h3>
+        <div class="code-block" style="margin-top: 12px; font-size: 13px;"><span class="comment"># scripts/daily_intelligence.sh</span>
+
+<span class="keyword">resolve</span>   <span class="comment"># Entity resolution</span>
+  &darr;
+<span class="keyword">discover</span>  <span class="comment"># Relationship discovery</span>
+  &darr;
+<span class="keyword">enrich</span>    <span class="comment"># Tag propagation</span>
+  &darr;
+<span class="keyword">embed</span>     <span class="comment"># Generate embeddings</span>
+  &darr;
+<span class="keyword">health</span>    <span class="comment"># Quality snapshot</span></div>
+        <p style="margin-top: 12px;">The graph gets smarter every day. Modular architecture means new capabilities are additive.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 24 - The Bigger Picture -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide center-content" data-slide="24">
+  <span class="slide-number">24 / 25</span>
+  <h2>What This Means for Our Industry</h2>
+  <div style="max-width: 800px; margin: 0 auto;">
+    <div style="margin-bottom: 40px;">
+      <div class="big-quote" style="text-align: center; margin-bottom: 48px;">
+        The barrier to building sophisticated software just <span class="highlight">dropped dramatically</span>.
+      </div>
+    </div>
+    <div class="three-col">
+      <div class="info-card accent-border" style="text-align: center;">
+        <h3>Enterprise platforms</h3>
+        <p>no longer require enterprise budgets</p>
+      </div>
+      <div class="info-card green-border" style="text-align: center;">
+        <h3>The differentiator</h3>
+        <p>is now vision and architecture, not team size</p>
+      </div>
+      <div class="info-card purple-border" style="text-align: center;">
+        <h3>This isn't the end</h3>
+        <p>of engineering teams -- it's the beginning of 10x teams</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- SLIDE 25 - Closing -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="slide title-slide" data-slide="25">
+  <span class="slide-number">25 / 25</span>
+  <div class="closing-stats">
+    <div class="closing-stat">
+      <div class="stat-value green">32</div>
+      <div class="stat-label">Working Days</div>
+    </div>
+    <div class="closing-stat">
+      <div class="stat-value accent">229</div>
+      <div class="stat-label">Commits</div>
+    </div>
+    <div class="closing-stat">
+      <div class="stat-value amber">3,495</div>
+      <div class="stat-label">Tests</div>
+    </div>
+    <div class="closing-stat">
+      <div class="stat-value purple">1</div>
+      <div class="stat-label">Engineer</div>
+    </div>
+  </div>
+  <h1 style="font-size: 44px; margin-bottom: 32px;">Questions?</h1>
+  <div class="two-col" style="max-width: 700px; gap: 24px;">
+    <div class="code-block" style="text-align: center; padding: 16px;">
+      <span class="comment"># First commit</span>
+      <br><span class="string">1cc4d4c</span> Nov 17, 2025
+      <br>"first commit"
+    </div>
+    <div class="code-block" style="text-align: center; padding: 16px;">
+      <span class="comment"># Latest commit</span>
+      <br><span class="string">3c830fd</span> Feb 12, 2026
+      <br>"feat: Multi-strategy
+      <br>concept extraction"
+    </div>
+  </div>
+  <div class="title-meta" style="margin-top: 32px;">
+    <span>Built with Claude Code</span>
+  </div>
+</div>
+
+</div><!-- /deck -->
+
+<script>
+  const slides = document.querySelectorAll('.slide');
+  const progress = document.getElementById('progress');
+  let current = 0;
+
+  function showSlide(n) {
+    if (n < 0 || n >= slides.length) return;
+    slides[current].classList.remove('active');
+    current = n;
+    slides[current].classList.add('active');
+    progress.style.width = ((current + 1) / slides.length * 100) + '%';
+  }
+
+  function next() { showSlide(current + 1); }
+  function prev() { showSlide(current - 1); }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ') { e.preventDefault(); next(); }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); prev(); }
+    if (e.key === 'Home') { e.preventDefault(); showSlide(0); }
+    if (e.key === 'End') { e.preventDefault(); showSlide(slides.length - 1); }
+  });
+
+  document.addEventListener('click', (e) => {
+    if (e.clientX > window.innerWidth / 2) next();
+    else prev();
+  });
+
+  // Touch support
+  let touchStartX = 0;
+  document.addEventListener('touchstart', (e) => { touchStartX = e.touches[0].clientX; });
+  document.addEventListener('touchend', (e) => {
+    const diff = touchStartX - e.changedTouches[0].clientX;
+    if (Math.abs(diff) > 50) {
+      if (diff > 0) next();
+      else prev();
+    }
+  });
+
+  // Initialize
+  showSlide(0);
+</script>
+</body>
+</html>
