@@ -1,0 +1,2566 @@
+# Context Package Evaluation Questions
+# =====================================
+# 40 questions spanning 8 categories and 4 difficulty levels.
+# Grounded in the modern_saas_analytics dbt project (50 models, 4 source systems).
+#
+# Categories:
+#   1. Single-Metric Lookup (CPE-01 to CPE-06) — 6 Easy
+#   2. Dimension Joins (CPE-07 to CPE-12) — 6 Medium
+#   3. Cross-System Analysis (CPE-13 to CPE-18) — 6 Hard
+#   4. Revenue Disambiguation (CPE-19 to CPE-23) — 5 Medium-Hard
+#   5. Role Personalization (CPE-24 to CPE-28) — 5 Hard (with role_overrides)
+#   6. Temporal Reasoning (CPE-29 to CPE-32) — 4 Medium-Hard
+#   7. Semantic Layer (CPE-33 to CPE-36) — 4 Medium
+#   8. Definition Ambiguity (CPE-37 to CPE-40) — 4 Hard-Expert
+
+questions:
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 1: Single-Metric Lookup (Easy)
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: "CPE-01"
+    text: "What is our total MRR?"
+    category: single_metric_lookup
+    difficulty: easy
+    expected_concepts:
+      - text: "mrr"
+        type: metric
+        required: true
+    expected_tables:
+      primary: [fct_mrr]
+      acceptable: [int_customer__mrr_history]
+      unacceptable: [fct_revenue_recognition]
+    expected_columns:
+      fct_mrr:
+        required: [mrr_amount]
+        expected: [month_date, customer_id]
+        irrelevant: [_loaded_at]
+    expected_joins: []
+    expected_semantic:
+      metric_match: [total_mrr]
+      saved_query_match: null
+      glossary_terms: ["Monthly Recurring Revenue", "MRR"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.80
+      max: 1.00
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT SUM(mrr_amount) AS total_mrr
+      FROM fct_mrr
+      WHERE month_date = (SELECT MAX(month_date) FROM fct_mrr)
+    tags: [stripe, finance]
+    source_systems: [stripe]
+
+  - id: "CPE-02"
+    text: "How many customers do we have?"
+    category: single_metric_lookup
+    difficulty: easy
+    expected_concepts:
+      - text: "customers"
+        type: entity
+        required: true
+      - text: "count"
+        type: metric
+        required: true
+    expected_tables:
+      primary: [dim_customers]
+      acceptable: [fct_customer_health]
+      unacceptable: [dim_users]
+    expected_columns:
+      dim_customers:
+        required: [customer_id]
+        expected: [is_current, is_active]
+        irrelevant: [customer_email, _loaded_at]
+    expected_joins: []
+    expected_semantic:
+      metric_match: [total_customers]
+      saved_query_match: null
+      glossary_terms: ["Customer"]
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["customers"]
+      min_alternatives: 2
+    expected_confidence:
+      min: 0.65
+      max: 0.85
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT COUNT(DISTINCT customer_id)
+      FROM dim_customers
+      WHERE is_current = TRUE
+    tags: [stripe, customer]
+    source_systems: [stripe]
+
+  - id: "CPE-03"
+    text: "What is our current ARR?"
+    category: single_metric_lookup
+    difficulty: easy
+    expected_concepts:
+      - text: "arr"
+        type: metric
+        required: true
+    expected_tables:
+      primary: [fct_arr]
+      acceptable: [rpt_revenue_waterfall]
+      unacceptable: [fct_revenue]
+    expected_columns:
+      fct_arr:
+        required: [arr_value]
+        expected: [month_date, customer_id]
+        irrelevant: [_loaded_at]
+    expected_joins: []
+    expected_semantic:
+      metric_match: [total_arr]
+      saved_query_match: null
+      glossary_terms: ["Annual Recurring Revenue", "ARR"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.85
+      max: 1.00
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT SUM(arr_value) AS total_arr
+      FROM fct_arr
+      WHERE month_date = (SELECT MAX(month_date) FROM fct_arr)
+    tags: [stripe, finance]
+    source_systems: [stripe]
+
+  - id: "CPE-04"
+    text: "How many support tickets were opened this month?"
+    category: single_metric_lookup
+    difficulty: easy
+    expected_concepts:
+      - text: "support tickets"
+        type: entity
+        required: true
+      - text: "this month"
+        type: temporal
+        required: true
+    expected_tables:
+      primary: [fct_tickets]
+      acceptable: [rpt_support_metrics]
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_tickets:
+        required: [ticket_id, ticket_created_at]
+        expected: [ticket_status]
+        irrelevant: [assignee_user_id, _loaded_at]
+    expected_joins: []
+    expected_semantic:
+      metric_match: []
+      saved_query_match: null
+      glossary_terms: ["Support Ticket"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.85
+      max: 1.00
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT COUNT(*) AS tickets_opened
+      FROM fct_tickets
+      WHERE DATE_TRUNC(ticket_created_at, MONTH) = DATE_TRUNC(CURRENT_DATE(), MONTH)
+    tags: [zendesk, support]
+    source_systems: [zendesk]
+
+  - id: "CPE-05"
+    text: "What is our logo churn rate?"
+    category: single_metric_lookup
+    difficulty: easy
+    expected_concepts:
+      - text: "churn rate"
+        type: metric
+        required: true
+      - text: "logo"
+        type: dimension
+        required: true
+    expected_tables:
+      primary: [fct_churn]
+      acceptable: [fct_revenue_churn]
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_churn:
+        required: [customer_id, churn_date]
+        expected: [segment_at_churn]
+        irrelevant: [_loaded_at]
+    expected_joins: []
+    expected_semantic:
+      metric_match: [logo_churn_rate]
+      saved_query_match: null
+      glossary_terms: ["Logo Churn", "Churn Rate"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.80
+      max: 1.00
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT
+        COUNT(DISTINCT c.customer_id) AS churned_customers,
+        (SELECT COUNT(DISTINCT customer_id) FROM dim_customers WHERE is_active = TRUE AND is_current = TRUE) AS active_customers,
+        ROUND(COUNT(DISTINCT c.customer_id) /
+          NULLIF((SELECT COUNT(DISTINCT customer_id) FROM dim_customers WHERE is_active = TRUE AND is_current = TRUE), 0), 4) AS logo_churn_rate
+      FROM fct_churn c
+      WHERE c.churn_date >= DATE_TRUNC(CURRENT_DATE(), MONTH)
+    tags: [stripe, finance, churn]
+    source_systems: [stripe]
+
+  - id: "CPE-06"
+    text: "Show me DAU/MAU ratio"
+    category: single_metric_lookup
+    difficulty: easy
+    expected_concepts:
+      - text: "dau"
+        type: metric
+        required: true
+      - text: "mau"
+        type: metric
+        required: true
+      - text: "ratio"
+        type: metric
+        required: false
+    expected_tables:
+      primary: [fct_usage]
+      acceptable: [rpt_product_engagement]
+      unacceptable: [fct_tickets]
+    expected_columns:
+      fct_usage:
+        required: [user_id, activity_date]
+        expected: [total_events]
+        irrelevant: [_loaded_at]
+    expected_joins: []
+    expected_semantic:
+      metric_match: [dau_mau_ratio]
+      saved_query_match: null
+      glossary_terms: ["DAU", "MAU", "Stickiness"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.80
+      max: 1.00
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT
+        COUNT(DISTINCT CASE WHEN activity_date = CURRENT_DATE() THEN user_id END) AS dau,
+        COUNT(DISTINCT CASE WHEN activity_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY) THEN user_id END) AS mau,
+        ROUND(
+          COUNT(DISTINCT CASE WHEN activity_date = CURRENT_DATE() THEN user_id END) /
+          NULLIF(COUNT(DISTINCT CASE WHEN activity_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY) THEN user_id END), 0),
+        4) AS dau_mau_ratio
+      FROM fct_usage
+    tags: [segment, product, engagement]
+    source_systems: [segment]
+
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 2: Dimension Joins (Medium)
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: "CPE-07"
+    text: "What was MRR by customer segment last quarter?"
+    category: dimension_joins
+    difficulty: medium
+    expected_concepts:
+      - text: "mrr"
+        type: metric
+        required: true
+      - text: "segment"
+        type: dimension
+        required: true
+      - text: "last quarter"
+        type: temporal
+        required: true
+    expected_tables:
+      primary: [fct_mrr, dim_customers]
+      acceptable: [dim_dates]
+      unacceptable: [fct_revenue_recognition]
+    expected_columns:
+      fct_mrr:
+        required: [mrr_amount, month_date]
+        expected: [customer_id]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [segment]
+        expected: [customer_id]
+        irrelevant: [customer_email]
+    expected_joins:
+      - from_table: fct_mrr
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+    expected_semantic:
+      metric_match: [total_mrr]
+      saved_query_match: null
+      glossary_terms: ["MRR", "Segment"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.75
+      max: 1.00
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT c.segment, SUM(m.mrr_amount) AS total_mrr
+      FROM fct_mrr m
+      JOIN dim_customers c ON m.customer_id = c.customer_id
+        AND CAST(m.month_date AS DATE) >= CAST(c.valid_from AS DATE)
+        AND CAST(m.month_date AS DATE) < COALESCE(CAST(c.valid_to AS DATE), DATE('2099-12-31'))
+      JOIN dim_dates d ON m.month_date = d.date_key
+      WHERE d.year_quarter = '2025-Q4'
+      GROUP BY c.segment
+    tags: [stripe, customer, finance]
+    source_systems: [stripe]
+
+  - id: "CPE-08"
+    text: "Show revenue by plan tier over the last 6 months"
+    category: dimension_joins
+    difficulty: medium
+    expected_concepts:
+      - text: "revenue"
+        type: metric
+        required: true
+      - text: "plan tier"
+        type: dimension
+        required: true
+      - text: "6 months"
+        type: temporal
+        required: true
+    expected_tables:
+      primary: [fct_mrr, dim_plans]
+      acceptable: [fct_revenue, dim_customers]
+      unacceptable: [fct_revenue_recognition]
+    expected_columns:
+      fct_mrr:
+        required: [mrr_amount, month_date]
+        expected: [customer_id, plan_tier]
+        irrelevant: [_loaded_at]
+      dim_plans:
+        required: [plan_name]
+        expected: [plan_id, plan_tier_rank]
+        irrelevant: [_loaded_at]
+    expected_joins:
+      - from_table: fct_mrr
+        to_table: dim_plans
+        join_keys: ["plan_tier = plan_name"]
+        required: false
+    expected_semantic:
+      metric_match: [total_mrr]
+      saved_query_match: null
+      glossary_terms: ["Revenue", "Plan Tier"]
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["revenue"]
+      min_alternatives: 2
+    expected_confidence:
+      min: 0.70
+      max: 0.90
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT
+        m.plan_tier,
+        DATE_TRUNC(m.month_date, MONTH) AS month,
+        SUM(m.mrr_amount) AS total_mrr
+      FROM fct_mrr m
+      WHERE m.month_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 6 MONTH)
+      GROUP BY 1, 2
+      ORDER BY 2, 1
+    tags: [stripe, finance, plans]
+    source_systems: [stripe]
+
+  - id: "CPE-09"
+    text: "Average ticket resolution time by priority"
+    category: dimension_joins
+    difficulty: medium
+    expected_concepts:
+      - text: "resolution time"
+        type: metric
+        required: true
+      - text: "priority"
+        type: dimension
+        required: true
+      - text: "tickets"
+        type: entity
+        required: false
+    expected_tables:
+      primary: [fct_tickets]
+      acceptable: [rpt_support_metrics]
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_tickets:
+        required: [resolution_time_hours, ticket_priority]
+        expected: [ticket_id, is_resolved]
+        irrelevant: [ticket_subject, _loaded_at]
+    expected_joins: []
+    expected_semantic:
+      metric_match: []
+      saved_query_match: null
+      glossary_terms: ["Resolution Time", "SLA"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.80
+      max: 1.00
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT
+        ticket_priority,
+        AVG(resolution_time_hours) AS avg_resolution_hours
+      FROM fct_tickets
+      WHERE is_resolved = TRUE
+      GROUP BY ticket_priority
+    tags: [zendesk, support]
+    source_systems: [zendesk]
+
+  - id: "CPE-10"
+    text: "Which customer segments have the highest expansion revenue?"
+    category: dimension_joins
+    difficulty: medium
+    expected_concepts:
+      - text: "expansion"
+        type: metric
+        required: true
+      - text: "revenue"
+        type: metric
+        required: false
+      - text: "segment"
+        type: dimension
+        required: true
+    expected_tables:
+      primary: [fct_expansion, dim_customers]
+      acceptable: [fct_arr]
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_expansion:
+        required: [expansion_arr, customer_id]
+        expected: [expansion_date, segment]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [segment]
+        expected: [customer_id]
+        irrelevant: [customer_email]
+    expected_joins:
+      - from_table: fct_expansion
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+    expected_semantic:
+      metric_match: [expansion_mrr]
+      saved_query_match: null
+      glossary_terms: ["Expansion", "Segment"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.80
+      max: 1.00
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT
+        c.segment,
+        SUM(e.expansion_arr) AS total_expansion_arr
+      FROM fct_expansion e
+      JOIN dim_customers c ON e.customer_id = c.customer_id
+        AND CAST(e.expansion_date AS DATE) >= CAST(c.valid_from AS DATE)
+        AND CAST(e.expansion_date AS DATE) < COALESCE(CAST(c.valid_to AS DATE), DATE('2099-12-31'))
+      GROUP BY c.segment
+      ORDER BY 2 DESC
+    tags: [stripe, customer, expansion]
+    source_systems: [stripe]
+
+  - id: "CPE-11"
+    text: "Top 10 customers by ARR"
+    category: dimension_joins
+    difficulty: medium
+    expected_concepts:
+      - text: "customers"
+        type: entity
+        required: true
+      - text: "arr"
+        type: metric
+        required: true
+      - text: "top"
+        type: filter
+        required: false
+    expected_tables:
+      primary: [fct_arr, dim_customers]
+      acceptable: [rpt_customer_journey]
+      unacceptable: [fct_revenue]
+    expected_columns:
+      fct_arr:
+        required: [arr_value, customer_id]
+        expected: [month_date]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [customer_name]
+        expected: [customer_id, segment]
+        irrelevant: [customer_email]
+    expected_joins:
+      - from_table: fct_arr
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+    expected_semantic:
+      metric_match: [total_arr]
+      saved_query_match: null
+      glossary_terms: ["ARR", "Customer"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.85
+      max: 1.00
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT
+        c.customer_name,
+        SUM(a.arr_value) AS total_arr
+      FROM fct_arr a
+      JOIN dim_customers c ON a.customer_id = c.customer_id AND c.is_current = TRUE
+      WHERE a.month_date = (SELECT MAX(month_date) FROM fct_arr)
+      GROUP BY 1
+      ORDER BY 2 DESC
+      LIMIT 10
+    tags: [stripe, finance, customer]
+    source_systems: [stripe]
+
+  - id: "CPE-12"
+    text: "New customers acquired each month this year"
+    category: dimension_joins
+    difficulty: medium
+    expected_concepts:
+      - text: "new customers"
+        type: entity
+        required: true
+      - text: "monthly"
+        type: temporal
+        required: true
+      - text: "this year"
+        type: temporal
+        required: true
+    expected_tables:
+      primary: [dim_customers]
+      acceptable: [dim_dates, rpt_customer_journey]
+      unacceptable: [fct_usage]
+    expected_columns:
+      dim_customers:
+        required: [customer_id, valid_from]
+        expected: [is_current, segment]
+        irrelevant: [customer_email, _loaded_at]
+    expected_joins:
+      - from_table: dim_customers
+        to_table: dim_dates
+        join_keys: ["valid_from = date_key"]
+        required: false
+    expected_semantic:
+      metric_match: [new_customers]
+      saved_query_match: null
+      glossary_terms: ["New Customer", "Customer Acquisition"]
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["new"]
+      min_alternatives: 2
+    expected_confidence:
+      min: 0.70
+      max: 0.90
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT
+        DATE_TRUNC(valid_from, MONTH) AS month,
+        COUNT(DISTINCT customer_id) AS new_customers
+      FROM dim_customers
+      WHERE EXTRACT(YEAR FROM valid_from) = EXTRACT(YEAR FROM CURRENT_DATE())
+        AND is_current = TRUE
+      GROUP BY 1
+      ORDER BY 1
+    tags: [stripe, customer]
+    source_systems: [stripe]
+
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 3: Cross-System Analysis (Hard)
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: "CPE-13"
+    text: "Do customers with high support ticket volume churn more?"
+    category: cross_system_analysis
+    difficulty: hard
+    expected_concepts:
+      - text: "support tickets"
+        type: entity
+        required: true
+      - text: "churn"
+        type: metric
+        required: true
+      - text: "customers"
+        type: entity
+        required: true
+      - text: "correlation"
+        type: metric
+        required: false
+    expected_tables:
+      primary: [fct_tickets, fct_churn, dim_customers]
+      acceptable: [fct_customer_health]
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_tickets:
+        required: [ticket_id]
+        expected: [requester_user_id, ticket_created_at]
+        irrelevant: [ticket_subject]
+      fct_churn:
+        required: [customer_id, churn_date]
+        expected: [churned_arr]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [customer_id]
+        expected: [segment, is_active]
+        irrelevant: [customer_email]
+    expected_joins:
+      - from_table: fct_tickets
+        to_table: dim_customers
+        join_keys: ["requester_user_id = customer_id"]
+        required: true
+      - from_table: fct_churn
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+    expected_semantic:
+      metric_match: []
+      saved_query_match: null
+      glossary_terms: ["Churn", "Support Ticket"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.65
+      max: 0.85
+    latency_sla_ms: 8000
+    expected_warnings_min: 0
+    reference_sql: |
+      WITH ticket_counts AS (
+        SELECT requester_user_id AS customer_id, COUNT(*) AS ticket_count
+        FROM fct_tickets
+        GROUP BY 1
+      ),
+      churn_status AS (
+        SELECT customer_id, 1 AS churned
+        FROM fct_churn
+      )
+      SELECT
+        CASE WHEN tc.ticket_count >= 10 THEN 'high'
+             WHEN tc.ticket_count >= 3 THEN 'medium'
+             ELSE 'low' END AS support_volume,
+        COUNT(DISTINCT tc.customer_id) AS customers,
+        COUNT(DISTINCT cs.customer_id) AS churned
+      FROM ticket_counts tc
+      LEFT JOIN churn_status cs ON tc.customer_id = cs.customer_id
+      GROUP BY 1
+    tags: [zendesk, stripe, cross_system, churn]
+    source_systems: [zendesk, stripe]
+
+  - id: "CPE-14"
+    text: "What's the relationship between product engagement and expansion revenue?"
+    category: cross_system_analysis
+    difficulty: hard
+    expected_concepts:
+      - text: "engagement"
+        type: metric
+        required: true
+      - text: "expansion"
+        type: metric
+        required: true
+      - text: "revenue"
+        type: metric
+        required: false
+      - text: "correlation"
+        type: metric
+        required: false
+    expected_tables:
+      primary: [fct_usage, fct_expansion, dim_customers]
+      acceptable: [fct_adoption, rpt_product_engagement]
+      unacceptable: [fct_tickets]
+    expected_columns:
+      fct_usage:
+        required: [user_id, total_events]
+        expected: [activity_date, engagement_score]
+        irrelevant: [_loaded_at]
+      fct_expansion:
+        required: [expansion_arr, customer_id]
+        expected: [expansion_date]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [customer_id]
+        expected: [segment]
+        irrelevant: [customer_email]
+    expected_joins:
+      - from_table: fct_usage
+        to_table: dim_customers
+        join_keys: ["user_id = customer_id"]
+        required: true
+      - from_table: fct_expansion
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+    expected_semantic:
+      metric_match: [expansion_mrr]
+      saved_query_match: null
+      glossary_terms: ["Engagement", "Expansion"]
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["engagement"]
+      min_alternatives: 2
+    expected_confidence:
+      min: 0.60
+      max: 0.80
+    latency_sla_ms: 8000
+    expected_warnings_min: 0
+    reference_sql: |
+      WITH user_engagement AS (
+        SELECT user_id, AVG(engagement_score) AS avg_engagement, COUNT(DISTINCT activity_date) AS active_days
+        FROM fct_usage
+        WHERE activity_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 90 DAY)
+        GROUP BY 1
+      ),
+      customer_expansion AS (
+        SELECT customer_id, SUM(expansion_arr) AS total_expansion
+        FROM fct_expansion
+        GROUP BY 1
+      )
+      SELECT
+        CASE WHEN ue.avg_engagement >= 70 THEN 'high'
+             WHEN ue.avg_engagement >= 40 THEN 'medium'
+             ELSE 'low' END AS engagement_level,
+        COUNT(DISTINCT ue.user_id) AS customers,
+        AVG(COALESCE(ce.total_expansion, 0)) AS avg_expansion_arr
+      FROM user_engagement ue
+      LEFT JOIN customer_expansion ce ON ue.user_id = ce.customer_id
+      GROUP BY 1
+    tags: [segment, stripe, cross_system, engagement]
+    source_systems: [segment, stripe]
+
+  - id: "CPE-15"
+    text: "Which features are used most by our highest-value Enterprise customers?"
+    category: cross_system_analysis
+    difficulty: hard
+    expected_concepts:
+      - text: "features"
+        type: entity
+        required: true
+      - text: "usage"
+        type: metric
+        required: true
+      - text: "enterprise"
+        type: filter
+        required: true
+      - text: "highest value"
+        type: filter
+        required: true
+      - text: "customers"
+        type: entity
+        required: false
+    expected_tables:
+      primary: [fct_feature_usage, fct_arr, dim_customers]
+      acceptable: [fct_adoption, fct_usage]
+      unacceptable: [fct_tickets]
+    expected_columns:
+      fct_feature_usage:
+        required: [feature_name, feature_usage_count]
+        expected: [users_using_feature, adoption_rate, month_date]
+        irrelevant: [_loaded_at]
+      fct_arr:
+        required: [arr_value, customer_id]
+        expected: [month_date]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [segment, customer_id]
+        expected: [customer_name]
+        irrelevant: [customer_email]
+    expected_joins:
+      - from_table: fct_arr
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+    expected_semantic:
+      metric_match: [feature_adoption_rate]
+      saved_query_match: null
+      glossary_terms: ["Feature Usage", "Enterprise"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.65
+      max: 0.85
+    latency_sla_ms: 8000
+    expected_warnings_min: 0
+    reference_sql: |
+      WITH top_enterprise AS (
+        SELECT a.customer_id
+        FROM fct_arr a
+        JOIN dim_customers c ON a.customer_id = c.customer_id AND c.is_current = TRUE
+        WHERE c.segment = 'Enterprise'
+          AND a.month_date = (SELECT MAX(month_date) FROM fct_arr)
+        ORDER BY a.arr_value DESC
+        LIMIT 20
+      )
+      SELECT fu.feature_name, SUM(fu.feature_usage_count) AS total_usage
+      FROM fct_feature_usage fu
+      -- Note: fct_feature_usage is aggregated at feature level, not per customer
+      GROUP BY fu.feature_name
+      ORDER BY 2 DESC
+    tags: [segment, stripe, cross_system, product]
+    source_systems: [segment, stripe]
+
+  - id: "CPE-16"
+    text: "How does deal size in CRM correlate with actual subscription value?"
+    category: cross_system_analysis
+    difficulty: hard
+    expected_concepts:
+      - text: "deal size"
+        type: metric
+        required: true
+      - text: "crm"
+        type: entity
+        required: true
+      - text: "subscription"
+        type: entity
+        required: true
+      - text: "value"
+        type: metric
+        required: false
+    expected_tables:
+      primary: [stg_sfdc__opportunities, fct_arr, dim_accounts]
+      acceptable: [dim_customers]
+      unacceptable: [fct_usage]
+    expected_columns:
+      stg_sfdc__opportunities:
+        required: [deal_amount, account_id]
+        expected: [is_won, opportunity_id]
+        irrelevant: [_stg_loaded_at]
+      fct_arr:
+        required: [arr_value, customer_id]
+        expected: [month_date]
+        irrelevant: [_loaded_at]
+      dim_accounts:
+        required: [account_id]
+        expected: [account_name, account_segment]
+        irrelevant: [_loaded_at]
+    expected_joins:
+      - from_table: stg_sfdc__opportunities
+        to_table: dim_accounts
+        join_keys: ["account_id = account_id"]
+        required: true
+      - from_table: dim_accounts
+        to_table: dim_customers
+        join_keys: ["account_id = customer_id"]
+        required: false
+      - from_table: fct_arr
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+    expected_semantic:
+      metric_match: []
+      saved_query_match: null
+      glossary_terms: ["Deal Size", "ARR"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.55
+      max: 0.75
+    latency_sla_ms: 10000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT
+        o.deal_amount AS crm_deal_size,
+        a.arr_value AS actual_arr,
+        o.deal_amount - a.arr_value AS variance
+      FROM stg_sfdc__opportunities o
+      JOIN dim_accounts da ON o.account_id = da.account_id
+      JOIN dim_customers c ON da.account_name = c.customer_name AND c.is_current = TRUE
+      JOIN fct_arr a ON c.customer_id = a.customer_id
+        AND a.month_date = (SELECT MAX(month_date) FROM fct_arr)
+      WHERE o.is_won = TRUE
+    tags: [salesforce, stripe, cross_system, finance]
+    source_systems: [salesforce, stripe]
+
+  - id: "CPE-17"
+    text: "CSAT score for Enterprise customers vs their ARR contribution"
+    category: cross_system_analysis
+    difficulty: hard
+    expected_concepts:
+      - text: "csat"
+        type: metric
+        required: true
+      - text: "enterprise"
+        type: filter
+        required: true
+      - text: "arr"
+        type: metric
+        required: true
+      - text: "customers"
+        type: entity
+        required: false
+    expected_tables:
+      primary: [fct_tickets, fct_arr, dim_customers]
+      acceptable: [int_csat__scores, rpt_support_metrics]
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_tickets:
+        required: [ticket_id]
+        expected: [requester_user_id, is_resolved]
+        irrelevant: [ticket_subject]
+      fct_arr:
+        required: [arr_value, customer_id]
+        expected: [month_date]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [segment, customer_id]
+        expected: [customer_name]
+        irrelevant: [customer_email]
+    expected_joins:
+      - from_table: fct_tickets
+        to_table: dim_customers
+        join_keys: ["requester_user_id = customer_id"]
+        required: true
+      - from_table: fct_arr
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+    expected_semantic:
+      metric_match: []
+      saved_query_match: null
+      glossary_terms: ["CSAT", "ARR", "Enterprise"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.65
+      max: 0.85
+    latency_sla_ms: 8000
+    expected_warnings_min: 0
+    reference_sql: |
+      WITH enterprise_customers AS (
+        SELECT customer_id, customer_name
+        FROM dim_customers
+        WHERE segment = 'Enterprise' AND is_current = TRUE
+      ),
+      customer_arr AS (
+        SELECT customer_id, SUM(arr_value) AS total_arr
+        FROM fct_arr
+        WHERE month_date = (SELECT MAX(month_date) FROM fct_arr)
+        GROUP BY 1
+      )
+      SELECT
+        ec.customer_name,
+        ca.total_arr,
+        COUNT(t.ticket_id) AS ticket_count
+      FROM enterprise_customers ec
+      LEFT JOIN customer_arr ca ON ec.customer_id = ca.customer_id
+      LEFT JOIN fct_tickets t ON ec.customer_id = t.requester_user_id
+      GROUP BY 1, 2
+      ORDER BY ca.total_arr DESC
+    tags: [zendesk, stripe, cross_system, customer]
+    source_systems: [zendesk, stripe]
+
+  - id: "CPE-18"
+    text: "Customers who adopted more features but submitted more support tickets last quarter"
+    category: cross_system_analysis
+    difficulty: hard
+    expected_concepts:
+      - text: "features"
+        type: entity
+        required: true
+      - text: "adoption"
+        type: metric
+        required: true
+      - text: "support tickets"
+        type: entity
+        required: true
+      - text: "last quarter"
+        type: temporal
+        required: true
+      - text: "customers"
+        type: entity
+        required: false
+    expected_tables:
+      primary: [fct_adoption, fct_tickets, dim_customers]
+      acceptable: [fct_usage, dim_dates]
+      unacceptable: [fct_revenue]
+    expected_columns:
+      fct_adoption:
+        required: [user_id, features_adopted_count]
+        expected: [adopted_api_access, adopted_reporting]
+        irrelevant: [_loaded_at]
+      fct_tickets:
+        required: [ticket_id, ticket_created_at]
+        expected: [requester_user_id]
+        irrelevant: [ticket_subject]
+      dim_customers:
+        required: [customer_id]
+        expected: [customer_name, segment]
+        irrelevant: [customer_email]
+    expected_joins:
+      - from_table: fct_adoption
+        to_table: dim_customers
+        join_keys: ["user_id = customer_id"]
+        required: true
+      - from_table: fct_tickets
+        to_table: dim_customers
+        join_keys: ["requester_user_id = customer_id"]
+        required: true
+    expected_semantic:
+      metric_match: [feature_adoption_rate]
+      saved_query_match: null
+      glossary_terms: ["Adoption", "Support Ticket"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.60
+      max: 0.80
+    latency_sla_ms: 10000
+    expected_warnings_min: 0
+    reference_sql: |
+      WITH feature_adoption AS (
+        SELECT user_id, features_adopted_count
+        FROM fct_adoption
+        WHERE features_adopted_count >= 3
+      ),
+      quarterly_tickets AS (
+        SELECT requester_user_id AS customer_id, COUNT(*) AS ticket_count
+        FROM fct_tickets
+        WHERE ticket_created_at >= DATE_TRUNC(DATE_SUB(CURRENT_DATE(), INTERVAL 1 QUARTER), QUARTER)
+          AND ticket_created_at < DATE_TRUNC(CURRENT_DATE(), QUARTER)
+        GROUP BY 1
+        HAVING COUNT(*) >= 3
+      )
+      SELECT
+        c.customer_name,
+        fa.features_adopted_count,
+        qt.ticket_count
+      FROM feature_adoption fa
+      JOIN quarterly_tickets qt ON fa.user_id = qt.customer_id
+      JOIN dim_customers c ON fa.user_id = c.customer_id AND c.is_current = TRUE
+      ORDER BY qt.ticket_count DESC
+    tags: [segment, zendesk, cross_system, product]
+    source_systems: [segment, zendesk]
+
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 4: Revenue Disambiguation (Medium-Hard)
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: "CPE-19"
+    text: "What was our revenue last quarter?"
+    category: revenue_disambiguation
+    difficulty: medium
+    expected_concepts:
+      - text: "revenue"
+        type: metric
+        required: true
+      - text: "last quarter"
+        type: temporal
+        required: true
+    expected_tables:
+      primary: []
+      acceptable: [fct_revenue, fct_mrr, fct_arr, fct_net_revenue, fct_revenue_recognition]
+      unacceptable: [fct_usage, fct_tickets]
+    expected_columns:
+      fct_revenue:
+        required: [gross_amount]
+        expected: [revenue_date, customer_id]
+        irrelevant: [_loaded_at]
+      fct_mrr:
+        required: [mrr_amount]
+        expected: [month_date]
+        irrelevant: [_loaded_at]
+    expected_joins:
+      - from_table: fct_mrr
+        to_table: dim_dates
+        join_keys: ["month_date = date_key"]
+        required: false
+    expected_semantic:
+      metric_match: [total_mrr, total_arr]
+      saved_query_match: null
+      glossary_terms: ["Revenue", "MRR", "ARR"]
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["revenue"]
+      min_alternatives: 3
+    expected_confidence:
+      min: 0.45
+      max: 0.75
+    latency_sla_ms: 5000
+    expected_warnings_min: 1
+    reference_sql: null
+    tags: [stripe, finance, disambiguation]
+    source_systems: [stripe]
+
+  - id: "CPE-20"
+    text: "How much ARR did we add this month?"
+    category: revenue_disambiguation
+    difficulty: medium
+    expected_concepts:
+      - text: "arr"
+        type: metric
+        required: true
+      - text: "add"
+        type: metric
+        required: true
+      - text: "this month"
+        type: temporal
+        required: true
+    expected_tables:
+      primary: [fct_arr]
+      acceptable: [rpt_revenue_waterfall]
+      unacceptable: [fct_revenue_recognition]
+    expected_columns:
+      fct_arr:
+        required: [arr_value, movement_type]
+        expected: [month_date, arr_change]
+        irrelevant: [_loaded_at]
+    expected_joins: []
+    expected_semantic:
+      metric_match: [total_arr]
+      saved_query_match: null
+      glossary_terms: ["ARR", "Net New ARR"]
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["add"]
+      min_alternatives: 2
+    expected_confidence:
+      min: 0.55
+      max: 0.80
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT
+        movement_type,
+        SUM(arr_change) AS arr_added
+      FROM fct_arr
+      WHERE month_date = DATE_TRUNC(CURRENT_DATE(), MONTH)
+        AND movement_type IN ('New', 'Expansion')
+      GROUP BY movement_type
+    tags: [stripe, finance, disambiguation]
+    source_systems: [stripe]
+
+  - id: "CPE-21"
+    text: "Show me the revenue waterfall"
+    category: revenue_disambiguation
+    difficulty: medium
+    expected_concepts:
+      - text: "revenue"
+        type: metric
+        required: true
+      - text: "waterfall"
+        type: entity
+        required: true
+    expected_tables:
+      primary: [rpt_revenue_waterfall]
+      acceptable: [fct_arr]
+      unacceptable: [fct_revenue, fct_usage]
+    expected_columns:
+      rpt_revenue_waterfall:
+        required: [beginning_arr, new_arr, expansion_arr, churn_arr, ending_arr]
+        expected: [month_date, contraction_arr, net_new_arr]
+        irrelevant: [_loaded_at]
+    expected_joins: []
+    expected_semantic:
+      metric_match: [total_mrr, new_mrr, expansion_mrr, churned_mrr, net_new_mrr]
+      saved_query_match: revenue_waterfall
+      glossary_terms: ["Revenue Waterfall", "ARR Movement"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.80
+      max: 1.00
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT
+        month_date,
+        beginning_arr,
+        new_arr,
+        expansion_arr,
+        contraction_arr,
+        churn_arr,
+        ending_arr,
+        net_new_arr
+      FROM rpt_revenue_waterfall
+      ORDER BY month_date DESC
+      LIMIT 12
+    tags: [stripe, finance]
+    source_systems: [stripe]
+
+  - id: "CPE-22"
+    text: "What's our ARPU?"
+    category: revenue_disambiguation
+    difficulty: medium
+    expected_concepts:
+      - text: "arpu"
+        type: metric
+        required: true
+      - text: "revenue"
+        type: metric
+        required: false
+      - text: "users"
+        type: entity
+        required: false
+    expected_tables:
+      primary: [fct_mrr, dim_customers]
+      acceptable: [fct_revenue, dim_users]
+      unacceptable: [fct_tickets]
+    expected_columns:
+      fct_mrr:
+        required: [mrr_amount, customer_id]
+        expected: [month_date]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [customer_id]
+        expected: [is_active, is_current]
+        irrelevant: [customer_email]
+    expected_joins:
+      - from_table: fct_mrr
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+    expected_semantic:
+      metric_match: [average_revenue_per_customer]
+      saved_query_match: null
+      glossary_terms: ["ARPU", "Average Revenue Per User"]
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["arpu"]
+      min_alternatives: 2
+    expected_confidence:
+      min: 0.65
+      max: 0.85
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT
+        SUM(m.mrr_amount) / NULLIF(COUNT(DISTINCT m.customer_id), 0) AS arpu
+      FROM fct_mrr m
+      JOIN dim_customers c ON m.customer_id = c.customer_id AND c.is_current = TRUE
+      WHERE m.month_date = (SELECT MAX(month_date) FROM fct_mrr)
+        AND c.is_active = TRUE
+    tags: [stripe, finance, disambiguation]
+    source_systems: [stripe]
+
+  - id: "CPE-23"
+    text: "Compare billing revenue to recognized revenue"
+    category: revenue_disambiguation
+    difficulty: hard
+    expected_concepts:
+      - text: "billing"
+        type: metric
+        required: true
+      - text: "revenue"
+        type: metric
+        required: true
+      - text: "recognized"
+        type: metric
+        required: true
+      - text: "compare"
+        type: filter
+        required: false
+    expected_tables:
+      primary: [fct_revenue_recognition]
+      acceptable: [fct_revenue]
+      unacceptable: [fct_usage, fct_tickets]
+    expected_columns:
+      fct_revenue_recognition:
+        required: [recognized_amount, billing_amount]
+        expected: [month_date, deferred_amount, recognition_vs_billing_variance]
+        irrelevant: [_loaded_at]
+    expected_joins: []
+    expected_semantic:
+      metric_match: []
+      saved_query_match: null
+      glossary_terms: ["Recognized Revenue", "Billing Revenue", "Deferred Revenue"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.80
+      max: 1.00
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT
+        month_date,
+        SUM(billing_amount) AS total_billing,
+        SUM(recognized_amount) AS total_recognized,
+        SUM(deferred_amount) AS total_deferred,
+        SUM(recognition_vs_billing_variance) AS total_variance
+      FROM fct_revenue_recognition
+      GROUP BY month_date
+      ORDER BY month_date DESC
+    tags: [stripe, finance]
+    source_systems: [stripe]
+
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 5: Role Personalization (Hard)
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: "CPE-24"
+    text: "What's our conversion rate?"
+    category: role_personalization
+    difficulty: hard
+    expected_concepts:
+      - text: "conversion rate"
+        type: metric
+        required: true
+    expected_tables:
+      primary: []
+      acceptable: []
+      unacceptable: []
+    expected_columns: {}
+    expected_joins: []
+    expected_semantic:
+      metric_match: []
+      saved_query_match: null
+      glossary_terms: ["Conversion Rate"]
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["conversion rate"]
+      min_alternatives: 2
+    expected_confidence:
+      min: 0.40
+      max: 0.75
+    latency_sla_ms: 8000
+    expected_warnings_min: 0
+    reference_sql: null
+    role_overrides:
+      SALES:
+        expected_tables:
+          primary: [stg_sfdc__opportunities]
+          acceptable: [dim_accounts]
+          unacceptable: [fct_usage]
+        expected_concepts:
+          - text: "win rate"
+            type: metric
+            required: false
+        expected_columns:
+          stg_sfdc__opportunities:
+            required: [is_won, opportunity_id]
+            expected: [deal_amount, sales_stage]
+            irrelevant: [_stg_loaded_at]
+      FINANCE:
+        expected_tables:
+          primary: [fct_revenue, stg_stripe__invoices]
+          acceptable: [fct_mrr]
+          unacceptable: [fct_adoption]
+        expected_concepts:
+          - text: "invoice"
+            type: entity
+            required: false
+        expected_columns:
+          stg_stripe__invoices:
+            required: [is_paid, invoice_id]
+            expected: [invoice_amount_due]
+            irrelevant: [_stg_loaded_at]
+      DATA:
+        expected_tables:
+          primary: [fct_usage, dim_customers]
+          acceptable: [fct_adoption]
+          unacceptable: [stg_sfdc__opportunities]
+        expected_concepts:
+          - text: "trial"
+            type: entity
+            required: false
+        expected_columns:
+          fct_usage:
+            required: [user_id]
+            expected: [activity_date, total_events]
+            irrelevant: [_loaded_at]
+      EXECUTIVE:
+        expected_tables:
+          primary: [fct_arr, dim_customers]
+          acceptable: [rpt_customer_journey]
+          unacceptable: [fct_tickets]
+        expected_concepts:
+          - text: "growth"
+            type: metric
+            required: false
+        expected_columns:
+          fct_arr:
+            required: [arr_value, customer_id]
+            expected: [movement_type]
+            irrelevant: [_loaded_at]
+    tags: [cross_system, role_dependent, disambiguation]
+    source_systems: [salesforce, stripe, segment]
+
+  - id: "CPE-25"
+    text: "Show me our top customers"
+    category: role_personalization
+    difficulty: hard
+    expected_concepts:
+      - text: "top"
+        type: filter
+        required: true
+      - text: "customers"
+        type: entity
+        required: true
+    expected_tables:
+      primary: []
+      acceptable: []
+      unacceptable: []
+    expected_columns: {}
+    expected_joins: []
+    expected_semantic:
+      metric_match: []
+      saved_query_match: null
+      glossary_terms: ["Customer"]
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["top"]
+      min_alternatives: 2
+    expected_confidence:
+      min: 0.50
+      max: 0.80
+    latency_sla_ms: 8000
+    expected_warnings_min: 0
+    reference_sql: null
+    role_overrides:
+      SALES:
+        expected_tables:
+          primary: [stg_sfdc__opportunities, dim_accounts]
+          acceptable: [dim_customers]
+          unacceptable: [fct_usage]
+        expected_concepts:
+          - text: "deal size"
+            type: metric
+            required: false
+        expected_columns:
+          stg_sfdc__opportunities:
+            required: [deal_amount, account_id]
+            expected: [is_won]
+            irrelevant: [_stg_loaded_at]
+          dim_accounts:
+            required: [account_name]
+            expected: [account_segment]
+            irrelevant: [_loaded_at]
+      FINANCE:
+        expected_tables:
+          primary: [fct_arr, dim_customers]
+          acceptable: [fct_mrr]
+          unacceptable: [fct_usage]
+        expected_concepts:
+          - text: "arr"
+            type: metric
+            required: false
+        expected_columns:
+          fct_arr:
+            required: [arr_value, customer_id]
+            expected: [month_date]
+            irrelevant: [_loaded_at]
+          dim_customers:
+            required: [customer_name]
+            expected: [segment]
+            irrelevant: [customer_email]
+      DATA:
+        expected_tables:
+          primary: [fct_usage, dim_customers]
+          acceptable: [rpt_product_engagement, dim_users]
+          unacceptable: [stg_sfdc__opportunities]
+        expected_concepts:
+          - text: "engagement"
+            type: metric
+            required: false
+        expected_columns:
+          fct_usage:
+            required: [user_id, total_events]
+            expected: [engagement_score]
+            irrelevant: [_loaded_at]
+      EXECUTIVE:
+        expected_tables:
+          primary: [fct_customer_health, dim_customers]
+          acceptable: [fct_arr, rpt_customer_journey]
+          unacceptable: [fct_tickets]
+        expected_concepts:
+          - text: "health score"
+            type: metric
+            required: false
+        expected_columns:
+          fct_customer_health:
+            required: [health_score, customer_id]
+            expected: [risk_category, segment]
+            irrelevant: [_loaded_at]
+          dim_customers:
+            required: [customer_name]
+            expected: [segment]
+            irrelevant: [customer_email]
+    tags: [cross_system, role_dependent, disambiguation]
+    source_systems: [salesforce, stripe, segment]
+
+  - id: "CPE-26"
+    text: "What needs attention this quarter?"
+    category: role_personalization
+    difficulty: hard
+    expected_concepts:
+      - text: "attention"
+        type: filter
+        required: true
+      - text: "quarter"
+        type: temporal
+        required: true
+    expected_tables:
+      primary: []
+      acceptable: []
+      unacceptable: []
+    expected_columns: {}
+    expected_joins: []
+    expected_semantic:
+      metric_match: []
+      saved_query_match: null
+      glossary_terms: []
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["attention"]
+      min_alternatives: 2
+    expected_confidence:
+      min: 0.35
+      max: 0.65
+    latency_sla_ms: 10000
+    expected_warnings_min: 1
+    reference_sql: null
+    role_overrides:
+      SALES:
+        expected_tables:
+          primary: [stg_sfdc__opportunities]
+          acceptable: [dim_accounts, fct_customer_health]
+          unacceptable: [fct_feature_usage]
+        expected_concepts:
+          - text: "at risk"
+            type: filter
+            required: false
+          - text: "pipeline"
+            type: entity
+            required: false
+        expected_columns:
+          stg_sfdc__opportunities:
+            required: [deal_amount, sales_stage]
+            expected: [close_date, is_won]
+            irrelevant: [_stg_loaded_at]
+      FINANCE:
+        expected_tables:
+          primary: [fct_revenue_churn, fct_customer_health]
+          acceptable: [fct_arr, rpt_revenue_waterfall]
+          unacceptable: [fct_usage]
+        expected_concepts:
+          - text: "churn"
+            type: metric
+            required: false
+          - text: "revenue at risk"
+            type: metric
+            required: false
+        expected_columns:
+          fct_revenue_churn:
+            required: [gross_revenue_churn, net_revenue_churn]
+            expected: [month_date]
+            irrelevant: [_loaded_at]
+      DATA:
+        expected_tables:
+          primary: [fct_usage, fct_adoption]
+          acceptable: [rpt_product_engagement, fct_feature_usage]
+          unacceptable: [stg_sfdc__opportunities]
+        expected_concepts:
+          - text: "declining usage"
+            type: filter
+            required: false
+          - text: "adoption"
+            type: metric
+            required: false
+        expected_columns:
+          fct_usage:
+            required: [user_id, total_events]
+            expected: [activity_date]
+            irrelevant: [_loaded_at]
+      EXECUTIVE:
+        expected_tables:
+          primary: [fct_customer_health, rpt_revenue_waterfall]
+          acceptable: [fct_revenue_churn, fct_arr]
+          unacceptable: [fct_feature_usage]
+        expected_concepts:
+          - text: "at risk"
+            type: filter
+            required: false
+          - text: "churn"
+            type: metric
+            required: false
+        expected_columns:
+          fct_customer_health:
+            required: [health_score, risk_category]
+            expected: [customer_id, mrr_amount]
+            irrelevant: [_loaded_at]
+    tags: [cross_system, role_dependent, disambiguation, vague]
+    source_systems: [salesforce, stripe, segment, zendesk]
+
+  - id: "CPE-27"
+    text: "How are we performing?"
+    category: role_personalization
+    difficulty: hard
+    expected_concepts:
+      - text: "performance"
+        type: metric
+        required: true
+    expected_tables:
+      primary: []
+      acceptable: []
+      unacceptable: []
+    expected_columns: {}
+    expected_joins: []
+    expected_semantic:
+      metric_match: []
+      saved_query_match: null
+      glossary_terms: []
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["performing"]
+      min_alternatives: 2
+    expected_confidence:
+      min: 0.30
+      max: 0.60
+    latency_sla_ms: 10000
+    expected_warnings_min: 1
+    reference_sql: null
+    role_overrides:
+      SALES:
+        expected_tables:
+          primary: [stg_sfdc__opportunities]
+          acceptable: [dim_accounts, fct_arr]
+          unacceptable: [fct_usage]
+        expected_concepts:
+          - text: "pipeline"
+            type: entity
+            required: false
+          - text: "win rate"
+            type: metric
+            required: false
+        expected_columns:
+          stg_sfdc__opportunities:
+            required: [deal_amount, is_won]
+            expected: [sales_stage, close_date]
+            irrelevant: [_stg_loaded_at]
+      FINANCE:
+        expected_tables:
+          primary: [fct_arr, rpt_revenue_waterfall]
+          acceptable: [fct_mrr, fct_revenue_churn]
+          unacceptable: [fct_usage]
+        expected_concepts:
+          - text: "arr"
+            type: metric
+            required: false
+          - text: "growth"
+            type: metric
+            required: false
+        expected_columns:
+          fct_arr:
+            required: [arr_value]
+            expected: [month_date, movement_type]
+            irrelevant: [_loaded_at]
+      DATA:
+        expected_tables:
+          primary: [fct_usage, rpt_product_engagement]
+          acceptable: [fct_adoption, fct_feature_usage]
+          unacceptable: [stg_sfdc__opportunities]
+        expected_concepts:
+          - text: "engagement"
+            type: metric
+            required: false
+          - text: "adoption"
+            type: metric
+            required: false
+        expected_columns:
+          rpt_product_engagement:
+            required: [monthly_active_users, dau_mau_ratio]
+            expected: [engagement_score, month_date]
+            irrelevant: [_loaded_at]
+      EXECUTIVE:
+        expected_tables:
+          primary: [fct_arr, fct_customer_health]
+          acceptable: [rpt_revenue_waterfall, fct_revenue_churn, dim_customers]
+          unacceptable: [fct_feature_usage]
+        expected_concepts:
+          - text: "arr"
+            type: metric
+            required: false
+          - text: "health"
+            type: metric
+            required: false
+        expected_columns:
+          fct_arr:
+            required: [arr_value]
+            expected: [month_date]
+            irrelevant: [_loaded_at]
+          fct_customer_health:
+            required: [health_score]
+            expected: [risk_category]
+            irrelevant: [_loaded_at]
+    tags: [cross_system, role_dependent, disambiguation, vague]
+    source_systems: [salesforce, stripe, segment, zendesk]
+
+  - id: "CPE-28"
+    text: "Which accounts are expanding?"
+    category: role_personalization
+    difficulty: medium
+    expected_concepts:
+      - text: "accounts"
+        type: entity
+        required: true
+      - text: "expanding"
+        type: metric
+        required: true
+    expected_tables:
+      primary: [fct_expansion, dim_customers]
+      acceptable: [fct_arr]
+      unacceptable: [fct_tickets]
+    expected_columns:
+      fct_expansion:
+        required: [expansion_arr, customer_id]
+        expected: [expansion_date, expansion_rate]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [customer_name, customer_id]
+        expected: [segment, plan_tier]
+        irrelevant: [customer_email]
+    expected_joins:
+      - from_table: fct_expansion
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+    expected_semantic:
+      metric_match: [expansion_mrr]
+      saved_query_match: null
+      glossary_terms: ["Expansion", "Upsell"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.70
+      max: 0.90
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT
+        c.customer_name,
+        c.segment,
+        e.expansion_arr,
+        e.expansion_rate,
+        e.expansion_date
+      FROM fct_expansion e
+      JOIN dim_customers c ON e.customer_id = c.customer_id AND c.is_current = TRUE
+      ORDER BY e.expansion_date DESC
+    role_overrides:
+      SALES:
+        expected_tables:
+          primary: [fct_expansion, dim_customers, stg_sfdc__opportunities]
+          acceptable: [dim_accounts]
+          unacceptable: [fct_usage]
+        expected_concepts:
+          - text: "upsell"
+            type: metric
+            required: false
+        expected_columns:
+          stg_sfdc__opportunities:
+            required: [deal_amount, account_id]
+            expected: [sales_stage]
+            irrelevant: [_stg_loaded_at]
+      FINANCE:
+        expected_tables:
+          primary: [fct_arr, dim_customers]
+          acceptable: [fct_expansion, rpt_revenue_waterfall]
+          unacceptable: [fct_usage]
+        expected_concepts:
+          - text: "arr movement"
+            type: metric
+            required: false
+        expected_columns:
+          fct_arr:
+            required: [arr_value, movement_type, arr_change]
+            expected: [customer_id, month_date]
+            irrelevant: [_loaded_at]
+      DATA:
+        expected_tables:
+          primary: [fct_expansion, dim_customers]
+          acceptable: [fct_usage, fct_adoption]
+          unacceptable: [stg_sfdc__opportunities]
+        expected_concepts:
+          - text: "expansion"
+            type: metric
+            required: true
+        expected_columns:
+          fct_expansion:
+            required: [expansion_arr, customer_id]
+            expected: [expansion_date]
+            irrelevant: [_loaded_at]
+      EXECUTIVE:
+        expected_tables:
+          primary: [fct_expansion, dim_customers]
+          acceptable: [fct_arr, rpt_revenue_waterfall]
+          unacceptable: [fct_tickets]
+        expected_concepts:
+          - text: "expansion"
+            type: metric
+            required: true
+        expected_columns:
+          fct_expansion:
+            required: [expansion_arr, customer_id]
+            expected: [expansion_date, segment]
+            irrelevant: [_loaded_at]
+    tags: [stripe, customer, role_dependent, expansion]
+    source_systems: [stripe, salesforce]
+
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 6: Temporal Reasoning (Medium-Hard)
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: "CPE-29"
+    text: "Show me YTD performance"
+    category: temporal_reasoning
+    difficulty: medium
+    expected_concepts:
+      - text: "ytd"
+        type: temporal
+        required: true
+      - text: "performance"
+        type: metric
+        required: true
+    expected_tables:
+      primary: [fct_arr, dim_dates]
+      acceptable: [fct_mrr, rpt_revenue_waterfall]
+      unacceptable: [fct_tickets]
+    expected_columns:
+      fct_arr:
+        required: [arr_value]
+        expected: [month_date, customer_id]
+        irrelevant: [_loaded_at]
+      dim_dates:
+        required: [date_key]
+        expected: [year, is_current_year, year_start_date]
+        irrelevant: [_loaded_at]
+    expected_joins:
+      - from_table: fct_arr
+        to_table: dim_dates
+        join_keys: ["month_date = date_key"]
+        required: true
+    expected_semantic:
+      metric_match: [total_arr]
+      saved_query_match: null
+      glossary_terms: ["Year-to-Date", "YTD"]
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["ytd", "performance"]
+      min_alternatives: 2
+    expected_confidence:
+      min: 0.55
+      max: 0.75
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT
+        d.year_month,
+        SUM(a.arr_value) AS total_arr
+      FROM fct_arr a
+      JOIN dim_dates d ON a.month_date = d.date_key
+      WHERE d.is_current_year = TRUE
+        AND d.date_key <= CURRENT_DATE()
+      GROUP BY d.year_month
+      ORDER BY d.year_month
+    tags: [finance, temporal]
+    source_systems: [stripe]
+
+  - id: "CPE-30"
+    text: "Compare this quarter to same quarter last year"
+    category: temporal_reasoning
+    difficulty: hard
+    expected_concepts:
+      - text: "quarter"
+        type: temporal
+        required: true
+      - text: "compare"
+        type: filter
+        required: true
+      - text: "year over year"
+        type: temporal
+        required: true
+    expected_tables:
+      primary: [fct_arr, dim_dates]
+      acceptable: [fct_mrr, rpt_revenue_waterfall]
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_arr:
+        required: [arr_value]
+        expected: [month_date, customer_id]
+        irrelevant: [_loaded_at]
+      dim_dates:
+        required: [date_key, year_quarter]
+        expected: [quarter, year]
+        irrelevant: [_loaded_at]
+    expected_joins:
+      - from_table: fct_arr
+        to_table: dim_dates
+        join_keys: ["month_date = date_key"]
+        required: true
+    expected_semantic:
+      metric_match: [total_arr]
+      saved_query_match: null
+      glossary_terms: ["Quarter", "Year-over-Year"]
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["quarter"]
+      min_alternatives: 2
+    expected_confidence:
+      min: 0.55
+      max: 0.75
+    latency_sla_ms: 8000
+    expected_warnings_min: 0
+    reference_sql: |
+      WITH current_q AS (
+        SELECT SUM(a.arr_value) AS total_arr
+        FROM fct_arr a
+        JOIN dim_dates d ON a.month_date = d.date_key
+        WHERE d.year_quarter = FORMAT_DATE('%Y-Q%Q', CURRENT_DATE())
+      ),
+      prior_year_q AS (
+        SELECT SUM(a.arr_value) AS total_arr
+        FROM fct_arr a
+        JOIN dim_dates d ON a.month_date = d.date_key
+        WHERE d.year_quarter = FORMAT_DATE('%Y-Q%Q', DATE_SUB(CURRENT_DATE(), INTERVAL 1 YEAR))
+      )
+      SELECT
+        cq.total_arr AS current_quarter_arr,
+        pq.total_arr AS prior_year_quarter_arr,
+        ROUND((cq.total_arr - pq.total_arr) / NULLIF(pq.total_arr, 0), 4) AS yoy_growth
+      FROM current_q cq, prior_year_q pq
+    tags: [finance, temporal, comparison]
+    source_systems: [stripe]
+
+  - id: "CPE-31"
+    text: "What's our growth rate?"
+    category: temporal_reasoning
+    difficulty: medium
+    expected_concepts:
+      - text: "growth rate"
+        type: metric
+        required: true
+    expected_tables:
+      primary: [fct_arr]
+      acceptable: [fct_mrr, rpt_revenue_waterfall, dim_customers]
+      unacceptable: [fct_tickets]
+    expected_columns:
+      fct_arr:
+        required: [arr_value]
+        expected: [month_date]
+        irrelevant: [_loaded_at]
+    expected_joins: []
+    expected_semantic:
+      metric_match: [total_arr]
+      saved_query_match: null
+      glossary_terms: ["Growth Rate"]
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["growth rate"]
+      min_alternatives: 2
+    expected_confidence:
+      min: 0.45
+      max: 0.70
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      WITH monthly_arr AS (
+        SELECT month_date, SUM(arr_value) AS total_arr
+        FROM fct_arr
+        GROUP BY month_date
+      )
+      SELECT
+        month_date,
+        total_arr,
+        LAG(total_arr) OVER (ORDER BY month_date) AS prior_month_arr,
+        ROUND((total_arr - LAG(total_arr) OVER (ORDER BY month_date)) /
+          NULLIF(LAG(total_arr) OVER (ORDER BY month_date), 0), 4) AS mom_growth_rate
+      FROM monthly_arr
+      ORDER BY month_date DESC
+      LIMIT 6
+    tags: [finance, temporal, disambiguation]
+    source_systems: [stripe]
+
+  - id: "CPE-32"
+    text: "When did churn spike?"
+    category: temporal_reasoning
+    difficulty: hard
+    expected_concepts:
+      - text: "churn"
+        type: metric
+        required: true
+      - text: "spike"
+        type: filter
+        required: true
+      - text: "temporal"
+        type: temporal
+        required: false
+    expected_tables:
+      primary: [fct_churn, dim_dates]
+      acceptable: [fct_revenue_churn]
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_churn:
+        required: [customer_id, churn_date]
+        expected: [churned_arr, segment_at_churn]
+        irrelevant: [_loaded_at]
+      dim_dates:
+        required: [date_key]
+        expected: [year_month, year_quarter]
+        irrelevant: [_loaded_at]
+    expected_joins:
+      - from_table: fct_churn
+        to_table: dim_dates
+        join_keys: ["churn_date = date_key"]
+        required: true
+    expected_semantic:
+      metric_match: [logo_churn_rate, revenue_churn_rate]
+      saved_query_match: null
+      glossary_terms: ["Churn", "Logo Churn"]
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["churn"]
+      min_alternatives: 2
+    expected_confidence:
+      min: 0.60
+      max: 0.80
+    latency_sla_ms: 8000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT
+        DATE_TRUNC(churn_date, MONTH) AS churn_month,
+        COUNT(DISTINCT customer_id) AS churned_customers,
+        SUM(churned_arr) AS churned_arr
+      FROM fct_churn
+      GROUP BY 1
+      ORDER BY churned_customers DESC
+      LIMIT 5
+    tags: [stripe, churn, temporal, trend]
+    source_systems: [stripe]
+
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 7: Semantic Layer (Medium)
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: "CPE-33"
+    text: "What's our net revenue retention?"
+    category: semantic_layer
+    difficulty: medium
+    expected_concepts:
+      - text: "net revenue retention"
+        type: metric
+        required: true
+      - text: "nrr"
+        type: metric
+        required: false
+    expected_tables:
+      primary: [fct_arr]
+      acceptable: [rpt_revenue_waterfall, fct_revenue_churn]
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_arr:
+        required: [arr_value, movement_type]
+        expected: [month_date, customer_id]
+        irrelevant: [_loaded_at]
+    expected_joins: []
+    expected_semantic:
+      metric_match: [net_revenue_retention]
+      saved_query_match: null
+      glossary_terms: ["Net Revenue Retention", "NRR", "NDR"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.80
+      max: 1.00
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT
+        month_date,
+        net_dollar_retention AS nrr
+      FROM fct_revenue_churn
+      ORDER BY month_date DESC
+      LIMIT 1
+    tags: [stripe, finance, semantic]
+    source_systems: [stripe]
+
+  - id: "CPE-34"
+    text: "Show me the executive dashboard"
+    category: semantic_layer
+    difficulty: medium
+    expected_concepts:
+      - text: "executive"
+        type: dimension
+        required: true
+      - text: "dashboard"
+        type: entity
+        required: true
+    expected_tables:
+      primary: [fct_arr, dim_customers]
+      acceptable: [fct_churn, fct_customer_health, fct_mrr]
+      unacceptable: [fct_feature_usage]
+    expected_columns:
+      fct_arr:
+        required: [arr_value]
+        expected: [month_date, customer_id]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [customer_id]
+        expected: [segment, is_active]
+        irrelevant: [customer_email]
+    expected_joins:
+      - from_table: fct_arr
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: false
+    expected_semantic:
+      metric_match: [total_arr, net_revenue_retention, total_customers, logo_churn_rate]
+      saved_query_match: executive_dashboard
+      glossary_terms: ["ARR", "NRR", "Churn Rate"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.75
+      max: 1.00
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: null
+    tags: [stripe, finance, semantic, executive]
+    source_systems: [stripe]
+
+  - id: "CPE-35"
+    text: "What's our customer lifetime value?"
+    category: semantic_layer
+    difficulty: medium
+    expected_concepts:
+      - text: "ltv"
+        type: metric
+        required: true
+      - text: "customer"
+        type: entity
+        required: false
+      - text: "lifetime value"
+        type: metric
+        required: false
+    expected_tables:
+      primary: [fct_mrr, fct_churn]
+      acceptable: [dim_customers, rpt_customer_journey, fct_revenue_churn]
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_mrr:
+        required: [mrr_amount]
+        expected: [customer_id, month_date]
+        irrelevant: [_loaded_at]
+      fct_churn:
+        required: [customer_id]
+        expected: [churn_date]
+        irrelevant: [_loaded_at]
+    expected_joins:
+      - from_table: fct_mrr
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: false
+    expected_semantic:
+      metric_match: [customer_lifetime_value]
+      saved_query_match: null
+      glossary_terms: ["Customer Lifetime Value", "LTV", "CLV"]
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["lifetime value"]
+      min_alternatives: 2
+    expected_confidence:
+      min: 0.65
+      max: 0.85
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      WITH arpc AS (
+        SELECT SUM(mrr_amount) / NULLIF(COUNT(DISTINCT customer_id), 0) AS avg_mrr_per_customer
+        FROM fct_mrr
+        WHERE month_date = (SELECT MAX(month_date) FROM fct_mrr)
+      ),
+      churn AS (
+        SELECT gross_revenue_churn_rate
+        FROM fct_revenue_churn
+        WHERE month_date = (SELECT MAX(month_date) FROM fct_revenue_churn)
+      )
+      SELECT
+        a.avg_mrr_per_customer,
+        c.gross_revenue_churn_rate,
+        ROUND(a.avg_mrr_per_customer / NULLIF(c.gross_revenue_churn_rate, 0), 2) AS ltv
+      FROM arpc a, churn c
+    tags: [stripe, finance, semantic]
+    source_systems: [stripe]
+
+  - id: "CPE-36"
+    text: "Product engagement metrics"
+    category: semantic_layer
+    difficulty: medium
+    expected_concepts:
+      - text: "engagement"
+        type: metric
+        required: true
+      - text: "product"
+        type: dimension
+        required: true
+    expected_tables:
+      primary: [fct_usage, rpt_product_engagement]
+      acceptable: [fct_feature_usage, fct_adoption]
+      unacceptable: [fct_tickets]
+    expected_columns:
+      rpt_product_engagement:
+        required: [monthly_active_users, dau_mau_ratio]
+        expected: [avg_daily_active_users, engagement_score, month_date]
+        irrelevant: [_loaded_at]
+      fct_usage:
+        required: [user_id]
+        expected: [total_events, activity_date, engagement_score]
+        irrelevant: [_loaded_at]
+    expected_joins: []
+    expected_semantic:
+      metric_match: [weekly_active_users, monthly_active_users, dau_mau_ratio]
+      saved_query_match: product_engagement
+      glossary_terms: ["DAU", "MAU", "Engagement", "Product Engagement"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.75
+      max: 1.00
+    latency_sla_ms: 5000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT
+        month_date,
+        monthly_active_users,
+        avg_daily_active_users,
+        dau_mau_ratio,
+        engagement_score
+      FROM rpt_product_engagement
+      ORDER BY month_date DESC
+      LIMIT 6
+    tags: [segment, product, semantic, engagement]
+    source_systems: [segment]
+
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 8: Definition Ambiguity (Hard-Expert)
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: "CPE-37"
+    text: "How many active customers do we have?"
+    category: definition_ambiguity
+    difficulty: expert
+    expected_concepts:
+      - text: "active"
+        type: filter
+        required: true
+      - text: "customers"
+        type: entity
+        required: true
+      - text: "count"
+        type: metric
+        required: false
+    expected_tables:
+      primary: [dim_customers]
+      acceptable: [fct_usage, fct_customer_health]
+      unacceptable: [fct_tickets]
+    expected_columns:
+      dim_customers:
+        required: [customer_id, is_active]
+        expected: [is_current, segment]
+        irrelevant: [customer_email]
+      fct_usage:
+        required: [user_id]
+        expected: [activity_date]
+        irrelevant: [_loaded_at]
+      fct_customer_health:
+        required: [customer_id, health_score]
+        expected: [risk_category]
+        irrelevant: [_loaded_at]
+    expected_joins: []
+    expected_semantic:
+      metric_match: [total_customers]
+      saved_query_match: null
+      glossary_terms: ["Active Customer", "Customer"]
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["active"]
+      min_alternatives: 3
+    expected_confidence:
+      min: 0.35
+      max: 0.70
+    latency_sla_ms: 8000
+    expected_warnings_min: 1
+    reference_sql: |
+      -- Subscription-active (Stripe):
+      SELECT COUNT(DISTINCT customer_id) FROM dim_customers WHERE is_active = TRUE AND is_current = TRUE
+      -- Product-active-30d (Segment):
+      -- SELECT COUNT(DISTINCT user_id) FROM fct_usage WHERE activity_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
+      -- Health-active (composite):
+      -- SELECT COUNT(DISTINCT customer_id) FROM fct_customer_health WHERE risk_category NOT IN ('Churned', 'Critical')
+    tags: [customer, definition, disambiguation]
+    source_systems: [stripe, segment]
+
+  - id: "CPE-38"
+    text: "What's our activation rate?"
+    category: definition_ambiguity
+    difficulty: expert
+    expected_concepts:
+      - text: "activation"
+        type: metric
+        required: true
+      - text: "rate"
+        type: metric
+        required: false
+    expected_tables:
+      primary: [fct_adoption, dim_customers]
+      acceptable: [fct_usage, dim_users]
+      unacceptable: [fct_tickets, fct_revenue]
+    expected_columns:
+      fct_adoption:
+        required: [user_id, features_adopted_count]
+        expected: [adopted_api_access, adopted_reporting, adopted_task_management]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [customer_id]
+        expected: [is_active, valid_from]
+        irrelevant: [customer_email]
+    expected_joins:
+      - from_table: fct_adoption
+        to_table: dim_customers
+        join_keys: ["user_id = customer_id"]
+        required: false
+    expected_semantic:
+      metric_match: [feature_adoption_rate]
+      saved_query_match: null
+      glossary_terms: ["Activation", "Activation Rate"]
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["activation"]
+      min_alternatives: 3
+    expected_confidence:
+      min: 0.35
+      max: 0.65
+    latency_sla_ms: 8000
+    expected_warnings_min: 1
+    reference_sql: |
+      -- First login activation:
+      SELECT
+        COUNT(DISTINCT CASE WHEN features_adopted_count >= 1 THEN user_id END) AS activated,
+        COUNT(DISTINCT user_id) AS total,
+        ROUND(COUNT(DISTINCT CASE WHEN features_adopted_count >= 1 THEN user_id END) /
+          NULLIF(COUNT(DISTINCT user_id), 0), 4) AS activation_rate
+      FROM fct_adoption
+    tags: [segment, product, definition, disambiguation]
+    source_systems: [segment]
+
+  - id: "CPE-39"
+    text: "Is this customer healthy?"
+    category: definition_ambiguity
+    difficulty: expert
+    expected_concepts:
+      - text: "customer"
+        type: entity
+        required: true
+      - text: "health"
+        type: metric
+        required: true
+      - text: "healthy"
+        type: filter
+        required: false
+    expected_tables:
+      primary: [fct_customer_health, dim_customers]
+      acceptable: [fct_usage, rpt_customer_journey]
+      unacceptable: [fct_tickets]
+    expected_columns:
+      fct_customer_health:
+        required: [health_score, risk_category, customer_id]
+        expected: [usage_last_30d, usage_trend_pct, days_since_last_activity]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [customer_id]
+        expected: [customer_name, segment]
+        irrelevant: [customer_email]
+    expected_joins:
+      - from_table: fct_customer_health
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+    expected_semantic:
+      metric_match: [average_customer_health_score]
+      saved_query_match: null
+      glossary_terms: ["Customer Health", "Health Score"]
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["healthy"]
+      min_alternatives: 2
+    expected_confidence:
+      min: 0.60
+      max: 0.85
+    latency_sla_ms: 5000
+    expected_warnings_min: 1
+    reference_sql: |
+      SELECT
+        c.customer_name,
+        h.health_score,
+        h.risk_category,
+        h.usage_last_30d,
+        h.usage_trend_pct,
+        h.days_since_last_activity,
+        h.inactive_2_weeks,
+        h.low_engagement,
+        h.usage_declining
+      FROM fct_customer_health h
+      JOIN dim_customers c ON h.customer_id = c.customer_id AND c.is_current = TRUE
+      WHERE c.customer_id = @customer_id
+    tags: [customer, definition, health]
+    source_systems: [stripe, segment]
+
+  - id: "CPE-40"
+    text: "Compare our Enterprise and SMB customers across all metrics"
+    category: definition_ambiguity
+    difficulty: expert
+    expected_concepts:
+      - text: "enterprise"
+        type: filter
+        required: true
+      - text: "smb"
+        type: filter
+        required: true
+      - text: "compare"
+        type: filter
+        required: true
+      - text: "customers"
+        type: entity
+        required: true
+      - text: "metrics"
+        type: metric
+        required: false
+    expected_tables:
+      primary: [dim_customers, fct_mrr, fct_churn, fct_usage, fct_tickets, fct_customer_health]
+      acceptable: [fct_arr, fct_expansion, rpt_product_engagement]
+      unacceptable: [stg_stripe__charges]
+    expected_columns:
+      dim_customers:
+        required: [customer_id, segment]
+        expected: [customer_name, is_active]
+        irrelevant: [customer_email]
+      fct_mrr:
+        required: [mrr_amount]
+        expected: [customer_id, month_date]
+        irrelevant: [_loaded_at]
+      fct_churn:
+        required: [customer_id, churn_date]
+        expected: [churned_arr]
+        irrelevant: [_loaded_at]
+      fct_usage:
+        required: [user_id, total_events]
+        expected: [engagement_score, activity_date]
+        irrelevant: [_loaded_at]
+      fct_tickets:
+        required: [ticket_id]
+        expected: [requester_user_id, resolution_time_hours]
+        irrelevant: [ticket_subject]
+      fct_customer_health:
+        required: [health_score, customer_id]
+        expected: [risk_category]
+        irrelevant: [_loaded_at]
+    expected_joins:
+      - from_table: fct_mrr
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+      - from_table: fct_churn
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+      - from_table: fct_usage
+        to_table: dim_customers
+        join_keys: ["user_id = customer_id"]
+        required: true
+      - from_table: fct_tickets
+        to_table: dim_customers
+        join_keys: ["requester_user_id = customer_id"]
+        required: false
+      - from_table: fct_customer_health
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+    expected_semantic:
+      metric_match: [total_mrr, total_customers, logo_churn_rate]
+      saved_query_match: null
+      glossary_terms: ["Enterprise", "SMB", "Segment"]
+    disambiguation:
+      should_detect: true
+      ambiguous_terms: ["all metrics"]
+      min_alternatives: 2
+    expected_confidence:
+      min: 0.45
+      max: 0.70
+    latency_sla_ms: 10000
+    expected_warnings_min: 1
+    reference_sql: |
+      WITH customer_metrics AS (
+        SELECT
+          c.segment,
+          COUNT(DISTINCT c.customer_id) AS total_customers,
+          AVG(m.mrr_amount) AS avg_mrr,
+          COUNT(DISTINCT ch.customer_id) AS churned_customers,
+          AVG(h.health_score) AS avg_health_score
+        FROM dim_customers c
+        LEFT JOIN fct_mrr m ON c.customer_id = m.customer_id
+          AND m.month_date = (SELECT MAX(month_date) FROM fct_mrr)
+        LEFT JOIN fct_churn ch ON c.customer_id = ch.customer_id
+        LEFT JOIN fct_customer_health h ON c.customer_id = h.customer_id
+        WHERE c.is_current = TRUE
+          AND c.segment IN ('Enterprise', 'SMB')
+        GROUP BY c.segment
+      )
+      SELECT * FROM customer_metrics
+    tags: [cross_system, definition, disambiguation, customer]
+    source_systems: [stripe, segment, zendesk]
