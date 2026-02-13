@@ -1,6 +1,6 @@
 # Data Context Engine
 
-**A modular, plugin-based platform for extracting knowledge from data infrastructure, building comprehensive knowledge graphs, and providing rich APIs for graph exploration.**
+**A modular, plugin-based platform for extracting knowledge from data infrastructure, building comprehensive knowledge graphs, and providing rich APIs and a full-featured UI for graph exploration.**
 
 [![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -12,7 +12,7 @@
 
 ### What This System Does
 
-Data Context Engine extracts metadata from your data infrastructure (BigQuery, dbt, Dataplex), builds a knowledge graph of relationships between assets, and provides APIs to query and explore that graph. The system supports natural language interfaces for both querying data and exploring metadata.
+Data Context Engine extracts metadata from your data infrastructure (BigQuery, dbt, Dataplex), builds a knowledge graph of relationships between assets, and provides APIs and a React-based UI to query and explore that graph. The platform includes embedding-enhanced semantic discovery, dynamic context assembly for LLMs, and an evaluation framework for measuring context quality.
 
 ### Implemented Capabilities
 
@@ -20,18 +20,21 @@ Data Context Engine extracts metadata from your data infrastructure (BigQuery, d
 |------------|-------------|--------|
 | **Metadata Extraction** | Extracts schemas, tables, columns, lineage from 6 source types | Operational |
 | **Knowledge Graph** | Neo4j-based graph with entity resolution across sources | Operational |
-| **REST API** | FastAPI endpoints for graph queries, lineage, statistics | Operational |
-| **NL2SQL Pipeline** | Natural language to SQL with 5-stage pipeline (parse → traverse → context → generate → validate) | Operational |
-| **Talk to My Data** | Conversational interface for querying actual data via natural language | Operational |
-| **Talk to My Data Model** | Conversational interface for exploring metadata, schemas, and lineage | Operational |
-| **Browser UI** | Interactive graph visualization with lineage, similarity, and layer views | Operational |
+| **Graph Intelligence** | Confidence scoring, tag propagation, personalization, usage-based learning | Operational |
+| **REST API** | 25 FastAPI routers for graph queries, lineage, context, similarity, and more | Operational |
+| **Graph Explorer UI** | React app with 13 pages, 76 components, interactive graph visualization | Operational |
+| **Embedding-Enhanced Discovery** | Vertex AI embeddings via DualEmbeddingEngine for semantic search and context assembly | Operational |
+| **Context Assembly** | Dynamic 8-step context generation pipeline with multi-strategy concept extraction | Operational |
+| **NL2SQL Pipeline** | Natural language to SQL with graph-powered context and Gemini 2.5-flash | Operational |
+| **Evaluation Framework** | Context package evaluation with 75 questions, 6 personas, automated scoring | Operational |
+| **Query Intent Reconstruction** | Adaptive concept resolution for ambiguous queries (Phase 24) | Operational |
 
 ### Supported Data Sources
 
 | Source | What's Extracted |
 |--------|------------------|
 | **BigQuery** | Datasets, tables, views, columns, data types, descriptions |
-| **dbt** | Models, sources, tests, macros, column lineage, documentation |
+| **dbt** | Models, sources, tests, macros, column lineage, semantic layer (metrics/measures) |
 | **Dataplex Catalog** | Entry groups, entries, aspects, tags |
 | **Dataplex Glossary** | Business terms, categories, synonyms, definitions |
 | **Dataplex Lineage** | Process-level data lineage from GCP |
@@ -39,49 +42,57 @@ Data Context Engine extracts metadata from your data infrastructure (BigQuery, d
 
 ### Key Technical Facts
 
-- **~29,000 lines** of Python code
-- **821+ tests** with comprehensive coverage
+- **580 Python files** (~204k lines) across extraction, API, NL2SQL, and tooling
+- **141 TypeScript files** (~12.7k lines) in the Graph Explorer UI
+- **2,300+ tests** (156 Python test files + 10 TypeScript test files)
 - **6 extraction plugins** with plugin architecture for extension
-- **Entity resolution** identifies same assets across different sources (e.g., BigQuery table referenced in dbt)
+- **25 REST API routers** covering entities, lineage, similarity, context, health, and more
+- **Entity resolution** identifies same assets across different sources via SAME_AS relationships
 - **Relationship discovery** finds implicit connections (SIMILAR_TO, USED_WITH) beyond explicit lineage
-- **NL2SQL uses Google Gemini** with multi-turn refinement (draft → critique → refine)
-- **Confidence scoring** on all recommendations and generated queries
+- **Embedding-enhanced discovery** using Vertex AI via DualEmbeddingEngine for semantic similarity
+- **Multi-strategy concept extraction** (regex, embedding, LLM hybrid) for context assembly
+- **Confidence scoring** on all auto-generated metadata and recommendations
+- **Personalization** across 6 roles (Sales, Marketing, Finance, Engineering, Data, Executive)
 
 ### Architecture Layers
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│  Conversational Interfaces                                           │
-│  Talk to My Data (SQL queries) │ Talk to My Data Model (metadata)   │
+│  Graph Explorer UI (React 19, Vite 7, Cytoscape.js)                │
+│  13 pages │ 76 components │ 21 API service modules                 │
 └─────────────────────────────────────────────────────────────────────┘
                                    │
 ┌─────────────────────────────────────────────────────────────────────┐
-│  NL2SQL Pipeline                                                     │
-│  Parse → Traverse → Context → Generate (Gemini) → Validate (BQ)     │
+│  Graph API (FastAPI, port 8000)           │  NL2SQL Service (8001)  │
+│  25 REST routers │ Context assembly       │  Gemini 2.5-flash       │
 └─────────────────────────────────────────────────────────────────────┘
                                    │
 ┌─────────────────────────────────────────────────────────────────────┐
-│  Knowledge Graph (Neo4j)                                             │
-│  Entities │ Relationships │ Entity Resolution │ Relationship Discovery│
+│  Intelligence Layer                                                 │
+│  Confidence │ Tags │ Personalization │ Embeddings │ Learning        │
 └─────────────────────────────────────────────────────────────────────┘
                                    │
 ┌─────────────────────────────────────────────────────────────────────┐
-│  Extraction Plugins                                                  │
-│  BigQuery │ dbt │ Dataplex (Catalog/Glossary/Lineage) │ Dataform    │
+│  Knowledge Graph (Neo4j)                                            │
+│  Entities │ Relationships │ Entity Resolution │ Discovery           │
+└─────────────────────────────────────────────────────────────────────┘
+                                   │
+┌─────────────────────────────────────────────────────────────────────┐
+│  Extraction Plugins                                                 │
+│  BigQuery │ dbt │ Dataplex (Catalog/Glossary/Lineage) │ Dataform   │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Current Development Focus
 
-- Extractor security hardening (Phase 18)
-- Graph analytics and optimization (centrality metrics, community detection)
-- Usage-based lineage strength scoring
-- Additional extraction plugins (Looker, Tableau, Airflow planned)
+- **Security hardening** (Phase 18) — 6 critical vulnerabilities in extractors
+- **UI verification & polish** — E2E testing of all pages against live Graph API
+- **Graph densification** — automated daily intelligence pipeline
 
 ### Limitations
 
 - Requires GCP credentials for BigQuery/Dataplex extractors
-- Neo4j is the only supported graph database (ArangoDB, PostgreSQL planned)
+- Neo4j is the only supported graph database
 - NL2SQL accuracy depends on quality of extracted metadata and business glossary
 - Large graphs (1M+ nodes) may require performance tuning
 
@@ -94,35 +105,37 @@ Data Context Engine connects to your data sources—BigQuery, dbt projects, Data
 ### What Makes This Different
 
 - **Plugin Architecture**: Add new data sources without modifying core code. Each extractor is an independent plugin.
-- **Entity Resolution**: Automatically identifies when the same asset appears across different systems (e.g., a BigQuery table referenced in dbt models).
-- **Relationship Discovery**: Finds implicit connections beyond explicit lineage—statistical correlations, usage patterns, semantic similarities.
-- **Dynamic Context**: Context isn't static; it's assembled on-the-fly based on who's asking and what they need.
+- **Entity Resolution**: Automatically identifies when the same asset appears across different systems (e.g., a BigQuery table referenced in dbt models). Uses SAME_AS relationships to link without merging.
+- **Relationship Discovery**: Finds implicit connections beyond explicit lineage — co-occurrence patterns, usage correlations, semantic similarities.
+- **Dynamic Context Assembly**: Context isn't static; it's assembled on-the-fly through an 8-step pipeline based on who's asking, what they need, and semantic similarity via embeddings.
+- **Graph Intelligence**: Every relationship carries confidence scores, tags propagate through lineage, and the system learns from usage feedback.
+- **Full-Featured UI**: React-based Graph Explorer with interactive Cytoscape.js visualization, command palette, role-based personalization, and dark/light themes.
 
 ## Current Status
-
-**Alpha** - Core platform operational with 6 extractors, graph storage, and conversational interfaces.
 
 | Component | Status | Notes |
 |-----------|--------|-------|
 | **Core Platform** | ✅ Complete | Plugin architecture, Neo4j storage, REST API |
 | **Extractors** | ✅ Complete | BigQuery, dbt, Dataform, Dataplex (Catalog/Glossary/Lineage) |
-| **Entity Resolution** | ✅ Complete | Cross-source deduplication with SAME_AS relationships |
-| **Relationship Discovery** | ✅ Complete | Implicit relationships (SIMILAR_TO, USED_WITH) |
-| **NL2SQL Pipeline** | ✅ Complete | 5-stage pipeline with confidence scoring |
-| **Talk to My Data** | ✅ Complete | Conversational data querying with memory |
-| **Talk to My Data Model** | ✅ Complete | Metadata exploration interface |
-| **Browser UI** | ✅ Complete | Graph visualization, lineage, similarity views |
-| **Extractor Security** | ⚠️ Planned | Phase 18 - security hardening |
-| **Graph Analytics** | ⚠️ Planned | Centrality metrics, community detection |
+| **Entity Resolution** | ✅ Complete | Table-level + column-level cross-source SAME_AS links |
+| **Relationship Discovery** | ✅ Complete | Co-occurrence, structural, pattern-based strategies |
+| **Graph Intelligence** | ✅ Complete | Confidence, tag propagation, personalization, usage-based learning, health metrics |
+| **Embeddings** | ✅ Complete | Vertex AI via DualEmbeddingEngine, semantic similarity and discovery |
+| **Context Assembly** | ✅ Complete | 8-step pipeline, multi-strategy extraction, subgraph packaging |
+| **Graph Explorer UI** | ✅ Complete | 13 pages, 76 components, Cytoscape.js visualization |
+| **NL2SQL Pipeline** | ✅ Complete | Graph-powered context, Gemini 2.5-flash, semantic layer integration |
+| **Evaluation Framework** | ✅ Complete | 75 questions, 6 personas, automated eval loop with scoring |
+| **Query Intent (Phase 24)** | ✅ Complete | Adaptive concept resolution for ambiguous queries |
+| **Extractor Security** | ⚠️ Next | Phase 18 — security hardening |
 
 ## Quick Start
 
 ### Prerequisites
 
 - Python 3.9+
-- Neo4j 5.x (Desktop or Docker)
+- Docker (for Neo4j)
 - Google Cloud credentials (for BigQuery/Dataplex extractors)
-- dbt project with compiled manifest (for dbt extractor)
+- Node.js 18+ (for the Graph Explorer UI)
 
 ### Step 1: Installation
 
@@ -131,12 +144,11 @@ Data Context Engine connects to your data sources—BigQuery, dbt projects, Data
 git clone https://github.com/your-org/data-context-engine.git
 cd data-context-engine
 
-# Create virtual environment
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-
-# Install dependencies
+# Install Python dependencies
 pip install -e ".[dev]"
+
+# Install UI dependencies
+cd ui && npm install && cd ..
 ```
 
 ### Step 2: Configure Environment
@@ -152,15 +164,15 @@ Edit `.env` with your configuration:
 # Neo4j Configuration (required)
 NEO4J_URI=bolt://localhost:7687
 NEO4J_USER=neo4j
-NEO4J_PASSWORD=your_password
+NEO4J_PASSWORD=knowledge_graph_password
 NEO4J_DATABASE=neo4j
 
-# API Configuration (uses API_ prefix)
+# API Configuration
 API_NEO4J_URI=bolt://localhost:7687
 API_NEO4J_USERNAME=neo4j
-API_NEO4J_PASSWORD=your_password
+API_NEO4J_PASSWORD=knowledge_graph_password
 
-# GCP Configuration (for BigQuery extractor)
+# GCP Configuration (for BigQuery/Dataplex extractors)
 GCP_PROJECT=your-gcp-project-id
 
 # dbt Configuration
@@ -169,188 +181,145 @@ DBT_PROJECT_DIR=demo/dbt_projects/your_project
 
 ### Step 3: Start Neo4j
 
-**Option A: Neo4j Desktop**
-- Download from https://neo4j.com/download/
-- Create a new database and start it
-
-**Option B: Docker Compose**
 ```bash
-docker-compose up -d neo4j
+# Start Neo4j (idempotent — skips if already healthy)
+./scripts/start_neo4j.sh
+
+# Verify it's running
+sudo docker inspect -f '{{.State.Health.Status}}' knowledge-graph-neo4j
 ```
 
-### Step 4: Extract Data
-
-**Run the extraction script to populate the knowledge graph:**
+### Step 4: Extract Data & Build Graph
 
 ```bash
-# Extract from BigQuery and dbt (uses config/plugins_demo.yaml)
+# Extract from configured sources
 python demo/scripts/run_demo_extraction.py
 
-# With verbose output
-python demo/scripts/run_demo_extraction.py --verbose
+# Run the daily intelligence pipeline (entity resolution → discovery → enrichment → health)
+./scripts/daily_intelligence.sh
 
-# Mock mode (no GCP required - generates synthetic data)
+# With mock mode (no GCP required)
 python demo/scripts/run_demo_extraction.py --mock
-
-# Extract specific sources only
-python demo/scripts/run_demo_extraction.py --extractors bigquery,dbt
 ```
 
-**Expected output:**
-```
-DEMO EXTRACTION REPORT
-======================================================================
-BigQueryExtractor:
-  Entities:      362 extracted, 362 persisted
-  Relationships: 368 extracted, 368 persisted
-
-DbtExtractor:
-  Entities:      946 extracted, 946 persisted
-  Relationships: 517 extracted, 517 persisted
-
-TOTALS
-Total Entities:      1308
-Total Relationships: 885
-```
-
-### Step 5: Start the API
+### Step 5: Start Services
 
 ```bash
-# Start the FastAPI server
-python -m uvicorn knowledge_extraction.api.main:app --host 0.0.0.0 --port 8000
+# Start the Graph API (port 8000)
+./scripts/start_api.sh
 
-# Or with auto-reload for development
-python -m uvicorn knowledge_extraction.api.main:app --reload
+# Start the Graph Explorer UI (port 5173, proxies /api to port 8000)
+./scripts/start_ui.sh
+
+# Or run both in background
+./scripts/start_api.sh --bg
+./scripts/start_ui.sh --bg
 ```
 
-**API Endpoints:**
-- Health: http://localhost:8000/api/v1/health/
-- Statistics: http://localhost:8000/api/v1/statistics/
-- API Docs: http://localhost:8000/api/docs
+**Access points:**
+- **Graph Explorer UI**: http://localhost:5173
+- **API Docs**: http://localhost:8000/api/docs
+- **Health Check**: http://localhost:8000/api/v1/health/
 
-### Step 6: Explore with Demo UI
+### Step 6: Explore
 
-```bash
-# Start the browser demo (API + frontend)
-python demo/demo/browser/serve.py
-
-# Opens http://localhost:3000 automatically
-```
-
-**Demo Pages:**
-- **Main Explorer** (`index.html`) - Interactive graph visualization
-- **NL2SQL Demo** (`demo-nl2sql.html`) - Natural language to SQL
-- **Similarity** (`demo-similarity.html`) - Find similar tables
-- **Lineage** (`demo-lineage.html`) - Trace data dependencies
-- **Layers** (`demo-layers.html`) - Four-layer architecture view
-
-### Generate Demo Data (Optional)
-
-> **Complete Demo Data Documentation:** See [demo/data/README.md](demo/data/README.md) for the consolidated hub linking to all demo data sets, [DEMO_DATA_INDEX.md](demo/data/DEMO_DATA_INDEX.md) for a complete inventory, and [DEMO_DATA_OPERATIONS_MANUAL.md](demo/data/DEMO_DATA_OPERATIONS_MANUAL.md) for detailed usage instructions.
-
-To create demo data in BigQuery:
-
-```bash
-# Dry run - generates CSV files locally (no GCP required)
-python demo/scripts/demo/data/create_bigquery_demo.py --dry-run
-
-# Load to BigQuery
-python demo/scripts/demo/data/create_bigquery_demo.py --project-id your-project
-
-# Smaller dataset for quick testing
-python demo/scripts/demo/data/create_bigquery_demo.py --dry-run --customers 100 --orders 500
-```
-
-### Compile dbt Project
-
-If you need to compile a dbt project first:
-
-```bash
-cd demo/dbt_projects/your_project
-dbt compile  # Generates target/manifest.json
-```
-
-### Verify the Graph
-
-```bash
-# Check graph was populated correctly
-python demo/scripts/verify_demo_graph.py --verbose
-```
-
-### Python SDK
-
-```python
-from knowledge_extraction.plugins import BigQueryExtractor, BigQueryExtractorConfig
-from knowledge_extraction.plugins import DbtExtractor, DbtExtractorConfig
-from knowledge_extraction.storage import Neo4jAdapter
-from knowledge_extraction.core.storage_adapter import StorageConfig
-
-# Configure BigQuery extractor
-bq_config = BigQueryExtractorConfig(
-    project_id="your-project",
-    datasets=["analytics", "raw_data"]  # Specific datasets
-)
-bq_extractor = BigQueryExtractor(bq_config)
-bq_extractor.validate_config()  # Initialize client
-
-# Configure dbt extractor
-dbt_config = DbtExtractorConfig(
-    project_dir="demo/dbt_projects/my_project",
-    extract_column_lineage=True
-)
-dbt_extractor = DbtExtractor(dbt_config)
-
-# Configure storage
-storage_config = StorageConfig(
-    uri="bolt://localhost:7687",
-    username="neo4j",
-    password="your_password",
-    encrypted=False
-)
-storage = Neo4jAdapter(storage_config)
-storage.connect()
-
-# Extract and store
-for result in bq_extractor.extract():
-    storage.batch_create_nodes(result.entities)
-    storage.batch_create_relationships(result.relationships)
-
-storage.close()
-```
+Open the Graph Explorer UI at http://localhost:5173 to:
+- **Overview**: Dashboard with graph statistics, entity distribution, and recent activity
+- **Explore**: Search and browse entities with role-based personalization
+- **Graph**: Interactive Cytoscape.js graph visualization with 5 layout algorithms
+- **Lineage**: Trace data dependencies upstream and downstream
+- **Glossary**: Navigate business terms and their relationships to data assets
+- **Paths**: Find shortest, optimal, or all paths between entities
+- **Governance**: Browse tags, categories, and run impact analysis
+- **Patterns**: Discover usage patterns with template-based analysis
+- **Health**: Graph quality dashboard with density trends and layer health
+- **Context**: Visualize the 8-step context assembly pipeline with embedding strategy selection
 
 ## Architecture
 
+### Two-Service Architecture
+
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                        API Layer                                 │
-│              REST API  │  GraphQL  │  Python SDK                │
-└─────────────────────────────────────────────────────────────────┘
-                                │
-┌─────────────────────────────────────────────────────────────────┐
-│                    Graph Explorer                                │
-│         Query Engine  │  Traversal  │  Pattern Matching         │
-└─────────────────────────────────────────────────────────────────┘
-                                │
-┌─────────────────────────────────────────────────────────────────┐
-│                    Knowledge Graph                               │
-│              Neo4j  │  Entity Resolution  │  Relationships      │
-└─────────────────────────────────────────────────────────────────┘
-                                │
-┌─────────────────────────────────────────────────────────────────┐
-│                  Extraction Plugins                              │
-│    BigQuery  │  dbt  │  Dataplex  │  Dataform  │  Custom...    │
-└─────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────┐
+│  Graph Explorer UI (React 19.2, Vite 7.2, TypeScript 5.9)          │
+│  Tailwind CSS 4.1 │ Cytoscape.js 3.33 │ Recharts 3.7 │ cmdk 1.1   │
+└──────────────────────────────────────────────────────────────────────┘
+           │ proxies /api                          │ direct
+┌──────────────────────────┐      ┌────────────────────────────────────┐
+│  Graph API (port 8000)   │◄─────│  NL2SQL Service (port 8001)       │
+│  25 FastAPI routers      │      │  Gemini 2.5-flash                  │
+│  Neo4j storage           │      │  Graph API context via HTTP        │
+└──────────────────────────┘      └────────────────────────────────────┘
 ```
+
+- **Graph API** (`knowledge_extraction/api/main.py`) — core graph operations, context assembly, intelligence
+- **NL2SQL Service** (`nl2sql_service/main.py`) — natural language to SQL, connects to Graph API via HTTP
+- **Graph Explorer UI** (`ui/`) — React SPA, proxies API calls through Vite dev server
 
 ### Core Components
 
 | Component | Description |
 |-----------|-------------|
-| **Plugin Manager** | Discovers, loads, and orchestrates extraction plugins |
-| **Entity Resolution Engine** | Merges entities from different sources using configurable matching rules |
-| **Relationship Discovery** | Finds implicit relationships through pattern analysis |
-| **Graph Storage Adapter** | Abstract interface supporting Neo4j (more backends planned) |
-| **Graph Explorer** | Rich API for querying and traversing the knowledge graph |
+| **Extraction Plugins** | 6 pluggable extractors (BigQuery, dbt, Dataform, Dataplex x3) |
+| **Entity Resolution** | Table-level + column-level cross-source linking via SAME_AS relationships |
+| **Relationship Discovery** | Co-occurrence, structural, and pattern-based implicit relationship detection |
+| **Confidence Scoring** | All relationships carry confidence; plugins set source-specific defaults |
+| **Tag Propagation** | 5 transformation-aware rules (copy, hash, aggregate, filter, join) |
+| **Personalization Engine** | 6 roles with role-specific scoring wired into fast/deep APIs |
+| **Usage-Based Learning** | Feedback API, Bayesian confidence adjustment, pattern detection |
+| **DualEmbeddingEngine** | Vertex AI embeddings for semantic similarity and discovery |
+| **Context Assembly** | 8-step pipeline: concept extraction → graph traversal → embedding discovery → packaging |
+| **Graph Health** | Quality scores, density trends, daily snapshots |
+| **Graph Explorer UI** | 13 pages, 76 components, interactive Cytoscape.js visualization |
+
+### Context Assembly Pipeline
+
+The context generation endpoint (`POST /deep/context/generate`) runs an 8-step pipeline:
+
+1. **Concept Extraction** — Multi-strategy: regex, embedding, LLM hybrid
+2. **Graph Traversal** — Bidirectional search from matched entities
+3. **Semantic Discovery** — Embedding-based similarity via DualEmbeddingEngine
+4. **Result Merging** — Deduplication with hybrid confidence boost
+5. **Column Pruning** — Remove irrelevant columns from context
+6. **Subgraph Extraction** — Build focused subgraph around relevant entities
+7. **Semantic Layer Integration** — Include dbt metrics, measures, and glossary terms
+8. **Context Packaging** — Format for LLM consumption with provenance tracking
+
+## Graph Explorer UI
+
+A standalone React application in `ui/` providing interactive graph exploration:
+
+| Page | Description |
+|------|-------------|
+| **Overview** | Dashboard with entity counts, relationship distribution, graph statistics |
+| **Explore** | Entity search with filters, subtitles, "Show in Graph" navigation |
+| **Graph** | Interactive Cytoscape.js visualization with 5 layouts (cose-bilkent, dagre, cola, etc.) |
+| **Lineage** | Upstream/downstream lineage tracing with depth controls |
+| **Glossary** | Tree navigation of business terms, categories, and definitions |
+| **Paths** | Path finder (shortest, all, optimal) with score breakdowns |
+| **Governance** | Tag browser, category management, impact analysis |
+| **Patterns** | Template gallery for usage pattern discovery with suggestion dropdowns |
+| **Health** | Quality gauge, trend charts, layer health matrix, feedback stats |
+| **Context** | 8-step context assembly visualizer with embedding strategy selector |
+| **NL2SQL Demo** | Natural language to SQL with clarification flow |
+| **SQL Assistant** | Reactive SQL assistant with metric suggestions and click-to-apply cards |
+| **NL2 Metadata** | Metadata exploration via natural language |
+
+**UI shell features:**
+- **WorkspaceRail** — Collapsible sidebar with Ctrl+1-9 navigation
+- **CommandPalette** — Cmd+K global search
+- **RoleSelector** — Switch between 6 persona roles
+- **Dark/Light theme** — System-aware theme toggle
+- **SAME_AS highlighting** — Dashed amber edges, sibling glow on node selection
+
+## Evaluation Framework
+
+The platform includes an automated evaluation framework for measuring context assembly quality:
+
+- **75 business questions** across 6 personas with expected entity coverage
+- **Dual feedback** — automated scoring + optional LLM-based analysis
+- **Eval score tracker** with history CLI and trend visualization
+- **Automated loop runner** (`scripts/run_eval_loop.sh`) for regression testing
 
 ## Creating Custom Plugins
 
@@ -387,6 +356,84 @@ class MyCustomExtractor(KnowledgeExtractorPlugin):
 
 See [Plugin Development Guide](docs/guides/plugin_development_guide.md) for complete documentation.
 
+## Project Structure
+
+```
+data-context-engine/
+├── knowledge_extraction/     # Core extraction framework (~53k lines)
+│   ├── api/                 # FastAPI app with 25 REST routers
+│   ├── plugins/             # 6 extraction plugins (BigQuery, dbt, etc.)
+│   ├── resolution/          # Entity resolution (table + column level)
+│   ├── discovery/           # Relationship discovery (co-occurrence, structural, pattern)
+│   ├── storage/             # Neo4j storage adapter
+│   ├── context/             # 8-step context assembly pipeline
+│   │   └── extraction_strategies/  # regex, embedding, LLM hybrid extractors
+│   ├── embeddings/          # DualEmbeddingEngine, Vertex AI adapter
+│   ├── traversal/           # Bidirectional search, relevance pruning
+│   ├── pathfinder/          # Path algorithms (shortest, all, optimal)
+│   ├── ontology/            # Ontology CRUD + exporters (YAML, SKOS, Dataplex)
+│   ├── layers/              # 4-layer architecture (Business/Semantic/Logical/Physical)
+│   └── cli.py               # Command-line interface
+├── ui/                      # Graph Explorer UI (React 19, Vite 7, TypeScript 5.9)
+│   └── src/
+│       ├── pages/           # 13 pages (Overview, Explore, Graph, Lineage, etc.)
+│       ├── components/      # 76 components (charts, graph, shell, patterns, etc.)
+│       ├── api/             # 21 API service modules with TypeScript types
+│       ├── contexts/        # React contexts (EntityDetail, Role)
+│       └── hooks/           # Custom hooks
+├── nl2sql_service/          # NL2SQL microservice (port 8001)
+├── scripts/                 # Operational scripts
+│   ├── start_neo4j.sh       # Start/stop Neo4j Docker container
+│   ├── start_api.sh         # Start/stop Graph API (foreground or background)
+│   ├── start_ui.sh          # Start/stop Graph Explorer UI
+│   ├── daily_intelligence.sh # Batch: resolve → discover → enrich → health
+│   ├── run_eval_loop.sh     # Automated context evaluation
+│   └── deploy_platform.sh   # Platform deployment
+├── tests/                   # 156 Python test files + 10 TypeScript test files
+├── demo/                    # Demo resources
+│   ├── data/                # Demo data documentation & generators
+│   ├── dbt_projects/        # Example dbt projects
+│   └── scripts/             # Data generation & extraction scripts
+├── docs/                    # Architecture, design, and reference documentation
+│   ├── architecture/        # Technical architecture specs
+│   ├── design/              # Vision, use cases, PRDs
+│   ├── guides/              # Development guides
+│   ├── adr/                 # Architecture Decision Records
+│   └── tdd/                 # Technical Design Documents
+├── config/                  # Configuration templates
+└── examples/                # Code examples
+```
+
+## Operational Scripts
+
+| Script | Description |
+|--------|-------------|
+| `scripts/start_neo4j.sh` | Start/stop Neo4j Docker container (idempotent) |
+| `scripts/start_api.sh` | Start Graph API (foreground, `--bg` for background, `--stop` to stop) |
+| `scripts/start_ui.sh` | Start Graph Explorer UI dev server |
+| `scripts/start_nl2sql.sh` | Start NL2SQL service |
+| `scripts/daily_intelligence.sh` | Batch pipeline: entity resolution → discovery → enrichment → embedding generation → health snapshot |
+| `scripts/load_demo_data.sh` | Load demo data and run intelligence pipeline |
+| `scripts/run_eval_loop.sh` | Run automated context evaluation loop |
+| `scripts/deploy_platform.sh` | Deploy platform to target environment |
+
+## Use Cases
+
+### Prevent Duplicate Data Models
+Discover existing assets before building new ones. The graph reveals similar tables, shared lineage, and related models across your data platform.
+
+### Intelligent Data Discovery
+Find the right data based on semantic meaning, usage patterns, and quality metrics — enhanced by embedding-based similarity search.
+
+### Lineage-Aware Impact Analysis
+Understand how changes propagate through your data ecosystem with rich, multi-hop lineage traversal and tag propagation.
+
+### Context for LLMs
+Provide LLMs with dynamically assembled context packages: table relationships, business definitions, semantic layer metrics, common query patterns, and data quality indicators — all personalized by role.
+
+### NL2SQL with Graph Context
+Natural language to SQL powered by graph-traversed context packages that include relevant tables, columns, joins, business glossary terms, and dbt semantic layer metrics.
+
 ## Documentation
 
 | Document | Description |
@@ -396,61 +443,22 @@ See [Plugin Development Guide](docs/guides/plugin_development_guide.md) for comp
 | [Plugin Development Guide](docs/guides/plugin_development_guide.md) | How to create custom extractors |
 | [Graph Exploration API](docs/architecture/graph_exploration_api.md) | API reference for querying the graph |
 | [Technical Design](docs/architecture/technical_design.md) | Core algorithms and specifications |
-| [Challenges](docs/design/challenges.md) | Known limitations and mitigation strategies |
-
-## Project Structure
-
-```
-data-context-engine/
-├── knowledge_extraction/     # Core extraction framework
-│   ├── plugins/             # Extraction plugins (BigQuery, dbt, etc.)
-│   ├── resolution/          # Entity resolution engine
-│   ├── discovery/           # Relationship discovery
-│   ├── storage/             # Graph storage adapters
-│   ├── api/                 # REST/GraphQL API
-│   └── cli.py               # Command-line interface
-├── nl2sql_service/          # NL2SQL microservice
-├── demo/                    # All demo resources (consolidated)
-│   ├── analytics/           # dbt analytics project for demos
-│   ├── browser/             # Interactive HTML demos & visualizations
-│   ├── data/                # Demo data documentation & indexes
-│   ├── dbt_projects/        # Example dbt projects (ecommerce, jaffle_shop, sales)
-│   ├── docs/                # Demo-specific documentation
-│   └── scripts/             # Data generation & extraction scripts
-├── tests/                   # Test suite
-├── docs/                    # Architecture, design, and reference documentation
-│   ├── architecture/        # Technical architecture specs
-│   ├── design/              # Vision, use cases, and planning docs
-│   ├── guides/              # Development guides
-│   ├── adr/                 # Architecture Decision Records
-│   ├── decisions/           # Decision documents
-│   └── tdd/                 # Technical Design Documents
-├── examples/                # Code examples
-└── config/                  # Configuration templates
-```
-
-## Use Cases
-
-### Prevent Duplicate Data Models
-Discover existing assets before building new ones. The graph reveals similar tables, shared lineage, and related models across your data platform.
-
-### Intelligent Data Discovery
-Find the right data based on semantic meaning, usage patterns, and quality metrics—not just keywords.
-
-### Lineage-Aware Impact Analysis
-Understand how changes propagate through your data ecosystem with rich, multi-hop lineage traversal.
-
-### Context for NL2SQL
-Provide LLMs with the context they need: table relationships, business definitions, common query patterns, and data quality indicators.
+| [Graph Explorer UI PRD](docs/design/GRAPH_EXPLORER_UI_PRD.md) | UI product requirements and design system |
+| [Phase 22 TDD](docs/tdd/PHASE_22_GRAPH_EXPLORER_UI_TDD.md) | UI technical design (all sub-phases) |
+| [Audit Report](docs/AUDIT.md) | Full codebase audit (2026-02-06) |
+| [Remediation Plan](docs/REMEDIATION_PLAN.md) | Security vulnerability remediation plan |
 
 ## Development
 
 ```bash
-# Run tests
-pytest
+# Run Python tests
+python3 -m pytest tests/ -v
 
-# Run with coverage
-pytest --cov=knowledge_extraction
+# Run E2E tests (requires Neo4j)
+python3 -m pytest tests/e2e/ -v -o "addopts="
+
+# Run UI tests
+cd ui && npm test
 
 # Type checking
 mypy knowledge_extraction
@@ -479,10 +487,8 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 See [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for the detailed development roadmap.
 
-**Current priorities:**
-- Extractor security hardening (Phase 18)
-- Graph analytics (centrality metrics, community detection)
-- Usage-based lineage strength scoring
+**Next priority:**
+- Extractor security hardening (Phase 18) — path traversal, SQL injection fixes
 
 **Planned:**
 - Additional storage backends (ArangoDB, PostgreSQL)
