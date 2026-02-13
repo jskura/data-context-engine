@@ -65,6 +65,7 @@ class MatchType(str, Enum):
     SYNONYM = "synonym"
     FUZZY = "fuzzy"
     RELATED = "related"
+    REVERSE = "reverse"  # discovered via reverse traversal from table
 
 
 class DiscoverySource(str, Enum):
@@ -72,6 +73,8 @@ class DiscoverySource(str, Enum):
     KEYWORD = "keyword"
     EMBEDDING = "embedding"
     HYBRID = "hybrid"
+    REVERSE_TRAVERSAL = "reverse_traversal"
+    COLUMN_SEARCH = "column_search"
 
 
 class ColumnRole(str, Enum):
@@ -201,6 +204,9 @@ class EmbeddingDiscoveryResult:
             "search_time_ms": self.search_time_ms,
             "total_candidates": self.total_candidates,
             "min_similarity_used": self.min_similarity_used,
+            "table_matches": [t.to_dict() for t in self.table_matches],
+            "glossary_matches": [g.to_dict() for g in self.glossary_matches],
+            "raw_matches": self.raw_matches,
         }
 
 

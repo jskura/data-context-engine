@@ -79,6 +79,14 @@ class ContextGenerationRequest(BaseModel):
         description="Embedding strategy: structural, semantic, or hybrid"
     )
 
+    # Table limit
+    max_tables: int = Field(
+        default=10,
+        ge=1,
+        le=15,
+        description="Maximum tables in context package. Higher values improve recall."
+    )
+
     # Extraction strategy
     extraction_strategy: Optional[str] = Field(
         default=None,
@@ -308,6 +316,7 @@ async def generate_context(
     context_package = await generator.generate(
         question=request.question,
         user_context=user_context if user_context else None,
+        max_tables=request.max_tables,
         max_examples=5 if request.include_examples else 0,
         extraction_strategy=request.extraction_strategy,
     )

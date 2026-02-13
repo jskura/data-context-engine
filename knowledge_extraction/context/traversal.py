@@ -38,6 +38,7 @@ from .models import (
     ColumnInfo,
     ColumnRole,
     ConceptType,
+    DiscoverySource,
     GlossaryTermMatch,
     JoinCondition,
     JoinPath,
@@ -48,6 +49,24 @@ from .models import (
     SemanticMapping,
     TableRecommendation,
 )
+
+
+@dataclass
+class ReverseTraversalResult:
+    """Result of reverse (bottom-up) graph traversal from discovered tables."""
+
+    # Semantic models discovered via SAME_AS → BASED_ON reverse
+    semantic_models: List[Dict[str, Any]] = field(default_factory=list)
+
+    # Metric IDs discovered via SM → USES_MEASURE → measure chain
+    # These get fed into _resolve_metric_chains() for full resolution
+    metric_ids: List[str] = field(default_factory=list)
+
+    # Glossary terms discovered via DEFINES reverse
+    glossary_matches: List[GlossaryTermMatch] = field(default_factory=list)
+
+    # All SM children (measures, dimensions, entities) for context enrichment
+    sm_children: List[Dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -71,6 +90,14 @@ class TraversalConfig:
 
     # Minimum confidence for relationships
     min_relationship_confidence: float = 0.5
+
+    # Column-name search (Strategy C)
+    enable_column_name_search: bool = True
+    max_column_search_tables: int = 5
+
+    # Reverse traversal (Strategy B)
+    enable_reverse_traversal: bool = True
+    max_reverse_children_per_sm: int = 15
 
 
 @dataclass
@@ -102,6 +129,9 @@ class TraversalResult:
 
     # Embedding discovery metadata (populated by ContextGenerator)
     embedding_discovery: Optional[Dict[str, Any]] = None
+
+    # Enrichment data from reverse traversal (Strategy B)
+    reverse_enrichment: Dict[str, Any] = field(default_factory=dict)
 
 
 class GraphTraverser:
@@ -209,6 +239,38 @@ class GraphTraverser:
         # Step 5.5: Classify columns by role
         await self._classify_columns(tables)
 
+        # Step 5.6: Reverse traversal (Strategy B)
+        if self._config.enable_reverse_traversal and tables:
+            existing_glossary_ids = {m.term_id for m in result.glossary_matches}
+            existing_metric_ids = {m.id for m in result.metric_definitions}
+
+            reverse_result = await self._reverse_traverse(
+                tables=tables,
+                concepts=concepts,
+                existing_glossary_ids=existing_glossary_ids,
+                existing_metric_ids=existing_metric_ids,
+            )
+
+            # Merge reverse-discovered glossary terms
+            result.glossary_matches.extend(reverse_result.glossary_matches)
+            nodes_visited += len(reverse_result.glossary_matches)
+
+            # Resolve reverse-discovered metric chains
+            if reverse_result.metric_ids:
+                new_metric_entities = [
+                    {"id": mid, "type": "dbt_metric"}
+                    for mid in reverse_result.metric_ids
+                ]
+                new_metrics = await self._resolve_metric_chains(new_metric_entities)
+                result.metric_definitions.extend(new_metrics)
+                nodes_visited += len(new_metrics)
+
+            # Store SM children as enrichment metadata
+            if reverse_result.sm_children:
+                result.reverse_enrichment["sm_children"] = [
+                    c for c in reverse_result.sm_children if c.get("id")
+                ]
+
         # Step 6: Discover join paths between tables
         if len(tables) > 1:
             join_paths = await self._discover_join_paths(tables)
@@ -300,6 +362,36 @@ class GraphTraverser:
         result.recommended_tables = tables
         result.semantic_mappings = mappings
         result.layers_traversed.append("physical")
+
+        # Step 5.5: Classify columns (was previously missing from hybrid path)
+        await self._classify_columns(tables)
+
+        # Step 5.6: Reverse traversal (Strategy B)
+        if self._config.enable_reverse_traversal and tables:
+            existing_glossary_ids = {m.term_id for m in result.glossary_matches}
+            existing_metric_ids = set()  # hybrid path doesn't resolve metrics earlier
+
+            reverse_result = await self._reverse_traverse(
+                tables=tables,
+                concepts=concepts,
+                existing_glossary_ids=existing_glossary_ids,
+                existing_metric_ids=existing_metric_ids,
+            )
+
+            result.glossary_matches.extend(reverse_result.glossary_matches)
+
+            if reverse_result.metric_ids:
+                new_metric_entities = [
+                    {"id": mid, "type": "dbt_metric"}
+                    for mid in reverse_result.metric_ids
+                ]
+                new_metrics = await self._resolve_metric_chains(new_metric_entities)
+                result.metric_definitions.extend(new_metrics)
+
+            if reverse_result.sm_children:
+                result.reverse_enrichment["sm_children"] = [
+                    c for c in reverse_result.sm_children if c.get("id")
+                ]
 
         if len(tables) > 1:
             result.join_paths = await self._discover_join_paths(tables)
@@ -1061,6 +1153,153 @@ class GraphTraverser:
 
         return ColumnRole.ATTRIBUTE
 
+    async def _reverse_traverse(
+        self,
+        tables: List[TableRecommendation],
+        concepts: List[BusinessConcept],
+        existing_glossary_ids: Set[str],
+        existing_metric_ids: Set[str],
+    ) -> ReverseTraversalResult:
+        """
+        Trace upward from discovered tables to find attached business context.
+
+        Performs two queries:
+        B1: table → SAME_AS → dbt_model ← BASED_ON ← semantic_model → children + metrics
+        B2: table ← DEFINES ← glossary_term
+
+        Args:
+            tables: All discovered tables (from Steps 5 + 5.5).
+            concepts: Extracted business concepts (for relevance context).
+            existing_glossary_ids: IDs of glossary terms already discovered
+                in Step 2 (for deduplication).
+            existing_metric_ids: IDs of metrics already discovered
+                in Step 3.5 (for deduplication).
+
+        Returns:
+            ReverseTraversalResult with new semantic models, metrics, and
+            glossary terms to merge into the traversal result.
+        """
+        import logging
+        logger = logging.getLogger(__name__)
+
+        result = ReverseTraversalResult()
+
+        if not tables:
+            return result
+
+        table_ids = [t.canonical_id for t in tables if t.canonical_id]
+        if not table_ids:
+            return result
+
+        # --- Query B1: Semantic models + children + metrics ---
+        b1_query = """
+        MATCH (t:Entity)-[sa]-(dbt:Entity)<-[bo]-(sm:Entity)
+        WHERE t.id IN $discovered_table_ids
+          AND type(sa) CONTAINS 'SAME_AS'
+          AND type(bo) CONTAINS 'BASED_ON'
+          AND sm.type IN ['semantic_model', 'dbt_semantic_model']
+        OPTIONAL MATCH (sm)-[r_child]->(child:Entity)
+        WHERE (type(r_child) CONTAINS 'HAS_MEASURE'
+               OR type(r_child) CONTAINS 'HAS_DIMENSION'
+               OR type(r_child) CONTAINS 'HAS_ENTITY')
+          AND child.type IN ['dbt_measure', 'dbt_dimension', 'dbt_entity']
+        OPTIONAL MATCH (metric:Entity)-[um]->(meas:Entity)<-[hm]-(sm)
+        WHERE metric.type IN ['metric', 'dbt_metric']
+          AND type(um) CONTAINS 'USES_MEASURE'
+          AND type(hm) CONTAINS 'HAS_MEASURE'
+        RETURN sm.id as sm_id,
+               sm.name as sm_name,
+               sm.type as sm_type,
+               COALESCE(sm.definition, sm.description, '') as sm_definition,
+               t.id as source_table_id,
+               collect(DISTINCT {
+                   id: child.id,
+                   name: child.name,
+                   type: child.type,
+                   definition: COALESCE(child.definition, child.description, ''),
+                   expression: child.expression,
+                   agg: child.agg,
+                   entity_type: child.entity_type
+               }) as children,
+               collect(DISTINCT metric.id) as metric_ids
+        """
+        try:
+            b1_results = self._storage.query(b1_query, {
+                "discovered_table_ids": table_ids,
+            })
+        except Exception as e:
+            logger.warning(f"Reverse traversal B1 (semantic models) failed: {e}")
+            b1_results = []
+
+        seen_sm_ids: Set[str] = set()
+        for row in b1_results:
+            sm_id = row.get("sm_id")
+            if not sm_id or sm_id in seen_sm_ids:
+                continue
+            seen_sm_ids.add(sm_id)
+
+            result.semantic_models.append({
+                "id": sm_id,
+                "name": row.get("sm_name", ""),
+                "type": row.get("sm_type", ""),
+                "definition": row.get("sm_definition", ""),
+            })
+
+            # Collect children (measures, dimensions, entities)
+            children = [c for c in row.get("children", []) if c.get("id")]
+            children = children[:self._config.max_reverse_children_per_sm]
+            for child in children:
+                child["source_sm"] = row.get("sm_name", "")
+                child["discovery_source"] = "reverse_traversal"
+            result.sm_children.extend(children)
+
+            # Collect metric IDs (dedup against forward-discovered)
+            for mid in row.get("metric_ids", []):
+                if mid and mid not in existing_metric_ids:
+                    result.metric_ids.append(mid)
+
+        # --- Query B2: Glossary terms via DEFINES reverse ---
+        b2_query = """
+        MATCH (g:Entity)-[r]->(t:Entity)
+        WHERE t.id IN $discovered_table_ids
+          AND type(r) CONTAINS 'DEFINES'
+          AND g.type IN ['glossary_term', 'glossary_category', 'glossary']
+          AND NOT g.id IN $existing_glossary_ids
+        RETURN g.id as id,
+               COALESCE(g.display_name, g.name) as name,
+               COALESCE(g.definition, g.description, '') as definition,
+               g.overview as overview,
+               g.sql_expression as sql_expression,
+               t.id as table_id,
+               t.name as table_name
+        """
+        try:
+            b2_results = self._storage.query(b2_query, {
+                "discovered_table_ids": table_ids,
+                "existing_glossary_ids": list(existing_glossary_ids),
+            })
+        except Exception as e:
+            logger.warning(f"Reverse traversal B2 (glossary) failed: {e}")
+            b2_results = []
+
+        for row in b2_results:
+            if not row.get("id"):
+                continue
+
+            definition = self._build_definition(row)
+
+            result.glossary_matches.append(GlossaryTermMatch(
+                term_id=row["id"],
+                term_name=row.get("name", ""),
+                definition=definition,
+                match_type=MatchType.REVERSE,
+                match_confidence=0.60,
+                sql_expression=row.get("sql_expression"),
+                discovery_source=DiscoverySource.REVERSE_TRAVERSAL,
+            ))
+
+        return result
+
     async def _resolve_logical_models(
         self,
         semantic_entities: List[Dict[str, Any]],
@@ -1151,6 +1390,18 @@ class GraphTraverser:
             # Deduplicate
             seen_ids = {t.canonical_id for t in tables}
             for t in direct_tables:
+                if t.canonical_id not in seen_ids:
+                    tables.append(t)
+                    seen_ids.add(t.canonical_id)
+
+        # Column-name search (Strategy C): discover tables via column names
+        if self._config.enable_column_name_search and concept_names:
+            seen_ids = {t.canonical_id for t in tables}
+            col_tables = await self._query_tables_by_column_names(
+                concept_terms=[n.lower() for n in concept_names],
+                already_discovered_ids=seen_ids,
+            )
+            for t in col_tables:
                 if t.canonical_id not in seen_ids:
                     tables.append(t)
                     seen_ids.add(t.canonical_id)
@@ -1312,6 +1563,121 @@ class GraphTraverser:
                         break
 
             tables.append(self._record_to_table(r, relevance, reason))
+        return tables
+
+    # Column names too generic for column-name search
+    COLUMN_SEARCH_EXCLUSIONS = frozenset({
+        # Structural
+        "id", "key", "name", "type", "status", "description", "label",
+        # Timestamps
+        "created_at", "updated_at", "deleted_at", "is_deleted",
+        # ETL
+        "_fivetran_synced", "_fivetran_deleted", "row_number",
+        # Generic
+        "value", "data", "metadata", "properties", "attributes",
+        "source", "target", "parent", "child", "index", "sequence",
+        "count", "total", "amount", "date", "time", "code",
+    })
+
+    async def _query_tables_by_column_names(
+        self,
+        concept_terms: List[str],
+        already_discovered_ids: Set[str],
+    ) -> List[TableRecommendation]:
+        """
+        Discover tables by matching concept terms against column names.
+
+        Finds tables where a column name contains an extracted concept term,
+        enabling discovery of tables only reachable through their columns.
+
+        Args:
+            concept_terms: Lowercased concept terms to search for.
+            already_discovered_ids: Table IDs already found (for dedup).
+
+        Returns:
+            List of TableRecommendation with discovery_source=COLUMN_SEARCH.
+        """
+        # Pre-filter: skip short terms and generic names
+        min_len = 4
+        filtered_terms = [
+            t for t in concept_terms
+            if len(t) >= min_len and t not in self.COLUMN_SEARCH_EXCLUSIONS
+        ]
+        if not filtered_terms:
+            return []
+
+        query = """
+        MATCH (t:Entity)-[r_col]->(c:Entity)
+        WHERE t.type IN ['table', 'view', 'dataset']
+          AND type(r_col) CONTAINS 'HAS_COLUMN'
+          AND c.type = 'column'
+          AND NOT t.id IN $already_discovered_ids
+          AND any(term IN $concept_terms WHERE toLower(c.name) CONTAINS term)
+        WITH t, count(DISTINCT c) as match_count
+        ORDER BY match_count DESC
+        LIMIT $max_tables
+        OPTIONAL MATCH (t)-[r_all]->(all_c:Entity)
+        WHERE type(r_all) CONTAINS 'HAS_COLUMN'
+          AND all_c.type = 'column'
+        RETURN t.id as id,
+               t.name as name,
+               t.description as description,
+               t.row_count as row_count,
+               t.quality_score as quality_score,
+               t.usage_frequency as usage_frequency,
+               collect({
+                   id: all_c.id,
+                   name: all_c.name,
+                   type: all_c.data_type,
+                   description: all_c.description,
+                   is_pk: all_c.is_primary_key,
+                   is_fk: all_c.is_foreign_key,
+                   fk_target: all_c.foreign_key_target,
+                   sample_values: all_c.sample_values
+               }) as columns,
+               match_count
+        """
+        try:
+            results = self._storage.query(query, {
+                "concept_terms": filtered_terms,
+                "already_discovered_ids": list(already_discovered_ids),
+                "max_tables": self._config.max_column_search_tables,
+            })
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).warning(
+                f"Column-name search failed: {e}"
+            )
+            return []
+
+        tables = []
+        for record in results:
+            match_count = record.get("match_count", 1)
+            table_name = record.get("name", "")
+
+            # Determine which columns matched
+            matched_col_names = []
+            for col in record.get("columns", []):
+                col_name = (col.get("name") or "").lower()
+                if any(term in col_name for term in filtered_terms):
+                    matched_col_names.append(col.get("name", ""))
+
+            # Score: base + exact match bonus + multi-match bonus
+            base_score = 0.60
+            exact_bonus = 0.15 if any(
+                (col.get("name") or "").lower() == term
+                for col in record.get("columns", [])
+                for term in filtered_terms
+            ) else 0.0
+            multi_bonus = min(0.15, 0.05 * match_count)
+            relevance = min(1.0, base_score + exact_bonus + multi_bonus)
+
+            reason = f"Column match: {', '.join(matched_col_names[:3])} in {table_name}"
+
+            table = self._record_to_table(record, relevance, reason)
+            table.discovery_source = DiscoverySource.COLUMN_SEARCH
+            tables.append(table)
+
         return tables
 
     async def _merge_same_as_columns(
