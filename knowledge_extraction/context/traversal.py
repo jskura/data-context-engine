@@ -1394,6 +1394,41 @@ class GraphTraverser:
                     tables.append(t)
                     seen_ids.add(t.canonical_id)
 
+        # Glossary DEFINES → table discovery
+        if glossary_matches:
+            glossary_term_ids = [m.term_id for m in glossary_matches if m.term_id]
+            if glossary_term_ids:
+                seen_ids = {t.canonical_id for t in tables}
+                defines_tables = await self._query_tables_from_glossary_defines(
+                    glossary_term_ids, seen_ids,
+                )
+                for t in defines_tables:
+                    if t.canonical_id not in seen_ids:
+                        tables.append(t)
+                        seen_ids.add(t.canonical_id)
+                # Boost existing tables that glossary DEFINES
+                existing_ids = {t.canonical_id for t in tables}
+                if existing_ids:
+                    boost_query = """
+                    MATCH (g:Entity)-[r]->(t:Entity)
+                    WHERE g.id IN $term_ids
+                      AND type(r) CONTAINS 'DEFINES'
+                      AND t.id IN $table_ids
+                    RETURN t.id as table_id, g.name as glossary_name
+                    """
+                    try:
+                        boost_results = self._storage.query(boost_query, {
+                            "term_ids": glossary_term_ids,
+                            "table_ids": list(existing_ids),
+                        })
+                        boost_map = {r["table_id"]: r["glossary_name"] for r in boost_results if r.get("table_id")}
+                        for t in tables:
+                            if t.canonical_id in boost_map:
+                                t.relevance_score = max(t.relevance_score, 0.92)
+                                t.relevance_reason = f"Glossary '{boost_map[t.canonical_id]}' DEFINES this table"
+                    except Exception:
+                        pass  # Boost failure is non-fatal
+
         # Column-name search (Strategy C): discover tables via column names
         if self._config.enable_column_name_search and concept_names:
             seen_ids = {t.canonical_id for t in tables}
@@ -1478,6 +1513,32 @@ class GraphTraverser:
                t.quality_score as quality_score,
                t.usage_frequency as usage_frequency,
                columns
+        UNION
+        MATCH (t:Entity)-[r]->(l:Entity)
+        WHERE l.id IN $entity_ids
+          AND type(r) CONTAINS 'SAME_AS'
+          AND t.type IN ['table', 'view', 'dataset']
+        OPTIONAL MATCH (t)-[r_col]->(c:Entity)
+        WHERE type(r_col) CONTAINS 'HAS_COLUMN'
+          AND c.type = 'column'
+        WITH t, collect({
+            id: c.id,
+            name: c.name,
+            type: c.data_type,
+            description: c.description,
+            is_pk: c.is_primary_key,
+            is_fk: c.is_foreign_key,
+            fk_target: c.foreign_key_target,
+            sample_values: c.sample_values
+        }) as columns
+        RETURN t.id as id,
+               t.name as name,
+               t.description as description,
+               t.row_count as row_count,
+               t.last_updated as last_updated,
+               t.quality_score as quality_score,
+               t.usage_frequency as usage_frequency,
+               columns
         LIMIT $limit
         """
         results = self._storage.query(query, {
@@ -1537,7 +1598,8 @@ class GraphTraverser:
             if concepts:
                 for c in concepts:
                     cword = c.concept.lower()
-                    if cword not in table_name_lower:
+                    all_names = [cword] + [s.lower() for s in (c.synonyms or [])]
+                    if not any(name in table_name_lower for name in all_names):
                         continue
                     # Metric concept → highest score
                     if c.type == ConceptType.METRIC:
@@ -1557,7 +1619,8 @@ class GraphTraverser:
             # Fact table prefix bonus
             if relevance < 0.90 and table_name_lower.startswith(("fct_", "fact_")):
                 for c in (concepts or []):
-                    if c.concept.lower() in table_name_lower:
+                    all_names = [c.concept.lower()] + [s.lower() for s in (c.synonyms or [])]
+                    if any(name in table_name_lower for name in all_names):
                         relevance = 0.90
                         reason = f"Fact table: '{c.concept}'"
                         break
@@ -1678,6 +1741,62 @@ class GraphTraverser:
             table.discovery_source = DiscoverySource.COLUMN_SEARCH
             tables.append(table)
 
+        return tables
+
+    async def _query_tables_from_glossary_defines(
+        self,
+        glossary_term_ids: List[str],
+        already_discovered_ids: Set[str],
+    ) -> List[TableRecommendation]:
+        """Discover tables linked via DEFINES from matched glossary terms."""
+        query = """
+        MATCH (g:Entity)-[r]->(t:Entity)
+        WHERE g.id IN $term_ids
+          AND type(r) CONTAINS 'DEFINES'
+          AND t.type IN ['table', 'view', 'dataset']
+        OPTIONAL MATCH (t)-[r_col]->(c:Entity)
+        WHERE type(r_col) CONTAINS 'HAS_COLUMN'
+          AND c.type = 'column'
+        WITH t, g, collect({
+            id: c.id,
+            name: c.name,
+            type: c.data_type,
+            description: c.description,
+            is_pk: c.is_primary_key,
+            is_fk: c.is_foreign_key,
+            fk_target: c.foreign_key_target,
+            sample_values: c.sample_values
+        }) as columns
+        RETURN t.id as id,
+               t.name as name,
+               t.description as description,
+               t.row_count as row_count,
+               t.quality_score as quality_score,
+               t.usage_frequency as usage_frequency,
+               columns,
+               g.name as glossary_term_name
+        LIMIT $limit
+        """
+        try:
+            results = self._storage.query(query, {
+                "term_ids": glossary_term_ids,
+                "limit": self._config.max_results_per_layer,
+            })
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).warning(
+                f"Glossary DEFINES table query failed: {e}"
+            )
+            return []
+
+        tables = []
+        for r in results:
+            if r.get("id") in already_discovered_ids:
+                continue
+            glossary_name = r.get("glossary_term_name", "glossary term")
+            table = self._record_to_table(r, 0.92, f"Glossary '{glossary_name}' DEFINES this table")
+            table.discovery_source = DiscoverySource.KEYWORD
+            tables.append(table)
         return tables
 
     async def _merge_same_as_columns(

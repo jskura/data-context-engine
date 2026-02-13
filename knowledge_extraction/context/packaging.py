@@ -41,7 +41,7 @@ class PackagingConfig:
     """Configuration for context packaging."""
 
     # Maximum tables to include
-    max_tables: int = 5
+    max_tables: int = 8
 
     # Maximum columns per table
     max_columns_per_table: int = 30

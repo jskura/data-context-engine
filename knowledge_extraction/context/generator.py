@@ -204,6 +204,8 @@ class ContextGenerator:
         if self._config.enable_caching and cache_key in self._cache:
             return self._cache[cache_key]
 
+        self._config.packaging_config.max_tables = max_tables
+
         # Parse user context
         parsed_user_context = None
         if user_context:
@@ -317,7 +319,7 @@ class ContextGenerator:
         # Add embedding discovery metadata
         if traversal_result.embedding_discovery:
             context.metadata["embedding_discovery"] = traversal_result.embedding_discovery
-            source_counts = {"keyword": 0, "embedding": 0, "hybrid": 0}
+            source_counts = {ds.value: 0 for ds in DiscoverySource}
             for t in context.recommended_tables:
                 src = getattr(t, "discovery_source", DiscoverySource.KEYWORD)
                 source_counts[src.value] += 1
