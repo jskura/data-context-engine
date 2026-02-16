@@ -11,7 +11,7 @@ import ClarificationDialog from '../components/demos/nl2sql/ClarificationDialog.
 import FeedbackBar from '../components/demos/shared/FeedbackBar.tsx';
 import LlmTraceViewer from '../components/demos/shared/LlmTraceViewer.tsx';
 import { createReasoningEvent, emitEvents } from '../components/demos/shared/ReasoningEmitter.ts';
-import { parsQuestion, traverseGraph, assembleContext, generateSql, validateSql } from '../api/nl2sql.ts';
+import { parsQuestion, submitClarification, traverseGraph, assembleContext, generateSql, validateSql } from '../api/nl2sql.ts';
 import type {
   ParseResponse,
   TraverseResponse,
@@ -20,6 +20,8 @@ import type {
   ValidateResponse,
   ClarificationNeeded,
   LlmTraceEntry,
+  AmbiguityOption,
+  Clarification,
 } from '../api/types.ts';
 
 type PipelineState = 'idle' | 'parsing' | 'traversing' | 'assembling' | 'generating' | 'validating' | 'complete' | 'error';
@@ -60,6 +62,7 @@ export default function DemoNl2Sql() {
 
   // Clarification
   const [clarification, setClarification] = useState<ClarificationNeeded | null>(null);
+  const [resolvedClarifications, setResolvedClarifications] = useState<Clarification[]>([]);
 
   const resetPipeline = () => {
     setPipelineState('idle');
@@ -71,6 +74,7 @@ export default function DemoNl2Sql() {
     setValidateResult(null);
     setLlmTraces([]);
     setClarification(null);
+    setResolvedClarifications([]);
   };
 
   const getPhaseStatus = (phase: PipelinePhase): PhaseStatus => {
@@ -129,7 +133,7 @@ export default function DemoNl2Sql() {
           }
           case 'traverse': {
             if (!parseResult) return;
-            const result = await traverseGraph(q, parseResult.concepts, role);
+            const result = await traverseGraph(parseResult.request_id, q, parseResult.concepts, role, parseResult.confidence_scores);
             setTraverseResult(result);
 
             emitEvents([
@@ -150,7 +154,7 @@ export default function DemoNl2Sql() {
           }
           case 'context': {
             if (!traverseResult) return;
-            const result = await assembleContext(q, traverseResult, role);
+            const result = await assembleContext(parseResult!.request_id, traverseResult, role);
             setContextResult(result);
 
             emitEvents([
@@ -170,7 +174,7 @@ export default function DemoNl2Sql() {
           }
           case 'generate': {
             if (!contextResult) return;
-            const result = await generateSql(q, contextResult, role);
+            const result = await generateSql(parseResult!.request_id, q, contextResult, role);
             setGenerateResult(result);
 
             if (result.llm_trace) {
@@ -205,8 +209,11 @@ export default function DemoNl2Sql() {
             break;
           }
           case 'validate': {
-            if (!generateResult) return;
-            const result = await validateSql(generateResult.sql, []);
+            if (!generateResult || !generateResult.sql?.trim()) {
+              setPipelineState('complete');
+              return;
+            }
+            const result = await validateSql(parseResult!.request_id, generateResult.sql);
             setValidateResult(result);
             setPipelineState('complete');
             return;
@@ -225,16 +232,20 @@ export default function DemoNl2Sql() {
     [question, role, parseResult, traverseResult, contextResult, generateResult, mode],
   );
 
-  const runAll = useCallback(async (questionOverride?: string) => {
+  const runAll = useCallback(async (questionOverride?: string, existingParseResult?: ParseResponse) => {
     const q = (questionOverride ?? question).trim();
     if (!q) return;
 
-    resetPipeline();
-    sessionId.current = crypto.randomUUID();
+    if (!existingParseResult) {
+      resetPipeline();
+      sessionId.current = crypto.randomUUID();
+    }
 
-    const phases: PipelinePhase[] = ['parse', 'traverse', 'context', 'generate', 'validate'];
+    const phases: PipelinePhase[] = existingParseResult
+      ? ['traverse', 'context', 'generate', 'validate']
+      : ['parse', 'traverse', 'context', 'generate', 'validate'];
 
-    let pResult: ParseResponse | null = null;
+    let pResult: ParseResponse | null = existingParseResult ?? null;
     let tResult: TraverseResponse | null = null;
     let cResult: NL2SQLContextResponse | null = null;
     let gResult: GenerateResponse | null = null;
@@ -266,7 +277,7 @@ export default function DemoNl2Sql() {
           }
           case 'traverse': {
             if (!pResult) return;
-            tResult = await traverseGraph(q, pResult.concepts, role);
+            tResult = await traverseGraph(pResult.request_id, q, pResult.concepts, role, pResult.confidence_scores);
             setTraverseResult(tResult);
             emitEvents([
               createReasoningEvent({
@@ -283,13 +294,13 @@ export default function DemoNl2Sql() {
           }
           case 'context': {
             if (!tResult) return;
-            cResult = await assembleContext(q, tResult, role);
+            cResult = await assembleContext(pResult.request_id, tResult, role);
             setContextResult(cResult);
             break;
           }
           case 'generate': {
             if (!cResult) return;
-            gResult = await generateSql(q, cResult, role);
+            gResult = await generateSql(pResult.request_id, q, cResult, role);
             setGenerateResult(gResult);
             if (gResult.llm_trace) {
               setLlmTraces(prev => [
@@ -318,8 +329,10 @@ export default function DemoNl2Sql() {
             break;
           }
           case 'validate': {
-            if (!gResult) return;
-            const vResult = await validateSql(gResult.sql, []);
+            if (!gResult || !gResult.sql?.trim()) {
+              break;
+            }
+            const vResult = await validateSql(pResult.request_id, gResult.sql);
             setValidateResult(vResult);
             break;
           }
@@ -345,13 +358,42 @@ export default function DemoNl2Sql() {
     }
   };
 
-  const handleClarificationSelect = (option: { label: string }) => {
+  const handleClarificationSelect = async (option: AmbiguityOption) => {
     setClarification(null);
-    const updatedQuestion = `${question} (${option.label})`;
-    setQuestion(updatedQuestion);
-    // Re-run with the updated question directly to avoid stale closure
-    if (mode === 'run') {
-      runAll(updatedQuestion);
+    const concept = parseResult?.ambiguities?.[0]?.concept;
+    if (!concept || !parseResult) return;
+
+    const q = question.trim();
+    setPipelineState('parsing');
+
+    try {
+      const newClarifications: Clarification[] = [
+        ...resolvedClarifications,
+        { concept, resolved_to: option.value },
+      ];
+
+      const result = await submitClarification(
+        q, concept, option.value, role,
+        sessionId.current, undefined,
+        resolvedClarifications.length ? resolvedClarifications : undefined,
+      );
+
+      setParseResult(result);
+      setResolvedClarifications(newClarifications);
+
+      if (result.status === 'CLARIFICATION_NEEDED' && result.clarification) {
+        setClarification(result.clarification);
+        return;
+      }
+
+      // Parse resolved — continue pipeline in run mode
+      if (mode === 'run') {
+        await runAll(undefined, result);
+      }
+      // Step mode: user clicks Next to advance
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Clarification failed');
+      setPipelineState('error');
     }
   };
 

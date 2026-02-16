@@ -97,7 +97,7 @@ class BigQueryDataplexRule(ResolutionRule):
             # Highest confidence: linked_resource URL match
             LinkedResourceMatcher(
                 resource_property="linked_resource",
-                bigquery_properties=["project", "dataset", "table_id"],
+                bigquery_properties=["project_id", "dataset_id", "table_id"],
                 confidence_on_match=0.99,
             ),
 

@@ -25,6 +25,9 @@ die()  { echo "[nl2sql] ERROR: $*" >&2; exit 1; }
 # --- export Graph API URL so the NL2SQL service can reach it ---
 export GRAPH_API_URL="${GRAPH_API_URL:-http://localhost:8000}"
 
+# --- export Neo4j credentials for behavioral store ---
+export NEO4J_PASSWORD="${NEO4J_PASSWORD:-knowledge_graph_password}"
+
 # --- export GCP project for Vertex AI / Gemini ---
 if [[ -z "${GOOGLE_CLOUD_PROJECT:-}" ]]; then
     GOOGLE_CLOUD_PROJECT="$(gcloud config get-value project 2>/dev/null || true)"

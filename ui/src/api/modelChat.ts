@@ -7,7 +7,7 @@ export async function sendChatMessage(
   role?: string,
 ): Promise<ModelChatResponse> {
   const { data } = await client.post('/nl2sql/model/chat', {
-    question,
+    message: question,
     conversation_id,
     user_role: role,
   });
@@ -23,7 +23,7 @@ export async function streamChatMessage(
   const response = await fetch('/api/v1/nl2sql/model/chat/stream', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question, conversation_id, user_role: role }),
+    body: JSON.stringify({ message: question, conversation_id, user_role: role }),
   });
 
   if (!response.ok) {

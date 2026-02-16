@@ -463,6 +463,24 @@ export interface EmbeddingDiscoveryStats {
   search_time_ms: number;
   total_candidates: number;
   min_similarity_used: number;
+  table_matches?: TableRecommendation[];
+  glossary_matches?: Array<{
+    term_id: string;
+    term_name: string;
+    definition: string;
+    match_type: string;
+    match_confidence: number;
+    discovery_source: string;
+  }>;
+  raw_matches?: Array<{
+    entity_id: string;
+    entity_type: string;
+    name: string;
+    similarity_score: number;
+    structural_score?: number;
+    semantic_score?: number;
+    match_source: string;
+  }>;
 }
 
 // --- Context Assembly ---
@@ -1093,4 +1111,130 @@ export interface CompareResult {
 export interface EvalResultsResponse {
   results: EvalResultItem[];
   total: number;
+}
+
+// =====================================================
+// Wizard Types (Phase 25)
+// =====================================================
+
+export type GenerationStrategy = 'naive' | 'graph_enriched' | 'incremental';
+export type DraftStatus = 'pending' | 'accepted' | 'edited' | 'rejected' | 'published';
+export type PublishTarget = 'bigquery' | 'dataplex' | 'both';
+export type JobStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+
+export interface GenerationRequest {
+  entity_id: string;
+  strategy?: GenerationStrategy;
+  context_depth?: number;
+  model?: string;
+  instructions?: string;
+  include_columns?: boolean;
+  include_documented?: boolean;
+}
+
+export interface DraftVersion {
+  version_id: string;
+  entity_id: string;
+  entity_type: string;
+  entity_name: string;
+  version_number: number;
+  current_description: string | null;
+  draft_description: string;
+  status: DraftStatus;
+  strategy: GenerationStrategy;
+  model_used: string;
+  instructions: string | null;
+  generated_at: string;
+  reviewed_at: string | null;
+  reviewer_notes: string | null;
+  confidence: number;
+  context_snapshot: Record<string, unknown>;
+  is_current: boolean;
+}
+
+export interface DraftSummary {
+  version_id: string;
+  entity_id: string;
+  entity_type: string;
+  entity_name: string;
+  version_number: number;
+  current_description: string | null;
+  draft_description: string;
+  status: DraftStatus;
+  strategy: GenerationStrategy;
+  model_used: string;
+  generated_at: string;
+  confidence: number;
+  is_current: boolean;
+}
+
+export interface WizardJob {
+  job_id: string;
+  entity_id: string;
+  status: JobStatus;
+  created_at: string;
+  completed_at: string | null;
+  result: GenerationResult | null;
+  error: string | null;
+  progress: Record<string, number>;
+}
+
+export interface GenerationResult {
+  table_draft: DraftSummary | null;
+  column_drafts: DraftSummary[];
+  skipped_count: number;
+  context_stats: Record<string, number>;
+  generation_time_ms: number;
+}
+
+export interface EditRequest {
+  description: string;
+  notes?: string;
+}
+
+export interface RegenerateRequest {
+  instructions: string;
+  model?: string;
+}
+
+export interface RejectRequest {
+  reason?: string;
+}
+
+export interface PublishRequest {
+  entity_ids: string[];
+  targets?: PublishTarget;
+  dry_run?: boolean;
+}
+
+export interface PublishResult {
+  published: string[];
+  failed: { entity_id: string; error: string }[];
+  dry_run: boolean;
+  targets_used: string[];
+}
+
+export interface WizardStats {
+  total_entities: number;
+  documented: number;
+  undocumented: number;
+  drafts_pending: number;
+  drafts_accepted: number;
+  drafts_published: number;
+  drafts_rejected: number;
+  coverage_pct: number;
+  acceptance_rate: number;
+  avg_confidence: number;
+  by_type: Record<string, Record<string, number>>;
+}
+
+export interface DatasetCoverage {
+  dataset_id: string;
+  tables: { entity_id: string; name: string; has_description: boolean; draft_status: DraftStatus | null }[];
+  table_coverage_pct: number;
+  column_coverage_pct: number;
+  total_tables: number;
+  total_columns: number;
+  documented_tables: number;
+  documented_columns: number;
 }

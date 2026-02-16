@@ -1,0 +1,357 @@
+version: "1.0"
+description: "Hand-curated graph traversal evaluation test cases"
+
+questions:
+  # ===========================================================================
+  # SEARCH (GT-S01 to GT-S10)
+  # ===========================================================================
+
+  - id: "GT-S01"
+    description: "Search for revenue-related tables"
+    category: "search"
+    query: "revenue"
+    search_limit: 20
+    expected_entity_names:
+      - "fct_revenue"
+      - "fct_net_revenue"
+      - "fct_revenue_recognition"
+    tags: ["revenue", "finance"]
+
+  - id: "GT-S02"
+    description: "Search for customer entities"
+    category: "search"
+    query: "customer"
+    search_limit: 20
+    expected_entity_names:
+      - "dim_customers"
+      - "fct_customer_health"
+    tags: ["customer"]
+
+  - id: "GT-S03"
+    description: "Search for MRR models"
+    category: "search"
+    query: "mrr"
+    search_limit: 20
+    expected_entity_names:
+      - "fct_mrr"
+      - "int_customer__mrr_history"
+    tags: ["revenue", "mrr"]
+
+  - id: "GT-S04"
+    description: "Search for Stripe-related staging models"
+    category: "search"
+    query: "stripe"
+    search_limit: 20
+    expected_entity_names:
+      - "stg_stripe__customers"
+      - "stg_stripe__invoices"
+      - "stg_stripe__subscriptions"
+      - "stg_stripe__charges"
+    tags: ["stripe", "billing"]
+
+  - id: "GT-S05"
+    description: "Search for churn models"
+    category: "search"
+    query: "churn"
+    search_limit: 20
+    expected_entity_names:
+      - "fct_churn"
+      - "fct_revenue_churn"
+    tags: ["churn", "customer_success"]
+
+  - id: "GT-S06"
+    description: "Search for account entities"
+    category: "search"
+    query: "account"
+    search_limit: 20
+    expected_entity_names:
+      - "dim_accounts"
+      - "stg_sfdc__accounts"
+    tags: ["account", "crm"]
+
+  - id: "GT-S07"
+    description: "Search for ticket/support entities"
+    category: "search"
+    query: "ticket"
+    search_limit: 20
+    expected_entity_names:
+      - "fct_tickets"
+      - "stg_zendesk__tickets"
+    tags: ["support", "zendesk"]
+
+  - id: "GT-S08"
+    description: "Search for usage/adoption models"
+    category: "search"
+    query: "usage"
+    search_limit: 20
+    expected_entity_names:
+      - "fct_usage"
+      - "fct_feature_usage"
+    tags: ["product", "usage"]
+
+  - id: "GT-S09"
+    description: "Search for ARR models"
+    category: "search"
+    query: "arr"
+    search_limit: 20
+    expected_entity_names:
+      - "fct_arr"
+      - "int_arr__movements"
+    tags: ["revenue", "arr"]
+
+  - id: "GT-S10"
+    description: "Search for subscription entities"
+    category: "search"
+    query: "subscription"
+    search_limit: 20
+    expected_entity_names:
+      - "stg_stripe__subscriptions"
+    tags: ["billing", "subscription"]
+
+  # ===========================================================================
+  # TRAVERSAL (GT-T01 to GT-T06)
+  # ===========================================================================
+
+  - id: "GT-T01"
+    description: "Downstream from stg_stripe__invoices"
+    category: "traversal"
+    source_entity_id: "dbt_model:analytics.stg_stripe__invoices"
+    traversal_depth: 3
+    traversal_direction: "outgoing"
+    expected_entity_names:
+      - "int_revenue__daily"
+      - "fct_revenue"
+    expected_min_neighbors: 2
+    tags: ["lineage", "billing", "revenue"]
+
+  - id: "GT-T02"
+    description: "Upstream of fct_customer_health"
+    category: "traversal"
+    source_entity_id: "dbt_model:analytics.fct_customer_health"
+    traversal_depth: 3
+    traversal_direction: "incoming"
+    expected_entity_names:
+      - "int_customer__health_signals"
+    expected_min_neighbors: 2
+    tags: ["customer", "health", "lineage"]
+
+  - id: "GT-T03"
+    description: "Downstream from stg_sfdc__opportunities"
+    category: "traversal"
+    source_entity_id: "dbt_model:analytics.stg_sfdc__opportunities"
+    traversal_depth: 3
+    traversal_direction: "outgoing"
+    expected_entity_names:
+      - "dim_accounts"
+    expected_min_neighbors: 1
+    tags: ["crm", "lineage"]
+
+  - id: "GT-T04"
+    description: "Downstream from stg_segment__tracks"
+    category: "traversal"
+    source_entity_id: "dbt_model:analytics.stg_segment__tracks"
+    traversal_depth: 4
+    traversal_direction: "outgoing"
+    expected_entity_names:
+      - "int_user__activity_daily"
+    expected_min_neighbors: 1
+    tags: ["product", "lineage"]
+
+  - id: "GT-T05"
+    description: "Upstream of fct_mrr"
+    category: "traversal"
+    source_entity_id: "dbt_model:analytics.fct_mrr"
+    traversal_depth: 3
+    traversal_direction: "incoming"
+    expected_entity_names:
+      - "int_customer__mrr_history"
+    expected_min_neighbors: 1
+    tags: ["revenue", "lineage"]
+
+  - id: "GT-T06"
+    description: "Both directions from dim_customers"
+    category: "traversal"
+    source_entity_id: "dbt_model:analytics.dim_customers"
+    traversal_depth: 2
+    traversal_direction: "both"
+    expected_min_neighbors: 3
+    tags: ["customer", "lineage"]
+
+  # ===========================================================================
+  # PATH FINDING (GT-P01 to GT-P06)
+  # ===========================================================================
+
+  - id: "GT-P01"
+    description: "Path from Stripe invoices to revenue mart"
+    category: "path_finding"
+    source_entity_id: "dbt_model:analytics.stg_stripe__invoices"
+    target_entity_id: "dbt_model:analytics.fct_revenue"
+    path_algorithm: "shortest"
+    traversal_depth: 5
+    expected_path_contains:
+      - "int_revenue__daily"
+    tags: ["lineage", "revenue"]
+
+  - id: "GT-P02"
+    description: "Path from SFDC accounts to dim_accounts"
+    category: "path_finding"
+    source_entity_id: "dbt_model:analytics.stg_sfdc__accounts"
+    target_entity_id: "dbt_model:analytics.dim_accounts"
+    path_algorithm: "shortest"
+    traversal_depth: 5
+    tags: ["lineage", "crm"]
+
+  - id: "GT-P03"
+    description: "Path from Stripe subscriptions to MRR"
+    category: "path_finding"
+    source_entity_id: "dbt_model:analytics.stg_stripe__subscriptions"
+    target_entity_id: "dbt_model:analytics.fct_mrr"
+    path_algorithm: "shortest"
+    traversal_depth: 5
+    tags: ["lineage", "billing", "mrr"]
+
+  - id: "GT-P04"
+    description: "Path from Zendesk tickets to support metrics report"
+    category: "path_finding"
+    source_entity_id: "dbt_model:analytics.stg_zendesk__tickets"
+    target_entity_id: "dbt_model:analytics.rpt_support_metrics"
+    path_algorithm: "shortest"
+    traversal_depth: 5
+    tags: ["lineage", "support"]
+
+  - id: "GT-P05"
+    description: "Path from Segment tracks to product engagement report"
+    category: "path_finding"
+    source_entity_id: "dbt_model:analytics.stg_segment__tracks"
+    target_entity_id: "dbt_model:analytics.rpt_product_engagement"
+    path_algorithm: "shortest"
+    traversal_depth: 5
+    tags: ["lineage", "product"]
+
+  - id: "GT-P06"
+    description: "Path from Stripe charges to net revenue"
+    category: "path_finding"
+    source_entity_id: "dbt_model:analytics.stg_stripe__charges"
+    target_entity_id: "dbt_model:analytics.fct_net_revenue"
+    path_algorithm: "shortest"
+    traversal_depth: 5
+    tags: ["lineage", "billing", "revenue"]
+
+  # ===========================================================================
+  # SAME_AS (GT-SA01 to GT-SA06)
+  # ===========================================================================
+
+  - id: "GT-SA01"
+    description: "SAME_AS: dbt_source stripe.customers has resolution link"
+    category: "same_as"
+    source_entity_id: "dbt_source:analytics.stripe.customers"
+    expected_same_as: true
+    expected_min_neighbors: 1
+    tags: ["resolution", "cross-system", "billing"]
+
+  - id: "GT-SA02"
+    description: "SAME_AS: dbt_source sfdc.accounts has resolution link"
+    category: "same_as"
+    source_entity_id: "dbt_source:analytics.sfdc.accounts"
+    expected_same_as: true
+    expected_min_neighbors: 1
+    tags: ["resolution", "cross-system", "crm"]
+
+  - id: "GT-SA03"
+    description: "SAME_AS: dbt_source stripe.invoices has resolution link"
+    category: "same_as"
+    source_entity_id: "dbt_source:analytics.stripe.invoices"
+    expected_same_as: true
+    expected_min_neighbors: 1
+    tags: ["resolution", "cross-system", "billing"]
+
+  - id: "GT-SA04"
+    description: "SAME_AS: dbt_source segment.tracks has resolution link"
+    category: "same_as"
+    source_entity_id: "dbt_source:analytics.segment.tracks"
+    expected_same_as: true
+    expected_min_neighbors: 1
+    tags: ["resolution", "cross-system", "product"]
+
+  - id: "GT-SA05"
+    description: "SAME_AS: dbt_source zendesk.tickets has resolution link"
+    category: "same_as"
+    source_entity_id: "dbt_source:analytics.zendesk.tickets"
+    expected_same_as: true
+    expected_min_neighbors: 1
+    tags: ["resolution", "cross-system", "support"]
+
+  - id: "GT-SA06"
+    description: "SAME_AS: dbt_source stripe.subscriptions has resolution link"
+    category: "same_as"
+    source_entity_id: "dbt_source:analytics.stripe.subscriptions"
+    expected_same_as: true
+    expected_min_neighbors: 1
+    tags: ["resolution", "cross-system", "billing"]
+
+  # ===========================================================================
+  # IMPACT (GT-I01 to GT-I06)
+  # ===========================================================================
+
+  - id: "GT-I01"
+    description: "Downstream impact of stg_segment__tracks"
+    category: "impact"
+    source_entity_id: "dbt_model:analytics.stg_segment__tracks"
+    traversal_depth: 4
+    traversal_direction: "outgoing"
+    expected_entity_names:
+      - "int_user__activity_daily"
+      - "fct_usage"
+    expected_min_neighbors: 2
+    tags: ["impact", "product"]
+
+  - id: "GT-I02"
+    description: "Downstream impact of stg_stripe__subscriptions"
+    category: "impact"
+    source_entity_id: "dbt_model:analytics.stg_stripe__subscriptions"
+    traversal_depth: 4
+    traversal_direction: "outgoing"
+    expected_entity_names:
+      - "int_customer__mrr_history"
+      - "fct_mrr"
+    expected_min_neighbors: 2
+    tags: ["impact", "billing"]
+
+  - id: "GT-I03"
+    description: "Downstream impact of stg_sfdc__contacts"
+    category: "impact"
+    source_entity_id: "dbt_model:analytics.stg_sfdc__contacts"
+    traversal_depth: 4
+    traversal_direction: "outgoing"
+    expected_min_neighbors: 1
+    tags: ["impact", "crm"]
+
+  - id: "GT-I04"
+    description: "Downstream impact of stg_zendesk__tickets"
+    category: "impact"
+    source_entity_id: "dbt_model:analytics.stg_zendesk__tickets"
+    traversal_depth: 4
+    traversal_direction: "outgoing"
+    expected_entity_names:
+      - "int_ticket__metrics"
+      - "fct_tickets"
+    expected_min_neighbors: 2
+    tags: ["impact", "support"]
+
+  - id: "GT-I05"
+    description: "Downstream impact of stg_stripe__customers"
+    category: "impact"
+    source_entity_id: "dbt_model:analytics.stg_stripe__customers"
+    traversal_depth: 4
+    traversal_direction: "outgoing"
+    expected_min_neighbors: 1
+    tags: ["impact", "billing"]
+
+  - id: "GT-I06"
+    description: "Downstream impact of stg_segment__identifies"
+    category: "impact"
+    source_entity_id: "dbt_model:analytics.stg_segment__identifies"
+    traversal_depth: 4
+    traversal_direction: "outgoing"
+    expected_min_neighbors: 1
+    tags: ["impact", "product"]

@@ -318,11 +318,36 @@ async def parse_question(
             if score.best_interpretation:
                 resolved_terms[term] = score.best_interpretation
 
-    # Build ambiguities from confidence scores
-    ambiguities = []
+    # Auto-resolve terms that don't need user input
+    still_needs_clarification = []
     for term, score in needs_clarification:
-        # Get options from ontology or fallback to hardcoded
         options = _get_disambiguation_options(term, score)
+
+        # Rule 1: Single option (or no options) — auto-select
+        if len(options) <= 1:
+            if options:
+                resolved_terms[term] = options[0].value
+            continue
+
+        # Rule 2: Role has explicit default — auto-resolve
+        role_default = _get_role_default(term, request.user_role)
+        if role_default:
+            resolved_terms[term] = role_default
+            continue
+
+        still_needs_clarification.append((term, score, options))
+
+    # Apply auto-resolved terms to concepts (same as manual clarification)
+    if resolved_terms:
+        auto_clarifications = [
+            Clarification(concept=term, resolved_to=value)
+            for term, value in resolved_terms.items()
+        ]
+        concepts = _apply_clarifications(concepts, auto_clarifications)
+
+    # Build ambiguities from remaining unresolved terms
+    ambiguities = []
+    for term, score, options in still_needs_clarification:
         ambiguities.append(DetectedAmbiguity(
             concept=term,
             options=options,
@@ -489,6 +514,24 @@ def _get_disambiguation_options(term: str, score) -> List[AmbiguityOption]:
             ]
 
     return options
+
+
+def _get_role_default(term: str, user_role: Optional[str]) -> Optional[str]:
+    """
+    Return role's default interpretation for a term, or None.
+
+    Checks ontology role_defaults for the given term and role.
+    """
+    if not user_role:
+        return None
+
+    ontology = _get_ontology()
+    term_data = ontology["terms"].get(term)
+    if not term_data:
+        return None
+
+    role_defaults = term_data.get("role_defaults", {})
+    return role_defaults.get(user_role.upper())
 
 
 def _extract_concepts_basic(question: str) -> List[ExtractedConcept]:

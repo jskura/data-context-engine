@@ -11,7 +11,7 @@ making any external API calls. Used as a fallback when:
 import re
 import time
 import logging
-from typing import AsyncIterator, Dict, Any, List
+from typing import AsyncIterator, Dict, Any, List, Optional
 
 from ..client import BaseLLMClient, LLMClientFactory
 from ..models import (
@@ -178,6 +178,28 @@ LIMIT 100""",
             DEMO_MODE model.
         """
         return LLMModel.DEMO_MODE
+
+    async def generate_text(
+        self,
+        prompt: str,
+        system_prompt: Optional[str] = None,
+        max_tokens: int = 1024,
+        temperature: float = 0.3,
+    ) -> str:
+        """Return a deterministic mock description for testing.
+
+        Args:
+            prompt: The user prompt.
+            system_prompt: Optional system prompt (ignored in demo mode).
+            max_tokens: Maximum output tokens (ignored in demo mode).
+            temperature: Sampling temperature (ignored in demo mode).
+
+        Returns:
+            A deterministic description string based on prompt content.
+        """
+        if "table" in prompt.lower():
+            return "This table contains business data used for analytics and reporting."
+        return "This column stores data values relevant to the business context."
 
     def _detect_query_type(self, question: str) -> str:
         """Detect the type of query from the question.

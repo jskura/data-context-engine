@@ -15,15 +15,15 @@ function renderRail() {
 }
 
 describe('WorkspaceRail', () => {
-  it('renders all 10 nav items as buttons', () => {
+  it('renders all 14 nav items as buttons', () => {
     renderRail();
     const buttons = screen.getAllByRole('button');
-    // 10 nav items + theme toggle + role selector = 12
+    // 14 nav items + theme toggle + role selector = 16
     const navButtons = buttons.filter(b => {
       const title = b.getAttribute('title') || '';
-      return title.includes('⌘') || title.includes('Coming soon');
+      return title.includes('⌘') || title.includes('Coming soon') || title.includes('Benchmarks') || title.includes('NL2SQL') || title.includes('SQL Assistant') || title.includes('NL2 Metadata');
     });
-    expect(navButtons.length).toBe(10);
+    expect(navButtons.length).toBe(14);
   });
 
   it('marks disabled items with Coming soon', () => {
@@ -31,6 +31,6 @@ describe('WorkspaceRail', () => {
     const disabled = screen.getAllByRole('button').filter(b =>
       b.getAttribute('title')?.includes('Coming soon')
     );
-    expect(disabled.length).toBe(8); // 10 total - 2 enabled (Overview, Explore)
+    expect(disabled.length).toBe(0); // All items are currently enabled
   });
 });

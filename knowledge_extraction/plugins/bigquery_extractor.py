@@ -126,6 +126,12 @@ class BigQueryExtractorConfig(PluginConfig):
     # GCP settings
     location: Optional[str] = None
 
+    # Sample data extraction (for Metadata Wizard)
+    extract_sample_values: bool = False        # Disabled by default
+    sample_values_limit: int = 10             # Max distinct values per column
+    sample_values_max_length: int = 100       # Truncate long string values
+    sample_values_skip_pii: bool = True       # Skip PII-tagged columns
+
     def validate(self) -> None:
         """
         Validate BigQuery-specific configuration.
@@ -630,6 +636,54 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
 
         return pii_types
 
+    @with_retry(
+        max_attempts=2,
+        initial_delay=1.0,
+        retryable_exceptions=(TooManyRequests,),
+    )
+    def _extract_column_sample_values(
+        self, table: Table, column_name: str, data_type: str
+    ) -> Optional[List[str]]:
+        """
+        Extract distinct sample values for a column.
+
+        Uses BigQuery query with backtick-escaped identifiers.
+        Skips RECORD/STRUCT/GEOGRAPHY/JSON types. Truncates long strings.
+
+        Args:
+            table: BigQuery table
+            column_name: Column name to sample
+            data_type: BigQuery data type of the column
+
+        Returns:
+            List of string representations of distinct values, or None if
+            the type is unsupported or no non-null values exist.
+        """
+        # Skip complex types
+        if data_type in ("RECORD", "STRUCT", "GEOGRAPHY", "JSON"):
+            return None
+
+        # Build safe query with backtick-escaped identifiers
+        table_ref = f"`{table.project}`.`{table.dataset_id}`.`{table.table_id}`"
+        column_ref = f"`{column_name}`"
+        query = (
+            f"SELECT DISTINCT {column_ref} AS val "
+            f"FROM {table_ref} "
+            f"WHERE {column_ref} IS NOT NULL "
+            f"LIMIT {self.config.sample_values_limit}"
+        )
+
+        results = list(self._client.query(query).result())
+
+        values = []
+        for row in results:
+            val = str(row.val)
+            if len(val) > self.config.sample_values_max_length:
+                val = val[: self.config.sample_values_max_length] + "..."
+            values.append(val)
+
+        return values if values else None
+
     def _extract_schema_field(
         self,
         table: Table,
@@ -679,6 +733,7 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
             properties["scale"] = field.scale
 
         # PII detection
+        pii_types = []
         if self.config.detect_pii:
             pii_types = self._detect_pii(field.name, field.field_type)
             if pii_types:
@@ -686,6 +741,20 @@ class BigQueryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
                 properties["pii_types"] = pii_types
             else:
                 properties["pii_detected"] = False
+
+        # Sample values extraction (for Metadata Wizard)
+        if self.config.extract_sample_values:
+            if not (self.config.sample_values_skip_pii and pii_types):
+                try:
+                    sample_values = self._extract_column_sample_values(
+                        table, field.name, field.field_type
+                    )
+                    if sample_values:
+                        properties["sample_values"] = sample_values
+                except Exception as e:
+                    self._logger.warning(
+                        f"Failed to extract sample values for {column_id}: {e}"
+                    )
 
         # Create column entity
         column_entity = ExtractedEntity(

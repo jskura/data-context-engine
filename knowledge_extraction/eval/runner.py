@@ -9,13 +9,22 @@ from typing import Callable, Optional
 
 import httpx
 
-from .models import EvalQuestion, EvalRunResult, PersonaRole
+from .base import BaseRunner
+from .models import EvalQuestion, EvalRunResult, EvalType, PersonaRole
 
 logger = logging.getLogger(__name__)
 
 
-class EvalRunner:
-    """Execute pipeline calls for evaluation."""
+class EvalRunner(BaseRunner):
+    """Execute NL2SQL pipeline calls for evaluation.
+
+    Extends BaseRunner with NL2SQL-specific pipeline call logic.
+    All existing behavior is preserved.
+    """
+
+    @property
+    def eval_type(self) -> EvalType:
+        return EvalType.NL2SQL
 
     def __init__(
         self,
@@ -43,9 +52,13 @@ class EvalRunner:
     async def run_single(
         self,
         question: EvalQuestion,
-        role: PersonaRole,
+        role: PersonaRole = PersonaRole.DATA,
+        **kwargs,
     ) -> EvalRunResult:
         """Run a single question with a single role."""
+        # Allow role to come from kwargs (for base class compatibility)
+        role = kwargs.get("role", role)
+
         payload = {
             "question": question.text,
             "session_id": f"eval_{self._batch_id}",
@@ -58,12 +71,13 @@ class EvalRunner:
         }
 
         try:
-            response = await self._client.post("/pipeline", json=payload)
+            response = await self._client.post("/nl2sql/pipeline", json=payload)
             response.raise_for_status()
             data = response.json()
             return self._parse_response(question, role, data)
         except httpx.TimeoutException:
             return EvalRunResult(
+                eval_type=EvalType.NL2SQL,
                 question_id=question.id,
                 question_text=question.text,
                 category=question.category,
@@ -73,6 +87,7 @@ class EvalRunner:
             )
         except Exception as e:
             return EvalRunResult(
+                eval_type=EvalType.NL2SQL,
                 question_id=question.id,
                 question_text=question.text,
                 category=question.category,
@@ -86,6 +101,7 @@ class EvalRunner:
         questions: list[EvalQuestion],
         roles: list[PersonaRole] | None = None,
         progress_callback: Optional[Callable] = None,
+        **kwargs,
     ) -> list[EvalRunResult]:
         """Run all questions against all roles."""
         if roles is None:
@@ -138,7 +154,9 @@ class EvalRunner:
     async def health_check(self) -> bool:
         """Check if NL2SQL service is reachable."""
         try:
-            resp = await self._client.get("/health")
+            # Health endpoint is at the service root, not under /api/v1
+            root = self.nl2sql_base_url.split("/api/")[0]
+            resp = await self._client.get(f"{root}/health")
             return resp.status_code == 200
         except Exception:
             return False
@@ -151,6 +169,7 @@ class EvalRunner:
     ) -> EvalRunResult:
         """Extract evaluation-relevant fields from pipeline response."""
         result = EvalRunResult(
+            eval_type=EvalType.NL2SQL,
             question_id=question.id,
             question_text=question.text,
             category=question.category,

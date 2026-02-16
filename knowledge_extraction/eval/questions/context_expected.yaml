@@ -1,0 +1,384 @@
+# Context Assembly Expected Values
+#
+# Per-question expected tables, terms, and relationships for context eval.
+# Used by ContextAssemblyEvaluator to calculate coverage metrics.
+#
+# Structure:
+#   - question_id: matches EvalQuestion.id from BUSINESS_QUESTIONS.md
+#   - expected_tables: tables that SHOULD appear in context package
+#   - expected_terms: {ambiguous_term: expected_resolution}
+#   - expected_relationships: [[source, target], ...] table pairs
+#   - role_sensitive: true if context should vary by role
+#   - role_expected_tables: per-role table overrides (optional)
+#   - role_expected_terms: per-role term resolution overrides (optional)
+#   - min_columns: minimum total columns expected (0 = no assertion)
+
+questions:
+  # -------------------------------------------------------------------
+  # Category 1: Revenue Disambiguation (Q1.1 - Q1.10)
+  # -------------------------------------------------------------------
+  - question_id: "Q1.1"
+    expected_tables:
+      - fct_revenue
+      - fct_mrr
+      - fct_arr
+      - fct_net_revenue
+      - fct_revenue_recognition
+    expected_terms:
+      revenue: "revenue"
+    expected_relationships:
+      - [fct_revenue, dim_customers]
+      - [fct_mrr, dim_customers]
+    role_sensitive: true
+    role_expected_tables:
+      FINANCE:
+        - fct_net_revenue
+        - fct_revenue_recognition
+      SALES:
+        - fct_mrr
+        - fct_arr
+      EXECUTIVE:
+        - fct_arr
+        - fct_revenue
+      DATA:
+        - fct_revenue
+        - fct_mrr
+        - fct_arr
+        - fct_net_revenue
+        - fct_revenue_recognition
+    role_expected_terms:
+      FINANCE:
+        revenue: "net_amount"
+      SALES:
+        revenue: "mrr_amount"
+      EXECUTIVE:
+        revenue: "arr_value"
+    min_columns: 5
+
+  - question_id: "Q1.2"
+    expected_tables:
+      - rpt_revenue_waterfall
+    expected_terms:
+      add: "gross_new_arr"
+    expected_relationships: []
+    role_sensitive: false
+    min_columns: 4
+
+  - question_id: "Q1.3"
+    expected_tables:
+      - fct_mrr
+      - fct_arr
+      - rpt_revenue_waterfall
+    expected_terms:
+      revenue: "revenue"
+    expected_relationships:
+      - [fct_mrr, dim_customers]
+    role_sensitive: false
+    min_columns: 3
+
+  - question_id: "Q1.4"
+    expected_tables:
+      - fct_revenue
+      - dim_customers
+    expected_terms:
+      revenue: "revenue"
+      segment: "segment"
+    expected_relationships:
+      - [fct_revenue, dim_customers]
+    role_sensitive: true
+    role_expected_tables:
+      SALES:
+        - fct_mrr
+        - dim_customers
+      FINANCE:
+        - fct_net_revenue
+        - dim_customers
+    min_columns: 5
+
+  - question_id: "Q1.5"
+    expected_tables:
+      - fct_revenue_recognition
+    expected_terms: {}
+    expected_relationships: []
+    role_sensitive: false
+    min_columns: 3
+
+  - question_id: "Q1.6"
+    expected_tables:
+      - fct_revenue
+      - dim_users
+      - dim_customers
+    expected_terms:
+      ARPU: "ARPU"
+    expected_relationships:
+      - [fct_revenue, dim_customers]
+    role_sensitive: true
+    role_expected_tables:
+      SALES:
+        - fct_mrr
+        - dim_customers
+      DATA:
+        - fct_revenue
+        - dim_users
+        - dim_customers
+    min_columns: 4
+
+  - question_id: "Q1.7"
+    expected_tables:
+      - fct_revenue
+      - dim_customers
+      - dim_plans
+    expected_terms: {}
+    expected_relationships:
+      - [fct_revenue, dim_customers]
+    role_sensitive: false
+    min_columns: 4
+
+  - question_id: "Q1.8"
+    expected_tables:
+      - rpt_revenue_waterfall
+      - fct_arr
+    expected_terms: {}
+    expected_relationships: []
+    role_sensitive: false
+    min_columns: 4
+
+  - question_id: "Q1.9"
+    expected_tables:
+      - fct_customer_health
+      - dim_customers
+    expected_terms:
+      risk: "risk_category"
+    expected_relationships:
+      - [fct_customer_health, dim_customers]
+    role_sensitive: true
+    role_expected_tables:
+      FINANCE:
+        - fct_customer_health
+        - dim_customers
+        - fct_arr
+      SALES:
+        - fct_customer_health
+        - dim_customers
+    min_columns: 4
+
+  - question_id: "Q1.10"
+    expected_tables:
+      - fct_revenue_recognition
+    expected_terms: {}
+    expected_relationships: []
+    role_sensitive: false
+    min_columns: 3
+
+  # -------------------------------------------------------------------
+  # Category 2: Churn & Retention (Q2.1 - Q2.8)
+  # -------------------------------------------------------------------
+  - question_id: "Q2.1"
+    expected_tables:
+      - fct_churn
+      - fct_revenue_churn
+    expected_terms:
+      churn: "churn"
+    expected_relationships: []
+    role_sensitive: true
+    role_expected_tables:
+      FINANCE:
+        - fct_revenue_churn
+      SALES:
+        - fct_churn
+      DATA:
+        - fct_churn
+        - fct_revenue_churn
+        - dim_users
+    role_expected_terms:
+      FINANCE:
+        churn: "gross_revenue_churn_rate"
+      SALES:
+        churn: "churn"
+    min_columns: 3
+
+  - question_id: "Q2.2"
+    expected_tables:
+      - fct_revenue_churn
+      - rpt_product_engagement
+    expected_terms:
+      retention: "retention"
+    expected_relationships: []
+    role_sensitive: true
+    min_columns: 3
+
+  - question_id: "Q2.3"
+    expected_tables:
+      - fct_customer_health
+    expected_terms:
+      churn: "risk_category"
+    expected_relationships: []
+    role_sensitive: false
+    min_columns: 4
+
+  - question_id: "Q2.4"
+    expected_tables:
+      - fct_churn
+      - fct_customer_health
+      - rpt_support_metrics
+      - fct_adoption
+    expected_terms: {}
+    expected_relationships:
+      - [fct_churn, dim_customers]
+      - [fct_customer_health, dim_customers]
+    role_sensitive: false
+    min_columns: 5
+
+  - question_id: "Q2.5"
+    expected_tables:
+      - rpt_revenue_waterfall
+    expected_terms: {}
+    expected_relationships: []
+    role_sensitive: false
+    min_columns: 6
+
+  - question_id: "Q2.6"
+    expected_tables:
+      - fct_churn
+      - dim_customers
+    expected_terms: {}
+    expected_relationships:
+      - [fct_churn, dim_customers]
+    role_sensitive: false
+    min_columns: 3
+
+  - question_id: "Q2.7"
+    expected_tables:
+      - rpt_customer_journey
+    expected_terms: {}
+    expected_relationships: []
+    role_sensitive: false
+    min_columns: 2
+
+  - question_id: "Q2.8"
+    expected_tables:
+      - fct_churn
+    expected_terms: {}
+    expected_relationships: []
+    role_sensitive: false
+    min_columns: 3
+
+  # -------------------------------------------------------------------
+  # Category 3: Cross-System Join (Q3.1, Q3.8)
+  # -------------------------------------------------------------------
+  - question_id: "Q3.1"
+    expected_tables:
+      - fct_tickets
+      - dim_customers
+      - fct_customer_health
+    expected_terms: {}
+    expected_relationships:
+      - [fct_tickets, dim_customers]
+    role_sensitive: false
+    min_columns: 4
+
+  - question_id: "Q3.8"
+    expected_tables:
+      - dim_accounts
+      - dim_customers
+      - fct_usage
+      - fct_tickets
+      - fct_expansion
+      - rpt_customer_journey
+    expected_terms: {}
+    expected_relationships:
+      - [dim_accounts, dim_customers]
+    role_sensitive: false
+    min_columns: 6
+
+  # -------------------------------------------------------------------
+  # Category 4: Role-Dependent (Q4.1 - Q4.2)
+  # All role_sensitive: true
+  # -------------------------------------------------------------------
+  - question_id: "Q4.1"
+    expected_tables:
+      - dim_accounts
+      - dim_customers
+    expected_terms:
+      conversion: "conversion"
+    expected_relationships: []
+    role_sensitive: true
+    role_expected_tables:
+      SALES:
+        - dim_accounts
+      DATA:
+        - dim_accounts
+        - dim_customers
+      MARKETING:
+        - dim_accounts
+        - dim_customers
+      FINANCE:
+        - stg_stripe__invoices
+    min_columns: 3
+
+  - question_id: "Q4.2"
+    expected_tables:
+      - dim_customers
+      - fct_revenue
+    expected_terms: {}
+    expected_relationships:
+      - [fct_revenue, dim_customers]
+    role_sensitive: true
+    role_expected_tables:
+      SALES:
+        - dim_customers
+        - fct_arr
+      ENGINEERING:
+        - dim_customers
+        - fct_usage
+      EXECUTIVE:
+        - dim_customers
+        - fct_customer_health
+    min_columns: 3
+
+  # -------------------------------------------------------------------
+  # Category 5: Temporal Ambiguity (Q5.1)
+  # -------------------------------------------------------------------
+  - question_id: "Q5.1"
+    expected_tables:
+      - fct_revenue
+    expected_terms: {}
+    expected_relationships: []
+    role_sensitive: false
+    min_columns: 2
+
+  # -------------------------------------------------------------------
+  # Category 6: Aggregation Ambiguity (Q6.1)
+  # -------------------------------------------------------------------
+  - question_id: "Q6.1"
+    expected_tables:
+      - dim_customers
+    expected_terms: {}
+    expected_relationships: []
+    role_sensitive: false
+    min_columns: 2
+
+  # -------------------------------------------------------------------
+  # Category 7: Customer Identity (Q7.1)
+  # -------------------------------------------------------------------
+  - question_id: "Q7.1"
+    expected_tables:
+      - dim_customers
+      - dim_users
+    expected_terms:
+      customer: "customer"
+    expected_relationships: []
+    role_sensitive: false
+    min_columns: 3
+
+  # -------------------------------------------------------------------
+  # Category 8: Definition Ambiguity (Q8.1)
+  # -------------------------------------------------------------------
+  - question_id: "Q8.1"
+    expected_tables:
+      - dim_customers
+    expected_terms:
+      active: "active"
+    expected_relationships: []
+    role_sensitive: true
+    min_columns: 2

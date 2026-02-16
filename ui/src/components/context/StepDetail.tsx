@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import ConfidenceIndicator from '../shared/ConfidenceIndicator.tsx';
 import type {
   BusinessConcept,
@@ -33,22 +34,100 @@ export function DiscoveryBadge({ source }: { source?: DiscoverySource }) {
   );
 }
 
+function CollapsibleSection({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  if (count === 0) return null;
+  return (
+    <div className="border border-[var(--border)] rounded-lg overflow-hidden">
+      <button
+        onClick={() => setOpen(o => !o)}
+        className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-[var(--bg-card)] transition-colors"
+      >
+        <svg className={`w-3.5 h-3.5 text-[var(--text-muted)] transition-transform ${open ? 'rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+        </svg>
+        <span className="text-sm font-medium text-[var(--text-primary)] flex-1">{title}</span>
+        <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-[var(--bg-card)] text-[var(--text-muted)]">{count}</span>
+      </button>
+      {open && <div className="px-3 pb-3 pt-1">{children}</div>}
+    </div>
+  );
+}
+
 export function SemanticDiscoveryDetail({ stats }: { stats?: EmbeddingDiscoveryStats }) {
   if (!stats) {
     return <p className="text-sm text-[var(--text-muted)]">Embedding discovery not available</p>;
   }
+
+  const tableMatches = stats.table_matches ?? [];
+  const glossaryMatches = stats.glossary_matches ?? [];
+  const rawMatches = stats.raw_matches ?? [];
+
   return (
-    <div className="text-sm text-[var(--text-muted)] space-y-1">
-      <div className="flex items-center gap-4">
-        <span>Glossary: <span className="font-mono text-[var(--text-primary)]">{stats.glossary_matches_count}</span></span>
-        <span>Tables: <span className="font-mono text-[var(--text-primary)]">{stats.table_matches_count}</span></span>
-        <span>Total: <span className="font-mono text-[var(--text-primary)]">{stats.raw_matches_count}</span></span>
+    <div className="text-sm text-[var(--text-muted)] space-y-3">
+      {/* Summary stats */}
+      <div className="space-y-1">
+        <div className="flex items-center gap-4">
+          <span>Glossary: <span className="font-mono text-[var(--text-primary)]">{stats.glossary_matches_count}</span></span>
+          <span>Tables: <span className="font-mono text-[var(--text-primary)]">{stats.table_matches_count}</span></span>
+          <span>Total: <span className="font-mono text-[var(--text-primary)]">{stats.raw_matches_count}</span></span>
+        </div>
+        <div className="flex items-center gap-4">
+          <span>Search time: <span className="font-mono text-[var(--text-primary)]">{stats.search_time_ms.toFixed(0)}ms</span></span>
+          <span>Candidates: <span className="font-mono text-[var(--text-primary)]">{stats.total_candidates}</span></span>
+          <span>Min similarity: <span className="font-mono text-[var(--text-primary)]">{stats.min_similarity_used}</span></span>
+        </div>
       </div>
-      <div className="flex items-center gap-4">
-        <span>Search time: <span className="font-mono text-[var(--text-primary)]">{stats.search_time_ms.toFixed(0)}ms</span></span>
-        <span>Candidates: <span className="font-mono text-[var(--text-primary)]">{stats.total_candidates}</span></span>
-        <span>Min similarity: <span className="font-mono text-[var(--text-primary)]">{stats.min_similarity_used}</span></span>
-      </div>
+
+      {/* Table Matches */}
+      <CollapsibleSection title="Table Matches" count={tableMatches.length}>
+        <div className="space-y-2">
+          {tableMatches.map((t, i) => (
+            <div key={i} className="rounded-lg border border-[var(--border)] bg-[var(--bg-card)] p-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-sm text-[var(--text-primary)]">{t.name}</span>
+                  <DiscoveryBadge source={t.discovery_source} />
+                </div>
+                <ConfidenceIndicator value={t.relevance_score} size="sm" />
+              </div>
+              {t.relevance_reason && <p className="text-xs text-blue-400 mt-1">{t.relevance_reason}</p>}
+              {t.description && <p className="text-xs text-[var(--text-muted)] mt-1 line-clamp-1">{t.description}</p>}
+            </div>
+          ))}
+        </div>
+      </CollapsibleSection>
+
+      {/* Glossary Matches */}
+      <CollapsibleSection title="Glossary Matches" count={glossaryMatches.length}>
+        <div className="space-y-2">
+          {glossaryMatches.map((g, i) => (
+            <div key={i} className="rounded-lg border border-[var(--border)] bg-[var(--bg-card)] p-3">
+              <div className="flex items-center justify-between">
+                <span className="font-medium text-sm text-emerald-400">{g.term_name}</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400">{g.match_type}</span>
+                  <ConfidenceIndicator value={g.match_confidence} size="sm" />
+                </div>
+              </div>
+              {g.definition && <p className="text-xs text-[var(--text-muted)] mt-1 line-clamp-2">{g.definition}</p>}
+            </div>
+          ))}
+        </div>
+      </CollapsibleSection>
+
+      {/* All Matches (raw) */}
+      <CollapsibleSection title="All Matches" count={rawMatches.length}>
+        <div className="space-y-1">
+          {rawMatches.map((m, i) => (
+            <div key={i} className="flex items-center gap-3 py-1.5 px-2 rounded hover:bg-[var(--bg-card)] transition-colors">
+              <span className="font-mono text-xs text-[var(--text-primary)] flex-1 truncate" title={m.entity_id}>{m.name}</span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 shrink-0">{m.entity_type}</span>
+              <span className="text-xs font-mono text-[var(--text-muted)] shrink-0 w-12 text-right" title="Similarity">{(m.similarity_score ?? 0).toFixed(2)}</span>
+            </div>
+          ))}
+        </div>
+      </CollapsibleSection>
     </div>
   );
 }

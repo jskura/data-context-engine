@@ -114,9 +114,11 @@ class BigQueryDbtRule(ResolutionRule):
         """
         return [
             # Highest confidence: property-based FQN match
+            # BigQuery stores: project_id, dataset_id; dbt stores: database, schema
+            # Both have 'name' accessible as a top-level entity key
             FQNMatcher(
-                source_properties=["project", "dataset", "table_id"],
-                target_properties=["database", "schema", "identifier"],
+                source_properties=["project_id", "dataset_id", "name"],
+                target_properties=["database", "schema", "name"],
                 confidence_on_match=0.99,
                 case_insensitive=True,
             ),
@@ -126,15 +128,14 @@ class BigQueryDbtRule(ResolutionRule):
 
             # Composite matcher combining name and columns
             CompositeMatcher([
-                # Name similarity is most important
+                # Name similarity — only strip staging/raw prefixes, NOT
+                # dim_/fact_/fct_ (those create false positives between
+                # raw source tables and their derived models)
                 (NameSimilarityMatcher(
-                    threshold=self.name_threshold,
+                    threshold=0.95,
                     strip_prefixes=[
                         "stg_", "staging_", "stage_",
                         "raw_", "src_", "source_",
-                        "dim_", "fact_", "fct_",
-                        "int_", "intermediate_",
-                        "mart_", "marts_",
                     ],
                     boost_exact_match=True
                 ), 0.6),
@@ -146,9 +147,12 @@ class BigQueryDbtRule(ResolutionRule):
                 ), 0.4),
             ], threshold=0.75, strategy="weighted"),
 
-            # Fallback: pure name similarity
+            # Fallback: exact name match only (no prefix stripping to avoid
+            # false positives like tickets -> fct_tickets across datasets)
             NameSimilarityMatcher(
-                threshold=self.name_threshold,
+                threshold=0.95,
+                strip_prefixes=[],
+                strip_suffixes=[],
                 boost_exact_match=True
             ),
         ]

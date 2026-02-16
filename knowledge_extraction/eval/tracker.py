@@ -1,24 +1,92 @@
 """Score tracker — collect and compare evaluation scores across runs."""
 
 import json
-from datetime import datetime
+import logging
 from pathlib import Path
 from typing import Optional
 
+from .models import EvalType
+
+logger = logging.getLogger(__name__)
+
 
 class ScoreTracker:
-    """Read all eval reports and build a time-series scoreboard."""
+    """Read eval results and build a time-series scoreboard.
 
-    def __init__(self, reports_dir: str = "reports/eval"):
-        self.reports_dir = Path(reports_dir)
+    Primary data source: Neo4j eval database (via EvalStorageAdapter).
+    Fallback: JSON report files in reports/eval/{type}/.
+    """
+
+    def __init__(
+        self,
+        reports_dir: str = "reports/eval",
+        storage: Optional[object] = None,
+        eval_type: EvalType = EvalType.NL2SQL,
+    ):
+        self.base_reports_dir = Path(reports_dir)
+        self._storage = storage
+        self._eval_type = eval_type
+
+    @property
+    def reports_dir(self) -> Path:
+        """Per-type reports directory with legacy fallback."""
+        typed_dir = self.base_reports_dir / self._eval_type.value
+        if typed_dir.exists():
+            return typed_dir
+        return self.base_reports_dir
 
     def get_history(self) -> list[dict]:
-        """Load all JSON reports sorted by timestamp, return summary rows."""
-        if not self.reports_dir.exists():
+        """Load all reports sorted by timestamp."""
+        if self._storage is not None:
+            try:
+                return self._get_history_from_neo4j()
+            except Exception as e:
+                logger.warning(
+                    f"Neo4j read failed, falling back to JSON: {e}"
+                )
+
+        return self._get_history_from_json()
+
+    def _get_history_from_neo4j(self) -> list[dict]:
+        """Read history from Neo4j eval database."""
+        from .storage import EvalStorageAdapter
+
+        if not isinstance(self._storage, EvalStorageAdapter):
+            raise TypeError("storage must be an EvalStorageAdapter")
+
+        runs = self._storage.get_runs(
+            eval_type=self._eval_type, limit=100
+        )
+
+        rows = []
+        for run in reversed(runs):  # Oldest first for history
+            rows.append({
+                "run_id": run.get("run_id", ""),
+                "file": run.get("run_id", ""),
+                "timestamp": run.get("timestamp", ""),
+                "git_commit": run.get("git_commit", "unknown"),
+                "total_runs": run.get("total_runs", 0),
+                "success_rate": run.get("success_rate", 0),
+                "clarification_rate": run.get("clarification_rate", 0),
+                "error_rate": run.get("error_rate", 0),
+                "validation_pass_rate": run.get("validation_pass_rate", 0),
+                "table_match_rate": run.get("table_match_rate", 0),
+                "avg_confidence": run.get("avg_confidence", 0),
+                "avg_latency_ms": run.get("avg_latency_ms", 0),
+                "questions": run.get("questions", 0),
+                "roles": run.get("roles", 0),
+            })
+
+        return rows
+
+    def _get_history_from_json(self) -> list[dict]:
+        """Read history from JSON report files (fallback)."""
+        reports_dir = self.reports_dir
+        if not reports_dir.exists():
             return []
 
         rows = []
-        for path in sorted(self.reports_dir.glob("eval_*.json")):
+        for path in sorted(reports_dir.glob("eval_*.json")):
             try:
                 data = json.loads(path.read_text())
                 summary = data.get("summary", {})
@@ -68,18 +136,21 @@ class ScoreTracker:
                 "current": new_val,
                 "delta": new_val - old_val,
             }
-        delta["previous_file"] = prev["file"]
-        delta["current_file"] = curr["file"]
+        delta["previous_file"] = prev.get("file", "")
+        delta["current_file"] = curr.get("file", "")
         return delta
 
     def format_history_table(self) -> str:
         """Format score history as a readable table."""
         history = self.get_history()
         if not history:
-            return "No evaluation reports found in reports/eval/"
+            return (
+                f"No evaluation reports found for type "
+                f"'{self._eval_type.value}'"
+            )
 
         lines = [
-            "# Eval Score History",
+            f"# Eval Score History ({self._eval_type.value})",
             "",
             "| # | Timestamp           | Commit  | Runs | Success | Clarify | Error | Valid | TableMatch | Confidence | Latency |",
             "|---|---------------------|---------|------|---------|---------|-------|-------|------------|------------|---------|",
@@ -101,7 +172,6 @@ class ScoreTracker:
                 f"| {row['avg_latency_ms']:.0f}ms |"
             )
 
-        # Add delta row if we have 2+ reports
         if len(history) >= 2:
             delta = self.get_delta()
             if delta:
@@ -116,7 +186,6 @@ class ScoreTracker:
                 ]:
                     d = delta[key]
                     sign = "+" if d["delta"] > 0 else ""
-                    # For rates, show as percentages
                     if key.endswith("_rate"):
                         lines.append(
                             f"| {key} | {d['previous']:.1%} | {d['current']:.1%} | {sign}{d['delta']:.1%} |"
@@ -132,12 +201,12 @@ class ScoreTracker:
         """Format the latest run as a compact scorecard."""
         latest = self.get_latest()
         if not latest:
-            return "No evaluation reports found."
+            return f"No evaluation reports found for type '{self._eval_type.value}'."
 
         delta = self.get_delta()
 
         lines = [
-            f"Eval Scorecard — {latest['timestamp'][:19]}",
+            f"Eval Scorecard ({self._eval_type.value}) — {latest['timestamp'][:19]}",
             f"  Git: {latest['git_commit']}  Runs: {latest['total_runs']} ({latest['questions']}Q x {latest['roles']}R)",
             "",
         ]

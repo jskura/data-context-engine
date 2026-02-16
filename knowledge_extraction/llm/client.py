@@ -99,6 +99,41 @@ class BaseLLMClient(ABC):
         input_cost, output_cost = self.get_cost_per_token(model)
         return (input_tokens * input_cost / 1000) + (output_tokens * output_cost / 1000)
 
+    async def generate_text(
+        self,
+        prompt: str,
+        system_prompt: Optional[str] = None,
+        max_tokens: int = 1024,
+        temperature: float = 0.3,
+    ) -> str:
+        """
+        Generate free-form text from a prompt.
+
+        Default implementation wraps generate_sql() by passing the prompt
+        as the 'question' and extracting the raw response text.
+        Providers can override for cleaner implementations.
+
+        Args:
+            prompt: The user prompt
+            system_prompt: Optional system prompt
+            max_tokens: Maximum output tokens
+            temperature: Sampling temperature
+
+        Returns:
+            Generated text string
+        """
+        full_prompt = f"{system_prompt}\n\n{prompt}" if system_prompt else prompt
+        request = SQLGenerationRequest(
+            question=full_prompt,
+            context_package={},
+            provider=self.provider,
+            model=self.get_default_model(),
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+        response = await self.generate_sql(request)
+        return response.sql  # Raw response text
+
     async def extract_concepts(
         self,
         question: str,

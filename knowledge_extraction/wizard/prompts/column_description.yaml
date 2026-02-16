@@ -1,0 +1,75 @@
+template: |
+  Generate a description for the following BigQuery column.
+
+  ## Column
+  - Name: {{ name }}
+  - Table: {{ table_name }}
+  - Full path: {{ full_path }}
+  - Data type: {{ data_type }}
+  - Nullable: {{ is_nullable }}
+  {% if is_repeated %}- Repeated (ARRAY){% endif %}
+
+  {% if current_description %}
+  ## Current Description
+  {{ current_description }}
+  {% endif %}
+
+  {% if upstream_columns %}
+  ## Upstream Column Lineage
+  {% for col in upstream_columns %}
+  - {{ col.table }}.{{ col.name }}{% if col.transformation %} ({{ col.transformation }}){% endif %}
+  {% endfor %}
+  {% endif %}
+
+  {% if foreign_key_refs %}
+  ## Foreign Key References
+  {% for ref in foreign_key_refs %}
+  - References {{ ref.target_table }}.{{ ref.target_column }}
+  {% endfor %}
+  {% endif %}
+
+  {% if glossary_terms %}
+  ## Business Glossary Terms
+  {% for term in glossary_terms %}
+  - **{{ term.term }}**: {{ term.definition }}
+  {% endfor %}
+  {% endif %}
+
+  {% if dbt_description %}
+  ## dbt Column Documentation
+  {{ dbt_description }}
+  {% endif %}
+
+  {% if tags %}
+  ## Tags
+  {% for tag in tags %}
+  - {{ tag.key }}: {{ tag.value }}
+  {% endfor %}
+  {% endif %}
+
+  {% if pii_detected %}
+  ## PII Classification
+  - PII detected: Yes
+  - PII types: {{ pii_types | join(', ') }}
+  {% endif %}
+
+  {% if sample_values %}
+  ## Sample Values
+  {% for val in sample_values %}
+  - {{ val }}
+  {% endfor %}
+  {% endif %}
+
+  {% if sibling_descriptions %}
+  ## Other Columns in This Table (for context)
+  {% for sib in sibling_descriptions %}
+  - `{{ sib.column_name }}`: {{ sib.description }}
+  {% endfor %}
+  {% endif %}
+
+  {% if instructions %}
+  ## Additional Instructions
+  {{ instructions }}
+  {% endif %}
+
+  Write a 1-2 sentence description for this column.

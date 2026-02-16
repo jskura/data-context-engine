@@ -44,6 +44,7 @@ from .routers import (
     personalization_router,
     eval_router,
     learning_router,
+    wizard_router,
 )
 from ..utils.logging import get_logger, setup_logging as configure_logging
 
@@ -102,6 +103,16 @@ async def lifespan(app: FastAPI):
         logger.info("Learning indexes created")
     except Exception as e:
         logger.warning(f"Failed to create learning indexes: {e}")
+
+    # Create wizard draft indexes (Phase 25)
+    try:
+        from .dependencies import get_wizard_service, get_neo4j_adapter
+        neo4j = get_neo4j_adapter()
+        wizard_svc = get_wizard_service(neo4j)
+        await wizard_svc.ensure_indexes()
+        logger.info("Wizard draft indexes created")
+    except Exception as e:
+        logger.warning(f"Failed to create wizard indexes: {e}")
 
     yield
 
@@ -286,6 +297,7 @@ app.include_router(reasoning_router, prefix=API_V1_PREFIX)
 app.include_router(personalization_router, prefix=API_V1_PREFIX)
 app.include_router(eval_router, prefix=API_V1_PREFIX)
 app.include_router(learning_router, prefix=API_V1_PREFIX)
+app.include_router(wizard_router, prefix=API_V1_PREFIX)
 
 
 # ============================================================================
@@ -338,6 +350,7 @@ async def root():
             "personalization": f"{API_V1_PREFIX}/personalization",
             "eval": f"{API_V1_PREFIX}/eval",
             "learning": f"{API_V1_PREFIX}/learning",
+            "wizard": f"{API_V1_PREFIX}/wizard",
         },
         "timestamp": datetime.utcnow().isoformat() + "Z",
     }

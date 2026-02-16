@@ -231,6 +231,45 @@ class GoogleClient(BaseLLMClient):
         """
         return LLMModel.GEMINI_FLASH
 
+    async def generate_text(
+        self,
+        prompt: str,
+        system_prompt: Optional[str] = None,
+        max_tokens: int = 1024,
+        temperature: float = 0.3,
+    ) -> str:
+        """Generate text using Gemini without SQL-specific prompt wrapping.
+
+        Args:
+            prompt: The user prompt.
+            system_prompt: Optional system prompt to prepend.
+            max_tokens: Maximum output tokens.
+            temperature: Sampling temperature.
+
+        Returns:
+            Generated text string.
+        """
+        import asyncio
+
+        model_enum = self.get_default_model()
+        model_name = self.MODEL_NAMES.get(model_enum, "gemini-2.5-flash")
+        model = genai.GenerativeModel(model_name)
+
+        full_prompt = f"{system_prompt}\n\n{prompt}" if system_prompt else prompt
+
+        generation_config = genai.types.GenerationConfig(
+            max_output_tokens=max_tokens,
+            temperature=temperature,
+        )
+
+        loop = asyncio.get_event_loop()
+        response = await loop.run_in_executor(
+            None,
+            lambda: model.generate_content(full_prompt, generation_config=generation_config)
+        )
+
+        return response.text if response.text else ""
+
     async def extract_concepts(
         self,
         question: str,

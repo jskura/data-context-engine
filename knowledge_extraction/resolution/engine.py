@@ -512,8 +512,8 @@ class EntityResolutionEngine:
 
             # Create relationship
             query = f"""
-            MATCH (a:Entity {{canonical_id: $id1}})
-            MATCH (b:Entity {{canonical_id: $id2}})
+            MATCH (a:Entity {{id: $id1}})
+            MATCH (b:Entity {{id: $id2}})
             MERGE (a)-[r:{rel_type}]->(b)
             SET r.confidence = $confidence,
                 r.evidence = $evidence,
@@ -541,16 +541,16 @@ class EntityResolutionEngine:
 
     async def _get_entity(self, entity_id: str) -> Optional[Dict[str, Any]]:
         """
-        Get entity by canonical ID.
+        Get entity by ID.
 
         Args:
-            entity_id: Canonical ID of entity
+            entity_id: ID of entity (stored in the 'id' property)
 
         Returns:
             Entity dictionary or None
         """
         query = """
-        MATCH (n:Entity {canonical_id: $entity_id})
+        MATCH (n:Entity {id: $entity_id})
         RETURN n
         """
         records = await self.storage.execute_query(query, {"entity_id": entity_id})

@@ -1,16 +1,28 @@
 """Evaluation logic — score results against deterministic criteria."""
 
+from .base import BaseEvaluator
 from .models import (
     EvalQuestion,
     EvalReport,
     EvalRunResult,
+    EvalType,
     PersonaRole,
     QuestionCategory,
 )
 
 
-class Evaluator:
-    """Score evaluation results against deterministic criteria."""
+class NL2SQLEvaluator(BaseEvaluator):
+    """Score NL2SQL evaluation results against deterministic criteria.
+
+    Extends BaseEvaluator with NL2SQL-specific scoring logic:
+    - Table match (selected vs expected tables)
+    - Disambiguation detection (ambiguity identified for multi-interpretation questions)
+    - Summary statistics by category and role
+    """
+
+    @property
+    def eval_type(self) -> EvalType:
+        return EvalType.NL2SQL
 
     def evaluate(
         self, results: list[EvalRunResult], questions: list[EvalQuestion]
@@ -55,6 +67,7 @@ class Evaluator:
         total = len(results)
         if total == 0:
             return EvalReport(
+                eval_type=EvalType.NL2SQL,
                 metadata={},
                 summary={"total_runs": 0},
                 by_category={},
@@ -164,9 +177,14 @@ class Evaluator:
                 }
 
         return EvalReport(
+            eval_type=EvalType.NL2SQL,
             metadata={},
             summary=summary,
             by_category=by_category,
             by_role=by_role,
             results=results,
         )
+
+
+# Backward-compatible alias -- existing code uses `from .evaluator import Evaluator`
+Evaluator = NL2SQLEvaluator

@@ -22,7 +22,7 @@ function buildSteps(pkg: ContextPackage): Step[] {
     },
     {
       label: 'Semantic Discovery',
-      count: pkg.metadata?.embedding_discovery?.raw_matches_count ?? 0,
+      count: (pkg.metadata?.embedding_discovery?.table_matches_count ?? 0) + (pkg.metadata?.embedding_discovery?.glossary_matches_count ?? 0),
       detail: <SemanticDiscoveryDetail stats={pkg.metadata?.embedding_discovery} />,
     },
     {

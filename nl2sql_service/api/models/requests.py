@@ -209,7 +209,7 @@ class GenerateRequest(BaseModel):
 class ValidateRequest(BaseModel):
     """Request for validating SQL."""
     request_id: str = Field(..., description="Request ID from generate step")
-    sql: str = Field(..., min_length=10, description="SQL to validate")
+    sql: str = Field(..., min_length=1, description="SQL to validate")
     project_id: Optional[str] = Field(None, description="GCP project for dry-run")
 
     class Config:

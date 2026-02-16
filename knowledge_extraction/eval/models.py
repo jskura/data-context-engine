@@ -1,9 +1,17 @@
-"""Pydantic models for NL2SQL evaluation."""
+"""Pydantic models for evaluation framework."""
 
 from enum import Enum
 from typing import Optional
 
 from pydantic import BaseModel, Field
+
+
+class EvalType(str, Enum):
+    """Evaluation type discriminator."""
+    NL2SQL = "nl2sql"
+    GRAPH_TRAVERSAL = "graph_traversal"
+    CONTEXT_ASSEMBLY = "context_assembly"
+    NL2METADATA = "nl2metadata"  # Deferred to future phase
 
 
 class QuestionCategory(str, Enum):
@@ -57,6 +65,11 @@ class EvalQuestion(BaseModel):
 class EvalRunResult(BaseModel):
     """Result of a single pipeline run (one question x one role)."""
 
+    eval_type: EvalType = Field(
+        default=EvalType.NL2SQL,
+        description="Type of evaluation that produced this result",
+    )
+
     question_id: str
     question_text: str
     category: QuestionCategory
@@ -97,6 +110,15 @@ class EvalRunResult(BaseModel):
 
 class EvalReport(BaseModel):
     """Complete evaluation report."""
+
+    eval_type: EvalType = Field(
+        default=EvalType.NL2SQL,
+        description="Type of evaluation",
+    )
+    eval_version: str = Field(
+        default="1.0",
+        description="Schema version for forward compatibility",
+    )
 
     metadata: dict
     summary: dict

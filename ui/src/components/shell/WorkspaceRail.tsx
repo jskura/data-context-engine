@@ -5,6 +5,8 @@ import {
   Route, Shield, Layers, HeartPulse, Brain,
   MessageSquare, Code, Database,
   Sun, Moon,
+  BarChart3,
+  Wand2,
 } from 'lucide-react';
 import { NAV_ITEMS } from '../../lib/constants.ts';
 import RoleSelector from './RoleSelector.tsx';
@@ -13,6 +15,8 @@ const ICON_MAP: Record<string, React.ComponentType<{ size?: number }>> = {
   LayoutDashboard, Search, Network, GitBranch, BookOpen,
   Route, Shield, Layers, HeartPulse, Brain,
   MessageSquare, Code, Database,
+  BarChart3,
+  Wand2,
 };
 
 export default function WorkspaceRail() {

@@ -5,44 +5,105 @@ import type {
   NL2SQLContextResponse,
   GenerateResponse,
   ValidateResponse,
+  Clarification,
 } from './types.ts';
 
-export async function parsQuestion(question: string, role?: string): Promise<ParseResponse> {
-  const { data } = await client.post('/nl2sql/parse', { question, user_role: role });
+export async function parsQuestion(
+  question: string,
+  role?: string,
+  clarifications?: Clarification[],
+): Promise<ParseResponse> {
+  const { data } = await client.post('/nl2sql/parse', {
+    question,
+    user_role: role,
+    clarifications: clarifications?.length ? clarifications : undefined,
+  });
+  return data;
+}
+
+/** Submit a clarification response via the dedicated /parse/clarify endpoint. */
+export async function submitClarification(
+  originalQuestion: string,
+  concept: string,
+  selectedValue: string,
+  role?: string,
+  sessionId?: string,
+  userId?: string,
+  previousClarifications?: Clarification[],
+): Promise<ParseResponse> {
+  const { data } = await client.post('/nl2sql/parse/clarify', {
+    original_question: originalQuestion,
+    concept,
+    selected_value: selectedValue,
+    session_id: sessionId,
+    user_id: userId,
+    user_role: role,
+    previous_clarifications: previousClarifications,
+  });
   return data;
 }
 
 export async function traverseGraph(
+  requestId: string,
   question: string,
   concepts: ParseResponse['concepts'],
   role?: string,
+  confidenceScores?: Record<string, unknown>,
 ): Promise<TraverseResponse> {
-  const { data } = await client.post('/nl2sql/traverse', { question, concepts, user_role: role });
+  const { data } = await client.post('/nl2sql/traverse', {
+    request_id: requestId,
+    question,
+    concepts,
+    user_role: role,
+    confidence_scores: confidenceScores,
+  });
   return data;
 }
 
 export async function assembleContext(
-  question: string,
+  requestId: string,
   traversal: TraverseResponse,
   role?: string,
 ): Promise<NL2SQLContextResponse> {
-  const { data } = await client.post('/nl2sql/context', { question, traversal, user_role: role });
+  const { data } = await client.post('/nl2sql/context', {
+    request_id: requestId,
+    tables: traversal.tables_found.map(t => ({
+      id: t.id,
+      name: t.name,
+      relevance_score: t.relevance_score,
+      columns: t.columns,
+    })),
+    join_paths: traversal.join_paths.map(j => ({
+      tables: j.tables,
+      condition: j.condition,
+      type: j.type,
+      confidence: j.confidence,
+    })),
+  });
   return data;
 }
 
 export async function generateSql(
+  requestId: string,
   question: string,
   context: NL2SQLContextResponse,
   role?: string,
 ): Promise<GenerateResponse> {
-  const { data } = await client.post('/nl2sql/generate', { question, context, user_role: role });
+  const { data } = await client.post('/nl2sql/generate', {
+    request_id: requestId,
+    question,
+    context_package: context.context_package,
+  });
   return data;
 }
 
 export async function validateSql(
+  requestId: string,
   sql: string,
-  tables_used: string[],
 ): Promise<ValidateResponse> {
-  const { data } = await client.post('/nl2sql/validate', { sql, tables_used });
+  const { data } = await client.post('/nl2sql/validate', {
+    request_id: requestId,
+    sql,
+  });
   return data;
 }

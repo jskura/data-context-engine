@@ -179,8 +179,12 @@ class TestReportGeneration:
             assert "error_rate" in diff
 
     def test_output_dir_created(self):
-        """Output directory should be created if it doesn't exist."""
+        """Output directory should be created when generating a report."""
         with tempfile.TemporaryDirectory() as tmpdir:
             nested = Path(tmpdir) / "nested" / "dir"
             reporter = ReportGenerator(output_dir=str(nested))
-            assert nested.exists()
+            # Per-type subdirectory is created during generate()
+            report = _sample_report()
+            reporter.generate(report)
+            expected_dir = nested / report.eval_type.value
+            assert expected_dir.exists()

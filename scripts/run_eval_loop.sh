@@ -98,7 +98,9 @@ build_eval_cmd() {
 banner "Pre-flight checks"
 
 echo "[$(timestamp)] Checking NL2SQL service at $NL2SQL_URL..."
-if ! curl -sf "${NL2SQL_URL}/health" > /dev/null 2>&1; then
+NL2SQL_BASE="${NL2SQL_URL%/api/v1}"
+NL2SQL_BASE="${NL2SQL_BASE%/}"
+if ! curl -sf "${NL2SQL_BASE}/health" > /dev/null 2>&1; then
     echo "ERROR: NL2SQL service not reachable at $NL2SQL_URL"
     echo "Start it with: ./scripts/start_nl2sql.sh --bg"
     exit 1

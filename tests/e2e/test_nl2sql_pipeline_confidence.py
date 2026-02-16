@@ -51,6 +51,9 @@ async def test_e2e_new_user_with_clarification(
     """
     E2E: New user asks ambiguous question, gets clarification, provides answer.
 
+    Uses a role without a role_default for "revenue" (EXECUTIVE) so the
+    auto-resolve logic doesn't skip the clarification dialog.
+
     Flow:
     1. Parse: Low confidence → clarification needed
     2. User provides clarification
@@ -63,16 +66,16 @@ async def test_e2e_new_user_with_clarification(
             with patch("nl2sql_service.api.routers.traverse.get_behavioral_store", return_value=mock_behavioral_store):
                 with patch("nl2sql_service.api.routers.traverse.get_session_manager", return_value=mock_session_manager):
 
-                    # Step 1: Initial parse - ambiguous term
+                    # Step 1: Initial parse - ambiguous term with role that has no default
                     initial_request = ParseRequest(
                         question="What is our revenue last quarter?",
                         user_id="new_user_123",
-                        user_role="FINANCE",
+                        user_role="EXECUTIVE",
                     )
 
                     initial_response = await parse.parse_question(initial_request)
 
-                    # Should request clarification
+                    # Should request clarification (EXECUTIVE has no role_default for revenue)
                     assert initial_response.status == ResponseStatus.CLARIFICATION_NEEDED
                     assert initial_response.clarification is not None
 
@@ -85,14 +88,12 @@ async def test_e2e_new_user_with_clarification(
                         assert revenue_score["context_score"]["score"] == 0.0  # Phase 1
 
                     # Step 2: User provides clarification
-                    # Note: In current implementation, clarifications update user preferences
-                    # but don't change the immediate parse response
                     from nl2sql_service.api.models.requests import Clarification
 
                     clarified_request = ParseRequest(
                         question="What is our revenue last quarter?",
                         user_id="new_user_123",
-                        user_role="FINANCE",
+                        user_role="EXECUTIVE",
                         clarifications=[
                             Clarification(
                                 concept="revenue",
@@ -103,11 +104,9 @@ async def test_e2e_new_user_with_clarification(
 
                     clarified_response = await parse.parse_question(clarified_request)
 
-                    # Clarification provided, but may still need confirmation
-                    # (Current implementation doesn't auto-proceed after first clarification)
+                    # Clarification provided — should succeed
                     assert clarified_response.status in [ResponseStatus.SUCCESS, ResponseStatus.CLARIFICATION_NEEDED]
 
-                    # For E2E testing, proceed with the concepts we have
                     # Step 3: Traverse with concepts
                     from nl2sql_service.api.models.requests import ConceptInput
                     concepts = [ConceptInput(**c.model_dump()) for c in clarified_response.concepts]
@@ -130,14 +129,47 @@ async def test_e2e_new_user_with_clarification(
                     # Verify Phase 2 confidence scores (with table context)
                     if traverse_response.refined_confidence_scores:
                         for term, score in traverse_response.refined_confidence_scores.items():
-                            # Phase 2 scoring should have all components
                             assert "ontology_score" in score
                             assert "history_score" in score
                             assert "context_score" in score
                             assert "role_score" in score
-
-                            # Context score should be present (scored in Phase 2)
                             assert isinstance(score["context_score"]["score"], (int, float))
+
+
+@pytest.mark.asyncio
+async def test_e2e_role_default_auto_resolves(
+    mock_behavioral_store, mock_session_manager
+):
+    """
+    E2E: Role with explicit default for a term auto-resolves without dialog.
+
+    FINANCE role has role_default for "revenue" → fct_revenue_recognition.recognized_amount,
+    so the parse endpoint should return SUCCESS immediately without clarification.
+    """
+    with patch("nl2sql_service.api.routers.parse.get_behavioral_store", return_value=mock_behavioral_store):
+        with patch("nl2sql_service.api.routers.parse.get_session_manager", return_value=mock_session_manager):
+
+            request = ParseRequest(
+                question="What is our revenue last quarter?",
+                user_id="new_finance_user",
+                user_role="FINANCE",
+            )
+
+            response = await parse.parse_question(request)
+
+            # FINANCE has role_default for revenue — should auto-resolve
+            assert response.status == ResponseStatus.SUCCESS
+            assert response.clarification is None
+
+            # revenue should be in resolved_terms
+            assert "revenue" in response.resolved_terms
+            assert response.resolved_terms["revenue"] == "fct_revenue_recognition.recognized_amount"
+
+            # The concept should be updated to the resolved value
+            revenue_concepts = [c for c in response.concepts if c.text == "revenue"]
+            assert len(revenue_concepts) == 1
+            assert revenue_concepts[0].normalized == "fct_revenue_recognition.recognized_amount"
+            assert revenue_concepts[0].source == "clarified"
 
 
 # =============================================================================

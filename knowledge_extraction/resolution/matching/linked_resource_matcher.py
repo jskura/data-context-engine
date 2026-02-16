@@ -56,7 +56,7 @@ class LinkedResourceMatcher(Matcher):
             confidence_on_match: Confidence score when parsed URL matches
         """
         self.resource_property = resource_property
-        self.bigquery_properties = bigquery_properties or ["project", "dataset", "table_id"]
+        self.bigquery_properties = bigquery_properties or ["project_id", "dataset_id", "table_id"]
         self.confidence_on_match = confidence_on_match
 
     def can_match(self, pair: EntityPair) -> bool:

@@ -55,7 +55,7 @@ A standalone React application in `ui/` with 9 pages, 38 components, 17 API serv
 ### UI Development (ui/)
 
 - `cd ui && npm install && npm run dev` -- dev server on port 5173, proxies `/api` to port 8000
-- All 9 pages implemented and routed: Overview, Explore, Graph, Lineage, Glossary, Paths, Governance, Patterns, Health
+- All 10 pages implemented and routed: Overview, Explore, Graph, Lineage, Glossary, Paths, Governance, Patterns, Health, Benchmarks
 - Shell: WorkspaceRail (collapsible sidebar, Ctrl+1-9 nav), CommandPalette (Cmd+K), RoleSelector (6 roles), dark/light theme
 - Shared GraphCanvas component (Cytoscape.js) reused by Graph, Lineage, and Governance pages
 - 17 API service modules in `ui/src/api/` with TypeScript types matching backend Pydantic models
@@ -89,7 +89,7 @@ A standalone React application in `ui/` with 9 pages, 38 components, 17 API serv
 - `discovery/` -- Relationship discovery (structural, pattern, co-occurrence strategies)
 - `traversal/` -- Bidirectional search, relevance pruning, indexed entry points
 - `pathfinder/` -- Path algorithms (shortest, all, optimal) with multi-factor scoring
-- `context/` -- 7-step context assembly (concept extraction → graph traversal → packaging)
+- `context/` -- 7-step context assembly (concept extraction → graph traversal → packaging) + multi-strategy extraction (`extraction_strategies/` subpackage)
 - `ontology/` -- Ontology CRUD + exporters (YAML, SKOS, Dataplex)
 - `layers/` -- 4-layer architecture (Business, Semantic, Logical, Physical)
 - `api/` -- FastAPI routers, services, repositories (full CRUD + traversal + search)
@@ -142,7 +142,7 @@ sudo systemctl start docker
 ./scripts/start_ui.sh                 # UI dev server foreground (port 5173)
 ./scripts/start_ui.sh --bg            # UI background (logs to logs/ui.log)
 ./scripts/start_ui.sh --stop          # Stop background UI
-./scripts/daily_intelligence.sh       # Batch pipeline: resolve → discover → enrich → health snapshot
+./scripts/daily_intelligence.sh       # Batch pipeline: resolve → discover → enrich → embeddings → health snapshot
 ```
 
 ### Neo4j RelationshipType Gotcha
@@ -156,6 +156,10 @@ In Cypher queries, use `WHERE type(r) CONTAINS 'DEPENDS_ON'` instead of `MATCH (
 - `id()` is deprecated in Neo4j 5+ -- use `elementId()` instead
 - Cannot chain `WHERE` after a `MERGE` pattern -- restructure with `WITH` before the `MERGE`
 - Backtick relationship types in Cypher: `` [:`RelationshipType.SAME_AS`] `` (not `:SAME_AS`)
+
+### ConceptExtractor Rename Gotcha
+
+`ConceptExtractor` in `context/extraction.py` is now the **orchestrator** (manages strategies + fallback). The original regex-based extractor was renamed to `RegexConceptExtractor`. Tests that call `_normalize_concept()`, `ABBREVIATIONS`, or iterate `extract()` result directly must use `RegexConceptExtractor`. The orchestrator's `extract()` returns `ExtractionResult` (not a list) -- access concepts via `.concepts`.
 
 ### API Response Shape Gotchas
 
@@ -251,6 +255,11 @@ Plugin interface: `KnowledgeExtractorPlugin` in `knowledge_extraction/core/plugi
 - **docs/tdd/PHASE_22_IMPLEMENTATION_TDD.md**: Phase 22.2-22.4 implementation spec (verified types, API modules, component specs)
 - **docs/tdd/PHASE_22_HANDOFF_PROMPT.md**: Developer agent handoff context for Phase 22.2-22.4
 
+### Concept Extraction & Eval Documents
+- **docs/design/CONCEPT_EXTRACTION_STRATEGIES_PRD.md**: Multi-strategy extraction PRD (regex, embedding, llm_hybrid)
+- **docs/tdd/CONCEPT_EXTRACTION_STRATEGIES_TDD.md**: Full TDD (~3,200 lines, 20 sections)
+- **docs/design/BENCHMARKING_PRD.md**: Eval/benchmarking framework PRD
+
 ### Original Vision Documents
 - **docs/design/vision.md**: Original comprehensive platform vision
 - **docs/design/use_cases.md**: Detailed use cases (now focusing on UC1.1, UC1.2, and UC2.1)
@@ -302,6 +311,28 @@ The context generation pipeline (`POST /deep/context/generate`) now includes emb
 - **Graceful degradation**: `embedding_engine` is `Optional`; pipeline works identically without it
 - **UI**: 8-step pipeline (Semantic Discovery at step 3), purple/green discovery badges, purple-bordered graph nodes, "Semantic Matches" stat card
 - **No API breakage**: Embedding data in `context_package.metadata` — existing consumers unaffected
+
+### Multi-Strategy Concept Extraction (2026-02-11)
+
+The context extraction step now supports three configurable strategies with automatic fallback:
+- **`regex`** (default) -- Zero-dependency pattern matching via `RegexConceptExtractor` (43 patterns, 18 abbreviation expansions)
+- **`embedding`** -- Vector similarity search via Neo4j `semantic_embedding_index` + phrase embedding cache
+- **`llm_hybrid`** -- LLM structured extraction (Gemini JSON mode) + grounding verification against graph + supplemental embedding search
+- **Fallback chain**: `llm_hybrid` → `embedding` → `regex` (automatic on timeout or empty results)
+- **API**: `POST /deep/context/generate` accepts `extraction_strategy` parameter
+- **Orchestrator**: `ConceptExtractor` in `context/extraction.py` manages strategies; old class renamed to `RegexConceptExtractor`
+- **Package**: `knowledge_extraction/context/extraction_strategies/` (8 files: base, config, calibration, regex, embedding, vocabulary, llm_hybrid)
+- **`BusinessConcept` extended**: `extraction_source`, `matched_entity_id`, `grounding_score`, `reasoning` fields (all optional, backward-compatible)
+- **Docs**: `docs/design/CONCEPT_EXTRACTION_STRATEGIES_PRD.md`, `docs/tdd/CONCEPT_EXTRACTION_STRATEGIES_TDD.md`
+
+### Eval & Benchmarking Framework (Phase 23 -- in progress)
+
+Evaluation framework for measuring graph traversal and context assembly quality:
+- **`knowledge_extraction/eval/`** -- Base evaluator, graph traversal evaluator, context assembly evaluator, question sets (YAML), storage, reporter
+- **API**: `knowledge_extraction/api/routers/eval.py` -- eval endpoints for triggering runs and viewing results
+- **UI**: `ui/src/pages/Benchmarks.tsx` + 11 components in `ui/src/components/benchmarks/` (KPICard, QuestionsTable, RunCompare, DiffTable, RegressionAlerts, RoleHeatmap, ScoreTrendChart, etc.)
+- **Scripts**: `scripts/eval_loop.py` -- automated evaluation loop
+- **Status**: In development (not yet committed to main)
 
 ## The Revised Goal
 

@@ -1,0 +1,83 @@
+template: |
+  Generate a description for the following BigQuery table.
+
+  ## Table
+  - Name: {{ name }}
+  - Dataset: {{ dataset }}
+  - Project: {{ project }}
+  {% if row_count %}- Row count: {{ row_count | number_format }}{% endif %}
+  {% if size_bytes %}- Size: {{ size_bytes | filesizeformat }}{% endif %}
+  {% if created_at %}- Created: {{ created_at }}{% endif %}
+  {% if partition_column %}- Partitioned by: {{ partition_column }} ({{ partition_type }}){% endif %}
+  {% if clustering_columns %}- Clustered by: {{ clustering_columns | join(', ') }}{% endif %}
+
+  ## Columns ({{ columns | length }} total)
+  {% for col in columns %}
+  - `{{ col.name }}` ({{ col.data_type }}{% if col.is_nullable %}, nullable{% endif %}){% if col.description %}: {{ col.description }}{% endif %}
+  {% endfor %}
+
+  {% if upstream_tables %}
+  ## Upstream Sources
+  {% for t in upstream_tables %}
+  - {{ t.name }} ({{ t.relationship_type }})
+  {% endfor %}
+  {% endif %}
+
+  {% if downstream_tables %}
+  ## Downstream Consumers
+  {% for t in downstream_tables %}
+  - {{ t.name }} ({{ t.relationship_type }})
+  {% endfor %}
+  {% endif %}
+
+  {% if glossary_terms %}
+  ## Business Glossary Terms
+  {% for term in glossary_terms %}
+  - **{{ term.term }}**: {{ term.definition }}
+  {% endfor %}
+  {% endif %}
+
+  {% if dbt_description %}
+  ## dbt Model Documentation
+  Model: {{ dbt_model_name }}
+  {{ dbt_description }}
+  {% endif %}
+
+  {% if usage_stats %}
+  ## Usage Patterns
+  - Query frequency: {{ usage_stats.query_count }} queries/day
+  {% if usage_stats.co_queried_tables %}- Commonly queried with: {{ usage_stats.co_queried_tables | join(', ') }}{% endif %}
+  {% endif %}
+
+  {% if quality_info.test_count %}
+  ## Quality
+  - Tests: {{ quality_info.test_count }}
+  - Assertions: {{ quality_info.assertion_count }}
+  {% if quality_info.quality_score %}- Quality score: {{ quality_info.quality_score }}{% endif %}
+  {% endif %}
+
+  {% if tags %}
+  ## Tags
+  {% for tag in tags %}
+  - {{ tag.key }}: {{ tag.value }}
+  {% endfor %}
+  {% endif %}
+
+  {% if semantic_layer %}
+  ## Related Metrics
+  {% for metric in semantic_layer %}
+  - **{{ metric.metric_name }}** ({{ metric.type }}): {{ metric.description }}
+  {% endfor %}
+  {% endif %}
+
+  {% if sample_data %}
+  ## Sample Data (first 5 rows)
+  {{ sample_data | table_format }}
+  {% endif %}
+
+  {% if instructions %}
+  ## Additional Instructions
+  {{ instructions }}
+  {% endif %}
+
+  Write a 2-4 sentence description for this table.

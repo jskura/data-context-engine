@@ -29,6 +29,7 @@ from ..similarity import SimilarityEngine, SimilarityCache, CacheConfig
 from ..context import ContextGenerator, ContextGeneratorConfig
 from .services.feedback_service import FeedbackService
 from .services.eval_service import EvalService
+from ..wizard.service import WizardService
 
 
 logger = get_logger(__name__)
@@ -40,6 +41,7 @@ _neo4j_adapter: Neo4jAdapter = None
 _similarity_engine: SimilarityEngine = None
 _context_generator: ContextGenerator = None
 _eval_adapter: Neo4jAdapter = None
+_wizard_service: WizardService = None
 
 
 def get_neo4j_adapter() -> Neo4jAdapter:
@@ -311,6 +313,43 @@ def get_eval_service(
     return EvalService(storage)
 
 
+def get_wizard_service(
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+) -> WizardService:
+    """Get wizard service instance (singleton)."""
+    global _wizard_service
+
+    if _wizard_service is None:
+        logger.info("Creating wizard service")
+
+        # Create LLM client
+        llm_client = None
+        try:
+            from ..llm.client import LLMClientFactory
+            from ..llm.models import LLMProvider
+            llm_client = LLMClientFactory.create(LLMProvider.GOOGLE)
+        except Exception as e:
+            logger.warning(f"LLM client unavailable for wizard: {e}")
+
+        # Create BigQuery client (reuse extractor credentials)
+        bq_client = None
+        try:
+            from google.cloud import bigquery
+            bq_client = bigquery.Client()
+        except Exception as e:
+            logger.warning(f"BigQuery client unavailable for wizard publish: {e}")
+
+        _wizard_service = WizardService(
+            storage=storage,
+            llm_client=llm_client,
+            bigquery_client=bq_client,
+        )
+
+        logger.info("Wizard service created")
+
+    return _wizard_service
+
+
 def get_context_generator(
     storage: Neo4jAdapter = Depends(get_neo4j_adapter),
     pathfinder: PathDiscoveryEngine = Depends(get_path_engine),
@@ -351,9 +390,13 @@ async def close_storage():
 
     Called by FastAPI lifespan event.
     """
-    global _storage_adapter, _neo4j_adapter, _similarity_engine, _context_generator, _eval_adapter, _learning_service
+    global _storage_adapter, _neo4j_adapter, _similarity_engine, _context_generator, _eval_adapter, _learning_service, _wizard_service
 
     logger.info("Closing storage connections")
+
+    # Clear wizard service
+    if _wizard_service:
+        _wizard_service = None
 
     # Clear learning service
     if _learning_service:
