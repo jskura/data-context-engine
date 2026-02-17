@@ -7,6 +7,7 @@ import {
   Sun, Moon,
   BarChart3,
   Wand2,
+  Plug,
 } from 'lucide-react';
 import { NAV_ITEMS } from '../../lib/constants.ts';
 import RoleSelector from './RoleSelector.tsx';
@@ -17,6 +18,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ size?: number }>> = {
   MessageSquare, Code, Database,
   BarChart3,
   Wand2,
+  Plug,
 };
 
 export default function WorkspaceRail() {

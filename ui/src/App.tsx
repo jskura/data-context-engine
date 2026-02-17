@@ -17,6 +17,7 @@ import DemoNl2Sql from './pages/DemoNl2Sql.tsx';
 import DemoSqlAssistant from './pages/DemoSqlAssistant.tsx';
 import DemoNl2Metadata from './pages/DemoNl2Metadata.tsx';
 import MetadataWizard from './pages/MetadataWizard.tsx';
+import McpPlayground from './pages/McpPlayground.tsx';
 
 export default function App() {
   return (
@@ -36,6 +37,7 @@ export default function App() {
               <Route path="/health" element={<Health />} />
               <Route path="/context" element={<Context />} />
               <Route path="/benchmarks" element={<Benchmarks />} />
+              <Route path="/mcp" element={<McpPlayground />} />
               <Route path="/demo/nl2sql" element={<DemoNl2Sql />} />
               <Route path="/demo/sql-assistant" element={<DemoSqlAssistant />} />
               <Route path="/demo/nl2metadata" element={<DemoNl2Metadata />} />
