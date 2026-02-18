@@ -7,6 +7,7 @@ import { useEntityDetail } from '../hooks/useEntityDetail.ts';
 import GraphCanvas from '../components/graph/GraphCanvas.tsx';
 import GraphControls from '../components/graph/GraphControls.tsx';
 import GraphFilterOverlay from '../components/graph/GraphFilterOverlay.tsx';
+import GraphLegend from '../components/graph/GraphLegend.tsx';
 import EdgeDetail from '../components/graph/EdgeDetail.tsx';
 
 export default function Graph() {
@@ -299,6 +300,7 @@ export default function Graph() {
               filterConfig={filterConfig}
               className="h-full"
             />
+            <GraphLegend />
           </>
         )}
 

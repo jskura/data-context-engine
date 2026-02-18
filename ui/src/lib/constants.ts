@@ -31,24 +31,21 @@ export const NAV_ITEMS: NavGroup[] = [
     { path: '/glossary', label: 'Glossary',   icon: 'BookOpen',        shortcut: '5', enabled: true },
   ]},
   { group: 'Intelligence', items: [
-    { path: '/paths',      label: 'Paths',      icon: 'Route',       shortcut: '6', enabled: true },
-    { path: '/governance', label: 'Governance', icon: 'Shield',       shortcut: '7', enabled: true },
-    { path: '/patterns',   label: 'Patterns',   icon: 'Layers',      shortcut: '8', enabled: true },
-    { path: '/health',     label: 'Health',     icon: 'HeartPulse',   shortcut: '9', enabled: true },
+    { path: '/paths',      label: 'Paths',           icon: 'Route',       shortcut: '6', enabled: true },
+    { path: '/governance', label: 'Governance',      icon: 'Shield',       shortcut: '7', enabled: true },
+    { path: '/patterns',   label: 'Patterns',        icon: 'Layers',      shortcut: '8', enabled: true },
+    { path: '/health',     label: 'Health',          icon: 'HeartPulse',   shortcut: '9', enabled: true },
+    { path: '/mcp',        label: 'MCP Playground',  icon: 'Plug',         shortcut: '',  enabled: true },
   ]},
   { group: 'Context', items: [
-    { path: '/context', label: 'Context', icon: 'Brain', shortcut: '0', enabled: true },
-  ]},
-  { group: 'Evaluation', items: [
-    { path: '/benchmarks', label: 'Benchmarks', icon: 'BarChart3', shortcut: '', enabled: true },
-  ]},
-  { group: 'Developer', items: [
-    { path: '/mcp', label: 'MCP Playground', icon: 'Plug', shortcut: '', enabled: true },
+    { path: '/context',    label: 'Context',    icon: 'Brain',     shortcut: '0', enabled: true },
+    { path: '/benchmarks', label: 'Benchmarks', icon: 'BarChart3', shortcut: '',  enabled: true },
   ]},
   { group: 'Demo Clients', items: [
-    { path: '/demo/nl2sql',        label: 'NL2SQL',        icon: 'MessageSquare', shortcut: '', enabled: true },
-    { path: '/demo/sql-assistant', label: 'SQL Assistant',  icon: 'Code',          shortcut: '', enabled: true },
-    { path: '/demo/nl2metadata',   label: 'NL2 Metadata',  icon: 'Database',      shortcut: '', enabled: true },
-    { path: '/wizard',             label: 'Wizard',         icon: 'Wand2',         shortcut: '', enabled: true },
+    { path: '/chat',               label: 'BQ Agent',      icon: 'BotMessageSquare', shortcut: '', enabled: true },
+    { path: '/demo/nl2sql',        label: 'NL2SQL',        icon: 'MessageSquare',    shortcut: '', enabled: true },
+    { path: '/demo/sql-assistant', label: 'SQL Assistant',  icon: 'Code',            shortcut: '', enabled: true },
+    { path: '/demo/nl2metadata',   label: 'NL2 Metadata',  icon: 'Database',        shortcut: '', enabled: true },
+    { path: '/wizard',             label: 'Wizard',         icon: 'Wand2',           shortcut: '', enabled: true },
   ]},
 ];

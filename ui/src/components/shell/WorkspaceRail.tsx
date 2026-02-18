@@ -8,6 +8,7 @@ import {
   BarChart3,
   Wand2,
   Plug,
+  BotMessageSquare,
 } from 'lucide-react';
 import { NAV_ITEMS } from '../../lib/constants.ts';
 import RoleSelector from './RoleSelector.tsx';
@@ -19,6 +20,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ size?: number }>> = {
   BarChart3,
   Wand2,
   Plug,
+  BotMessageSquare,
 };
 
 export default function WorkspaceRail() {
@@ -68,15 +70,19 @@ export default function WorkspaceRail() {
         expanded ? 'w-60' : 'w-12'
       }`}
     >
-      <div className="flex-1 py-2 overflow-hidden">
+      <div className="flex-1 py-2 overflow-y-auto overflow-x-hidden">
         {NAV_ITEMS.map((group, gi) => (
           <div key={group.group}>
             {gi > 0 && <div className="mx-2 my-1 border-t border-[var(--border)]" />}
-            {expanded && (
-              <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+            <div
+              className={`transition-opacity duration-200 ${
+                expanded ? 'opacity-100' : 'opacity-0'
+              }`}
+            >
+              <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)] whitespace-nowrap">
                 {group.group}
               </div>
-            )}
+            </div>
             {group.items.map(item => {
               const Icon = ICON_MAP[item.icon];
               const active = item.path === '/'
@@ -88,7 +94,7 @@ export default function WorkspaceRail() {
                   onClick={() => item.enabled && navigate(item.path)}
                   disabled={!item.enabled}
                   title={item.enabled ? `${item.label} (⌘${item.shortcut})` : `${item.label} — Coming soon`}
-                  className={`relative flex items-center gap-3 w-full px-3 py-2 text-sm transition-colors ${
+                  className={`relative flex items-center gap-3 w-full px-3 h-9 text-sm transition-colors ${
                     active
                       ? 'bg-blue-500/10 text-blue-500'
                       : item.enabled
