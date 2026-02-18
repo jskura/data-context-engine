@@ -180,3 +180,28 @@ class DatasetCoverage(BaseModel):
     total_columns: int
     documented_tables: int
     documented_columns: int
+
+
+# --- Batch generation models ---
+
+class BatchGenerationRequest(BaseModel):
+    """Request to generate draft descriptions for multiple tables at once."""
+    entity_ids: List[str] = Field(..., min_length=1, description="Entity IDs to generate descriptions for")
+    strategy: GenerationStrategy = Field(
+        default=GenerationStrategy.GRAPH_ENRICHED,
+        description="Context assembly strategy"
+    )
+    context_depth: int = Field(default=2, ge=1, le=3, description="Traversal hops")
+    model: Optional[str] = Field(default=None, description="LLM model override")
+    instructions: Optional[str] = Field(default=None, max_length=2000, description="Custom generation instructions")
+    include_columns: bool = Field(default=True, description="Also generate column descriptions")
+    include_documented: bool = Field(default=False, description="Include entities that already have descriptions")
+
+
+class BatchGenerationResult(BaseModel):
+    """Result of a batch generation job."""
+    completed: List[GenerationResult] = Field(default_factory=list)
+    failed: List[Dict[str, str]] = Field(default_factory=list)  # [{entity_id, error}]
+    total: int = 0
+    succeeded: int = 0
+    generation_time_ms: int = 0

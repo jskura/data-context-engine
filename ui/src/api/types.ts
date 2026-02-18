@@ -1132,6 +1132,16 @@ export interface GenerationRequest {
   include_documented?: boolean;
 }
 
+export interface BatchGenerationRequest {
+  entity_ids: string[];
+  strategy?: GenerationStrategy;
+  context_depth?: number;
+  model?: string;
+  instructions?: string;
+  include_columns?: boolean;
+  include_documented?: boolean;
+}
+
 export interface DraftVersion {
   version_id: string;
   entity_id: string;
@@ -1176,7 +1186,7 @@ export interface WizardJob {
   completed_at: string | null;
   result: GenerationResult | null;
   error: string | null;
-  progress: Record<string, number>;
+  progress: Record<string, number | string>;
 }
 
 export interface GenerationResult {

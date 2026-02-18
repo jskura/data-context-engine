@@ -16,9 +16,11 @@ import {
   regenerateDraft,
   rejectDraft,
   startGeneration,
+  startBatchGeneration,
   getJobStatus,
   publishDrafts,
 } from '../api/wizard.ts';
+import { getEntities } from '../api/entities.ts';
 import type {
   WizardStats,
   DraftVersion,
@@ -65,6 +67,12 @@ export default function MetadataWizard() {
   const [genEntityName, setGenEntityName] = useState('');
   const [generating, setGenerating] = useState(false);
 
+  // Batch generation
+  const [batchEntityIds, setBatchEntityIds] = useState<string[]>([]);
+  const [batchProgress, setBatchProgress] = useState<{
+    total: number; completed: number; failed: number; current: string;
+  } | null>(null);
+
   // Publish dialog
   const [publishOpen, setPublishOpen] = useState(false);
 
@@ -89,17 +97,26 @@ export default function MetadataWizard() {
   const loadDatasets = async () => {
     setDatasetsLoading(true);
     try {
-      // Fetch all drafts to build dataset structure
-      const drafts = await listDrafts({ limit: 500 });
+      // Fetch ALL tables/views from the graph + existing drafts in parallel
+      const [entitiesRes, drafts] = await Promise.all([
+        getEntities({ entity_type: ['table', 'view'], limit: 500 }),
+        listDrafts({ limit: 200 }).catch(() => [] as DraftSummary[]),
+      ]);
 
-      // Group by dataset (extract dataset from entity_id: "bigquery:proj.dataset.table")
+      // Index drafts by entity_id for quick lookup
+      const draftMap = new Map<string, DraftSummary>();
+      for (const draft of drafts) {
+        if (draft.is_current) {
+          draftMap.set(draft.entity_id, draft);
+        }
+      }
+
+      // Group entities by dataset (extract dataset from entity_id: "bigquery:proj.dataset.table")
       const datasetMap = new Map<string, DatasetGroup>();
 
-      for (const draft of drafts) {
-        // Parse entity_id to find dataset
-        const parts = draft.entity_id.replace(/^bigquery:/, '').split('.');
+      for (const entity of entitiesRes.entities) {
+        const parts = entity.canonical_id.replace(/^bigquery:/, '').split('.');
         if (parts.length < 3) continue;
-        if (draft.entity_type !== 'table' && draft.entity_type !== 'view' && draft.entity_type !== 'dbt_model') continue;
 
         const dsKey = `${parts[0]}.${parts[1]}`;
         if (!datasetMap.has(dsKey)) {
@@ -111,22 +128,21 @@ export default function MetadataWizard() {
         }
 
         const group = datasetMap.get(dsKey)!;
-        // Avoid duplicates
-        if (!group.tables.find(t => t.entity_id === draft.entity_id)) {
+        if (!group.tables.find(t => t.entity_id === entity.canonical_id)) {
+          const draft = draftMap.get(entity.canonical_id);
           group.tables.push({
-            entity_id: draft.entity_id,
-            name: draft.entity_name,
-            has_description: !!draft.current_description,
-            draft_status: draft.status,
+            entity_id: entity.canonical_id,
+            name: entity.name,
+            has_description: !!(entity.properties?.description),
+            draft_status: draft?.status ?? null,
           });
         }
       }
 
-      // If no drafts, create a placeholder group prompting user to generate
       const groups = Array.from(datasetMap.values());
+      groups.sort((a, b) => a.datasetId.localeCompare(b.datasetId));
       setDatasets(groups);
     } catch {
-      // If API fails, set empty datasets
       setDatasets([]);
     } finally {
       setDatasetsLoading(false);
@@ -295,12 +311,21 @@ export default function MetadataWizard() {
 
   // Open generation config
   const handleGenerateClick = (entityId: string, tableName: string) => {
+    setBatchEntityIds([]);
     setGenEntityId(entityId);
     setGenEntityName(tableName);
     setGenConfigOpen(true);
   };
 
-  // Start generation
+  // Open generation config in batch mode
+  const handleBatchGenerateClick = (datasetId: string, entityIds: string[]) => {
+    setBatchEntityIds(entityIds);
+    setGenEntityId(datasetId);
+    setGenEntityName(datasetId);
+    setGenConfigOpen(true);
+  };
+
+  // Start generation (single or batch)
   const handleGenerate = async (config: {
     strategy: GenerationStrategy;
     context_depth: number;
@@ -310,16 +335,30 @@ export default function MetadataWizard() {
   }) => {
     setGenerating(true);
     try {
-      const job = await startGeneration({
-        entity_id: genEntityId,
-        strategy: config.strategy,
-        context_depth: config.context_depth,
-        model: config.model || undefined,
-        instructions: config.instructions || undefined,
-        include_documented: config.include_documented,
-      });
+      let job;
+      if (batchEntityIds.length > 0) {
+        // Batch mode
+        job = await startBatchGeneration({
+          entity_ids: batchEntityIds,
+          strategy: config.strategy,
+          context_depth: config.context_depth,
+          model: config.model || undefined,
+          instructions: config.instructions || undefined,
+          include_documented: config.include_documented,
+        });
+        setBatchProgress({ total: batchEntityIds.length, completed: 0, failed: 0, current: '' });
+      } else {
+        // Single mode
+        job = await startGeneration({
+          entity_id: genEntityId,
+          strategy: config.strategy,
+          context_depth: config.context_depth,
+          model: config.model || undefined,
+          instructions: config.instructions || undefined,
+          include_documented: config.include_documented,
+        });
+      }
       setGenConfigOpen(false);
-      // Poll for job completion
       pollJob(job.job_id);
     } catch {
       // Generation start failed
@@ -333,22 +372,36 @@ export default function MetadataWizard() {
     const poll = async () => {
       try {
         const job = await getJobStatus(jobId);
+
+        // Update batch progress if available
+        if (job.progress && 'total' in job.progress && job.progress.total > 1) {
+          setBatchProgress({
+            total: job.progress.total as number,
+            completed: (job.progress.completed as number) ?? 0,
+            failed: (job.progress.failed as number) ?? 0,
+            current: (job.progress.current as string) ?? '',
+          });
+        }
+
         if (job.status === 'completed') {
           // Refresh everything
           if (selectedEntityId) loadDraftForEntity(selectedEntityId);
           loadDatasets();
           loadStats();
           setActionLoading(false);
+          setBatchProgress(null);
           return;
         }
         if (job.status === 'failed') {
           setActionLoading(false);
+          setBatchProgress(null);
           return;
         }
         // Still running, poll again
         setTimeout(poll, 2000);
       } catch {
         setActionLoading(false);
+        setBatchProgress(null);
       }
     };
     poll();
@@ -397,15 +450,36 @@ export default function MetadataWizard() {
       <div className="p-4 border-b border-[var(--border)]">
         <div className="flex items-center justify-between mb-3">
           <h1 className="text-2xl font-bold text-[var(--text-primary)]">Metadata Wizard</h1>
-          {totalAccepted > 0 && (
-            <button
-              onClick={() => setPublishOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors"
-            >
-              <Upload size={16} />
-              Publish Accepted ({totalAccepted})
-            </button>
-          )}
+          <div className="flex items-center gap-3">
+            {/* Batch progress indicator */}
+            {batchProgress && (
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-purple-500/10 border border-purple-500/20">
+                <div className="w-24 h-1.5 rounded-full bg-[var(--bg-card)] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-purple-500 transition-all duration-300"
+                    style={{ width: `${(batchProgress.completed / batchProgress.total) * 100}%` }}
+                  />
+                </div>
+                <span className="text-xs text-purple-300 whitespace-nowrap">
+                  {batchProgress.completed}/{batchProgress.total}
+                  {batchProgress.current && (
+                    <span className="text-[var(--text-muted)] ml-1">
+                      {batchProgress.current.split('.').pop()}
+                    </span>
+                  )}
+                </span>
+              </div>
+            )}
+            {totalAccepted > 0 && (
+              <button
+                onClick={() => setPublishOpen(true)}
+                className="flex items-center gap-2 px-4 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors"
+              >
+                <Upload size={16} />
+                Publish Accepted ({totalAccepted})
+              </button>
+            )}
+          </div>
         </div>
         <WizardStatsComponent stats={stats} loading={statsLoading} />
       </div>
@@ -419,6 +493,7 @@ export default function MetadataWizard() {
             selectedEntityId={selectedEntityId}
             onSelectTable={handleSelectTable}
             onGenerateClick={handleGenerateClick}
+            onBatchGenerateClick={handleBatchGenerateClick}
             loading={datasetsLoading}
           />
         </div>
@@ -435,7 +510,10 @@ export default function MetadataWizard() {
             onRegenerate={handleRegenerate}
             onReject={handleReject}
             onSelectVersion={handleSelectVersion}
+            onGenerateClick={handleGenerateClick}
             actionLoading={actionLoading}
+            selectedEntityId={selectedEntityId}
+            selectedTableName={selectedTableName}
           />
 
           {/* Column draft list */}
@@ -461,6 +539,7 @@ export default function MetadataWizard() {
         onClose={() => setGenConfigOpen(false)}
         onGenerate={handleGenerate}
         generating={generating}
+        batchCount={batchEntityIds.length}
       />
 
       {/* Publish dialog */}

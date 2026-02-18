@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from ..dependencies import get_wizard_service
 from ...wizard.models import (
+    BatchGenerationRequest,
     DatasetCoverage,
     DraftStatus,
     DraftSummary,
@@ -85,6 +86,66 @@ async def start_generation(
         )
 
     job = await service.start_generation(request)
+    return job
+
+
+# ---------------------------------------------------------------------------
+# 1b. POST /generate/batch  -- Start async batch generation job
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/generate/batch",
+    response_model=WizardJob,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Start batch description generation",
+    description=(
+        "Start an async job to generate draft descriptions for multiple "
+        "tables. Returns immediately with a job_id that can be polled "
+        "via GET /jobs/{job_id}. Progress is reported in the job's "
+        "progress field."
+    ),
+)
+async def start_batch_generation(
+    request: BatchGenerationRequest,
+    service: WizardService = Depends(get_wizard_service),
+) -> WizardJob:
+    """Start batch generation job for multiple tables."""
+    # Validate all entity_ids exist and are table/view/dbt_model
+    if not request.entity_ids:
+        raise HTTPException(
+            status_code=400,
+            detail="entity_ids must not be empty",
+        )
+
+    results = service.context_assembler.storage.query(
+        "UNWIND $ids AS eid "
+        "OPTIONAL MATCH (e:Entity {id: eid}) "
+        "RETURN eid, e.entity_type AS entity_type",
+        {"ids": request.entity_ids},
+    )
+
+    not_found = []
+    bad_type = []
+    for row in results:
+        if row["entity_type"] is None:
+            not_found.append(row["eid"])
+        elif row["entity_type"] not in ("table", "view", "dbt_model"):
+            bad_type.append(
+                f"{row['eid']} (type: {row['entity_type']})"
+            )
+
+    errors = []
+    if not_found:
+        errors.append(f"Entities not found: {not_found}")
+    if bad_type:
+        errors.append(
+            f"Unsupported entity types (must be table/view/dbt_model): {bad_type}"
+        )
+    if errors:
+        raise HTTPException(status_code=400, detail="; ".join(errors))
+
+    job = await service.start_batch_generation(request)
     return job
 
 

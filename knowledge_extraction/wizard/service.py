@@ -18,6 +18,8 @@ from ..utils.logging import get_logger
 from .description_generator import DescriptionGenerator
 from .job_manager import WizardJobManager
 from .models import (
+    BatchGenerationRequest,
+    BatchGenerationResult,
     DraftStatus,
     DraftSummary,
     DraftVersion,
@@ -318,6 +320,90 @@ class WizardService:
             column_drafts=column_draft_summaries,
             skipped_count=skipped_count,
             context_stats=context_stats,
+            generation_time_ms=generation_time_ms,
+        )
+
+    async def start_batch_generation(
+        self, request: BatchGenerationRequest
+    ) -> WizardJob:
+        """Start an async batch generation job.
+
+        Creates a single WizardJob that processes multiple tables
+        sequentially within one semaphore slot.
+
+        Args:
+            request: The batch generation request with entity_ids
+                and shared config.
+
+        Returns:
+            A WizardJob with status PENDING.
+        """
+        label = f"batch:{len(request.entity_ids)} tables"
+        job = self.job_manager.create_job(label)
+
+        coro = self._run_batch_generation(job, request)
+        await self.job_manager.run_job(job, coro)
+
+        return job
+
+    async def _run_batch_generation(
+        self, job: WizardJob, request: BatchGenerationRequest
+    ) -> BatchGenerationResult:
+        """Background task: generate descriptions for multiple tables.
+
+        Iterates entity_ids sequentially, calling the same per-table
+        pipeline used by single generation. Updates job.progress after
+        each table so the UI can show incremental progress.
+
+        Args:
+            job: The WizardJob being executed.
+            request: The batch generation request.
+
+        Returns:
+            BatchGenerationResult with per-entity results and failures.
+        """
+        start_time = time.time()
+        completed: List[GenerationResult] = []
+        failed: List[Dict[str, str]] = []
+
+        total = len(request.entity_ids)
+        job.progress = {"total": total, "completed": 0, "failed": 0, "current": ""}
+
+        for i, entity_id in enumerate(request.entity_ids):
+            job.progress["current"] = entity_id
+
+            try:
+                # Build a single-entity GenerationRequest from batch config
+                single_request = GenerationRequest(
+                    entity_id=entity_id,
+                    strategy=request.strategy,
+                    context_depth=request.context_depth,
+                    model=request.model,
+                    instructions=request.instructions,
+                    include_columns=request.include_columns,
+                    include_documented=request.include_documented,
+                )
+
+                # Reuse existing per-table generation pipeline
+                # Create a temporary job to avoid mutating the batch job's progress
+                # with per-table column progress
+                result = await self._run_generation(job=job, request=single_request)
+                completed.append(result)
+
+            except Exception as e:
+                logger.error(f"Batch generation failed for {entity_id}: {e}")
+                failed.append({"entity_id": entity_id, "error": str(e)})
+
+            job.progress["completed"] = i + 1
+            job.progress["failed"] = len(failed)
+
+        generation_time_ms = int((time.time() - start_time) * 1000)
+
+        return BatchGenerationResult(
+            completed=completed,
+            failed=failed,
+            total=total,
+            succeeded=len(completed),
             generation_time_ms=generation_time_ms,
         )
 

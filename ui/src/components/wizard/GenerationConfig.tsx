@@ -15,6 +15,7 @@ interface GenerationConfigProps {
     include_documented: boolean;
   }) => void;
   generating: boolean;
+  batchCount?: number;
 }
 
 const STRATEGIES: { value: GenerationStrategy; label: string; description: string }[] = [
@@ -36,7 +37,9 @@ export default function GenerationConfig({
   onClose,
   onGenerate,
   generating,
+  batchCount,
 }: GenerationConfigProps) {
+  const isBatch = (batchCount ?? 0) > 0;
   const [strategy, setStrategy] = useState<GenerationStrategy>('graph_enriched');
   const [depth, setDepth] = useState(2);
   const [model, setModel] = useState('gemini-2.5-flash');
@@ -51,9 +54,11 @@ export default function GenerationConfig({
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border)]">
           <div>
-            <h3 className="text-lg font-semibold text-[var(--text-primary)]">Generate Descriptions</h3>
+            <h3 className="text-lg font-semibold text-[var(--text-primary)]">
+              {isBatch ? `Generate Descriptions for ${batchCount} Tables` : 'Generate Descriptions'}
+            </h3>
             <p className="text-xs text-[var(--text-muted)] mt-0.5 truncate max-w-xs" title={entityId}>
-              {entityName}
+              {isBatch ? entityId : entityName}
             </p>
           </div>
           <button
@@ -160,7 +165,11 @@ export default function GenerationConfig({
             className="flex items-center gap-2 px-4 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Sparkles size={16} />
-            {generating ? 'Generating...' : 'Generate'}
+            {generating
+              ? 'Generating...'
+              : isBatch
+                ? `Generate ${batchCount} Descriptions`
+                : 'Generate'}
           </button>
         </div>
       </div>

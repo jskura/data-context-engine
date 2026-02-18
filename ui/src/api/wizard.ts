@@ -1,5 +1,6 @@
 import client from './client.ts';
 import type {
+  BatchGenerationRequest,
   GenerationRequest,
   WizardJob,
   DraftVersion,
@@ -16,6 +17,11 @@ import type {
 
 export async function startGeneration(req: GenerationRequest): Promise<WizardJob> {
   const { data } = await client.post<WizardJob>('/wizard/generate', req);
+  return data;
+}
+
+export async function startBatchGeneration(req: BatchGenerationRequest): Promise<WizardJob> {
+  const { data } = await client.post<WizardJob>('/wizard/generate/batch', req);
   return data;
 }
 
