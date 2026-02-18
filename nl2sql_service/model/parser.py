@@ -66,6 +66,8 @@ INTENT_PATTERNS: Dict[ModelIntent, List[re.Pattern]] = {
         re.compile(r"(path|route)\s+(from|between)", re.I),
         re.compile(r"(show|find)\s+(me\s+)?(the\s+)?path\s+(from|between)", re.I),
         re.compile(r"how\s+are\s+.+\s+(and|&)\s+.+\s+(connected|related)", re.I),
+        # "What joins/connects/links dim_X to dim_Y?" — two entities, join between them
+        re.compile(r"what\s+(joins?|connects?|relates?|links?)\s+\S+\s+to\s+\S+", re.I),
     ],
     ModelIntent.IMPACT_ANALYSIS: [
         re.compile(r"what\s+(would\s+)?(break|fail|be\s+affected)", re.I),
@@ -191,10 +193,12 @@ class QuestionParser:
         if is_negation and intent == ModelIntent.SCHEMA_DISCOVERY:
             intent = ModelIntent.NEGATION
 
-        # Check for comparison entities
+        # Check for comparison / path-finding entities
         compare_a, compare_b = self._extract_comparison_entities(question_clean)
         if compare_a and compare_b:
-            intent = ModelIntent.COMPARISON
+            # Don't override PATH_FINDING — it already represents a two-entity query
+            if intent != ModelIntent.PATH_FINDING:
+                intent = ModelIntent.COMPARISON
 
         # Detect lineage direction
         lineage_direction = self._detect_lineage_direction(question_lower)
@@ -373,12 +377,14 @@ class QuestionParser:
         self,
         question: str
     ) -> Tuple[Optional[str], Optional[str]]:
-        """Extract two entities for comparison."""
+        """Extract two entities for comparison or path-finding."""
         comparison_patterns = [
             r"difference\s+between\s+[`\"]?(\S+)[`\"]?\s+and\s+[`\"]?(\S+)[`\"]?",
             r"compare\s+[`\"]?(\S+)[`\"]?\s+(to|with|and)\s+[`\"]?(\S+)[`\"]?",
             r"[`\"]?(\S+)[`\"]?\s+vs\.?\s+[`\"]?(\S+)[`\"]?",
             r"how\s+does\s+[`\"]?(\S+)[`\"]?\s+differ\s+from\s+[`\"]?(\S+)[`\"]?",
+            # Path/join between two entities: "What joins X to Y?", "path from X to Y"
+            r"(?:what\s+(?:joins?|connects?|relates?|links?)|(?:path|route)\s+(?:from|between))\s+[`\"]?(\S+?)[`\"]?\s+to\s+[`\"]?(\S+?)[`\"]?\??$",
         ]
 
         for pattern in comparison_patterns:

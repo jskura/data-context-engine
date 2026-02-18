@@ -11,7 +11,40 @@ export async function sendChatMessage(
     conversation_id,
     user_role: role,
   });
-  return data;
+
+  // Backend returns { conversation_id, message: { content, suggestions, graph_result, ... } }
+  // but frontend ModelChatResponse expects flat { answer, citations, follow_ups, ... }
+  const msg = data?.message;
+  const gr = msg?.graph_result;
+  return {
+    answer: msg?.content ?? '',
+    confidence: gr?.entities?.[0]?.confidence ?? 0.8,
+    citations: (gr?.citations ?? []).map((c: { text?: string; source?: string; entity_id?: string; confidence?: number }) => ({
+      source: c.text ?? c.source ?? 'graph',
+      entity_id: c.entity_id,
+      confidence: c.confidence,
+    })),
+    graph_data: (gr?.visualization?.nodes?.length ?? 0) > 0
+      ? {
+          nodes: (gr.visualization.nodes ?? []).map((n: { id: string; label: string; type?: { value?: string } | string }) => ({
+            id: n.id,
+            label: n.label,
+            type: (typeof n.type === 'object' ? n.type?.value : n.type) ?? 'entity',
+            properties: {},
+          })),
+          edges: (gr.visualization.edges ?? []).map((e: { source: string; target: string; type?: { value?: string } | string; label?: string }) => ({
+            source: e.source,
+            target: e.target,
+            type: (typeof e.type === 'object' ? e.type?.value : e.type) ?? '',
+            label: e.label,
+          })),
+        }
+      : undefined,
+    follow_ups: msg?.suggestions ?? [],
+    technical_details: msg?.technical_details ?? undefined,
+    query_type: msg?.type ?? 'unknown',
+    entities_referenced: (gr?.entities ?? []).map((e: { id: string }) => e.id),
+  };
 }
 
 export async function streamChatMessage(
