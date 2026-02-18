@@ -379,6 +379,10 @@ class QuestionParser:
     ) -> Tuple[Optional[str], Optional[str]]:
         """Extract two entities for comparison or path-finding."""
         comparison_patterns = [
+            # Handles "difference between A, B, and C" (comma-separated lists):
+            # capture first term and last term before end of sentence
+            r"difference\s+between\s+([a-zA-Z_][a-zA-Z0-9_]*).*?\band\s+([a-zA-Z_][a-zA-Z0-9_]*)\b\??$",
+            # Simple two-term: "difference between X and Y"
             r"difference\s+between\s+[`\"]?(\S+)[`\"]?\s+and\s+[`\"]?(\S+)[`\"]?",
             r"compare\s+[`\"]?(\S+)[`\"]?\s+(to|with|and)\s+[`\"]?(\S+)[`\"]?",
             r"[`\"]?(\S+)[`\"]?\s+vs\.?\s+[`\"]?(\S+)[`\"]?",
@@ -392,10 +396,11 @@ class QuestionParser:
             if match:
                 groups = match.groups()
                 if len(groups) >= 2:
-                    a = groups[0].strip("`\"")
+                    a = groups[0].strip("`\".,?")
                     # Handle patterns with 3 groups (e.g., "compare X to Y")
-                    b = groups[-1].strip("`\"")
-                    return a, b
+                    b = groups[-1].strip("`\".,?")
+                    if a and b and a != b:
+                        return a, b
 
         return None, None
 

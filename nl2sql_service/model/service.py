@@ -449,7 +449,18 @@ class ModelChatService:
             return GraphResult(intent=intent.intent)
 
         entity_a = await self._traverser.get_entity_by_name(intent.compare_entity_a)
+        if not entity_a:
+            results, _, _ = await self._traverser.find_entities(
+                search_term=intent.compare_entity_a, entity_type=None, limit=1
+            )
+            entity_a = results[0] if results else None
+
         entity_b = await self._traverser.get_entity_by_name(intent.compare_entity_b)
+        if not entity_b:
+            results, _, _ = await self._traverser.find_entities(
+                search_term=intent.compare_entity_b, entity_type=None, limit=1
+            )
+            entity_b = results[0] if results else None
 
         if not entity_a or not entity_b:
             return GraphResult(intent=intent.intent)
