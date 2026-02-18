@@ -321,12 +321,24 @@ class GraphTraverser:
         """
         name_lower = name.lower()
 
-        # Search for exact matches first, then partial matches
+        # Strip common table prefixes to get the base name for cross-prefix matching.
+        # e.g. user types "fct_mrr" but graph has "sem_mrr" → base "mrr" matches both.
+        _PREFIXES = ("dim_", "fct_", "stg_", "raw_", "int_", "rpt_", "sem_", "src_",
+                     "base_", "mart_", "agg_", "snap_")
+        base_name = name_lower
+        for prefix in _PREFIXES:
+            if name_lower.startswith(prefix):
+                base_name = name_lower[len(prefix):]
+                break
+
+        # Search for exact matches first, then partial matches.
+        # The base_name OR clause handles cross-prefix hits (fct_mrr → sem_mrr).
         query = """
             MATCH (n)
             WHERE toLower(n.name) = $name
                OR toLower(n.name) CONTAINS $name
                OR $name CONTAINS toLower(n.name)
+               OR ($base_name <> $name AND toLower(n.name) CONTAINS $base_name)
             WITH n, labels(n) as labels,
                  CASE
                      WHEN toLower(n.name) = $name THEN 0
@@ -341,7 +353,7 @@ class GraphTraverser:
 
         try:
             results = await self._storage.execute_query(
-                query, {"name": name_lower, "limit": limit}
+                query, {"name": name_lower, "base_name": base_name, "limit": limit}
             )
 
             entities = []

@@ -119,13 +119,17 @@ ENTITY_PATTERNS = [
     re.compile(r"`([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)*)`"),
     # Double quoted: "table_name"
     re.compile(r'"([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)*)"'),
-    # Common table name patterns: dim_X, fct_X, stg_X, raw_X, int_X, rpt_X
+    # Common table name patterns: dim_X, fct_X, stg_X, raw_X, int_X, rpt_X, sem_X, etc.
     re.compile(r"\b(dim_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
     re.compile(r"\b(fct_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
     re.compile(r"\b(stg_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
     re.compile(r"\b(raw_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
     re.compile(r"\b(int_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
     re.compile(r"\b(rpt_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
+    re.compile(r"\b(sem_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
+    re.compile(r"\b(mart_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
+    re.compile(r"\b(agg_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
+    re.compile(r"\b(snap_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
     # Schema.table pattern
     re.compile(r"\b([a-zA-Z_][a-zA-Z0-9_]*\.[a-zA-Z_][a-zA-Z0-9_]*)\b"),
 ]
@@ -290,7 +294,8 @@ class QuestionParser:
         question_lower = question.lower()
 
         # Check prefixes
-        if name_lower.startswith(("dim_", "fct_", "stg_", "raw_", "int_", "rpt_")):
+        if name_lower.startswith(("dim_", "fct_", "stg_", "raw_", "int_", "rpt_",
+                                   "sem_", "mart_", "agg_", "snap_")):
             return EntityType.TABLE
         if "." in name and name.count(".") == 1:
             # Could be schema.table or table.column
