@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronRight, ChevronDown } from 'lucide-react';
-import type { ChatCitation, ChatGraphData } from '../../../api/types.ts';
+import type { ChatCitation, ChatGraphData, ModelClarification } from '../../../api/types.ts';
 import InlineGraph from './InlineGraph.tsx';
 import FollowUpChips from './FollowUpChips.tsx';
 import MessageFeedback from './MessageFeedback.tsx';
@@ -13,7 +13,9 @@ interface SystemMessageProps {
   followUps?: string[];
   technicalDetails?: string;
   timestamp: Date;
+  clarification?: ModelClarification;
   onFollowUp: (question: string) => void;
+  onClarify: (entityId: string) => void;
   onFeedback: (positive: boolean) => void;
 }
 
@@ -25,7 +27,9 @@ export default function SystemMessage({
   followUps,
   technicalDetails,
   timestamp,
+  clarification,
   onFollowUp,
+  onClarify,
   onFeedback,
 }: SystemMessageProps) {
   const [showDetails, setShowDetails] = useState(false);
@@ -40,8 +44,35 @@ export default function SystemMessage({
     <div className="flex justify-start mb-4">
       <div className="max-w-[90%]">
         <div className="rounded-xl rounded-bl-sm bg-[var(--bg-card)] border border-[var(--border)] px-4 py-3">
-          {/* Main content */}
-          <div className="text-sm text-[var(--text-primary)] whitespace-pre-wrap">{content}</div>
+          {/* Clarification picker — shown instead of plain text when disambiguation is needed */}
+          {clarification ? (
+            <div>
+              <p className="text-sm font-medium text-[var(--text-primary)] mb-2">{clarification.question}</p>
+              <div className="flex flex-col gap-1.5">
+                {clarification.options.map((opt) => (
+                  <button
+                    key={opt.id}
+                    onClick={() => onClarify(opt.id)}
+                    className="flex items-start gap-2 px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] hover:border-blue-500 hover:bg-blue-500/10 text-left transition-colors group"
+                  >
+                    <span className="mt-0.5 w-2 h-2 rounded-full bg-[var(--text-muted)] group-hover:bg-blue-400 flex-shrink-0 mt-1.5" />
+                    <span>
+                      <span className="text-sm font-medium text-[var(--text-primary)]">{opt.label}</span>
+                      {opt.description && (
+                        <span className="block text-xs text-[var(--text-muted)]">{opt.description}</span>
+                      )}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {clarification.reason && (
+                <p className="mt-2 text-xs text-[var(--text-muted)]">{clarification.reason}</p>
+              )}
+            </div>
+          ) : (
+            /* Main content */
+            <div className="text-sm text-[var(--text-primary)] whitespace-pre-wrap">{content}</div>
+          )}
 
           {/* Citations */}
           {citations && citations.length > 0 && (

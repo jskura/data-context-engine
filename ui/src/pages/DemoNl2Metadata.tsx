@@ -9,20 +9,23 @@ import { sendChatMessage } from '../api/modelChat.ts';
 
 export default function DemoNl2Metadata() {
   const { role } = useRole();
-  const conversationId = useRef(crypto.randomUUID());
+  const conversationId = useRef<string | null>(null);
   const sessionId = useRef(crypto.randomUUID());
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const handleSend = useCallback(async (question: string) => {
-    const userMsg: ChatMessage = {
-      id: crypto.randomUUID(),
-      role: 'user',
-      content: question,
-      timestamp: new Date(),
-    };
-    setMessages(prev => [...prev, userMsg]);
+  const handleSend = useCallback(async (question: string, clarificationEntityId?: string) => {
+    // Only add a user bubble when this isn't a silent clarification re-send
+    if (!clarificationEntityId) {
+      const userMsg: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: 'user',
+        content: question,
+        timestamp: new Date(),
+      };
+      setMessages(prev => [...prev, userMsg]);
+    }
     setLoading(true);
 
     // Emit context_assembly event for the question
@@ -38,7 +41,12 @@ export default function DemoNl2Metadata() {
     ]);
 
     try {
-      const response = await sendChatMessage(question, conversationId.current, role);
+      const response = await sendChatMessage(question, conversationId.current ?? undefined, role, clarificationEntityId);
+
+      // Track conversation_id returned by backend for multi-turn continuity
+      if (response.conversation_id) {
+        conversationId.current = response.conversation_id;
+      }
 
       const systemMsg: ChatMessage = {
         id: crypto.randomUUID(),
@@ -50,6 +58,8 @@ export default function DemoNl2Metadata() {
         follow_ups: response.follow_ups,
         technical_details: response.technical_details,
         timestamp: new Date(),
+        clarification: response.clarification,
+        original_question: question,
       };
       setMessages(prev => [...prev, systemMsg]);
     } catch (err) {
@@ -80,6 +90,10 @@ export default function DemoNl2Metadata() {
 
     handleSend(question);
   }, [handleSend, role]);
+
+  const handleClarify = useCallback((originalQuestion: string, entityId: string) => {
+    handleSend(originalQuestion, entityId);
+  }, [handleSend]);
 
   const handleFeedback = useCallback((messageId: string, positive: boolean) => {
     setMessages(prev =>
@@ -120,6 +134,7 @@ export default function DemoNl2Metadata() {
         <ChatHistory
           messages={messages}
           onFollowUp={handleFollowUp}
+          onClarify={handleClarify}
           onFeedback={handleFeedback}
           loading={loading}
         />

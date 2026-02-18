@@ -296,23 +296,25 @@ class ModelChatService:
             return GraphResult(intent=intent.intent)
 
         # Route to appropriate traversal method
+        selected_entity_id = request.clarification_response or None
+
         if intent.intent == ModelIntent.SCHEMA_DISCOVERY:
             return await self._execute_schema_discovery(intent)
 
         elif intent.intent == ModelIntent.LINEAGE_QUERY:
-            return await self._execute_lineage_query(intent)
+            return await self._execute_lineage_query(intent, selected_entity_id=selected_entity_id)
 
         elif intent.intent == ModelIntent.RELATIONSHIP_QUERY:
-            return await self._execute_relationship_query(intent)
+            return await self._execute_relationship_query(intent, selected_entity_id=selected_entity_id)
 
         elif intent.intent == ModelIntent.COMPARISON:
             return await self._execute_comparison(intent)
 
         elif intent.intent == ModelIntent.PATH_FINDING:
-            return await self._execute_path_finding(intent)
+            return await self._execute_path_finding(intent, selected_entity_id=selected_entity_id)
 
         elif intent.intent == ModelIntent.IMPACT_ANALYSIS:
-            return await self._execute_impact_analysis(intent)
+            return await self._execute_impact_analysis(intent, selected_entity_id=selected_entity_id)
 
         elif intent.intent == ModelIntent.DEFINITION_LOOKUP:
             return await self._execute_definition_lookup(intent)
@@ -372,7 +374,7 @@ class ModelChatService:
             popular_questions=popular
         )
 
-    async def _execute_lineage_query(self, intent: ParsedIntent) -> GraphResult:
+    async def _execute_lineage_query(self, intent: ParsedIntent, selected_entity_id: Optional[str] = None) -> GraphResult:
         """Execute lineage traversal."""
         if not intent.entities:
             return GraphResult(intent=intent.intent)
@@ -381,7 +383,7 @@ class ModelChatService:
 
         # Try to resolve entity with disambiguation check
         entity, clarification = await self._resolve_entity_with_disambiguation(
-            entity_ref.name, intent
+            entity_ref.name, intent, selected_entity_id=selected_entity_id
         )
 
         if not entity:
@@ -413,7 +415,7 @@ class ModelChatService:
 
         return result
 
-    async def _execute_relationship_query(self, intent: ParsedIntent) -> GraphResult:
+    async def _execute_relationship_query(self, intent: ParsedIntent, selected_entity_id: Optional[str] = None) -> GraphResult:
         """Execute relationship discovery."""
         if not intent.entities:
             return GraphResult(intent=intent.intent)
@@ -422,7 +424,7 @@ class ModelChatService:
 
         # Resolve with disambiguation
         entity, clarification = await self._resolve_entity_with_disambiguation(
-            entity_ref.name, intent
+            entity_ref.name, intent, selected_entity_id=selected_entity_id
         )
 
         if not entity:
@@ -571,7 +573,7 @@ class ModelChatService:
             comparison=comparison
         )
 
-    async def _execute_path_finding(self, intent: ParsedIntent) -> GraphResult:
+    async def _execute_path_finding(self, intent: ParsedIntent, selected_entity_id: Optional[str] = None) -> GraphResult:
         """Execute path finding between entities."""
         if not intent.compare_entity_a or not intent.compare_entity_b:
             return GraphResult(intent=intent.intent)
@@ -591,7 +593,7 @@ class ModelChatService:
             paths=paths
         )
 
-    async def _execute_impact_analysis(self, intent: ParsedIntent) -> GraphResult:
+    async def _execute_impact_analysis(self, intent: ParsedIntent, selected_entity_id: Optional[str] = None) -> GraphResult:
         """
         Execute impact analysis (downstream dependents) with governance info.
 
@@ -608,7 +610,7 @@ class ModelChatService:
 
         # Resolve with disambiguation
         entity, clarification = await self._resolve_entity_with_disambiguation(
-            entity_ref.name, intent
+            entity_ref.name, intent, selected_entity_id=selected_entity_id
         )
 
         if not entity:
@@ -870,7 +872,8 @@ class ModelChatService:
     async def _resolve_entity_with_disambiguation(
         self,
         name: str,
-        intent: ParsedIntent
+        intent: ParsedIntent,
+        selected_entity_id: Optional[str] = None,
     ) -> tuple[Optional[EntityDetails], Optional[ModelClarification]]:
         """
         Resolve an entity by name using a three-tier strategy.
@@ -884,9 +887,25 @@ class ModelChatService:
 
         When multiple candidates exist and confidence scores are close,
         returns a clarification dialog so the user can pick the right one.
+
+        If selected_entity_id is provided (user already chose from a
+        clarification dialog), look up that entity directly and return it.
         """
         if not self._traverser:
             return None, None
+
+        # Short-circuit: user already selected a specific entity from the dialog.
+        # Use the Graph API (not the local traverser) because the NL2SQL
+        # service's Neo4j storage connection may be unavailable.
+        if selected_entity_id and self._graph_client:
+            try:
+                raw = await self._graph_client.get_entity(selected_entity_id)
+                if raw:
+                    candidates = self._api_results_to_entity_details([raw])
+                    if candidates:
+                        return candidates[0], None
+            except Exception:
+                pass  # Fall through to normal resolution
 
         candidates, needs_disambiguation = await self._resolve_entity_tiered(name)
 
@@ -1027,7 +1046,8 @@ class ModelChatService:
         }
         entities = []
         for r in results:
-            entity_id = r.get("entity_id") or r.get("id") or ""
+            # /fast/search → entity_id; /entities/{id} → canonical_id; /similarity/search → id
+            entity_id = r.get("entity_id") or r.get("canonical_id") or r.get("id") or ""
             entity_name = r.get("name", "")
             if not entity_id or not entity_name:
                 continue

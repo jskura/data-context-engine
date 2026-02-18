@@ -5,14 +5,16 @@ export async function sendChatMessage(
   question: string,
   conversation_id?: string,
   role?: string,
+  clarification_response?: string,
 ): Promise<ModelChatResponse> {
   const { data } = await client.post('/nl2sql/model/chat', {
     message: question,
     conversation_id,
     user_role: role,
+    clarification_response,
   });
 
-  // Backend returns { conversation_id, message: { content, suggestions, graph_result, ... } }
+  // Backend returns { conversation_id, message: { content, suggestions, graph_result, clarification, ... } }
   // but frontend ModelChatResponse expects flat { answer, citations, follow_ups, ... }
   const msg = data?.message;
   const gr = msg?.graph_result;
@@ -44,6 +46,8 @@ export async function sendChatMessage(
     technical_details: msg?.technical_details ?? undefined,
     query_type: msg?.type ?? 'unknown',
     entities_referenced: (gr?.entities ?? []).map((e: { id: string }) => e.id),
+    clarification: msg?.clarification ?? undefined,
+    conversation_id: data?.conversation_id,
   };
 }
 

@@ -935,6 +935,21 @@ export interface ChatGraphData {
   edges: { source: string; target: string; type: string; label?: string }[];
 }
 
+export interface ModelClarificationOption {
+  id: string;
+  label: string;
+  description?: string;
+  entity_type?: string;
+}
+
+export interface ModelClarification {
+  question: string;
+  options: ModelClarificationOption[];
+  reason?: string;
+  default_choice?: string;
+  default_reason?: string;
+}
+
 export interface ModelChatResponse {
   answer: string;
   confidence: number;
@@ -944,6 +959,8 @@ export interface ModelChatResponse {
   technical_details?: string;
   query_type: string;
   entities_referenced: string[];
+  clarification?: ModelClarification;
+  conversation_id?: string;
 }
 
 export interface ModelStatsResponse {

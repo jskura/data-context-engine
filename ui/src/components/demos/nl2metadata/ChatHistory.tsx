@@ -1,7 +1,7 @@
 import { useRef, useEffect } from 'react';
 import UserMessage from './UserMessage.tsx';
 import SystemMessage from './SystemMessage.tsx';
-import type { ChatGraphData, ChatCitation } from '../../../api/types.ts';
+import type { ChatGraphData, ChatCitation, ModelClarification } from '../../../api/types.ts';
 
 export interface ChatMessage {
   id: string;
@@ -14,16 +14,19 @@ export interface ChatMessage {
   technical_details?: string;
   feedback?: 'positive' | 'negative';
   timestamp: Date;
+  clarification?: ModelClarification;
+  original_question?: string;
 }
 
 interface ChatHistoryProps {
   messages: ChatMessage[];
   onFollowUp: (question: string) => void;
+  onClarify: (originalQuestion: string, entityId: string) => void;
   onFeedback: (messageId: string, positive: boolean) => void;
   loading?: boolean;
 }
 
-export default function ChatHistory({ messages, onFollowUp, onFeedback, loading }: ChatHistoryProps) {
+export default function ChatHistory({ messages, onFollowUp, onClarify, onFeedback, loading }: ChatHistoryProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -46,7 +49,9 @@ export default function ChatHistory({ messages, onFollowUp, onFeedback, loading 
             followUps={msg.follow_ups}
             technicalDetails={msg.technical_details}
             timestamp={msg.timestamp}
+            clarification={msg.clarification}
             onFollowUp={onFollowUp}
+            onClarify={(entityId) => msg.original_question && onClarify(msg.original_question, entityId)}
             onFeedback={(positive) => onFeedback(msg.id, positive)}
           />
         );

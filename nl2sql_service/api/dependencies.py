@@ -323,8 +323,32 @@ from knowledge_extraction.core.storage_adapter import StorageConfig
 from ..memory.behavioral_store import BehavioralStore
 
 
-def get_neo4j_adapter() -> Neo4jAdapter:
-    """Get or create Neo4j adapter."""
+class _AsyncNeo4jAdapterWrapper:
+    """
+    Thin async wrapper around the sync Neo4jAdapter.
+
+    The NL2SQL GraphTraverser calls `await storage.execute_query(...)`.
+    Neo4jAdapter.execute_query() is synchronous, so we run it in the
+    default thread-pool executor to avoid blocking the event loop.
+    """
+
+    def __init__(self, adapter: Neo4jAdapter):
+        self._adapter = adapter
+
+    async def execute_query(self, query: str, params: dict = None):
+        import asyncio
+        loop = asyncio.get_event_loop()
+        return await loop.run_in_executor(
+            None, self._adapter.execute_query, query, params or {}
+        )
+
+    # Forward attribute access so traverser can use any other methods
+    def __getattr__(self, name):
+        return getattr(self._adapter, name)
+
+
+def get_neo4j_adapter():
+    """Get or create Neo4j adapter (async-wrapped for the NL2SQL traverser)."""
     global _neo4j_adapter
     if _neo4j_adapter is None:
         config = get_config()
@@ -333,8 +357,11 @@ def get_neo4j_adapter() -> Neo4jAdapter:
             username=config.neo4j.user,
             password=config.neo4j.password,
             database=config.neo4j.database if hasattr(config.neo4j, 'database') else "neo4j",
+            encrypted=False,  # local Docker Neo4j has no TLS
         )
-        _neo4j_adapter = Neo4jAdapter(config=storage_config)
+        sync_adapter = Neo4jAdapter(config=storage_config)
+        sync_adapter.connect()
+        _neo4j_adapter = _AsyncNeo4jAdapterWrapper(sync_adapter)
     return _neo4j_adapter
 
 
