@@ -64,6 +64,45 @@ class GraphAPIClient:
         response.raise_for_status()
         return response.json()
 
+    async def fast_search(self, query: str, user_role: str = None, limit: int = 10) -> dict:
+        """
+        Hybrid entity search via /fast/search.
+
+        Uses HybridEntryPointSearch: glossary matching + direct name matching
+        + usage-history scoring + role-based boosting — all in <200 ms.
+
+        Returns the full response dict including 'results' list and
+        'needs_disambiguation' bool computed by the Graph API merger.
+        """
+        await self._ensure_client()
+        params: dict = {"q": query, "limit": limit}
+        if user_role:
+            params["user_role"] = user_role
+        try:
+            response = await self._client.get("/api/v1/fast/search", params=params)
+            response.raise_for_status()
+            return response.json()
+        except Exception:
+            return {"results": [], "needs_disambiguation": False, "total_found": 0}
+
+    async def similarity_search(self, text: str, limit: int = 5) -> dict:
+        """
+        Embedding-based semantic similarity search via /similarity/search.
+
+        Requires DualEmbeddingEngine on the Graph API side; gracefully
+        returns empty results if embeddings are unavailable.
+        """
+        await self._ensure_client()
+        try:
+            response = await self._client.post(
+                "/api/v1/similarity/search",
+                json={"query": text, "limit": limit},
+            )
+            response.raise_for_status()
+            return response.json()
+        except Exception:
+            return {"results": [], "total_found": 0}
+
     async def get_entity(self, entity_id: str) -> dict:
         """Get entity by ID."""
         response = await self._client.get(f"/api/v1/entities/{entity_id}")
@@ -88,6 +127,11 @@ class GraphAPIClient:
         response.raise_for_status()
         return response.json()
 
+    async def _ensure_client(self) -> None:
+        """Lazily initialize the HTTP client if not already done."""
+        if self._client is None:
+            await self.initialize()
+
     async def generate_context(
         self,
         question: str,
@@ -106,6 +150,7 @@ class GraphAPIClient:
         Returns:
             Full context package dict including prompt_context string.
         """
+        await self._ensure_client()
         payload = {"question": question}
         if user_id:
             payload["user_id"] = user_id

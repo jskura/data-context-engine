@@ -86,6 +86,7 @@ class ModelChatService:
         self._traverser = None
         self._formatter = ResponseFormatter()
         self._learning: Optional[ModelLearningManager] = None
+        self._graph_client = None  # GraphAPIClient — set during initialize()
         self._logger = logger
         self._initialized = True
 
@@ -104,6 +105,15 @@ class ModelChatService:
             self._logger.info("ModelChatService initialized with storage")
         else:
             self._logger.warning("ModelChatService initialized without storage")
+
+        # Wire in Graph API client for multi-tier entity resolution
+        try:
+            from ..api.dependencies import get_graph_api_client
+            self._graph_client = get_graph_api_client()
+            await self._graph_client._ensure_client()
+            self._logger.info("ModelChatService: Graph API client connected")
+        except Exception as e:
+            self._logger.warning(f"ModelChatService: Graph API client unavailable ({e})")
 
         # Initialize learning manager
         self._learning = get_model_learning_manager()
@@ -854,7 +864,7 @@ class ModelChatService:
         )
 
     # =========================================================================
-    # Entity Disambiguation
+    # Entity Disambiguation — three-tier resolution
     # =========================================================================
 
     async def _resolve_entity_with_disambiguation(
@@ -863,67 +873,175 @@ class ModelChatService:
         intent: ParsedIntent
     ) -> tuple[Optional[EntityDetails], Optional[ModelClarification]]:
         """
-        Resolve an entity by name, returning clarification if ambiguous.
+        Resolve an entity by name using a three-tier strategy.
 
-        Per TDD: "Did you mean: • dim_customers (table) • customer_id (column)"
+        Tier 1 — Neo4j text search (fast, handles exact/prefix/contains).
+        Tier 2 — Graph API /fast/search (HybridEntryPointSearch: glossary +
+                  direct-matcher + usage-history + role-boost). Returns a
+                  needs_disambiguation flag computed by the Graph API merger.
+        Tier 3 — Graph API /similarity/search (embedding-based semantic
+                  similarity, fires only when tier 1+2 both return nothing).
 
-        Args:
-            name: Entity name to resolve
-            intent: The parsed intent (for context)
-
-        Returns:
-            Tuple of (entity, clarification). If entity is None and clarification
-            is not None, caller should return clarification to user.
+        When multiple candidates exist and confidence scores are close,
+        returns a clarification dialog so the user can pick the right one.
         """
         if not self._traverser:
             return None, None
 
-        # Find all matching entities
-        matches = await self._traverser.find_entities_by_name(name, limit=10)
+        candidates, needs_disambiguation = await self._resolve_entity_tiered(name)
 
-        if not matches:
+        if not candidates:
             return None, None
 
-        if len(matches) == 1:
-            # Single match - no disambiguation needed
-            return matches[0], None
+        if len(candidates) == 1:
+            return candidates[0], None
 
-        # Multiple matches - need clarification
-        # Group by type for clearer presentation
+        # Single clear winner: top confidence ≥0.9 and gap > 0.2 → skip dialog
+        top_conf = getattr(candidates[0], "confidence", 0.7)
+        second_conf = getattr(candidates[1], "confidence", 0.0)
+        if top_conf >= 0.9 and (top_conf - second_conf) > 0.2:
+            return candidates[0], None
+
+        # Also skip dialog when the top name is an exact or substring match
+        # and the Graph API already said no disambiguation needed
+        if not needs_disambiguation and candidates[0].name.lower() == name.lower():
+            return candidates[0], None
+
+        # Build clarification options
         by_type: Dict[str, List[EntityDetails]] = {}
-        for entity in matches:
+        for entity in candidates:
             type_key = entity.type.value if entity.type else "unknown"
             by_type.setdefault(type_key, []).append(entity)
 
-        # Build clarification options
         options = []
-        for entity in matches[:5]:  # Max 5 options
+        for entity in candidates[:5]:
             type_label = entity.type.value.replace("_", " ") if entity.type else "entity"
-            desc = entity.description[:50] + "..." if entity.description and len(entity.description) > 50 else entity.description
+            desc = (entity.description[:50] + "...") if entity.description and len(entity.description) > 50 else entity.description
             options.append(ModelClarificationOption(
                 id=entity.id,
                 label=f"{entity.name} ({type_label})",
                 description=desc or f"A {type_label} in {entity.dataset or 'the graph'}",
-                entity_type=entity.type
+                entity_type=entity.type,
             ))
 
-        # Build type summary for reason
-        type_summary = ", ".join([
-            f"{len(entities)} {type_name}{'s' if len(entities) > 1 else ''}"
-            for type_name, entities in by_type.items()
-        ])
-
+        type_summary = ", ".join(
+            f"{len(ents)} {tname}{'s' if len(ents) > 1 else ''}"
+            for tname, ents in by_type.items()
+        )
         clarification = ModelClarification(
             question=f'Did you mean "{name}" as:',
             options=options,
-            reason=f"Found {len(matches)} entities matching '{name}' ({type_summary})",
-            default_choice=matches[0].id,
-            default_reason=f"Most relevant match: {matches[0].name} ({matches[0].type.value if matches[0].type else 'entity'})"
+            reason=f"Found {len(candidates)} entities matching '{name}' ({type_summary})",
+            default_choice=candidates[0].id,
+            default_reason=f"Most relevant match: {candidates[0].name} ({candidates[0].type.value if candidates[0].type else 'entity'})",
         )
 
-        # Return first match as default entity, but also return clarification
-        # The caller decides whether to ask for clarification or proceed with default
-        return matches[0], clarification
+        return candidates[0], clarification
+
+    async def _resolve_entity_tiered(
+        self,
+        name: str,
+        user_role: Optional[str] = None,
+    ) -> tuple[List[EntityDetails], bool]:
+        """
+        Three-tier entity lookup.
+
+        Returns (candidates, needs_disambiguation).
+        needs_disambiguation is True when multiple plausible candidates exist
+        without a clear winner.
+        """
+        candidates: List[EntityDetails] = []
+        needs_disambiguation = False
+
+        # ------------------------------------------------------------------
+        # Tier 1: direct Neo4j text search (zero extra latency)
+        # ------------------------------------------------------------------
+        if self._traverser:
+            tier1 = await self._traverser.find_entities_by_name(name, limit=10)
+            if tier1:
+                # Exact name match → done immediately
+                if tier1[0].name.lower() == name.lower():
+                    return tier1[:5], len(tier1) > 1
+                candidates = tier1
+
+        # ------------------------------------------------------------------
+        # Tier 2: Graph API /fast/search — hybrid multi-strategy
+        # ------------------------------------------------------------------
+        if self._graph_client:
+            try:
+                fast_resp = await self._graph_client.fast_search(
+                    query=name, user_role=user_role, limit=10
+                )
+                fast_entities = self._api_results_to_entity_details(
+                    fast_resp.get("results", [])
+                )
+                needs_disambiguation = fast_resp.get("needs_disambiguation", False)
+
+                if fast_entities:
+                    # Merge: prefer tier-1 entities already found, append new ones
+                    seen_ids = {e.id for e in candidates}
+                    for e in fast_entities:
+                        if e.id not in seen_ids:
+                            candidates.append(e)
+                            seen_ids.add(e.id)
+
+                    # Sort by confidence descending after merge
+                    candidates.sort(key=lambda e: getattr(e, "confidence", 0), reverse=True)
+
+                    if candidates:
+                        return candidates[:5], needs_disambiguation
+            except Exception as exc:
+                self._logger.warning(f"Tier-2 fast_search failed for '{name}': {exc}")
+
+        # ------------------------------------------------------------------
+        # Tier 3: Graph API /similarity/search — embedding-based semantic
+        # ------------------------------------------------------------------
+        if self._graph_client and not candidates:
+            try:
+                sim_resp = await self._graph_client.similarity_search(text=name, limit=5)
+                sim_entities = self._api_results_to_entity_details(
+                    sim_resp.get("results", [])
+                )
+                if sim_entities:
+                    candidates = sim_entities
+                    needs_disambiguation = len(sim_entities) > 1
+            except Exception as exc:
+                self._logger.warning(f"Tier-3 similarity_search failed for '{name}': {exc}")
+
+        return candidates[:5], needs_disambiguation and len(candidates) > 1
+
+    def _api_results_to_entity_details(self, results: List[Dict[str, Any]]) -> List[EntityDetails]:
+        """Convert Graph API search result dicts to EntityDetails objects."""
+        _TYPE_MAP = {
+            "table": EntityType.TABLE,
+            "bigquery_table": EntityType.TABLE,
+            "dbt_model": EntityType.TABLE,
+            "dataform_table": EntityType.TABLE,
+            "catalog_entry": EntityType.TABLE,
+            "dbt_source": EntityType.TABLE,
+            "column": EntityType.COLUMN,
+            "dbt_column": EntityType.COLUMN,
+            "glossary_term": EntityType.GLOSSARY_TERM,
+            "dataset": EntityType.DATASET,
+            "database": EntityType.DATABASE,
+        }
+        entities = []
+        for r in results:
+            entity_id = r.get("entity_id") or r.get("id") or ""
+            entity_name = r.get("name", "")
+            if not entity_id or not entity_name:
+                continue
+            et_str = (r.get("entity_type") or "").lower().replace(" ", "_")
+            entity_type = _TYPE_MAP.get(et_str, EntityType.UNKNOWN)
+            confidence = float(r.get("confidence") or r.get("similarity_score") or 0.7)
+            entities.append(EntityDetails(
+                id=entity_id,
+                name=entity_name,
+                type=entity_type,
+                description=r.get("description"),
+                confidence=confidence,
+            ))
+        return entities
 
     def _create_clarification_response(
         self,
