@@ -115,6 +115,16 @@ from .subgraph import (
     SubgraphExtractor,
 )
 
+# Projection
+from .projection_models import (
+    ComponentSelection,
+    TableSelection,
+    JoinSelection,
+    MetricSelection,
+    GlossarySelection,
+)
+from .projector import ComponentProjector
+
 # Generator
 from .generator import (
     ContextGeneratorConfig,
@@ -189,6 +199,13 @@ __all__ = [
     "SubgraphEdge",
     "ContextSubgraph",
     "SubgraphExtractor",
+    # Projection
+    "ComponentSelection",
+    "TableSelection",
+    "JoinSelection",
+    "MetricSelection",
+    "GlossarySelection",
+    "ComponentProjector",
     # Formatters
     "GoogleCAFormatter",
     "OpenAIFormatter",

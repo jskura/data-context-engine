@@ -15,6 +15,8 @@ from pydantic import BaseModel, Field
 from ..dependencies import get_neo4j_adapter
 from ...storage.neo4j_adapter import Neo4jAdapter
 from ...context import ContextGenerator, ContextGeneratorConfig
+from ...context.projection_models import ComponentSelection
+from ...context.projector import ComponentProjector
 from ...traversal import (
     HybridEntryPointSearch,
     EntryPointConfig,
@@ -98,6 +100,12 @@ class ContextGenerationRequest(BaseModel):
         default=ExplainabilityLevel.PATH_CONFIDENCE
     )
 
+    # Component selection for post-processing projection
+    components: Optional[ComponentSelection] = Field(
+        default=None,
+        description="Component selection for post-processing projection. When set, a 'projected' section is added to the response."
+    )
+
     model_config = {"extra": "forbid"}
 
 
@@ -115,6 +123,12 @@ class ContextGenerationResponse(BaseModel):
 
     # Explainability
     explanation: Optional[Dict[str, Any]] = None
+
+    # Projected results when components specified
+    projected: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Projected results when components specified in request"
+    )
 
     # Performance
     took_ms: int
@@ -354,14 +368,23 @@ async def generate_context(
 
     took_ms = int((time.time() - start_time) * 1000)
 
+    context_dict = context_package.to_dict()
+
+    # Post-processing projection when components specified
+    projected = None
+    if request.components is not None:
+        projector = ComponentProjector(storage=storage)
+        projected = projector.project(context_dict, request.components)
+
     return ContextGenerationResponse(
         question=request.question,
-        context_package=context_package.to_dict(),
+        context_package=context_dict,
         tables_included=len(context_package.recommended_tables),
         columns_included=sum(len(t.columns) for t in context_package.recommended_tables),
         examples_included=len(context_package.example_queries),
         token_estimate=len(context_package.prompt_context) // 4,
         explanation=explanation,
+        projected=projected,
         took_ms=took_ms,
     )
 
@@ -501,8 +524,10 @@ async def full_traversal(
     physical_query = """
     MATCH (start)
     WHERE start.canonical_id IN $visited_ids
-    OPTIONAL MATCH (start)-[r:MATERIALIZES_TO|WRITES_TO|REFERENCES*1..2]->(t:Table)
-    OPTIONAL MATCH (t)-[:HAS_COLUMN]->(c:Column)
+    OPTIONAL MATCH (start)-[r:MATERIALIZES_TO|WRITES_TO|REFERENCES*1..2]->(t:Entity)
+    WHERE t.type IN ['table', 'view']
+    OPTIONAL MATCH (t)-[]->(c:Entity)
+    WHERE c.type = 'column'
     WITH t, collect({
         id: c.canonical_id,
         name: c.name,
@@ -512,7 +537,7 @@ async def full_traversal(
         is_fk: c.is_foreign_key
     }) as columns
     WHERE t IS NOT NULL
-    RETURN DISTINCT t.canonical_id as id,
+    RETURN DISTINCT t.id as id,
            t.name as name,
            t.description as description,
            t.row_count as row_count,
