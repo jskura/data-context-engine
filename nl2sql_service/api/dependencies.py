@@ -138,6 +138,7 @@ class GraphAPIClient:
         user_id: str = None,
         user_role: str = None,
         user_department: str = None,
+        components: dict = None,
     ) -> dict:
         """
         Call the Graph API context generation endpoint.
@@ -146,6 +147,9 @@ class GraphAPIClient:
         7-step context pipeline: concept extraction, glossary matching,
         semantic discovery, metric resolution, table discovery, join
         inference, column pruning, subgraph extraction, and packaging.
+
+        When ``components`` is provided, the response includes a
+        ``projected`` section with layer-resolved tables and joins.
 
         Returns:
             Full context package dict including prompt_context string.
@@ -158,6 +162,8 @@ class GraphAPIClient:
             payload["user_role"] = user_role
         if user_department:
             payload["user_department"] = user_department
+        if components:
+            payload["components"] = components
 
         response = await self._client.post(
             "/api/v1/deep/context/generate",

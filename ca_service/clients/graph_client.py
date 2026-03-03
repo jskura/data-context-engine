@@ -105,10 +105,13 @@ class GraphAPIClient:
         self,
         question: str,
         user_role: Optional[str] = None,
+        components: Optional[dict] = None,
     ) -> dict:
         payload: dict = {"question": question}
         if user_role:
             payload["user_role"] = user_role
+        if components:
+            payload["components"] = components
         resp = await self.client.post(
             "/api/v1/deep/context/generate", json=payload
         )

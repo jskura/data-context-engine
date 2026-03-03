@@ -4,11 +4,11 @@ Traverse Endpoint - Navigate knowledge graph to find relevant entities
 Step 2 of the NL2SQL pipeline.
 Traverses the 4-layer architecture: Business → Semantic → Logical → Physical
 
-Phase 16.6 Integration: Phase 2 confidence scoring with table context.
+Calls GET /api/v1/deep/context/generate on the Graph API to perform real
+graph traversal, then maps the results to the NL2SQL response schema.
 """
 
 import time
-import uuid
 from typing import List, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -24,13 +24,7 @@ from ..models.responses import (
     GlossaryMatch,
     MatchType,
 )
-from ..dependencies import get_graph_api_client, get_session_manager, get_behavioral_store
-
-# Phase 16.6: Import confidence scoring system
-from tests.fixtures.confidence_scoring import (
-    ConfidenceScorer,
-    QueryContext,
-)
+from ..dependencies import get_graph_api_client, get_session_manager, GraphAPIClient
 
 router = APIRouter(prefix="/traverse", tags=["traverse"])
 
@@ -38,96 +32,65 @@ router = APIRouter(prefix="/traverse", tags=["traverse"])
 @router.post("", response_model=TraverseResponse)
 async def traverse_graph(
     request: TraverseRequest,
-    # graph_client = Depends(get_graph_api_client),
+    graph_client: GraphAPIClient = Depends(get_graph_api_client),
 ) -> TraverseResponse:
     """
     Traverse the knowledge graph to find relevant tables and columns.
 
-    This is Step 2 of the NL2SQL pipeline:
-    1. Match concepts to glossary terms (Business Layer)
-    2. Find semantic definitions (Semantic Layer)
-    3. Resolve to logical models (Logical Layer)
-    4. Map to physical tables (Physical Layer)
-    5. Discover join paths between tables
-
-    The traversal is fully transparent - every step is recorded.
-
-    Returns:
-        TraverseResponse with found tables, join paths, and full traversal trace.
+    Calls the Graph API's deep context pipeline, which traverses the
+    4-layer architecture (Business → Semantic → Logical → Physical) and
+    returns ranked tables with join paths discovered from real graph data.
     """
     start_time = time.time()
 
-    # Build traversal path based on strategy
-    if request.strategy == TraversalStrategy.SEMANTIC_FIRST:
-        traversal_path, tables, joins = await _traverse_semantic_first(request)
-    elif request.strategy == TraversalStrategy.SCHEMA_FIRST:
-        traversal_path, tables, joins = await _traverse_schema_first(request)
-    else:  # HYBRID
-        traversal_path, tables, joins = await _traverse_hybrid(request)
+    traversal_path, tables, joins = await _traverse_via_graph_api(request, graph_client)
 
-    # =========================================================================
-    # Phase 16.6: Phase 2 Confidence Scoring (with table context)
-    # =========================================================================
+    # Phase 16.6: Confidence scoring with table context (optional enhancement)
     refined_confidence_scores = {}
     decision_changes = []
 
     if request.confidence_scores and request.user_id:
-        # Import helper from parse router
-        from .parse import _get_confidence_scorer
+        try:
+            from .parse import _get_confidence_scorer
+            from tests.fixtures.confidence_scoring import QueryContext
 
-        # Get confidence scorer (with user preferences)
-        confidence_scorer = await _get_confidence_scorer(user_id=request.user_id)
+            confidence_scorer = await _get_confidence_scorer(user_id=request.user_id)
+            referenced_tables = [t.name for t in tables]
+            active_filters = _extract_filters_from_request(request)
 
-        # Build enriched QueryContext (now with table context!)
-        referenced_tables = [t.name for t in tables]
-        active_filters = _extract_filters_from_request(request)
-
-        query_context = QueryContext(
-            query=request.question,
-            user_id=request.user_id,
-            user_role=request.user_role,
-            session_id=request.session_id,
-            referenced_tables=referenced_tables,
-            active_filters=active_filters,
-            previous_queries=0,  # TODO: Get from session
-        )
-
-        # Re-score ambiguous terms with full context (Phase 2)
-        for term, phase1_score_dict in request.confidence_scores.items():
-            # Score with full context (skip_context_scorer=False)
-            phase2_score = confidence_scorer.score_term(
-                term=term,
-                context=query_context,
-                threshold=0.60,
-                skip_context_scorer=False,  # Phase 2 - include context!
+            query_context = QueryContext(
+                query=request.question,
+                user_id=request.user_id,
+                user_role=request.user_role,
+                session_id=request.session_id,
+                referenced_tables=referenced_tables,
+                active_filters=active_filters,
+                previous_queries=0,
             )
 
-            refined_confidence_scores[term] = phase2_score.to_dict()
+            for term, phase1_score_dict in request.confidence_scores.items():
+                phase2_score = confidence_scorer.score_term(
+                    term=term,
+                    context=query_context,
+                    threshold=0.60,
+                    skip_context_scorer=False,
+                )
+                refined_confidence_scores[term] = phase2_score.to_dict()
 
-            # Check if decision changed
-            phase1_should_clarify = phase1_score_dict.get("should_clarify", False)
-            phase2_should_clarify = phase2_score.should_clarify
+                phase1_should_clarify = phase1_score_dict.get("should_clarify", False)
+                phase2_should_clarify = phase2_score.should_clarify
 
-            if phase1_should_clarify != phase2_should_clarify:
-                decision_changes.append({
-                    "term": term,
-                    "phase1_confidence": phase1_score_dict.get("overall_confidence", 0.0),
-                    "phase2_confidence": phase2_score.overall_confidence,
-                    "decision_changed": True,
-                    "phase1_should_clarify": phase1_should_clarify,
-                    "phase2_should_clarify": phase2_should_clarify,
-                })
-
-        # Update session with refined interpretations
-        if request.session_id:
-            session_manager = get_session_manager()
-            session = await session_manager.get_session(request.session_id)
-            if session:
-                for term, score_dict in refined_confidence_scores.items():
-                    if not score_dict.get("should_clarify") and score_dict.get("best_interpretation"):
-                        # Store resolved term in session
-                        # (This would need a new method on SessionManager)
-                        pass
+                if phase1_should_clarify != phase2_should_clarify:
+                    decision_changes.append({
+                        "term": term,
+                        "phase1_confidence": phase1_score_dict.get("overall_confidence", 0.0),
+                        "phase2_confidence": phase2_score.overall_confidence,
+                        "decision_changed": True,
+                        "phase1_should_clarify": phase1_should_clarify,
+                        "phase2_should_clarify": phase2_should_clarify,
+                    })
+        except Exception:
+            pass  # Confidence scoring is optional
 
     processing_time = int((time.time() - start_time) * 1000)
 
@@ -139,256 +102,292 @@ async def traverse_graph(
         join_paths=joins,
         refined_confidence_scores=refined_confidence_scores if refined_confidence_scores else None,
         decision_changes=decision_changes if decision_changes else None,
-        processing_time_ms=processing_time
+        processing_time_ms=processing_time,
     )
 
 
-async def _traverse_semantic_first(
-    request: TraverseRequest
+async def _traverse_via_graph_api(
+    request: TraverseRequest,
+    graph_client: GraphAPIClient,
 ) -> tuple[TraversalPath, List[FoundTable], List[JoinPath]]:
     """
-    Semantic-first traversal strategy.
+    Call the Graph API deep context pipeline and map results to NL2SQL types.
 
-    Starts from business terms and works down to physical tables.
-    This is the preferred strategy as it understands business context.
+    Uses POST /api/v1/deep/context/generate with component projection
+    for physical-layer tables and collapsed join paths. Falls back to
+    legacy context_package parsing when projected is absent.
     """
-    steps = []
-    tables_found = []
-    join_paths = []
+    components = {
+        "tables": {"layer": "physical"},
+        "joins": {"physical_only": True, "max_paths": 5},
+    }
+    try:
+        ctx = await graph_client.generate_context(
+            question=request.question,
+            user_role=request.user_role,
+            components=components,
+        )
+    except Exception as exc:
+        # Fallback: return empty results with error trace rather than 500
+        return _empty_traversal(f"Graph API unavailable: {exc}"), [], []
 
-    # Extract concept texts
-    concept_texts = [c.text for c in request.concepts]
+    pkg = ctx.get("context_package", {})
+    projected = ctx.get("projected")
+    business_concepts = pkg.get("business_concepts", [])
+    semantic_mappings = pkg.get("semantic_mappings", [])
+    metadata = pkg.get("metadata", {})
 
-    # Step 1: Match to glossary terms
-    glossary_matches = []
-    for concept in request.concepts:
-        if concept.type in ["ENTITY", "METRIC"]:
-            # TODO: Call Graph API to match glossary terms
-            # For now, simulate a match
-            glossary_matches.append(GlossaryMatch(
-                term=concept.text,
-                glossary_id=f"glossary:term:{concept.text}",
-                confidence=concept.confidence * 0.95,
-                match_type=MatchType.EXACT if concept.confidence > 0.9 else MatchType.FUZZY
-            ))
+    # Map tables from projected section (physical, FQN-decomposed)
+    proj_tables = projected.get("tables", []) if projected else []
+    if proj_tables:
+        tables_found = _tables_from_projected(proj_tables)
+    else:
+        tables_found = _tables_from_context_package(pkg.get("recommended_tables", []))
 
-    steps.append(TraversalStep(
-        step=1,
-        action="Match glossary terms",
-        input=concept_texts,
-        matches=glossary_matches
-    ))
+    # Map joins from projected section (physical-only, deduplicated)
+    proj_joins = projected.get("joins", []) if projected else []
+    if proj_joins:
+        join_paths = _joins_from_projected(proj_joins)
+    else:
+        join_paths = _joins_from_context_package(
+            pkg.get("join_paths", []), {t.name for t in tables_found}
+        )
 
-    # Step 2: Traverse to semantic layer
-    semantic_entities = []
-    for match in glossary_matches:
-        # TODO: Call Graph API to find semantic definitions
-        semantic_entities.append(f"semantic:{match.term}")
-
-    steps.append(TraversalStep(
-        step=2,
-        action="Traverse to semantic layer",
-        from_entities=[m.glossary_id for m in glossary_matches],
-        to_entities=semantic_entities,
-        relationships=["DEFINES", "APPLIES_TO"]
-    ))
-
-    # Step 3: Resolve to logical models
-    logical_models = []
-    for entity in semantic_entities:
-        # TODO: Call Graph API to find logical models
-        logical_models.append(f"model:{entity.split(':')[1]}")
-
-    steps.append(TraversalStep(
-        step=3,
-        action="Resolve to logical models",
-        from_entities=semantic_entities,
-        to_entities=logical_models,
-        relationships=["MATERIALIZES", "REFERENCES"]
-    ))
-
-    # Step 4: Map to physical tables
-    # TODO: Call Graph API to find physical tables
-    # For now, return mock data based on concepts
-    physical_tables = _mock_physical_tables(request.concepts)
-
-    steps.append(TraversalStep(
-        step=4,
-        action="Map to physical tables",
-        from_entities=logical_models,
-        to_entities=[t.id for t in physical_tables],
-        relationships=["SOURCES_FROM"]
-    ))
-
-    # Step 5: Discover join paths
-    if len(physical_tables) > 1:
-        join_paths = _discover_join_paths(physical_tables)
-
-    steps.append(TraversalStep(
-        step=5,
-        action="Discover join paths",
-        input=[t.name for t in physical_tables],
-        to_entities=[f"{j.tables[0]}--{j.tables[1]}" for j in join_paths]
-    ))
-
-    # Build statistics
-    stats = TraversalStatistics(
-        nodes_visited=len(glossary_matches) + len(semantic_entities) + len(logical_models) + len(physical_tables),
-        edges_traversed=len(glossary_matches) * 3,  # Rough estimate
-        max_depth=4,
-        time_ms=0  # Will be calculated by caller
+    # Build traversal trace (from context_package — not projected)
+    traversal_path = _build_traversal_trace(
+        request, business_concepts, semantic_mappings, metadata,
+        tables_found, join_paths,
     )
 
-    traversal_path = TraversalPath(
-        algorithm="BFS with semantic weighting",
-        steps=steps,
-        statistics=stats
-    )
-
-    return traversal_path, physical_tables, join_paths
+    return traversal_path, tables_found, join_paths
 
 
-async def _traverse_schema_first(
-    request: TraverseRequest
-) -> tuple[TraversalPath, List[FoundTable], List[JoinPath]]:
-    """
-    Schema-first traversal strategy.
+def _tables_from_projected(proj_tables: List[Dict]) -> List[FoundTable]:
+    """Build FoundTable list from projected physical tables."""
+    tables: List[FoundTable] = []
+    seen: set[str] = set()
 
-    Starts from column/table names and finds matches directly.
-    Faster but may miss business context.
-    """
-    # TODO: Implement schema-first traversal
-    # For now, delegate to semantic-first
-    return await _traverse_semantic_first(request)
+    for pt in proj_tables[:6]:
+        name = pt.get("table_id", pt.get("name", ""))
+        if not name or name in seen:
+            continue
+        seen.add(name)
 
-
-async def _traverse_hybrid(
-    request: TraverseRequest
-) -> tuple[TraversalPath, List[FoundTable], List[JoinPath]]:
-    """
-    Hybrid traversal strategy.
-
-    Combines semantic and schema approaches, merges results.
-    Most thorough but potentially slower.
-    """
-    # TODO: Implement hybrid traversal
-    # For now, delegate to semantic-first
-    return await _traverse_semantic_first(request)
-
-
-def _mock_physical_tables(concepts: list) -> List[FoundTable]:
-    """
-    Generate mock physical tables based on concepts.
-
-    TODO: Replace with actual Graph API calls.
-    """
-    tables = []
-
-    # Check for common patterns
-    concept_texts = [c.text.lower() for c in concepts]
-
-    if any(term in concept_texts for term in ["customer", "customers"]):
         tables.append(FoundTable(
-            id="bigquery:project.analytics.dim_customers",
-            name="dim_customers",
-            full_name="project.analytics.dim_customers",
-            relevance_score=0.92,
-            reason="Customer dimension table",
-            columns=["customer_id", "customer_name", "region", "segment", "created_at"],
-            layer="physical"
+            id=pt.get("canonical_id", ""),
+            name=name,
+            full_name=pt.get("fqn", name),
+            relevance_score=min(float(pt.get("relevance_score", 0.5)), 1.0),
+            reason="Graph traversal match",
+            columns=[c.get("name") for c in pt.get("columns", []) if c.get("name")],
+            layer="physical",
         ))
-
-    if any(term in concept_texts for term in ["revenue", "sales", "order", "orders"]):
-        tables.append(FoundTable(
-            id="bigquery:project.analytics.fct_orders",
-            name="fct_orders",
-            full_name="project.analytics.fct_orders",
-            relevance_score=0.95,
-            reason="Contains revenue and order metrics",
-            columns=["order_id", "customer_id", "product_id", "revenue", "quantity", "order_date"],
-            layer="physical"
-        ))
-
-    if any(term in concept_texts for term in ["product", "products"]):
-        tables.append(FoundTable(
-            id="bigquery:project.analytics.dim_products",
-            name="dim_products",
-            full_name="project.analytics.dim_products",
-            relevance_score=0.88,
-            reason="Product dimension table",
-            columns=["product_id", "product_name", "category", "price"],
-            layer="physical"
-        ))
-
-    # Ensure at least one table is returned
-    if not tables:
-        tables.append(FoundTable(
-            id="bigquery:project.analytics.fct_orders",
-            name="fct_orders",
-            full_name="project.analytics.fct_orders",
-            relevance_score=0.70,
-            reason="Default fact table",
-            columns=["order_id", "customer_id", "revenue", "order_date"],
-            layer="physical"
-        ))
-
     return tables
 
 
-def _discover_join_paths(tables: List[FoundTable]) -> List[JoinPath]:
-    """
-    Discover join paths between tables.
+def _tables_from_context_package(raw_tables: List[Dict]) -> List[FoundTable]:
+    """Legacy fallback: Build FoundTable from context_package.recommended_tables."""
+    physical = [t for t in raw_tables if t.get("canonical_id", "").startswith("bigquery:")]
+    logical = [t for t in raw_tables if t.get("canonical_id", "").startswith("dbt_model:")]
+    source_tables = physical if physical else logical
 
-    TODO: Use PathDiscoveryEngine from Graph API.
-    """
-    join_paths = []
+    tables_found: List[FoundTable] = []
+    seen_names: set[str] = set()
 
-    # Simple FK pattern matching
-    table_names = {t.name for t in tables}
+    for table_data in source_tables[:6]:
+        name = table_data.get("name", "")
+        if not name or name in seen_names:
+            continue
+        seen_names.add(name)
 
-    # fct_orders to dim_customers
-    if "fct_orders" in table_names and "dim_customers" in table_names:
+        cid = table_data.get("canonical_id", "")
+        if cid.startswith("bigquery:"):
+            full_name = cid[len("bigquery:"):]
+            layer = "physical"
+        elif cid.startswith("dbt_model:"):
+            full_name = cid[len("dbt_model:"):]
+            layer = "logical"
+        else:
+            full_name = name
+            layer = "physical"
+
+        col_names = [c.get("name") for c in table_data.get("columns", []) if c.get("name")]
+        raw_score = table_data.get("relevance_score", 0.5)
+
+        tables_found.append(FoundTable(
+            id=cid,
+            name=name,
+            full_name=full_name,
+            relevance_score=min(float(raw_score), 1.0),
+            reason=table_data.get("relevance_reason") or "Graph traversal match",
+            columns=col_names,
+            layer=layer,
+        ))
+    return tables_found
+
+
+def _joins_from_projected(proj_joins: List[Dict]) -> List[JoinPath]:
+    """Build JoinPath list from projected physical joins."""
+    join_paths: List[JoinPath] = []
+
+    for jp in proj_joins[:5]:
+        tables = jp.get("tables", [])
+        if len(tables) < 2:
+            continue
+
+        # Extract short table names from canonical IDs
+        t_names = jp.get("table_names", [])
+        left = t_names[0] if len(t_names) >= 2 else tables[0].split(".")[-1]
+        right = t_names[1] if len(t_names) >= 2 else tables[-1].split(".")[-1]
+
+        conditions = jp.get("conditions", [])
+        if not conditions:
+            continue
+
+        cond = conditions[0]
+        left_col = cond.get("left_column_name") or cond.get("left_column", "id")
+        right_col = cond.get("right_column_name") or cond.get("right_column", "id")
+        join_type = cond.get("join_type", "INNER")
+        confidence = jp.get("path_confidence") or cond.get("confidence", 0.8)
+
         join_paths.append(JoinPath(
-            tables=["fct_orders", "dim_customers"],
-            condition="fct_orders.customer_id = dim_customers.customer_id",
-            type="INNER",
-            confidence=0.95
+            tables=[left, right],
+            condition=f"{left}.{left_col} = {right}.{right_col}",
+            type=join_type,
+            confidence=float(confidence),
+        ))
+    return join_paths
+
+
+def _joins_from_context_package(
+    raw_joins: List[Dict], selected_names: set
+) -> List[JoinPath]:
+    """Legacy fallback: Build JoinPath from context_package.join_paths."""
+    join_paths: List[JoinPath] = []
+    seen_join_keys: set[tuple] = set()
+
+    for jp in raw_joins:
+        t_names = jp.get("table_names", [])
+        if len(t_names) < 2:
+            continue
+
+        left, right = t_names[0], t_names[1]
+        join_key = tuple(sorted([left, right]))
+        if join_key in seen_join_keys:
+            continue
+        seen_join_keys.add(join_key)
+
+        conditions = jp.get("conditions", [])
+        if not conditions:
+            continue
+
+        cond = conditions[0]
+        left_col = cond.get("left_column_name") or cond.get("left_column", "id")
+        right_col = cond.get("right_column_name") or cond.get("right_column", "id")
+        join_type = cond.get("join_type", "INNER")
+        confidence = jp.get("path_confidence") or cond.get("confidence", 0.8)
+
+        join_paths.append(JoinPath(
+            tables=[left, right],
+            condition=f"{left}.{left_col} = {right}.{right_col}",
+            type=join_type,
+            confidence=float(confidence),
         ))
 
-    # fct_orders to dim_products
-    if "fct_orders" in table_names and "dim_products" in table_names:
-        join_paths.append(JoinPath(
-            tables=["fct_orders", "dim_products"],
-            condition="fct_orders.product_id = dim_products.product_id",
-            type="INNER",
-            confidence=0.95
-        ))
+        if len(join_paths) >= 5:
+            break
 
     return join_paths
 
 
+def _build_traversal_trace(
+    request: "TraverseRequest",
+    business_concepts: List[Dict],
+    semantic_mappings: List[Dict],
+    metadata: Dict,
+    tables_found: List[FoundTable],
+    join_paths: List[JoinPath],
+) -> TraversalPath:
+    """Build TraversalPath trace from context_package data."""
+    nodes_visited = metadata.get("nodes_visited", 0)
+    traversal_time = metadata.get("traversal_time_ms", 0)
+
+    concept_inputs = [c.get("original_text") or c.get("concept") for c in business_concepts]
+    glossary_matches = [
+        GlossaryMatch(
+            term=bc.get("original_text") or bc.get("concept"),
+            glossary_id=f"concept:{bc.get('concept', bc.get('original_text', ''))}",
+            confidence=min(float(bc.get("confidence", 0.8)), 1.0),
+            match_type=MatchType.EXACT if bc.get("confidence", 0) >= 0.9 else MatchType.FUZZY,
+        )
+        for bc in business_concepts
+    ]
+
+    semantic_ids = [
+        sm.get("entity_id") or f"semantic:{sm.get('concept', '')}"
+        for sm in semantic_mappings
+    ]
+    table_ids = [t.id for t in tables_found]
+
+    steps = [
+        TraversalStep(
+            step=1,
+            action="Match business concepts to glossary",
+            input=concept_inputs or [request.question[:80]],
+            matches=glossary_matches or None,
+        ),
+        TraversalStep(
+            step=2,
+            action="Traverse to semantic layer",
+            from_entities=[m.glossary_id for m in glossary_matches] or None,
+            to_entities=semantic_ids or None,
+            relationships=["DEFINES", "APPLIES_TO"],
+        ),
+        TraversalStep(
+            step=3,
+            action="Resolve to physical tables",
+            from_entities=semantic_ids or None,
+            to_entities=table_ids or None,
+            relationships=["MATERIALIZES", "SOURCES_FROM"],
+        ),
+        TraversalStep(
+            step=4,
+            action="Discover join paths",
+            input=[t.name for t in tables_found],
+            to_entities=[f"{j.tables[0]}--{j.tables[1]}" for j in join_paths] or None,
+        ),
+    ]
+
+    stats = TraversalStatistics(
+        nodes_visited=nodes_visited or len(tables_found) + len(glossary_matches),
+        edges_traversed=len(join_paths) + len(semantic_mappings),
+        max_depth=4,
+        time_ms=int(traversal_time),
+    )
+
+    return TraversalPath(
+        algorithm="BFS with semantic weighting (Graph API deep context pipeline)",
+        steps=steps,
+        statistics=stats,
+    )
+
+
+def _empty_traversal(reason: str) -> TraversalPath:
+    """Return an empty traversal path for error cases."""
+    return TraversalPath(
+        algorithm="Failed",
+        steps=[TraversalStep(step=1, action=reason, input=[])],
+        statistics=TraversalStatistics(nodes_visited=0, edges_traversed=0, max_depth=0, time_ms=0),
+    )
+
+
 def _extract_filters_from_request(request: TraverseRequest) -> Dict[str, str]:
-    """
-    Extract active filters from traverse request.
-
-    Phase 16.6: Used for Phase 2 confidence scoring with context.
-
-    Args:
-        request: TraverseRequest with concepts
-
-    Returns:
-        Dictionary of filter column -> filter value
-    """
+    """Extract active filters from traverse request for Phase 2 confidence scoring."""
     filters = {}
-
     for concept in request.concepts:
         if concept.type == "FILTER":
-            # Extract filter information from concept
-            # Format: column_name -> filter_value
             if hasattr(concept, "column_name") and hasattr(concept, "value"):
                 filters[concept.column_name] = concept.value
             else:
-                # Simple extraction from text (fallback)
                 filters[concept.text] = concept.normalized
-
     return filters

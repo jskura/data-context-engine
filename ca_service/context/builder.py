@@ -130,9 +130,14 @@ class ContextBuilder:
         # Build table references with structured context
         table_refs = []
         for table in snapshot.tables:
+            dataset_id = table.get("dataset_id", "")
+            if not dataset_id:
+                logger.debug("Skipping table with empty dataset_id: %s", table.get("name", ""))
+                continue
+
             ref = geminidataanalytics.BigQueryTableReference()
             ref.project_id = table.get("project_id", self.bq_project)
-            ref.dataset_id = table.get("dataset_id", "")
+            ref.dataset_id = dataset_id
             ref.table_id = table.get("table_id", table.get("name", ""))
 
             schema = geminidataanalytics.Schema()
@@ -199,69 +204,60 @@ class ContextBuilder:
         """
         Build dynamic inline context for a specific question.
 
-        Uses the Graph API's full context assembly pipeline for
-        question-aware context, then converts to CA API format.
-        Falls back to a full snapshot if the Graph API returns no tables.
+        Uses the Graph API's full context assembly pipeline with
+        component projection for physical-layer tables and grounded
+        glossary terms. Falls back to a full snapshot if no tables found.
 
         Returns:
             Tuple of (ca_context_proto, ContextSnapshot). The snapshot
             is JSON-serializable and can be surfaced to callers for
             inspection/display.
         """
+        components = {
+            "tables": {"layer": "physical"},
+            "glossary": {"grounded": True},
+        }
         response = await self.graph.generate_context(
-            question=question, user_role=role
+            question=question, user_role=role, components=components,
         )
-        ctx_package = response.get("context_package", response)
+        projected = response.get("projected")
 
-        # Extract table recommendations from context package
-        # canonical_id format: "bigquery:project.dataset.table"
+        # Read tables from projected section (physical, FQN-decomposed)
         tables = []
-        recommended = ctx_package.get("recommended_tables", [])
-        for rec in recommended:
-            canonical = rec.get("canonical_id", "")
-            dataset_id = ""
-            table_id = rec.get("name", "")
-            if canonical.startswith("bigquery:"):
-                parts = canonical[len("bigquery:"):].split(".")
-                if len(parts) >= 3:
-                    dataset_id = parts[1]
-                    table_id = parts[2]
-                elif len(parts) == 2:
-                    dataset_id = parts[0]
-                    table_id = parts[1]
-
-            columns = []
-            for col in rec.get("columns", []):
-                columns.append({
-                    "name": col.get("name", ""),
-                    "description": col.get("description", ""),
-                })
-
-            tables.append({
-                "project_id": self.bq_project,
-                "dataset_id": dataset_id,
-                "table_id": table_id,
-                "name": table_id,
-                "description": rec.get("description", ""),
-                "columns": columns,
-                "tags": rec.get("tags", []),
-                "synonyms": [],
-            })
-
-        # Extract glossary from semantic_mappings
-        glossary = []
-        for mapping in ctx_package.get("semantic_mappings", []):
-            gt = mapping.get("glossary_term", {})
-            if gt:
-                glossary.append({
-                    "term": gt.get("term_name", ""),
-                    "definition": gt.get("definition", ""),
+        if projected and projected.get("tables"):
+            for pt in projected["tables"]:
+                columns = []
+                for col in pt.get("columns", []):
+                    columns.append({
+                        "name": col.get("name", ""),
+                        "description": col.get("description", ""),
+                    })
+                tables.append({
+                    "project_id": pt.get("project_id", self.bq_project),
+                    "dataset_id": pt.get("dataset_id", ""),
+                    "table_id": pt.get("table_id", pt.get("name", "")),
+                    "name": pt.get("table_id", pt.get("name", "")),
+                    "description": pt.get("description", ""),
+                    "columns": columns,
+                    "tags": pt.get("tags", []),
                     "synonyms": [],
                 })
 
+        # Read glossary from projected section (pre-filtered to grounded)
+        glossary = []
+        if projected and projected.get("glossary"):
+            for mapping in projected["glossary"]:
+                gt = mapping.get("glossary_term", {})
+                if gt:
+                    glossary.append({
+                        "term": gt.get("term_name", ""),
+                        "definition": gt.get("definition", ""),
+                        "synonyms": [],
+                    })
+
         # Fallback: if no tables found, build a full snapshot
         if not tables:
-            logger.warning("No tables from context API; falling back to full snapshot")
+            logger.warning("No tables from projection; falling back to full snapshot")
             snapshot = await self.build_snapshot(role=role)
             return self.build_ca_context(snapshot), snapshot
 
