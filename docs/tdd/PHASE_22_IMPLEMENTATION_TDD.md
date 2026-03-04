@@ -540,6 +540,8 @@ export interface JoinStep {
   from_table: string;
   to_table: string;
   via_path: string[];
+  nodes: PathNode[];          // Full path nodes with entity_type for visual traversal
+  relationships: PathRelationship[];  // Relationship types between each hop
   join_type: string;
   score: number;
 }
@@ -690,7 +692,7 @@ export async function findDuplicates(params: {
 - `ui/src/components/paths/PathVisualizer.tsx` — Linear horizontal flow: entity->relationship->entity chain. Nodes clickable. Props: `path: PathResult; onNodeClick: (id: string) => void`
 - `ui/src/components/paths/PathScoreBreakdown.tsx` — 5 horizontal bars (Hop Count 30%, Quality 25%, Freshness 20%, Usage 15%, Tests 10%). Props: `scores: PathScores`
 - `ui/src/components/paths/PathFilters.tsx` — Collapsible filter panel. Props: `enabledLayers, onToggleLayer, enabledRelGroups, onToggleRelGroup, collapsed, onToggleCollapse`. Layer chips with colored dots from `LAYER_COLORS`; relationship checkboxes with count badges.
-- `ui/src/components/paths/JoinPathResults.tsx` — Recommendation cards with join steps, scores, notes. Props: `response: RecommendPathsResponse; onNodeClick: (id: string) => void`
+- `ui/src/components/paths/JoinPathResults.tsx` — Recommendation cards with full path visualization per join step (nodes with LayerBadge + relationship type labels, matching PathVisualizer pattern). Renders each `JoinStep.nodes[]` and `JoinStep.relationships[]` as a horizontal flow. Props: `response: RecommendPathsResponse; onNodeClick: (id: string) => void`
 - `ui/src/components/paths/SimilarityResults.tsx` — List with score bars + component breakdown. Props: `results: SimilarEntity[]; onSelect: (id: string) => void`
 - `ui/src/components/paths/EntityComparison.tsx` — Side-by-side columns: common (green), unique-left (blue), unique-right (orange). Props: `comparison: EntityComparisonResponse`
 - `ui/src/components/paths/DuplicatesList.tsx` — DataTable with entity pairs, scores, recommendation badges. Props: `pairs: DuplicatePair[]; onEntityClick: (id: string) => void`

@@ -71,6 +71,13 @@ const MOCK_RECOMMEND_RESPONSE = {
           from_table: 'bigquery:proj.analytics.orders',
           to_table: 'bigquery:proj.analytics.customers',
           via_path: ['orders', 'customers'],
+          nodes: [
+            { canonical_id: 'bigquery:proj.analytics.orders', entity_type: 'table', name: 'orders', source_system: 'BigQuery', properties: {} },
+            { canonical_id: 'bigquery:proj.analytics.customers', entity_type: 'table', name: 'customers', source_system: 'BigQuery', properties: {} },
+          ],
+          relationships: [
+            { source_id: 'bigquery:proj.analytics.orders', target_id: 'bigquery:proj.analytics.customers', relationship_type: 'FOREIGN_KEY', properties: {} },
+          ],
           join_type: 'INNER',
           score: 0.9,
         },
@@ -422,6 +429,14 @@ test.describe('Paths Page', () => {
     await expect(content.getByText('Recommendation #1')).toBeVisible({ timeout: 5000 });
     await expect(content.getByText('1 recommendation')).toBeVisible();
     await expect(content.getByText('INNER')).toBeVisible();
+
+    // Verify full path nodes are rendered (not just hop counts)
+    // The path visualizer should show node names with entity type badges
+    await expect(content.getByText('FOREIGN_KEY')).toBeVisible();
+    // Both node names should appear as clickable links in the path
+    const pathSection = content.locator('.rounded-lg').filter({ hasText: 'Recommendation #1' });
+    await expect(pathSection.getByText('orders')).toBeVisible();
+    await expect(pathSection.getByText('customers')).toBeVisible();
   });
 
   // ===== Path Finder with results =====

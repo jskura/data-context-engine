@@ -274,6 +274,8 @@ export interface JoinStep {
   from_table: string;
   to_table: string;
   via_path: string[];
+  nodes: PathNode[];
+  relationships: PathRelationship[];
   join_type: string;
   score: number;
 }

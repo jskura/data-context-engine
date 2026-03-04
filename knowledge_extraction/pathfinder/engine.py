@@ -570,6 +570,8 @@ class PathDiscoveryEngine:
                     from_table=best_path.source_id,
                     to_table=best_path.target_id,
                     via_path=[n.name for n in best_path.nodes],
+                    nodes=best_path.nodes,
+                    relationships=best_path.relationships,
                     join_type="INNER",
                     score=best_score,
                 )

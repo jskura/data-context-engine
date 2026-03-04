@@ -200,6 +200,8 @@ class JoinStep(BaseModel):
     from_table: str = Field(..., description="Source table canonical ID")
     to_table: str = Field(..., description="Target table canonical ID")
     via_path: List[str] = Field(..., description="Table names in path")
+    nodes: List[PathNode] = Field(default_factory=list, description="Full nodes in the path")
+    relationships: List[PathRelationship] = Field(default_factory=list, description="Relationships connecting the nodes")
     join_type: str = Field(default="INNER", description="Join type (INNER, LEFT, etc.)")
     score: float = Field(..., ge=0.0, le=1.0, description="Score for this join step")
 
