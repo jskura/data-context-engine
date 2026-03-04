@@ -125,7 +125,11 @@ const MOCK_VALIDATE = {
 
 function setupMockRoutes(page: import('@playwright/test').Page) {
   // Mock all NL2SQL pipeline endpoints
-  page.route('**/api/v1/nl2sql/parse', route =>
+  // Use regex to match /parse and /parse/clarify separately (glob **/parse also matches /parse/clarify)
+  page.route(/\/api\/v1\/nl2sql\/parse$/, route =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_PARSE) })
+  );
+  page.route('**/api/v1/nl2sql/parse/clarify', route =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_PARSE) })
   );
   page.route('**/api/v1/nl2sql/traverse', route =>
@@ -348,38 +352,47 @@ test.describe('NL2SQL Demo Page', () => {
   });
 
   test('selecting a clarification option re-runs pipeline with disambiguated question', async ({ page }) => {
-    let parseCallCount = 0;
-
-    // First call returns CLARIFICATION_NEEDED, subsequent calls return SUCCESS
+    // Override parse to return CLARIFICATION_NEEDED with ambiguities (concept required for handleClarificationSelect)
     await page.route('**/api/v1/nl2sql/parse', route => {
-      parseCallCount++;
-      if (parseCallCount === 1) {
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            question: 'What is our ARR by customer segment?',
-            concepts: [{ text: 'ARR', type: 'METRIC', confidence: 0.6, position: 0 }],
-            intent: { type: 'AGGREGATE', confidence: 0.5, secondary_intents: [] },
-            status: 'CLARIFICATION_NEEDED',
-            ambiguities: [],
-            confidence_scores: {},
-            resolved_terms: {},
-            processing_time_ms: 100,
-            request_id: 'req-1',
-            clarification: {
-              question: 'Which segmentation do you mean?',
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          question: 'What is our ARR by customer segment?',
+          concepts: [{ text: 'ARR', type: 'METRIC', confidence: 0.6, position: 0 }],
+          intent: { type: 'AGGREGATE', confidence: 0.5, secondary_intents: [] },
+          status: 'CLARIFICATION_NEEDED',
+          ambiguities: [
+            {
+              concept: 'segment',
               options: [
                 { value: 'account_id', label: 'Account Id', description: 'Segment by account identifier' },
                 { value: 'industry', label: 'Industry', description: 'Segment by industry vertical' },
               ],
-              round: 1,
-              max_rounds: 3,
+              clarification_question: 'Which segmentation do you mean?',
             },
-          }),
-        });
-      }
-      // Second call: return SUCCESS (disambiguated question)
+          ],
+          confidence_scores: {},
+          resolved_terms: {},
+          processing_time_ms: 100,
+          request_id: 'req-1',
+          clarification: {
+            question: 'Which segmentation do you mean?',
+            options: [
+              { value: 'account_id', label: 'Account Id', description: 'Segment by account identifier' },
+              { value: 'industry', label: 'Industry', description: 'Segment by industry vertical' },
+            ],
+            round: 1,
+            max_rounds: 3,
+          },
+        }),
+      });
+    });
+
+    // Mock /parse/clarify — called after user picks a clarification option
+    let clarifyCallCount = 0;
+    await page.route('**/api/v1/nl2sql/parse/clarify', route => {
+      clarifyCallCount++;
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -403,13 +416,8 @@ test.describe('NL2SQL Demo Page', () => {
     // Pipeline should complete - feedback bar should appear
     await expect(page.getByRole('button', { name: /Accept/ })).toBeVisible({ timeout: 10000 });
 
-    // The input should have the disambiguated question
-    await expect(page.getByPlaceholder('Enter a business question...')).toHaveValue(
-      'What is our ARR by customer segment? (Account Id)',
-    );
-
-    // Parse was called exactly twice (once for clarification, once for the disambiguated question)
-    expect(parseCallCount).toBe(2);
+    // Clarify endpoint was called exactly once
+    expect(clarifyCallCount).toBe(1);
   });
 
   test('reasoning events are emitted during pipeline', async ({ page }) => {

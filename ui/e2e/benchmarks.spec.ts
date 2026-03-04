@@ -340,7 +340,7 @@ test.describe('Benchmarks Page', () => {
     await expect(content.getByRole('button', { name: 'Compare' })).toBeVisible();
   });
 
-  test('sidebar navigation includes Evaluation group', async ({ page }) => {
+  test('sidebar navigation includes Context group', async ({ page }) => {
     await page.goto('/benchmarks', { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('h1');
 
@@ -348,7 +348,7 @@ test.describe('Benchmarks Page', () => {
     await nav.hover();
     await page.waitForTimeout(400);
 
-    await expect(page.getByText('Evaluation')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText('Context').first()).toBeVisible({ timeout: 5000 });
   });
 
   // ===== Dashboard Tab =====

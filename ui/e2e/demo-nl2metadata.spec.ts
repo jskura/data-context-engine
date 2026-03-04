@@ -1,34 +1,37 @@
 import { test, expect } from '@playwright/test';
 
-const MOCK_CHAT_RESPONSE = {
-  answer: 'Found 12 tables with customer-related data:\n\nCore:\n* dim_customers -- Primary customer dimension (dbt, 0.95)\n* fct_customer_orders -- Customer order facts (dbt, 0.91)\n* stg_customers -- Customer staging table (BigQuery, 0.88)',
-  confidence: 0.92,
-  citations: [
-    { source: 'dbt', entity_id: 'table_dim_customers', confidence: 0.95 },
-    { source: 'dbt', entity_id: 'table_fct_customer_orders', confidence: 0.91 },
-    { source: 'BigQuery', entity_id: 'table_stg_customers', confidence: 0.88 },
-  ],
-  graph_data: {
-    nodes: [
-      { id: 'n1', label: 'dim_customers', type: 'Table' },
-      { id: 'n2', label: 'fct_customer_orders', type: 'Table' },
-      { id: 'n3', label: 'stg_customers', type: 'Table' },
-      { id: 'n4', label: 'customer', type: 'GlossaryTerm' },
+// Mock in the RAW backend format (sendChatMessage in modelChat.ts transforms this)
+const MOCK_CHAT_RAW = {
+  conversation_id: 'conv-test-1',
+  message: {
+    content: 'Found 12 tables with customer-related data:\n\nCore:\n* dim_customers -- Primary customer dimension (dbt, 0.95)\n* fct_customer_orders -- Customer order facts (dbt, 0.91)\n* stg_customers -- Customer staging table (BigQuery, 0.88)',
+    type: 'schema_discovery',
+    suggestions: [
+      'How does dim_customers get populated?',
+      'What joins to dim_customers?',
+      'Show lineage for dim_customers',
     ],
-    edges: [
-      { source: 'n4', target: 'n1', type: 'DEFINES', label: 'DEFINES' },
-      { source: 'n3', target: 'n1', type: 'DERIVES_FROM', label: 'DERIVES_FROM' },
-      { source: 'n1', target: 'n2', type: 'JOINS', label: 'JOINS' },
-    ],
+    technical_details: 'Query type: Schema Discovery\nEntities found: 12\nTraversal depth: 2\nProcessing time: 145ms',
+    graph_result: {
+      entities: [
+        { id: 'table_dim_customers', confidence: 0.92 },
+      ],
+      citations: [
+        { text: 'dbt', entity_id: 'table_dim_customers', confidence: 0.95 },
+        { text: 'dbt', entity_id: 'table_fct_customer_orders', confidence: 0.91 },
+        { text: 'BigQuery', entity_id: 'table_stg_customers', confidence: 0.88 },
+      ],
+      visualization: {
+        nodes: [
+          { id: 'n1', label: 'dim_customers', type: 'Table' },
+          { id: 'n2', label: 'fct_customer_orders', type: 'Table' },
+        ],
+        edges: [
+          { source: 'n1', target: 'n2', type: 'JOINS', label: 'JOINS' },
+        ],
+      },
+    },
   },
-  follow_ups: [
-    'How does dim_customers get populated?',
-    'What joins to dim_customers?',
-    'Show lineage for dim_customers',
-  ],
-  technical_details: 'Query type: Schema Discovery\nEntities found: 12\nTraversal depth: 2\nProcessing time: 145ms',
-  query_type: 'schema_discovery',
-  entities_referenced: ['table_dim_customers', 'table_fct_customer_orders', 'table_stg_customers'],
 };
 
 // Matches OnboardingCard STARTER_QUESTIONS[0]
@@ -36,7 +39,7 @@ const STARTER_QUESTION = 'What tables contain customer data across Stripe and Sa
 
 function setupMockRoutes(page: import('@playwright/test').Page) {
   page.route('**/api/v1/nl2sql/model/chat', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_CHAT_RESPONSE) })
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_CHAT_RAW) })
   );
   page.route('**/api/v1/nl2sql/model/stats', route =>
     route.fulfill({
@@ -220,7 +223,7 @@ test.describe('NL2 Metadata Demo Page', () => {
       await new Promise(r => setTimeout(r, 500));
       return route.fulfill({
         status: 200, contentType: 'application/json',
-        body: JSON.stringify(MOCK_CHAT_RESPONSE),
+        body: JSON.stringify(MOCK_CHAT_RAW),
       });
     });
 
