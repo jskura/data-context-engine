@@ -533,16 +533,45 @@ export interface DuplicatesResponse {
 }
 ```
 
+### New Types: Join Path Recommendations (from pathfinder/models.py)
+
+```typescript
+export interface JoinStep {
+  from_table: string;
+  to_table: string;
+  via_path: string[];
+  join_type: string;
+  score: number;
+}
+
+export interface PathRecommendation {
+  recommendation_id: string;
+  join_sequence: JoinStep[];
+  total_hops: number;
+  composite_score: number;
+  notes: string[];
+}
+
+export interface RecommendPathsResponse {
+  tables: string[];
+  optimization_goal: string;
+  recommendations: PathRecommendation[];
+  warnings: string[];
+  took_ms: number;
+}
+```
+
 ## 22.3.2 — New API Modules
 
 ### `ui/src/api/paths.ts`
 
 ```typescript
 import client from './client.ts';
-import type { FindPathsResponse } from './types.ts';
+import type { FindPathsResponse, RecommendPathsResponse } from './types.ts';
 
 export async function findPaths(params: {
   from: string; to: string; algorithm?: string; max_hops?: number; max_paths?: number;
+  entity_types?: string[]; relationship_types?: string[];
 }): Promise<FindPathsResponse> {
   const { data } = await client.get('/paths', {
     params: { algorithm: 'shortest', max_hops: 5, max_paths: 10, ...params },
@@ -554,6 +583,48 @@ export async function pathExists(from: string, to: string, maxHops = 10): Promis
   const { data } = await client.get('/paths/exists', { params: { from, to, max_hops: maxHops } });
   return data;
 }
+
+export async function recommendPaths(params: {
+  tables: string[];
+  optimization_goal?: 'shortest' | 'quality' | 'performance';
+  max_hops_per_pair?: number;
+  max_recommendations?: number;
+}): Promise<RecommendPathsResponse> {
+  const { data } = await client.post('/paths/recommend', {
+    tables: params.tables,
+    optimization_goal: params.optimization_goal ?? 'shortest',
+    max_hops_per_pair: params.max_hops_per_pair ?? 5,
+    max_recommendations: params.max_recommendations ?? 5,
+  });
+  return data;
+}
+```
+
+### `ui/src/lib/pathFilters.ts` (NEW)
+
+Static mappings synced with `entityTypeToLayer()` in `colors.ts` and `RelationshipType` in `core/models.py`:
+
+```typescript
+export const LAYER_ENTITY_TYPES: Record<string, string[]> = {
+  Physical: ['dataset', 'table', 'view', 'column', 'schema', 'catalog_entry', 'aspect'],
+  Logical: ['dbt_model', 'dbt_source', 'dbt_test', 'dataform_table', 'dbt_entity', 'dbt_semantic_model', 'dbt_saved_query'],
+  Semantic: ['glossary_term', 'glossary_category', 'glossary'],
+  Business: ['metric', 'dimension', 'measure', 'dbt_metric', 'dbt_measure', 'dbt_dimension'],
+  Metadata: [],
+};
+
+export const RELATIONSHIP_TYPE_GROUPS: Record<string, string[]> = {
+  Lineage: ['DERIVES_FROM', 'DEPENDS_ON', 'SOURCES_FROM', 'TRANSFORMS_TO', 'DERIVED_FROM'],
+  Structural: ['CONTAINS', 'PART_OF', 'HAS_COLUMN'],
+  Referential: ['REFERENCES', 'FOREIGN_KEY'],
+  Semantic: ['APPLIES_TO', 'RELATED_TO', 'SYNONYM_OF', 'DEFINES', 'CATEGORIZED_IN'],
+  Resolution: ['SAME_AS'],
+  Quality: ['HAS_TEST', 'TESTS', 'HAS_ASSERTION'],
+  Metadata: ['HAS_TAG', 'HAS_ASPECT', 'INSTANCE_OF', 'READS_FROM', 'WRITES_TO'],
+};
+
+export function layersToEntityTypes(enabledLayers: Set<string>): string[] | undefined;
+export function groupsToRelationshipTypes(enabledGroups: Set<string>): string[] | undefined;
 ```
 
 ### `ui/src/api/similarity.ts`
@@ -588,13 +659,22 @@ export async function findDuplicates(params: {
 }
 ```
 
-## 22.3.3 — Paths Page (Tabbed: Path Finder | Similarity | Duplicates)
+## 22.3.3 — Paths Page (Tabbed: Path Finder | Join Paths | Similarity | Duplicates)
 
 **File**: `ui/src/pages/Paths.tsx`
 
 ### Path Finder Tab
 - Two EntityPickers (From / To) + algorithm radio (Shortest/All/Optimal) + max hops slider
+- Collapsible PathFilters panel with layer chips and relationship type checkboxes
+- Filter state: `enabledLayers: Set<string>`, `enabledRelGroups: Set<string>` (all enabled by default)
+- `handleFindPaths` calls `layersToEntityTypes()` / `groupsToRelationshipTypes()` to compute filter params
 - Results: PathVisualizer (horizontal flow) + PathScoreBreakdown (5 bars)
+
+### Join Paths Tab
+- Multi-table EntityPicker (add 2-10 tables as removable chips)
+- Optimization goal radio (shortest/quality/performance) + max hops per pair slider
+- Calls `POST /paths/recommend` via `recommendPaths()` API function
+- Results: JoinPathResults component showing recommendation cards
 
 ### Similarity Tab
 - One EntityPicker -> results list with score bars and component breakdown
@@ -607,6 +687,8 @@ export async function findDuplicates(params: {
 
 - `ui/src/components/paths/PathVisualizer.tsx` — Linear horizontal flow: entity->relationship->entity chain. Nodes clickable. Props: `path: PathResult; onNodeClick: (id: string) => void`
 - `ui/src/components/paths/PathScoreBreakdown.tsx` — 5 horizontal bars (Hop Count 30%, Quality 25%, Freshness 20%, Usage 15%, Tests 10%). Props: `scores: PathScores`
+- `ui/src/components/paths/PathFilters.tsx` — Collapsible filter panel. Props: `enabledLayers, onToggleLayer, enabledRelGroups, onToggleRelGroup, collapsed, onToggleCollapse`. Layer chips with colored dots from `LAYER_COLORS`; relationship checkboxes with count badges.
+- `ui/src/components/paths/JoinPathResults.tsx` — Recommendation cards with join steps, scores, notes. Props: `response: RecommendPathsResponse; onNodeClick: (id: string) => void`
 - `ui/src/components/paths/SimilarityResults.tsx` — List with score bars + component breakdown. Props: `results: SimilarEntity[]; onSelect: (id: string) => void`
 - `ui/src/components/paths/EntityComparison.tsx` — Side-by-side columns: common (green), unique-left (blue), unique-right (orange). Props: `comparison: EntityComparisonResponse`
 - `ui/src/components/paths/DuplicatesList.tsx` — DataTable with entity pairs, scores, recommendation badges. Props: `pairs: DuplicatePair[]; onEntityClick: (id: string) => void`
@@ -921,10 +1003,12 @@ Build in Phase 22.2 as `ui/src/components/shared/EntityPicker.tsx`. Reused in Li
 - `ui/src/components/glossary/GlossaryTreeNav.tsx`, `TermDetail.tsx`
 - `ui/src/pages/Graph.tsx`, `Lineage.tsx`, `Glossary.tsx`
 
-## Phase 22.3 (7 new files)
+## Phase 22.3 (10 new files)
 - `ui/src/api/paths.ts`, `similarity.ts`
-- `ui/src/components/paths/PathVisualizer.tsx`, `PathScoreBreakdown.tsx`, `SimilarityResults.tsx`, `EntityComparison.tsx`, `DuplicatesList.tsx`
+- `ui/src/lib/pathFilters.ts`
+- `ui/src/components/paths/PathVisualizer.tsx`, `PathScoreBreakdown.tsx`, `PathFilters.tsx`, `JoinPathResults.tsx`, `SimilarityResults.tsx`, `EntityComparison.tsx`, `DuplicatesList.tsx`
 - `ui/src/pages/Paths.tsx`
+- `ui/e2e/paths.spec.ts`
 
 ## Phase 22.4 (15 new files)
 - `ui/src/api/tags.ts`, `impact.ts`, `patterns.ts`, `feedback.ts`

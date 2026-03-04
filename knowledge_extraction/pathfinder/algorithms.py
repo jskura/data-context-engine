@@ -176,7 +176,7 @@ class ShortestPathAlgorithm(PathAlgorithm):
         entity_filter = ""
         if entity_types:
             types_str = ", ".join(f"'{t}'" for t in entity_types)
-            entity_filter = f"AND ALL(node IN nodes(path) WHERE node.entity_type IN [{types_str}])"
+            entity_filter = f"WHERE ALL(node IN nodes(path) WHERE node.entity_type IN [{types_str}])"
 
         query = f"""
         MATCH (source:Entity), (target:Entity)
@@ -254,7 +254,7 @@ class AllPathsAlgorithm(PathAlgorithm):
         entity_filter = ""
         if entity_types:
             types_str = ", ".join(f"'{t}'" for t in entity_types)
-            entity_filter = f"AND ALL(node IN nodes(path) WHERE node.entity_type IN [{types_str}])"
+            entity_filter = f"WHERE ALL(node IN nodes(path) WHERE node.entity_type IN [{types_str}])"
 
         query = f"""
         MATCH (source:Entity), (target:Entity)
@@ -387,7 +387,7 @@ class WeightedPathAlgorithm(PathAlgorithm):
         entity_filter = ""
         if entity_types:
             types_str = ", ".join(f"'{t}'" for t in entity_types)
-            entity_filter = f"AND ALL(node IN nodes(path) WHERE node.entity_type IN [{types_str}])"
+            entity_filter = f"WHERE ALL(node IN nodes(path) WHERE node.entity_type IN [{types_str}])"
 
         query = f"""
         MATCH (source:Entity), (target:Entity)

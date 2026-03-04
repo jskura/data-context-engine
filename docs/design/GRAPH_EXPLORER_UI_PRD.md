@@ -207,8 +207,12 @@ Context Engine → "Average order value by segment this quarter?"
 | ID | Requirement | Priority |
 |----|------------|----------|
 | F34 | Path Finder: two entity pickers, algorithm selector, max hops slider | Must |
+| F34a | Layer filter: Physical/Logical/Semantic/Business/Metadata toggle chips constraining `entity_types` | Must |
+| F34b | Relationship type group filter: Lineage/Structural/Referential/Semantic/Resolution/Quality/Metadata checkbox groups | Must |
+| F34c | Collapsible filter panel (default collapsed, all filters enabled) | Must |
 | F35 | Multi-factor score breakdown (5 components) | Must |
 | F36 | Multi-table join recommendation | Should |
+| F36a | Join Paths tab: 2-10 table pickers, optimization goal selector (shortest/quality/performance), max hops slider, join path recommendations | Should |
 | F37 | Similarity: entity picker → find similar with score breakdown | Must |
 | F38 | Side-by-side entity comparison | Should |
 | F39 | Duplicate detection with threshold slider | Must |

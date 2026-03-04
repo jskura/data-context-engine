@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { X } from 'lucide-react';
 import { useEntityDetail } from '../hooks/useEntityDetail.ts';
 import EntityPicker from '../components/shared/EntityPicker.tsx';
 import PathVisualizer from '../components/paths/PathVisualizer.tsx';
@@ -6,8 +7,11 @@ import PathScoreBreakdown from '../components/paths/PathScoreBreakdown.tsx';
 import SimilarityResults from '../components/paths/SimilarityResults.tsx';
 import EntityComparison from '../components/paths/EntityComparison.tsx';
 import DuplicatesList from '../components/paths/DuplicatesList.tsx';
-import { findPaths } from '../api/paths.ts';
+import PathFilters from '../components/paths/PathFilters.tsx';
+import JoinPathResults from '../components/paths/JoinPathResults.tsx';
+import { findPaths, recommendPaths } from '../api/paths.ts';
 import { findSimilar, searchByText, compareEntities, findDuplicates } from '../api/similarity.ts';
+import { layersToEntityTypes, groupsToRelationshipTypes, ALL_LAYERS, ALL_REL_GROUPS } from '../lib/pathFilters.ts';
 import type {
   FindPathsResponse,
   SimilarEntitiesResponse,
@@ -15,9 +19,10 @@ import type {
   DuplicatesResponse,
   TextSimilarityResponse,
   SimilarEntity,
+  RecommendPathsResponse,
 } from '../api/types.ts';
 
-type Tab = 'paths' | 'similarity' | 'duplicates';
+type Tab = 'paths' | 'joinpaths' | 'similarity' | 'duplicates';
 type SimMode = 'entity' | 'text';
 type SimAlgorithm = 'composite' | 'embedding';
 type EmbeddingStrategy = 'hybrid' | 'semantic' | 'structural';
@@ -34,6 +39,19 @@ export default function Paths() {
   const [pathResults, setPathResults] = useState<FindPathsResponse | null>(null);
   const [pathLoading, setPathLoading] = useState(false);
   const [pathError, setPathError] = useState<string | null>(null);
+
+  // Filter state
+  const [enabledLayers, setEnabledLayers] = useState<Set<string>>(() => new Set(ALL_LAYERS));
+  const [enabledRelGroups, setEnabledRelGroups] = useState<Set<string>>(() => new Set(ALL_REL_GROUPS));
+  const [filtersCollapsed, setFiltersCollapsed] = useState(true);
+
+  // Join Paths state
+  const [joinTables, setJoinTables] = useState<{ id: string; name: string }[]>([]);
+  const [joinGoal, setJoinGoal] = useState<'shortest' | 'quality' | 'performance'>('shortest');
+  const [joinMaxHops, setJoinMaxHops] = useState(5);
+  const [joinResults, setJoinResults] = useState<RecommendPathsResponse | null>(null);
+  const [joinLoading, setJoinLoading] = useState(false);
+  const [joinError, setJoinError] = useState<string | null>(null);
 
   // Similarity state
   const [simMode, setSimMode] = useState<SimMode>('entity');
@@ -56,19 +74,73 @@ export default function Paths() {
   const [dupSimilarResults, setDupSimilarResults] = useState<SimilarEntitiesResponse | null>(null);
   const [dupLoading, setDupLoading] = useState(false);
 
+  const handleToggleLayer = useCallback((layer: string) => {
+    setEnabledLayers(prev => {
+      const next = new Set(prev);
+      if (next.has(layer)) next.delete(layer);
+      else next.add(layer);
+      return next;
+    });
+  }, []);
+
+  const handleToggleRelGroup = useCallback((group: string) => {
+    setEnabledRelGroups(prev => {
+      const next = new Set(prev);
+      if (next.has(group)) next.delete(group);
+      else next.add(group);
+      return next;
+    });
+  }, []);
+
   const handleFindPaths = useCallback(async () => {
     if (!fromId || !toId) return;
     setPathLoading(true);
     setPathError(null);
     try {
-      const data = await findPaths({ from: fromId, to: toId, algorithm, max_hops: maxHops });
+      const entity_types = layersToEntityTypes(enabledLayers);
+      const relationship_types = groupsToRelationshipTypes(enabledRelGroups);
+      const data = await findPaths({
+        from: fromId, to: toId, algorithm, max_hops: maxHops,
+        ...(entity_types ? { entity_types } : {}),
+        ...(relationship_types ? { relationship_types } : {}),
+      });
       setPathResults(data);
     } catch (err) {
       setPathError(err instanceof Error ? err.message : 'Failed to find paths');
     } finally {
       setPathLoading(false);
     }
-  }, [fromId, toId, algorithm, maxHops]);
+  }, [fromId, toId, algorithm, maxHops, enabledLayers, enabledRelGroups]);
+
+  const handleRecommendPaths = useCallback(async () => {
+    if (joinTables.length < 2) return;
+    setJoinLoading(true);
+    setJoinError(null);
+    try {
+      const data = await recommendPaths({
+        tables: joinTables.map(t => t.id),
+        optimization_goal: joinGoal,
+        max_hops_per_pair: joinMaxHops,
+      });
+      setJoinResults(data);
+    } catch (err) {
+      setJoinError(err instanceof Error ? err.message : 'Failed to find join paths');
+    } finally {
+      setJoinLoading(false);
+    }
+  }, [joinTables, joinGoal, joinMaxHops]);
+
+  const handleAddJoinTable = useCallback((id: string, name: string) => {
+    setJoinTables(prev => {
+      if (prev.some(t => t.id === id)) return prev;
+      if (prev.length >= 10) return prev;
+      return [...prev, { id, name }];
+    });
+  }, []);
+
+  const handleRemoveJoinTable = useCallback((id: string) => {
+    setJoinTables(prev => prev.filter(t => t.id !== id));
+  }, []);
 
   const handleFindSimilar = useCallback(async (entityId?: string) => {
     setSimLoading(true);
@@ -149,6 +221,7 @@ export default function Paths() {
 
   const tabs: { key: Tab; label: string }[] = [
     { key: 'paths', label: 'Path Finder' },
+    { key: 'joinpaths', label: 'Join Paths' },
     { key: 'similarity', label: 'Similarity' },
     { key: 'duplicates', label: 'Duplicates' },
   ];
@@ -214,6 +287,15 @@ export default function Paths() {
             </button>
           </div>
 
+          <PathFilters
+            enabledLayers={enabledLayers}
+            onToggleLayer={handleToggleLayer}
+            enabledRelGroups={enabledRelGroups}
+            onToggleRelGroup={handleToggleRelGroup}
+            collapsed={filtersCollapsed}
+            onToggleCollapse={() => setFiltersCollapsed(c => !c)}
+          />
+
           {pathError && (
             <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-4 text-sm text-red-400">{pathError}</div>
           )}
@@ -233,6 +315,72 @@ export default function Paths() {
               {pathResults.paths.length === 0 && (
                 <div className="text-center py-8 text-[var(--text-muted)]">No paths found between these entities</div>
               )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'joinpaths' && (
+        <div className="space-y-4">
+          <div className="max-w-lg">
+            <label className="text-xs text-[var(--text-muted)] block mb-1">Add tables (2–10)</label>
+            <EntityPicker
+              onSelect={handleAddJoinTable}
+              placeholder="Search for a table to add..."
+            />
+          </div>
+
+          {joinTables.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {joinTables.map(t => (
+                <span key={t.id} className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[var(--bg-secondary)] text-xs text-[var(--text-secondary)]">
+                  <span className="font-mono">{t.name}</span>
+                  <button onClick={() => handleRemoveJoinTable(t.id)} className="text-[var(--text-muted)] hover:text-red-400">
+                    <X size={12} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex items-center gap-2 text-sm">
+              <span className="text-[var(--text-muted)]">Goal:</span>
+              {(['shortest', 'quality', 'performance'] as const).map(g => (
+                <label key={g} className="flex items-center gap-1 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="joinGoal"
+                    checked={joinGoal === g}
+                    onChange={() => setJoinGoal(g)}
+                    className="accent-blue-500"
+                  />
+                  <span className="text-[var(--text-secondary)] capitalize">{g}</span>
+                </label>
+              ))}
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <span className="text-[var(--text-muted)]">Max Hops: {joinMaxHops}</span>
+              <input type="range" min={1} max={10} value={joinMaxHops} onChange={e => setJoinMaxHops(parseInt(e.target.value))} className="w-20" />
+            </label>
+            <button
+              onClick={handleRecommendPaths}
+              disabled={joinTables.length < 2 || joinLoading}
+              className="px-4 py-2 rounded-lg bg-blue-500 text-white text-sm font-medium hover:bg-blue-600 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {joinLoading ? 'Searching...' : 'Find Join Paths'}
+            </button>
+          </div>
+
+          {joinError && (
+            <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-4 text-sm text-red-400">{joinError}</div>
+          )}
+
+          {joinResults && <JoinPathResults response={joinResults} onNodeClick={openEntity} />}
+
+          {!joinLoading && !joinError && !joinResults && (
+            <div className="text-center py-8 text-[var(--text-muted)] text-sm">
+              Add at least 2 tables to discover join paths between them
             </div>
           )}
         </div>

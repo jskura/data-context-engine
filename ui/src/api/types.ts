@@ -269,6 +269,31 @@ export interface FindPathsResponse {
   took_ms: number;
 }
 
+// --- Join Path Recommendations (from pathfinder/models.py) ---
+export interface JoinStep {
+  from_table: string;
+  to_table: string;
+  via_path: string[];
+  join_type: string;
+  score: number;
+}
+
+export interface PathRecommendation {
+  recommendation_id: string;
+  join_sequence: JoinStep[];
+  total_hops: number;
+  composite_score: number;
+  notes: string[];
+}
+
+export interface RecommendPathsResponse {
+  tables: string[];
+  optimization_goal: string;
+  recommendations: PathRecommendation[];
+  warnings: string[];
+  took_ms: number;
+}
+
 // --- Similarity ---
 export interface SimilarEntity {
   entity: Entity;
@@ -483,6 +508,80 @@ export interface EmbeddingDiscoveryStats {
   }>;
 }
 
+// --- Component-Selectable Projection ---
+export interface TableSelection {
+  layer?: 'all' | 'physical' | 'logical';
+  enrich_from?: string[];
+  include_columns?: boolean;
+}
+
+export interface JoinSelection {
+  physical_only?: boolean;
+  max_paths?: number;
+}
+
+export interface MetricSelection {
+  bind_to_physical?: boolean;
+}
+
+export interface GlossarySelection {
+  grounded?: boolean;
+}
+
+export interface ComponentSelection {
+  tables?: TableSelection;
+  joins?: JoinSelection;
+  metrics?: MetricSelection;
+  glossary?: GlossarySelection;
+  examples?: boolean;
+  subgraph?: boolean;
+}
+
+export interface ProjectedTable {
+  canonical_id: string;
+  table_id: string;
+  name: string;
+  fqn: string;
+  project_id: string;
+  dataset_id: string;
+  relevance_score: number;
+  columns: ColumnDetail[];
+  resolved_from?: string;
+}
+
+export interface ProjectedJoinCondition {
+  left_column_name: string;
+  right_column_name: string;
+  join_type: string;
+}
+
+export interface ProjectedJoin {
+  tables: string[];
+  table_names: string[];
+  conditions: ProjectedJoinCondition[];
+  path_confidence: number;
+  collapsed_through?: string[];
+}
+
+export interface ProjectedGlossaryTerm {
+  glossary_term: {
+    term_name: string;
+    definition: string;
+    sql_expression?: string;
+  };
+  column_references: string[];
+}
+
+export interface ProjectedContext {
+  tables?: ProjectedTable[];
+  joins?: ProjectedJoin[];
+  glossary?: ProjectedGlossaryTerm[];
+  metrics?: unknown[];
+  examples?: unknown[];
+  subgraph?: unknown;
+  provenance?: Record<string, unknown>;
+}
+
 // --- Context Assembly ---
 export interface ContextGenerationRequest {
   question: string;
@@ -492,6 +591,7 @@ export interface ContextGenerationRequest {
   explanation_level?: string;
   enable_embeddings?: boolean;
   embedding_mode?: 'structural' | 'semantic' | 'hybrid';
+  components?: ComponentSelection;
 }
 
 export interface BusinessConcept {
@@ -633,6 +733,7 @@ export interface ContextPackage {
 export interface ContextGenerationResponse {
   question: string;
   context_package: ContextPackage;
+  projected?: ProjectedContext | null;
   tables_included: number;
   columns_included: number;
   examples_included: number;

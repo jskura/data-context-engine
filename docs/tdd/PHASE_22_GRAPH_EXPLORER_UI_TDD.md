@@ -612,14 +612,14 @@ interface GraphCanvasProps {
 <a name="sub-phase-223"></a>
 ## Sub-Phase 22.3: Paths & Similarity Page
 
-**Component**: 1 Page with 3 tabs
-**Status**: Planning
+**Component**: 1 Page with 4 tabs (Path Finder | Join Paths | Similarity | Duplicates)
+**Status**: Complete
 **Depends on**: Phase 22.2 (reuses GraphCanvas)
 **Effort**: 35-45 hours
 
 ### 4.1 Overview
 
-Three capabilities in one page via tabs: Path Finder (join discovery), Similarity (entity comparison), Duplicate Detection. This page demonstrates the graph's intelligence for practical workflows like "how do I join these tables?" and "are there duplicates?"
+Four capabilities in one page via tabs: Path Finder (point-to-point path discovery with layer/relationship filtering), Join Paths (multi-table join recommendation), Similarity (entity comparison), Duplicate Detection. This page demonstrates the graph's intelligence for practical workflows like "how do I join these tables?" and "are there duplicates?"
 
 ### 4.2 Requirements
 
@@ -629,8 +629,19 @@ Three capabilities in one page via tabs: Path Finder (join discovery), Similarit
 - F3: Max hops slider (1-10)
 - F4: Visual path display (mini GraphCanvas or linear flow diagram)
 - F5: Multi-factor score breakdown (hop count 30%, quality 25%, freshness 20%, usage 15%, tests 10%)
-- F6: Multi-table join recommendation (`POST /paths/recommend`)
-- F7: Path comparison side-by-side (`POST /paths/compare`)
+- F6: Collapsible filter panel with layer chips (Physical/Logical/Semantic/Business/Metadata) and relationship type group checkboxes (Lineage/Structural/Referential/Semantic/Resolution/Quality/Metadata)
+- F7: Layer chips map to `entity_types` query param; relationship groups map to `relationship_types` query param
+- F8: All filters enabled by default; when all enabled, no filter params sent (no filter = all types)
+
+**Join Paths tab:**
+- F9: Multi-table EntityPicker (add 2-10 tables, displayed as removable chips)
+- F10: Optimization goal radio (shortest / quality / performance)
+- F11: Max hops per pair slider (1-10)
+- F12: Calls `POST /paths/recommend` with selected tables
+- F13: Results rendered as recommendation cards with join sequences, scores, and notes
+
+**Path comparison (deferred):**
+- F14: Path comparison side-by-side (`POST /paths/compare`)
 
 **Similarity tab:**
 - F8: Entity picker → find similar entities (`GET /similarity/entities/{id}/similar`)
@@ -649,11 +660,15 @@ Three capabilities in one page via tabs: Path Finder (join discovery), Similarit
 ```
 ui/src/
 ├── pages/
-│   └── Paths.tsx                         # Tabbed page (Path Finder | Similarity | Duplicates)
+│   └── Paths.tsx                         # Tabbed page (Path Finder | Join Paths | Similarity | Duplicates)
+├── lib/
+│   └── pathFilters.ts                    # Layer→entity_types, group→relationship_types mappings
 ├── components/
 │   └── paths/
 │       ├── PathVisualizer.tsx            # Linear path display with scoring
 │       ├── PathScoreBreakdown.tsx        # 5-factor score radar/bar chart
+│       ├── PathFilters.tsx              # Collapsible filter panel (layer chips + rel checkboxes)
+│       ├── JoinPathResults.tsx          # Recommendation cards for multi-table join paths
 │       ├── SimilarityResults.tsx         # Results with component bars
 │       ├── EntityComparison.tsx          # Side-by-side column comparison
 │       └── DuplicatesList.tsx            # Duplicate pairs with actions
@@ -702,6 +717,12 @@ Two-column layout showing entity properties side-by-side. Shared columns highlig
 | Path Finder finds paths between entities | Page | API call with correct params, path rendered |
 | Algorithm selector changes results | Page | Shortest vs All vs Optimal produce different paths |
 | PathScoreBreakdown renders 5 components | Component | All bars visible with correct widths |
+| Filter panel expands/collapses | Component | Collapsed by default; click toggles visibility |
+| Layer chips toggle entity_types param | E2E | Disabling Physical adds entity_types to API request |
+| Relationship checkboxes toggle param | E2E | Unchecking Lineage adds relationship_types to API request |
+| Join Paths tab shows table picker | Page | EntityPicker, goal radios, max hops slider visible |
+| Join Paths button disabled < 2 tables | Page | Button disabled until 2+ tables added |
+| Join Paths results render cards | E2E | Recommendation cards with join steps and scores |
 | Similarity search returns results | Page | Entity picker → results with scores |
 | EntityComparison shows shared/unique | Component | Columns correctly categorized |
 | Duplicate detection with threshold | Page | Slider change filters results |
