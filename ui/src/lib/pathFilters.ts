@@ -4,7 +4,9 @@
  */
 
 export const LAYER_ENTITY_TYPES: Record<string, string[]> = {
-  Physical: ['dataset', 'table', 'view', 'column', 'schema', 'catalog_entry', 'aspect'],
+  // Only joinable entities — excludes containers (dataset, schema) and catalog metadata
+  // (catalog_entry, aspect) that create spurious paths via shared containment.
+  Physical: ['table', 'view', 'column'],
   Logical: ['dbt_model', 'dbt_source', 'dbt_test', 'dataform_table', 'dbt_entity', 'dbt_semantic_model', 'dbt_saved_query'],
   Semantic: ['glossary_term', 'glossary_category', 'glossary'],
   Business: ['metric', 'dimension', 'measure', 'dbt_metric', 'dbt_measure', 'dbt_dimension'],

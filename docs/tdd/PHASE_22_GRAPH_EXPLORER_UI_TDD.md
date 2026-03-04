@@ -630,7 +630,7 @@ Four capabilities in one page via tabs: Path Finder (point-to-point path discove
 - F4: Visual path display (mini GraphCanvas or linear flow diagram)
 - F5: Multi-factor score breakdown (hop count 30%, quality 25%, freshness 20%, usage 15%, tests 10%)
 - F6: Collapsible filter panel with layer chips (Physical/Logical/Semantic/Business/Metadata) and relationship type group checkboxes (Lineage/Structural/Referential/Semantic/Resolution/Quality/Metadata)
-- F7: Layer chips map to `entity_types` query param; relationship groups map to `relationship_types` query param
+- F7: Layer chips map to `entity_types` query param; relationship groups map to `relationship_types` query param. Physical layer only includes joinable entities (table, view, column) — container entities (dataset, schema, catalog_entry, aspect) are excluded to prevent spurious paths through shared containment (e.g. two tables in the same dataset).
 - F8: All filters enabled by default; when all enabled, no filter params sent (no filter = all types)
 
 **Join Paths tab:**
