@@ -13,14 +13,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Architecture Principle:** Modularity and pluggability are paramount. Every knowledge source is a plugin, allowing the system to grow incrementally without modifying core components.
 
-**Current Status:** Core platform (Phases 1-19) ✅ | Graph intelligence (Phase 21) ✅ | Graph Explorer UI (Phase 22.1-22.5+) ✅ | Security fixes (Phase 18) -- next priority.
-- **200+ production files** in `knowledge_extraction/`, **81 files** in `ui/src/`, **77 files** in `nl2sql_service/`, **2,300+ tests**
+**Current Status:** Core platform (Phases 1-19) ✅ | Graph intelligence (Phase 21) ✅ | Graph Explorer UI (Phase 22.1-22.5+) ✅ | Chrome Plugin V1 ✅ | Security fixes (Phase 18) -- next priority.
+- **200+ production files** in `knowledge_extraction/`, **81 files** in `ui/src/`, **77 files** in `nl2sql_service/`, **33 files** in `chrome-plugin/`, **2,300+ tests**
 - 6 extraction plugins (BigQuery, dbt, Dataform, Dataplex x3) -- all production quality
 - 18 REST API routers, Neo4j storage, entity resolution, relationship discovery, traversal algorithms
 - Confidence scoring, tag propagation, personalization, usage-based learning, graph health metrics -- all operational
 - NL2SQL, Chat, Model Chat, SQL Assistant -- complete but **frozen** (use cases, not core product)
 - **Phase 22 complete (22.1-22.5+):** Graph Explorer UI -- 10 pages, 38+ components, 17 API services in `ui/`
 - **Phase 22.5+ complete:** Embedding-enhanced context assembly -- semantic discovery via `DualEmbeddingEngine`, parallel execution, provenance tracking
+- **Chrome Plugin V1 complete:** BigQuery Console side panel -- 10 React components, service worker, content scripts in `chrome-plugin/`
 - **Next priority:** Phase 18 -- Security Fixes (see `docs/REMEDIATION_PLAN.md`)
 - **Codebase audit:** See `docs/AUDIT.md` for full assessment (2026-02-06)
 
@@ -34,7 +35,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 1. **Confidence Scoring** ✅ - Every relationship carries confidence; plugins set source-specific defaults
 2. **Tag Propagation** ✅ - 5 transformation-aware rules (copy, hash, aggregate, filter, join) + column pattern tagger
-3. **Dense Graph Construction** ✅ - Usage ingestion, co-occurrence, CLI `enrich`/`discover`/`resolve`
+3. **Dense Graph Construction** ✅ - Usage ingestion, co-occurrence, JOINED_ON materialization, CLI `enrich`/`discover`/`resolve`
 4. **Personalization Engine** ✅ - 6 roles, role scorer, wired into fast/deep APIs
 5. **Usage-Based Learning** ✅ - Feedback API, Bayesian confidence adjuster, pattern detector, LLM analyzer
 6. **Graph Health Metrics** ✅ - Quality score, density trends, daily snapshots
@@ -67,11 +68,24 @@ A standalone React application in `ui/` with 9 pages, 38 components, 17 API serv
 - `layerToShape()` maps layers to Cytoscape shapes: physical=ellipse, logical=round-rectangle, semantic=diamond, business=hexagon
 - SAME_AS edges rendered as dashed amber lines; clicking a node highlights SAME_AS siblings with amber glow
 
+### Chrome Plugin Development (chrome-plugin/)
+
+- `cd chrome-plugin && npm install && npm run build` -- builds to `dist/`, load as unpacked extension in Chrome
+- Manifest V3 with Side Panel API, 2 content scripts (MAIN + ISOLATED worlds), service worker
+- Side panel: React 19 + Vite 6 + Tailwind 4, 10 components, connects to Graph API at `http://127.0.0.1:8000`
+- Content scripts detect CodeMirror (CM6/CM5), Monaco, textarea, contenteditable editors with Shadow DOM traversal
+- Service worker: per-tab state, debounced SQL parsing, chrome.storage.session cache, batch API calls
+- Panel makes direct API calls via `fetch()` (resilient to service worker port disconnection)
+- Diagnostics panel (`?` button): API health check, manual SQL input, message log
+- **SSH tunnel for remote API**: `gcloud compute ssh ... -- -NL 8000:localhost:8000`
+- See `chrome-plugin/README.md` for full details
+
 ### Primary Development Priorities
 
 1. **Security Fixes (Phase 18)** - 6 CRITICAL vulnerabilities in extractors (path traversal, SQL injection)
-2. **UI verification & polish** - E2E testing of all 9 pages against live Graph API
-3. **Graph densification** - Run `scripts/daily_intelligence.sh` to grow relationships
+2. **Chrome Plugin editor detection** - Content script may not detect BQ SQL Studio editor on all versions
+3. **UI verification & polish** - E2E testing of all 9 pages against live Graph API
+4. **Graph densification** - Run `scripts/daily_intelligence.sh` to grow relationships
 
 ## Architecture Quick Reference
 
@@ -281,7 +295,7 @@ Plugin interface: `KnowledgeExtractorPlugin` in `knowledge_extraction/core/plugi
 - 21.1: ✅ Confidence scoring infrastructure
 - 21.2: ✅ Entity resolution activation + cross-system links
 - 21.3: ✅ Tag propagation engine (5 rules + column pattern tagger)
-- 21.4: ✅ Dense graph construction (usage ingestion, co-occurrence)
+- 21.4: ✅ Dense graph construction (usage ingestion, co-occurrence, JOINED_ON column→column join paths)
 - 21.5: ✅ Personalization engine (6 roles)
 - 21.6: ✅ Usage-based learning loop (feedback API, confidence adjuster, pattern detector)
 - 21.7: ✅ Graph health metrics (quality score, density trends)
@@ -301,6 +315,21 @@ Plugin interface: `KnowledgeExtractorPlugin` in `knowledge_extraction/core/plugi
 - 22.5+: ✅ Context Assembly + Embedding Discovery (Context page, 8-step pipeline viewer, semantic discovery, provenance tracking)
 - 81 TypeScript files in `ui/src/`: 10 pages, 38+ components, 17 API services, 3 hooks, 2 contexts
 - See `docs/tdd/PHASE_22_IMPLEMENTATION_TDD.md` (verified against backend Pydantic models)
+
+### Completed: Chrome Plugin V1 -- BigQuery Console Side Panel (2026-03-05)
+
+Chrome extension (`chrome-plugin/`) providing a side panel alongside BigQuery Console with real-time SQL context:
+- **33 files**: 10 React components, service worker, 2 content scripts, API client, cache, SQL parser, shared types
+- **Backend**: `POST /fast/batch` endpoint (combines table search + joins + columns), `GET /fast/tables/list`, `GET /fast/terms/list`
+- **CORS**: `allow_origins=["*"]` in `knowledge_extraction/api/config.py` for chrome-extension:// support
+- **Dual content scripts**: MAIN world (reads/writes CodeMirror via `cmView.view`) + ISOLATED world (bridges to chrome.* APIs)
+- **Editor detection**: CM6 → CM5 → Monaco → textarea → DOM fallback, with Shadow DOM traversal and polling backup
+- **Resilient panel**: Direct API calls via `fetch()` alongside service worker port; auto-reconnect on disconnect
+- **Diagnostics**: `?` button toggles API health check, manual SQL input, message log
+- **Tech**: React 19, Vite 6, Tailwind 4, TypeScript 5.6, Chrome Manifest V3
+- **Build**: `cd chrome-plugin && npm install && npm run build` → `dist/` → Load Unpacked in Chrome
+- **Docs**: `docs/design/CHROME_PLUGIN_PRD.md`, `docs/tdd/CHROME_PLUGIN_TDD.md`, `docs/design/CHROME_PLUGIN_UX_SPEC.md`, `chrome-plugin/README.md`
+- **Known issue**: Editor detection may not work on all BQ Console versions; use diagnostics manual SQL input as workaround
 
 ### Embedding-Enhanced Context Assembly (Phase 22.5+)
 

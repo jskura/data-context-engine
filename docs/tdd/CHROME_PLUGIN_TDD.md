@@ -1,9 +1,22 @@
 # Technical Design Document: Chrome Plugin for BigQuery Console
 
-**Status:** Draft
+**Status:** Implemented (V1 — 2026-03-05)
 **PRD:** `docs/design/CHROME_PLUGIN_PRD.md`
 **GitHub Issue:** [#31](https://github.com/jskura/data-context-engine/issues/31)
 **Date:** 2026-03-03
+**Implementation Date:** 2026-03-05
+
+### Implementation Notes (V1)
+
+The V1 implementation follows this TDD with these deviations:
+
+1. **Dual API path**: The side panel calls the Graph API both through the service worker port AND directly via `fetch()`. Direct calls provide resilience against Manifest V3 service worker termination.
+2. **Enhanced editor detection**: Beyond CM6/CM5/fallback, also detects Monaco editors, large textareas, and traverses Shadow DOM trees. Includes polling-based backup (every 500ms) alongside MutationObserver.
+3. **POST redirect handling**: FastAPI 307 redirects drop POST bodies. The API client manually re-sends POST requests on 307 with the body intact.
+4. **CORS**: Uses `allow_origins=["*"]` instead of `chrome-extension://*` (Starlette doesn't support extension origin patterns).
+5. **API base URL**: Defaults to `http://127.0.0.1:8000` (not `localhost`) for SSH tunnel compatibility.
+6. **Diagnostics panel**: Added `?` toggle in panel header with API health check, manual SQL input (direct API call), and message log. Not in original TDD.
+7. **Content script `all_frames: true`**: Added to detect editors in iframes (BQ Console may use them).
 
 ---
 

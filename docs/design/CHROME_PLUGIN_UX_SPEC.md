@@ -1,8 +1,10 @@
 # UX Specification: BigQuery SQL Context Side Panel
 
+**Status:** V1 Implemented (2026-03-05)
 **Parent PRD:** `docs/design/CHROME_PLUGIN_PRD.md`
 **Parent TDD:** `docs/tdd/CHROME_PLUGIN_TDD.md`
 **Date:** 2026-03-04
+**Implementation:** 10 React components in `chrome-plugin/src/sidepanel/components/`
 
 ---
 

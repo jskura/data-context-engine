@@ -1,9 +1,10 @@
 # Chrome Plugin PRD: Graph-Powered SQL Assistant for BigQuery Console
 
-**Status:** Draft
+**Status:** V1 Implemented (2026-03-05)
 **Author:** Data Context Engine Team
 **Date:** 2026-02-25
 **GitHub Issue:** [#31](https://github.com/jskura/data-context-engine/issues/31)
+**Implementation:** `chrome-plugin/` directory — see `chrome-plugin/README.md`
 
 ---
 
