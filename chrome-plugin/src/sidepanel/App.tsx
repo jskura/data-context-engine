@@ -128,11 +128,67 @@ export default function App() {
   }, []);
 
   const [manualSql, setManualSql] = useState("");
-  const handleManualSubmit = useCallback(() => {
+  const handleManualSubmit = useCallback(async () => {
     if (!manualSql.trim()) return;
-    portRef.current?.postMessage({ type: "MANUAL_SQL", sql: manualSql });
-    addLog(`Manual SQL submitted: ${manualSql.slice(0, 50)}...`);
-  }, [manualSql, addLog]);
+    addLog(`Manual SQL submitted: ${manualSql.slice(0, 60)}`);
+
+    // Parse tables locally with same regex as service worker
+    const TABLE_RE = /(?:FROM|JOIN)\s+`?([a-zA-Z0-9_](?:[a-zA-Z0-9_.-]*[a-zA-Z0-9_])?)`?/gi;
+    const tables: string[] = [];
+    let m: RegExpExecArray | null;
+    while ((m = TABLE_RE.exec(manualSql)) !== null) tables.push(m[1]);
+    const unique = [...new Set(tables)];
+    addLog(`Parsed tables: [${unique.join(", ")}]`);
+
+    if (unique.length === 0) {
+      addLog("No tables found — use FROM or JOIN");
+      return;
+    }
+
+    // Call API directly from panel (bypass service worker)
+    const apiUrl = diagnostics?.apiUrl || "http://127.0.0.1:8000";
+    setLoading(true);
+    const newContext: BatchContextResult = { tables: {}, took_ms: 0 };
+
+    for (const table of unique) {
+      const shortName = table.split(".").pop()!;
+      try {
+        addLog(`Fetching: ${shortName}...`);
+        const res = await fetch(`${apiUrl}/api/v1/fast/batch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            table_name: shortName,
+            include_joins: true,
+            include_columns: true,
+            user_role: role,
+            limit_joins: 10,
+            limit_columns: 20,
+          }),
+        });
+        if (!res.ok) {
+          addLog(`API error ${res.status} for ${shortName}`);
+          continue;
+        }
+        const data = await res.json();
+        addLog(`Got context for ${shortName}: ${data.table?.results?.length ?? 0} results`);
+        newContext.tables[shortName] = data;
+        newContext.took_ms += data.took_ms ?? 0;
+      } catch (err) {
+        addLog(`Fetch error for ${shortName}: ${err}`);
+      }
+    }
+
+    if (Object.keys(newContext.tables).length > 0) {
+      setContext(newContext);
+      setSql(manualSql);
+      setStatus("online");
+      addLog(`Context loaded: ${Object.keys(newContext.tables).length} tables`);
+    } else {
+      addLog("No context returned from API");
+    }
+    setLoading(false);
+  }, [manualSql, addLog, diagnostics?.apiUrl, role]);
 
   // Collect all joins from all tables
   const allJoins = context
@@ -213,16 +269,17 @@ export default function App() {
               <div>Has context: {String(diagnostics.hasContext)}</div>
             </>
           )}
-          <div className="mt-1 font-bold">Test SQL manually:</div>
+          <div className="mt-1 font-bold">Test SQL manually (calls API directly):</div>
           <textarea
             value={manualSql}
             onChange={(e) => setManualSql(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleManualSubmit(); } }}
             placeholder="SELECT * FROM customers"
             className="w-full text-[10px] font-mono p-1 border border-gray-300 rounded mt-0.5 h-[40px] resize-none"
           />
           <button
-            onClick={handleManualSubmit}
-            className="text-[10px] bg-blue-500 text-white px-2 py-0.5 rounded hover:bg-blue-600 mt-0.5"
+            onClick={() => handleManualSubmit()}
+            className="text-[11px] bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600 mt-0.5 font-medium"
           >
             Submit SQL
           </button>
