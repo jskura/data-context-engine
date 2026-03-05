@@ -127,6 +127,13 @@ export default function App() {
     portRef.current?.postMessage({ type: "GET_DIAGNOSTICS" });
   }, []);
 
+  const [manualSql, setManualSql] = useState("");
+  const handleManualSubmit = useCallback(() => {
+    if (!manualSql.trim()) return;
+    portRef.current?.postMessage({ type: "MANUAL_SQL", sql: manualSql });
+    addLog(`Manual SQL submitted: ${manualSql.slice(0, 50)}...`);
+  }, [manualSql, addLog]);
+
   // Collect all joins from all tables
   const allJoins = context
     ? Object.values(context.tables).flatMap((t) => t.joins?.joins ?? [])
@@ -206,6 +213,19 @@ export default function App() {
               <div>Has context: {String(diagnostics.hasContext)}</div>
             </>
           )}
+          <div className="mt-1 font-bold">Test SQL manually:</div>
+          <textarea
+            value={manualSql}
+            onChange={(e) => setManualSql(e.target.value)}
+            placeholder="SELECT * FROM customers"
+            className="w-full text-[10px] font-mono p-1 border border-gray-300 rounded mt-0.5 h-[40px] resize-none"
+          />
+          <button
+            onClick={handleManualSubmit}
+            className="text-[10px] bg-blue-500 text-white px-2 py-0.5 rounded hover:bg-blue-600 mt-0.5"
+          >
+            Submit SQL
+          </button>
           <div className="mt-1 font-bold">Message log:</div>
           <div className="max-h-[100px] overflow-y-auto">
             {messageLog.map((m, i) => (

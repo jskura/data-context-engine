@@ -115,6 +115,49 @@ chrome.runtime.onConnect.addListener((port) => {
         }
         break;
       }
+      case "MANUAL_SQL": {
+        // Simulate SQL_CHANGED from content script — for testing
+        const manualSql = msg.sql ?? "";
+        console.log(`${LOG} MANUAL_SQL received, length=${manualSql.length}`);
+        const state = tabStates.get(activeTabId) ?? { sql: "", tables: [], context: null };
+        state.sql = manualSql;
+        tabStates.set(activeTabId, state);
+        port.postMessage({ type: "SQL_CHANGED", sql: manualSql });
+
+        // Parse and fetch context
+        const manualTables = parseTables(manualSql);
+        console.log(`${LOG} Manual SQL parsed tables: [${manualTables.join(", ")}]`);
+
+        if (manualTables.length === 0) {
+          port.postMessage({ type: "CONTEXT_ERROR", error: "No tables found in SQL. Use FROM or JOIN clauses." });
+          break;
+        }
+
+        const manualRole = await getStoredRole();
+        port.postMessage({ type: "CONTEXT_LOADING" });
+
+        for (const table of manualTables) {
+          const tableName = shortName(table);
+          try {
+            console.log(`${LOG} Manual: calling batch API for: ${tableName}`);
+            const result = await api.batchTableContext(tableName, manualRole);
+            console.log(`${LOG} Manual: batch result for ${tableName}:`, JSON.stringify(result).slice(0, 200));
+
+            if (!state.context) {
+              state.context = { tables: {}, took_ms: 0 };
+            }
+            state.context.tables[tableName] = result;
+            state.context.took_ms += result.took_ms ?? 0;
+
+            port.postMessage({ type: "CONTEXT_READY", context: state.context });
+          } catch (err) {
+            console.error(`${LOG} Manual: batch error for ${tableName}:`, err);
+            port.postMessage({ type: "CONTEXT_ERROR", error: `${tableName}: ${err}` });
+          }
+        }
+        state.tables = manualTables;
+        break;
+      }
       case "GET_DIAGNOSTICS": {
         const state = tabStates.get(activeTabId);
         const healthy = await api.healthCheck();

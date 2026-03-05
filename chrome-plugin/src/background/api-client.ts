@@ -36,18 +36,14 @@ export class ApiClient {
     path: string,
     params?: Record<string, string>
   ): Promise<T> {
-    // Ensure trailing slash to avoid 307 redirects
-    const normalizedPath = path.endsWith("/") ? path : path + "/";
-    const url = new URL(`${this.baseUrl}${API_PREFIX}${normalizedPath}`);
+    const url = new URL(`${this.baseUrl}${API_PREFIX}${path}`);
     if (params) {
       for (const [k, v] of Object.entries(params)) {
         if (v != null) url.searchParams.set(k, v);
       }
     }
     console.log(`${LOG} GET ${url.toString()}`);
-    const res = await fetch(url.toString(), {
-      redirect: "follow",
-    });
+    const res = await fetch(url.toString());
     if (!res.ok) {
       const err: ErrorResponse = await res
         .json()
@@ -62,16 +58,34 @@ export class ApiClient {
     path: string,
     body: Record<string, any>
   ): Promise<T> {
-    // Ensure trailing slash to avoid 307 redirects
-    const normalizedPath = path.endsWith("/") ? path : path + "/";
-    const url = `${this.baseUrl}${API_PREFIX}${normalizedPath}`;
-    console.log(`${LOG} POST ${url}`);
+    const url = `${this.baseUrl}${API_PREFIX}${path}`;
+    console.log(`${LOG} POST ${url}`, JSON.stringify(body).slice(0, 100));
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      redirect: "follow",
     });
+
+    // Handle 307 redirect manually for POST (fetch drops body on redirect)
+    if (res.status === 307) {
+      const redirectUrl = res.headers.get("Location");
+      if (redirectUrl) {
+        console.log(`${LOG} Following 307 redirect to: ${redirectUrl}`);
+        const res2 = await fetch(redirectUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        if (!res2.ok) {
+          const err: ErrorResponse = await res2
+            .json()
+            .catch(() => ({ error: `${res2.status} ${res2.statusText}` }));
+          throw new Error(err.error || err.detail || `HTTP ${res2.status}`);
+        }
+        return res2.json();
+      }
+    }
+
     if (!res.ok) {
       const err: ErrorResponse = await res
         .json()
@@ -182,11 +196,10 @@ export class ApiClient {
 
   async healthCheck(): Promise<boolean> {
     try {
-      const url = `${this.baseUrl}${API_PREFIX}/health/`;
+      const url = `${this.baseUrl}${API_PREFIX}/health`;
       console.log(`${LOG} Health check: ${url}`);
       const res = await fetch(url, {
         signal: AbortSignal.timeout(5000),
-        redirect: "follow",
       });
       console.log(`${LOG} Health check response: ${res.status}`);
       return res.ok;
