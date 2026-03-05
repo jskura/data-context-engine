@@ -6,7 +6,9 @@ Provides quick lookups for table search, join discovery, term resolution,
 and column suggestions.
 """
 
+import asyncio
 import time
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 from urllib.parse import unquote
 
@@ -207,14 +209,14 @@ async def search_tables(
 
     # Direct Neo4j query for speed
     query = """
-    MATCH (t)
-    WHERE (t:Table OR t:View OR t:DbtModel)
+    MATCH (t:Entity)
+    WHERE t.type IN ['table', 'view', 'dbt_model', 'dataform_table']
     AND (
         toLower(t.name) = toLower($search)
         OR toLower(t.name) STARTS WITH toLower($search)
         OR toLower(t.name) CONTAINS toLower($search)
     )
-    RETURN t.canonical_id as id,
+    RETURN t.id as id,
            t.name as name,
            t.description as description,
            t.schema as schema,
@@ -510,10 +512,11 @@ async def suggest_columns(
         filter_clause = "AND toLower(c.name) CONTAINS toLower($filter)"
 
     query = f"""
-    MATCH (t)-[:HAS_COLUMN]->(c:Column)
+    MATCH (t:Entity)-[]->(c:Entity)
     WHERE t.canonical_id IN $table_ids
+      AND c.type = 'column'
       {filter_clause}
-    RETURN c.canonical_id as id,
+    RETURN c.id as id,
            c.name as name,
            t.name as table_name,
            c.data_type as data_type,
@@ -666,3 +669,111 @@ async def unified_search(
         "needs_disambiguation": response.needs_disambiguation,
         "took_ms": response.took_ms,
     }
+
+
+# =============================================================================
+# Batch Models (Chrome Plugin)
+# =============================================================================
+
+class BatchTableRequest(BaseModel):
+    """Request for batch table context lookup."""
+    table_name: str = Field(..., min_length=1, max_length=100)
+    include_joins: bool = True
+    include_columns: bool = True
+    user_role: Optional[str] = None
+    limit_joins: int = Field(default=10, ge=1, le=20)
+    limit_columns: int = Field(default=20, ge=1, le=50)
+
+class BatchTableResponse(BaseModel):
+    """Response for batch table context lookup."""
+    table: TableSearchResponse
+    joins: Optional[JoinDiscoveryResponse] = None
+    columns: Optional[ColumnSuggestResponse] = None
+    took_ms: int
+
+
+# =============================================================================
+# Batch Endpoints (Chrome Plugin)
+# =============================================================================
+
+@router.post(
+    "/batch",
+    response_model=BatchTableResponse,
+    summary="Batch table context lookup",
+    description="Combines table search, join discovery, and column suggestions in a single call. Optimized for Chrome plugin.",
+)
+async def batch_table_context(
+    request: BatchTableRequest,
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+) -> BatchTableResponse:
+    """Single round-trip for Chrome plugin: search + joins + columns."""
+    start = time.time()
+
+    # Step 1: Search for the table
+    table_result = await search_tables(q=request.table_name, limit=5, storage=storage)
+
+    if not table_result.results:
+        return BatchTableResponse(
+            table=table_result,
+            took_ms=int((time.time() - start) * 1000),
+        )
+
+    table_id = table_result.results[0].entity_id
+
+    # Step 2: Parallel fetch joins + columns
+    tasks = []
+    if request.include_joins:
+        tasks.append(discover_joins(table_id=table_id, limit=request.limit_joins, storage=storage))
+    if request.include_columns:
+        tasks.append(suggest_columns(context=table_id, limit=request.limit_columns, storage=storage))
+
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+
+    joins_result = None
+    columns_result = None
+    idx = 0
+
+    if request.include_joins:
+        r = results[idx]
+        if not isinstance(r, Exception):
+            joins_result = r
+        idx += 1
+
+    if request.include_columns:
+        r = results[idx]
+        if not isinstance(r, Exception):
+            columns_result = r
+
+    return BatchTableResponse(
+        table=table_result,
+        joins=joins_result,
+        columns=columns_result,
+        took_ms=int((time.time() - start) * 1000),
+    )
+
+
+@router.get("/tables/list", summary="List all tables for offline cache")
+async def list_all_tables(
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+) -> Dict[str, Any]:
+    """Return all table names and descriptions for offline cache."""
+    result = storage.query(
+        "MATCH (t:Entity) WHERE t.type IN ['table', 'view', 'dbt_model'] "
+        "RETURN t.id AS id, t.name AS name, t.description AS description "
+        "ORDER BY t.name",
+    )
+    return {"tables": result, "count": len(result), "timestamp": datetime.utcnow().isoformat()}
+
+
+@router.get("/terms/list", summary="List all glossary terms for offline cache")
+async def list_all_terms(
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+) -> Dict[str, Any]:
+    """Return all glossary terms for offline cache."""
+    result = storage.query(
+        "MATCH (g:Entity) WHERE g.type = 'glossary_term' "
+        "RETURN g.id AS id, g.name AS name, g.definition AS definition, "
+        "g.sql_expression AS sql_expression "
+        "ORDER BY g.name",
+    )
+    return {"terms": result, "count": len(result), "timestamp": datetime.utcnow().isoformat()}

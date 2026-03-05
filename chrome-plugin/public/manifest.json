@@ -1,0 +1,53 @@
+{
+  "manifest_version": 3,
+  "name": "BigQuery SQL Context",
+  "version": "0.1.0",
+  "description": "Graph-powered SQL assistant for BigQuery Console",
+
+  "permissions": [
+    "sidePanel",
+    "activeTab",
+    "scripting",
+    "storage",
+    "alarms"
+  ],
+
+  "host_permissions": [
+    "https://console.cloud.google.com/*"
+  ],
+
+  "side_panel": {
+    "default_path": "src/sidepanel/index.html"
+  },
+
+  "action": {
+    "default_title": "Open SQL Context Panel",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+
+  "background": {
+    "service_worker": "service-worker.js",
+    "type": "module"
+  },
+
+  "content_scripts": [
+    {
+      "matches": ["https://console.cloud.google.com/bigquery*"],
+      "js": ["content-isolated.js"],
+      "world": "ISOLATED",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://console.cloud.google.com/bigquery*"],
+      "js": ["content-main.js"],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    }
+  ],
+
+  "options_page": "src/options/index.html"
+}
