@@ -39,13 +39,15 @@
       "matches": ["https://console.cloud.google.com/bigquery*"],
       "js": ["content-isolated.js"],
       "world": "ISOLATED",
-      "run_at": "document_idle"
+      "run_at": "document_idle",
+      "all_frames": true
     },
     {
       "matches": ["https://console.cloud.google.com/bigquery*"],
       "js": ["content-main.js"],
       "world": "MAIN",
-      "run_at": "document_idle"
+      "run_at": "document_idle",
+      "all_frames": true
     }
   ],
 

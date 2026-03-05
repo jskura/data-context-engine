@@ -2,6 +2,9 @@
 export {};
 const MAIN_SRC = "BQ_CONTEXT_MAIN";
 const ISOLATED_SRC = "BQ_CONTEXT_ISOLATED";
+const LOG = "[BQ Context ISOLATED]";
+
+console.log(`${LOG} Content script loaded on: ${window.location.href}`);
 
 // --- Forward SQL changes from MAIN world to service worker ---
 
@@ -9,6 +12,7 @@ window.addEventListener("message", (event) => {
   if (event.source !== window || event.data?.source !== MAIN_SRC) return;
 
   if (event.data.type === "SQL_CHANGED") {
+    console.log(`${LOG} SQL_CHANGED received, length=${event.data.sql?.length ?? 0}`);
     chrome.runtime.sendMessage({
       type: "SQL_CHANGED",
       sql: event.data.sql,
@@ -27,6 +31,8 @@ window.addEventListener("message", (event) => {
 // --- Handle requests from service worker / side panel ---
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  console.log(`${LOG} Message from SW: ${message.type}`);
+
   switch (message.type) {
     case "GET_SQL_FROM_EDITOR":
       requestFromMainWorld("GET_EDITOR_CONTENT").then((sql) => {

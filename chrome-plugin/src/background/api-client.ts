@@ -26,6 +26,10 @@ export class ApiClient {
     if (data.apiUrl) this.baseUrl = data.apiUrl;
   }
 
+  getBaseUrl(): string {
+    return this.baseUrl;
+  }
+
   private async get<T>(
     path: string,
     params?: Record<string, string>

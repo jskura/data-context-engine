@@ -64,13 +64,24 @@ export interface FeedbackMessage {
   context: Record<string, any>;
 }
 
+export interface ApiHealthyMessage {
+  type: "API_HEALTHY";
+}
+
+export interface DiagnosticsMessage {
+  type: "DIAGNOSTICS";
+  data: Record<string, any>;
+}
+
 export type ServiceWorkerMessage =
   | SqlChangedMessage
   | ContextLoadingMessage
   | ContextReadyMessage
   | ContextErrorMessage
   | SearchResultsMessage
-  | DeepContextReadyMessage;
+  | DeepContextReadyMessage
+  | ApiHealthyMessage
+  | DiagnosticsMessage;
 
 export type PanelMessage =
   | PanelInitMessage

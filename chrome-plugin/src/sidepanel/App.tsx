@@ -16,6 +16,18 @@ import { DeepDivePanel } from "./components/DeepDivePanel";
 
 type ConnectionStatus = "online" | "stale" | "offline";
 
+interface DiagnosticData {
+  tabId?: number;
+  hasSql?: boolean;
+  sqlLength?: number;
+  tables?: string[];
+  hasContext?: boolean;
+  apiHealthy?: boolean;
+  apiUrl?: string;
+  panelPortsCount?: number;
+  tabStatesCount?: number;
+}
+
 export default function App() {
   const [sql, setSql] = useState("");
   const [role, setRole] = useState<string>("data");
@@ -25,7 +37,15 @@ export default function App() {
   const [searchResults, setSearchResults] =
     useState<UnifiedSearchResponse | null>(null);
   const [deepDiveTable, setDeepDiveTable] = useState<string | null>(null);
+  const [showDiag, setShowDiag] = useState(false);
+  const [diagnostics, setDiagnostics] = useState<DiagnosticData | null>(null);
+  const [lastError, setLastError] = useState<string | null>(null);
+  const [messageLog, setMessageLog] = useState<string[]>([]);
   const portRef = useRef<chrome.runtime.Port | null>(null);
+
+  const addLog = useCallback((msg: string) => {
+    setMessageLog((prev) => [...prev.slice(-19), `${new Date().toLocaleTimeString()}: ${msg}`]);
+  }, []);
 
   useEffect(() => {
     // Load saved role
@@ -36,8 +56,11 @@ export default function App() {
     // Connect to service worker
     const port = chrome.runtime.connect({ name: "sidepanel" });
     portRef.current = port;
+    addLog("Connected to service worker");
 
     port.onMessage.addListener((msg: ServiceWorkerMessage) => {
+      addLog(`Received: ${msg.type}`);
+
       switch (msg.type) {
         case "SQL_CHANGED":
           setSql(msg.sql);
@@ -54,17 +77,26 @@ export default function App() {
         case "CONTEXT_ERROR":
           setLoading(false);
           setStatus("offline");
+          setLastError(msg.error);
+          addLog(`Error: ${msg.error}`);
           break;
         case "SEARCH_RESULTS":
           setSearchResults(msg.results);
           setLoading(false);
+          break;
+        case "API_HEALTHY":
+          setStatus("online");
+          addLog("API is healthy");
+          break;
+        case "DIAGNOSTICS":
+          setDiagnostics((msg as any).data);
           break;
       }
     });
 
     port.postMessage({ type: "PANEL_INIT" });
     return () => port.disconnect();
-  }, []);
+  }, [addLog]);
 
   const handleRoleChange = useCallback((newRole: string) => {
     setRole(newRole);
@@ -89,6 +121,10 @@ export default function App() {
 
   const handleDeepDive = useCallback((tableName: string) => {
     setDeepDiveTable(tableName);
+  }, []);
+
+  const handleRefreshDiag = useCallback(() => {
+    portRef.current?.postMessage({ type: "GET_DIAGNOSTICS" });
   }, []);
 
   // Collect all joins from all tables
@@ -133,8 +169,51 @@ export default function App() {
             SQL Context
           </span>
         </div>
-        <RoleSelector value={role} onChange={handleRoleChange} />
+        <div className="flex items-center gap-2">
+          <RoleSelector value={role} onChange={handleRoleChange} />
+          <button
+            onClick={() => { setShowDiag(!showDiag); if (!showDiag) handleRefreshDiag(); }}
+            className="text-[10px] text-gray-400 hover:text-gray-600 px-1"
+            title="Toggle diagnostics"
+          >
+            {showDiag ? "x" : "?"}
+          </button>
+        </div>
       </header>
+
+      {/* Diagnostics panel */}
+      {showDiag && (
+        <div className="px-3 py-2 bg-gray-50 border-b border-gray-200 text-[10px] font-mono text-gray-600 space-y-0.5">
+          <div className="flex justify-between items-center mb-1">
+            <span className="font-bold text-[11px]">Diagnostics</span>
+            <button
+              onClick={handleRefreshDiag}
+              className="text-blue-500 hover:text-blue-700"
+            >
+              Refresh
+            </button>
+          </div>
+          <div>Status: <span className={status === "online" ? "text-green-600" : "text-red-600"}>{status}</span></div>
+          <div>SQL detected: {sql ? `${sql.length} chars` : "none"}</div>
+          {sql && <div className="truncate text-gray-400">SQL: {sql.slice(0, 80)}...</div>}
+          {lastError && <div className="text-red-500">Last error: {lastError}</div>}
+          {diagnostics && (
+            <>
+              <div>Tab ID: {diagnostics.tabId}</div>
+              <div>API URL: {diagnostics.apiUrl}</div>
+              <div>API healthy: <span className={diagnostics.apiHealthy ? "text-green-600" : "text-red-600"}>{String(diagnostics.apiHealthy)}</span></div>
+              <div>Tables in state: [{diagnostics.tables?.join(", ")}]</div>
+              <div>Has context: {String(diagnostics.hasContext)}</div>
+            </>
+          )}
+          <div className="mt-1 font-bold">Message log:</div>
+          <div className="max-h-[100px] overflow-y-auto">
+            {messageLog.map((m, i) => (
+              <div key={i} className="text-[9px] text-gray-500">{m}</div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Search */}
       <div className="px-3 py-2 border-b border-gray-100">
@@ -254,7 +333,10 @@ export default function App() {
           <div className="flex flex-col items-center justify-center h-full text-gray-400 text-center px-4">
             <p className="text-[13px] mb-1">No tables detected</p>
             <p className="text-[11px]">
-              Start typing SQL to see table context and suggestions
+              Start typing SQL with FROM or JOIN clauses to see table context
+            </p>
+            <p className="text-[11px] mt-2 text-gray-300">
+              e.g. SELECT * FROM my_dataset.my_table
             </p>
           </div>
         )}
