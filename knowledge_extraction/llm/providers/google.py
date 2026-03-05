@@ -1,8 +1,8 @@
 """
 Google Gemini LLM provider.
 
-This provider integrates with Google's Generative AI API to generate
-SQL queries using Gemini models.
+Uses the new google-genai SDK with Vertex AI for authentication via
+Application Default Credentials (ADC). Supports Gemini 2.5 Flash/Pro.
 """
 
 import os
@@ -22,30 +22,34 @@ from ..prompts import build_sql_prompt, get_system_prompt
 
 logger = logging.getLogger(__name__)
 
-# Check if google-generativeai package is available
+# Check if google-genai package is available
 try:
-    import google.generativeai as genai
+    from google import genai
+    from google.genai import types as genai_types
     GOOGLE_AVAILABLE = True
 except ImportError:
     GOOGLE_AVAILABLE = False
     genai = None
+    genai_types = None
 
 
 @LLMClientFactory.register(LLMProvider.GOOGLE)
 class GoogleClient(BaseLLMClient):
-    """Google Gemini client for SQL generation.
+    """Google Gemini client using the new google-genai SDK with Vertex AI.
 
-    Supports Gemini Pro, Gemini 1.5 Flash, and Gemini 1.5 Pro.
+    Authenticates via ADC (Application Default Credentials) through Vertex AI,
+    so no API key is needed when running on GCP or with gcloud auth configured.
     """
 
     provider = LLMProvider.GOOGLE
 
-    # Cost per 1K characters (Google charges by characters, approximated to tokens)
-    # Using approximate conversion: 1 token ≈ 4 characters
+    # Cost per 1K tokens (approximate)
     COSTS = {
         LLMModel.GEMINI_PRO: (0.0005, 0.0015),
         LLMModel.GEMINI_FLASH: (0.000075, 0.0003),
         LLMModel.GEMINI_PRO_15: (0.00125, 0.005),
+        LLMModel.GEMINI_25_PRO: (0.00125, 0.01),
+        LLMModel.GEMINI_25_FLASH: (0.000075, 0.0003),
     }
 
     # Model name mapping for API
@@ -53,101 +57,88 @@ class GoogleClient(BaseLLMClient):
         LLMModel.GEMINI_PRO: "gemini-pro",
         LLMModel.GEMINI_FLASH: "gemini-2.5-flash",
         LLMModel.GEMINI_PRO_15: "gemini-1.5-pro",
+        LLMModel.GEMINI_25_PRO: "gemini-2.5-pro",
+        LLMModel.GEMINI_25_FLASH: "gemini-2.5-flash",
     }
 
     def __init__(self, api_key: Optional[str] = None):
         """Initialize Google client.
 
-        Args:
-            api_key: Optional API key. Falls back to env var.
+        Tries Vertex AI (ADC) first, falls back to API key auth.
 
-        Raises:
-            ImportError: If google-generativeai package not installed.
-            ValueError: If no API key available.
+        Args:
+            api_key: Optional API key. Falls back to env var or Vertex AI ADC.
         """
         if not GOOGLE_AVAILABLE:
             raise ImportError(
-                "google-generativeai package not installed. "
-                "Install with: pip install google-generativeai"
+                "google-genai package not installed. "
+                "Install with: pip install google-genai"
             )
 
         api_key = api_key or os.environ.get("GOOGLE_API_KEY")
-        if not api_key:
-            raise ValueError(
-                "GOOGLE_API_KEY not set. "
-                "Set environment variable or pass api_key parameter."
-            )
 
-        genai.configure(api_key=api_key)
-        self._api_key = api_key
+        # Try Vertex AI with ADC first (no API key needed)
+        project = os.environ.get("GOOGLE_CLOUD_PROJECT", os.environ.get("GCP_PROJECT", "jsk-dataplex-demo-380508"))
+        location = os.environ.get("GOOGLE_CLOUD_LOCATION", "us-central1")
+
+        if api_key:
+            self._client = genai.Client(api_key=api_key)
+            logger.info("Google client initialized with API key")
+        else:
+            self._client = genai.Client(
+                vertexai=True,
+                project=project,
+                location=location,
+            )
+            logger.info(f"Google client initialized with Vertex AI ADC (project={project}, location={location})")
 
     async def generate_sql(
         self,
         request: SQLGenerationRequest
     ) -> SQLGenerationResponse:
-        """Generate SQL using Gemini.
-
-        Args:
-            request: The SQL generation request.
-
-        Returns:
-            SQLGenerationResponse with generated SQL.
-        """
+        """Generate SQL using Gemini."""
         import asyncio
 
         start = time.perf_counter()
 
         model_enum = request.model or self.get_default_model()
-        model_name = self.MODEL_NAMES.get(model_enum, "gemini-pro")
+        model_name = self.MODEL_NAMES.get(model_enum, "gemini-2.5-flash")
 
-        # Build the prompt
         prompt = build_sql_prompt(
             question=request.question,
             context_package=request.context_package,
             dialect=request.dialect
         )
 
-        # Get system prompt and prepend it
         system = get_system_prompt("google")
         full_prompt = f"{system}\n\n{prompt}"
 
-        # Create model
-        model = genai.GenerativeModel(model_name)
-
-        # Configure generation
-        generation_config = genai.types.GenerationConfig(
+        config = genai_types.GenerateContentConfig(
             max_output_tokens=request.max_tokens,
             temperature=request.temperature,
         )
 
-        # Generate (sync API, run in executor)
         loop = asyncio.get_event_loop()
         response = await loop.run_in_executor(
             None,
-            lambda: model.generate_content(
-                full_prompt,
-                generation_config=generation_config
+            lambda: self._client.models.generate_content(
+                model=model_name,
+                contents=full_prompt,
+                config=config,
             )
         )
 
         latency_ms = int((time.perf_counter() - start) * 1000)
 
-        # Parse the response
         response_text = response.text if response.text else ""
         sql, explanation, confidence, caveats = self._parse_response(response_text)
 
-        # Estimate tokens (approximate: 1 token ≈ 4 characters)
-        input_chars = len(full_prompt)
-        output_chars = len(response_text)
-        input_tokens = input_chars // 4
-        output_tokens = output_chars // 4
+        input_tokens = getattr(response, 'usage_metadata', None)
+        input_tok = getattr(input_tokens, 'prompt_token_count', len(full_prompt) // 4) if input_tokens else len(full_prompt) // 4
+        output_tok = getattr(input_tokens, 'candidates_token_count', len(response_text) // 4) if input_tokens else len(response_text) // 4
 
-        # Calculate cost
         input_cost, output_cost = self.get_cost_per_token(model_enum)
-        cost = (
-            input_tokens * input_cost / 1000 +
-            output_tokens * output_cost / 1000
-        )
+        cost = (input_tok * input_cost / 1000) + (output_tok * output_cost / 1000)
 
         return SQLGenerationResponse(
             sql=sql,
@@ -155,7 +146,7 @@ class GoogleClient(BaseLLMClient):
             model=model_enum,
             confidence=confidence,
             explanation=explanation,
-            tokens_used=input_tokens + output_tokens,
+            tokens_used=input_tok + output_tok,
             estimated_cost_usd=cost,
             latency_ms=latency_ms,
             caveats=caveats
@@ -165,18 +156,11 @@ class GoogleClient(BaseLLMClient):
         self,
         request: SQLGenerationRequest
     ) -> AsyncIterator[str]:
-        """Generate SQL with streaming response.
-
-        Args:
-            request: The SQL generation request.
-
-        Yields:
-            String chunks of the response.
-        """
+        """Generate SQL with streaming response."""
         import asyncio
 
         model_enum = request.model or self.get_default_model()
-        model_name = self.MODEL_NAMES.get(model_enum, "gemini-pro")
+        model_name = self.MODEL_NAMES.get(model_enum, "gemini-2.5-flash")
 
         prompt = build_sql_prompt(
             question=request.question,
@@ -187,49 +171,29 @@ class GoogleClient(BaseLLMClient):
         system = get_system_prompt("google")
         full_prompt = f"{system}\n\n{prompt}"
 
-        model = genai.GenerativeModel(model_name)
-
-        generation_config = genai.types.GenerationConfig(
+        config = genai_types.GenerateContentConfig(
             max_output_tokens=request.max_tokens,
             temperature=request.temperature,
         )
 
-        # Use streaming (sync API)
-        loop = asyncio.get_event_loop()
-
         def stream_generator():
-            response = model.generate_content(
-                full_prompt,
-                generation_config=generation_config,
-                stream=True
-            )
-            for chunk in response:
+            for chunk in self._client.models.generate_content_stream(
+                model=model_name,
+                contents=full_prompt,
+                config=config,
+            ):
                 if chunk.text:
                     yield chunk.text
 
-        # Convert sync generator to async
         for chunk in stream_generator():
             yield chunk
-            await asyncio.sleep(0)  # Yield control
+            await asyncio.sleep(0)
 
     def get_cost_per_token(self, model: LLMModel) -> tuple[float, float]:
-        """Get cost per 1K tokens for a model.
-
-        Args:
-            model: The model to get costs for.
-
-        Returns:
-            Tuple of (input_cost, output_cost) per 1K tokens.
-        """
         return self.COSTS.get(model, (0.0005, 0.0015))
 
     def get_default_model(self) -> LLMModel:
-        """Get the default model for this provider.
-
-        Returns:
-            GEMINI_FLASH as default (good balance of speed/cost).
-        """
-        return LLMModel.GEMINI_FLASH
+        return LLMModel.GEMINI_25_FLASH
 
     async def generate_text(
         self,
@@ -238,26 +202,13 @@ class GoogleClient(BaseLLMClient):
         max_tokens: int = 1024,
         temperature: float = 0.3,
     ) -> str:
-        """Generate text using Gemini without SQL-specific prompt wrapping.
-
-        Args:
-            prompt: The user prompt.
-            system_prompt: Optional system prompt to prepend.
-            max_tokens: Maximum output tokens.
-            temperature: Sampling temperature.
-
-        Returns:
-            Generated text string.
-        """
+        """Generate text using Gemini without SQL-specific prompt wrapping."""
         import asyncio
 
-        model_enum = self.get_default_model()
-        model_name = self.MODEL_NAMES.get(model_enum, "gemini-2.5-flash")
-        model = genai.GenerativeModel(model_name)
-
+        model_name = self.MODEL_NAMES.get(self.get_default_model(), "gemini-2.5-flash")
         full_prompt = f"{system_prompt}\n\n{prompt}" if system_prompt else prompt
 
-        generation_config = genai.types.GenerationConfig(
+        config = genai_types.GenerateContentConfig(
             max_output_tokens=max_tokens,
             temperature=temperature,
         )
@@ -265,7 +216,11 @@ class GoogleClient(BaseLLMClient):
         loop = asyncio.get_event_loop()
         response = await loop.run_in_executor(
             None,
-            lambda: model.generate_content(full_prompt, generation_config=generation_config)
+            lambda: self._client.models.generate_content(
+                model=model_name,
+                contents=full_prompt,
+                config=config,
+            )
         )
 
         return response.text if response.text else ""
@@ -280,14 +235,7 @@ class GoogleClient(BaseLLMClient):
         import asyncio
         import json
 
-        model = genai.GenerativeModel(
-            self.MODEL_NAMES[self.get_default_model()],
-            generation_config=genai.types.GenerationConfig(
-                response_mime_type="application/json",
-                max_output_tokens=1024,
-                temperature=0.1,
-            ),
-        )
+        model_name = self.MODEL_NAMES[self.get_default_model()]
 
         full_prompt = (
             f"{system_prompt}\n\n"
@@ -295,50 +243,43 @@ class GoogleClient(BaseLLMClient):
             f"## QUESTION\n{question}"
         )
 
+        config = genai_types.GenerateContentConfig(
+            response_mime_type="application/json",
+            max_output_tokens=1024,
+            temperature=0.1,
+        )
+
         loop = asyncio.get_event_loop()
         response = await loop.run_in_executor(
             None,
-            lambda: model.generate_content(full_prompt),
+            lambda: self._client.models.generate_content(
+                model=model_name,
+                contents=full_prompt,
+                config=config,
+            ),
         )
 
         return json.loads(response.text)
 
     def _parse_response(self, text: str) -> tuple[str, str, float, list]:
-        """Parse SQL, explanation, and confidence from response.
-
-        Args:
-            text: The response text from Gemini.
-
-        Returns:
-            Tuple of (sql, explanation, confidence, caveats).
-        """
-        # Extract SQL from code block
+        """Parse SQL, explanation, and confidence from response."""
         sql_match = re.search(r"```sql\n(.*?)\n```", text, re.DOTALL | re.IGNORECASE)
         if sql_match:
             sql = sql_match.group(1).strip()
         else:
-            # Try to find SQL without code blocks
             sql_match = re.search(r"SELECT\s+.*?(?:;|\Z)", text, re.DOTALL | re.IGNORECASE)
             sql = sql_match.group(0).strip() if sql_match else ""
 
-        # Extract explanation
         explanation_match = re.search(
             r"\*\*Explanation[:\*]*\*?\s*(.*?)(?:\*\*Confidence|\*\*Caveats|\Z)",
-            text,
-            re.DOTALL | re.IGNORECASE
+            text, re.DOTALL | re.IGNORECASE
         )
         explanation = explanation_match.group(1).strip() if explanation_match else ""
-
-        # Clean up explanation
         if explanation:
-            explanation = re.sub(r"```sql.*?```", "", explanation, flags=re.DOTALL)
-            explanation = explanation.strip()
+            explanation = re.sub(r"```sql.*?```", "", explanation, flags=re.DOTALL).strip()
 
-        # Extract confidence
         confidence_match = re.search(
-            r"\*\*Confidence[:\*]*\*?\s*(\d+(?:\.\d+)?)",
-            text,
-            re.IGNORECASE
+            r"\*\*Confidence[:\*]*\*?\s*(\d+(?:\.\d+)?)", text, re.IGNORECASE
         )
         if confidence_match:
             confidence = float(confidence_match.group(1))
@@ -347,12 +288,9 @@ class GoogleClient(BaseLLMClient):
         else:
             confidence = 0.80
 
-        # Extract caveats
         caveats = []
         caveats_match = re.search(
-            r"\*\*Caveats[:\*]*\*?\s*(.*?)(?:\Z)",
-            text,
-            re.DOTALL | re.IGNORECASE
+            r"\*\*Caveats[:\*]*\*?\s*(.*?)(?:\Z)", text, re.DOTALL | re.IGNORECASE
         )
         if caveats_match:
             caveat_text = caveats_match.group(1).strip()

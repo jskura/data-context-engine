@@ -41,6 +41,8 @@ class LLMModel(str, Enum):
     GEMINI_PRO = "gemini-pro"
     GEMINI_FLASH = "gemini-2.5-flash"
     GEMINI_PRO_15 = "gemini-1.5-pro"
+    GEMINI_25_PRO = "gemini-2.5-pro"
+    GEMINI_25_FLASH = "gemini-2.5-flash"
 
     # Demo mode
     DEMO_MODE = "demo"
@@ -62,6 +64,8 @@ MODEL_PROVIDER_MAP: Dict[LLMModel, LLMProvider] = {
     LLMModel.GEMINI_PRO: LLMProvider.GOOGLE,
     LLMModel.GEMINI_FLASH: LLMProvider.GOOGLE,
     LLMModel.GEMINI_PRO_15: LLMProvider.GOOGLE,
+    LLMModel.GEMINI_25_PRO: LLMProvider.GOOGLE,
+    LLMModel.GEMINI_25_FLASH: LLMProvider.GOOGLE,
     # Demo
     LLMModel.DEMO_MODE: LLMProvider.DEMO,
 }
