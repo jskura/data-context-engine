@@ -4,14 +4,22 @@ import type cytoscape from 'cytoscape';
 import { getCytoscapeExport } from '../api/export.ts';
 import { getEntityRelationships } from '../api/entities.ts';
 import { useEntityDetail } from '../hooks/useEntityDetail.ts';
+import { useWizardActivity } from '../context/WizardActivityContext.tsx';
+import { useContextOverlay } from '../hooks/useContextOverlay.ts';
 import GraphCanvas from '../components/graph/GraphCanvas.tsx';
 import GraphControls from '../components/graph/GraphControls.tsx';
 import GraphFilterOverlay from '../components/graph/GraphFilterOverlay.tsx';
 import GraphLegend from '../components/graph/GraphLegend.tsx';
 import EdgeDetail from '../components/graph/EdgeDetail.tsx';
+import WizardActivityTicker from '../components/graph/WizardActivityTicker.tsx';
+import GraphContextMenu from '../components/graph/GraphContextMenu.tsx';
+import InlineGenerationPopover from '../components/wizard/InlineGenerationPopover.tsx';
+import ContextDetailPanel from '../components/wizard/ContextDetailPanel.tsx';
 
 export default function Graph() {
   const { open: openEntity } = useEntityDetail();
+  const { activity, draftStatusMap } = useWizardActivity();
+  const contextOverlay = useContextOverlay();
   const [searchParams, setSearchParams] = useSearchParams();
   const [elements, setElements] = useState<cytoscape.ElementDefinition[]>([]);
   const [layout, setLayout] = useState<string>('cose-bilkent');
@@ -23,7 +31,8 @@ export default function Graph() {
   const [selectedRelationshipTypes, setSelectedRelationshipTypes] = useState<string[]>([]);
   const [minConfidence, setMinConfidence] = useState(0);
   const [edgeDetail, setEdgeDetail] = useState<{ data: Record<string, unknown>; position: { x: number; y: number } } | null>(null);
-  const [contextMenu, setContextMenu] = useState<{ nodeId: string; x: number; y: number } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ nodeId: string; nodeName: string; x: number; y: number } | null>(null);
+  const [genPopover, setGenPopover] = useState<{ entityId: string; entityName: string; position: { x: number; y: number } } | null>(null);
   const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
   const cyRef = useRef<cytoscape.Core | null>(null);
 
@@ -168,7 +177,11 @@ export default function Graph() {
 
   const handleNodeRightClick = useCallback((nodeId: string, position: { x: number; y: number }) => {
     setEdgeDetail(null);
-    setContextMenu({ nodeId, x: position.x, y: position.y });
+    setGenPopover(null);
+    const cy = cyRef.current;
+    const node = cy?.getElementById(nodeId);
+    const nodeName = node ? (node.data('label') as string) || nodeId : nodeId;
+    setContextMenu({ nodeId, nodeName, x: position.x, y: position.y });
   }, []);
 
   const handleExpandNode = async (nodeId: string) => {
@@ -242,7 +255,7 @@ export default function Graph() {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="p-4 pb-0">
+      <div className="p-4 pb-0 flex items-center justify-between">
         <GraphControls
           layout={layout}
           onLayoutChange={setLayout}
@@ -256,6 +269,7 @@ export default function Graph() {
           }}
           onFit={() => cyRef.current?.fit(undefined, 40)}
         />
+        <WizardActivityTicker />
       </div>
 
       <div className="flex-1 relative p-4">
@@ -299,6 +313,9 @@ export default function Graph() {
               selectedNodeId={focusedNodeId ?? undefined}
               filterConfig={filterConfig}
               className="h-full"
+              wizardEntityStatuses={activity?.entity_statuses}
+              draftStatusMap={draftStatusMap as Record<string, string>}
+              contextOverlayEntityIds={contextOverlay.isActive ? contextOverlay.overlayEntityIds : undefined}
             />
             <GraphLegend />
           </>
@@ -313,25 +330,38 @@ export default function Graph() {
         )}
 
         {contextMenu && (
-          <div
-            className="absolute z-20 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] shadow-lg py-1"
-            style={{ left: contextMenu.x, top: contextMenu.y }}
-          >
-            <button
-              onClick={() => handleExpandNode(contextMenu.nodeId)}
-              className="w-full px-4 py-1.5 text-sm text-left text-[var(--text-primary)] hover:bg-[var(--bg-card)]"
-            >
-              Expand Neighborhood
-            </button>
-            <button
-              onClick={() => { openEntity(contextMenu.nodeId); setContextMenu(null); }}
-              className="w-full px-4 py-1.5 text-sm text-left text-[var(--text-primary)] hover:bg-[var(--bg-card)]"
-            >
-              View Details
-            </button>
-          </div>
+          <GraphContextMenu
+            nodeId={contextMenu.nodeId}
+            nodeName={contextMenu.nodeName}
+            position={{ x: contextMenu.x, y: contextMenu.y }}
+            draftStatus={(draftStatusMap as Record<string, string>)[contextMenu.nodeId] ?? null}
+            onClose={() => setContextMenu(null)}
+            onGenerateDescription={(nodeId) => {
+              const cy = cyRef.current;
+              const node = cy?.getElementById(nodeId);
+              const name = node ? (node.data('label') as string) || nodeId : nodeId;
+              setGenPopover({ entityId: nodeId, entityName: name, position: { x: contextMenu.x, y: contextMenu.y } });
+            }}
+            onShowContext={(nodeId) => contextOverlay.activateOverlay(nodeId)}
+            onExpandNeighborhood={handleExpandNode}
+          />
+        )}
+
+        {genPopover && (
+          <InlineGenerationPopover
+            entityId={genPopover.entityId}
+            entityName={genPopover.entityName}
+            position={genPopover.position}
+            onClose={() => setGenPopover(null)}
+          />
         )}
       </div>
+
+      <ContextDetailPanel
+        breakdown={contextOverlay.breakdown}
+        isOpen={contextOverlay.isActive}
+        onClose={contextOverlay.deactivateOverlay}
+      />
     </div>
   );
 }

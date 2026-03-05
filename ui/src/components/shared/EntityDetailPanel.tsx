@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, ExternalLink, Network } from 'lucide-react';
+import { X, ExternalLink, Network, Sparkles, FileText } from 'lucide-react';
 import { useEntityDetail } from '../../hooks/useEntityDetail.ts';
+import { useWizardActivity } from '../../context/WizardActivityContext.tsx';
 import { useApi } from '../../hooks/useApi.ts';
 import { getEntity } from '../../api/entities.ts';
 import { getEntityRelationships } from '../../api/entities.ts';
@@ -64,6 +65,8 @@ function RelationshipGroup({ type, rels, currentEntityId, onEntityClick }: { typ
 export default function EntityDetailPanel() {
   const { entityId, isOpen, close, open } = useEntityDetail();
   const navigate = useNavigate();
+  const { draftStatusMap } = useWizardActivity();
+  const hasDraft = entityId ? entityId in draftStatusMap : false;
 
   const { data: entity, loading: loadingEntity, error: entityError } = useApi<Entity>(
     () => entityId ? getEntity(entityId) : Promise.reject(new Error('no id')),
@@ -181,6 +184,29 @@ export default function EntityDetailPanel() {
                     <Network size={12} />
                     Show in Graph
                   </button>
+                  {hasDraft ? (
+                    <button
+                      onClick={() => {
+                        navigate(`/wizard?entity_id=${encodeURIComponent(entityId!)}`);
+                        close();
+                      }}
+                      className="flex items-center gap-1 px-3 py-1.5 text-sm rounded-lg border border-purple-500/30 text-purple-400 hover:bg-purple-500/10"
+                    >
+                      <FileText size={12} />
+                      View Draft
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        navigate(`/wizard?entity_id=${encodeURIComponent(entityId!)}`);
+                        close();
+                      }}
+                      className="flex items-center gap-1 px-3 py-1.5 text-sm rounded-lg border border-teal-500/30 text-teal-400 hover:bg-teal-500/10"
+                    >
+                      <Sparkles size={12} />
+                      Generate Description
+                    </button>
+                  )}
                   {[
                     { label: 'View Lineage', path: '/lineage', enabled: false },
                     { label: 'View Impact', path: '/governance', enabled: false },

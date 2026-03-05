@@ -1,10 +1,15 @@
+// --- Neutral, muted layer palette ---
 export const LAYER_COLORS: Record<string, string> = {
-  physical: '#3B82F6',
-  logical: '#10B981',
-  semantic: '#F59E0B',
-  business: '#8B5CF6',
-  metadata: '#64748B',
+  physical: '#6E8FA5',   // steel blue
+  logical: '#6FA585',    // sage
+  semantic: '#C4A46C',   // warm sand
+  business: '#8F7EB8',   // dusty lavender
+  metadata: '#7E8A9A',   // cool gray
 };
+
+// Graph-specific edge constants
+export const GRAPH_EDGE_COLOR = '#4B5563';
+export const GRAPH_SAME_AS_COLOR = '#B8976A';
 
 export const TAG_COLORS: Record<string, string> = {
   PII: '#EF4444',
@@ -18,9 +23,9 @@ export const TAG_COLORS: Record<string, string> = {
 };
 
 export const DISCOVERY_COLORS: Record<string, string> = {
-  keyword: '#3B82F6',    // blue
-  embedding: '#A855F7',  // purple
-  hybrid: '#22C55E',     // green
+  keyword: '#6E8FA5',
+  embedding: '#8F7EB8',
+  hybrid: '#6FA585',
 };
 
 export const SOURCE_COLORS: Record<string, string> = {
@@ -64,7 +69,7 @@ export function entityTypeToLayer(entityType: string): string {
 
 /**
  * Build a short context line for search results to disambiguate entities.
- * e.g. "BigQuery · zendesk · tickets" for a column, "dbt · mrr" for a measure.
+ * e.g. "BigQuery . zendesk . tickets" for a column, "dbt . mrr" for a measure.
  */
 export function entitySubtitle(
   canonicalId: string,
@@ -75,8 +80,6 @@ export function entitySubtitle(
   const source = sourceSystem.replace('Extractor', '');
   const parts: string[] = [source];
 
-  // Parse the canonical ID to extract path segments after the prefix
-  // e.g. "bigquery:project.dataset.table.column" → ["project","dataset","table","column"]
   const colonIdx = canonicalId.indexOf(':');
   const idPath = colonIdx >= 0 ? canonicalId.slice(colonIdx + 1) : canonicalId;
   const segments = idPath.split('.');
@@ -85,7 +88,6 @@ export function entitySubtitle(
   const et = entityType?.toLowerCase() || '';
 
   if (source === 'BigQuery') {
-    // table: show dataset  |  column: show dataset.table
     const datasetId = (p.dataset_id as string) || (segments.length >= 3 ? segments[segments.length - 2] : '');
     if (et === 'column' && segments.length >= 4) {
       parts.push(`${segments[segments.length - 3]}.${segments[segments.length - 2]}`);
@@ -94,11 +96,9 @@ export function entitySubtitle(
     }
   } else if (source === 'Dbt') {
     if (et === 'column' || et === 'dbt_column') {
-      // dbt column: show parent table name
       const parent = (p.parent_table_name as string) || '';
       if (parent) parts.push(parent);
     } else if (et === 'dbt_source') {
-      // dbt source: show schema (dataset)
       const schema = (p.schema as string) || (p.source_name as string) || '';
       if (schema) parts.push(schema);
     } else if (et === 'dbt_model') {
@@ -120,19 +120,17 @@ export function entitySubtitle(
   } else if (source === 'DataplexCatalog') {
     const fqn = (p.fully_qualified_name as string) || '';
     if (fqn) {
-      // "bigquery:project.dataset.table" → show "dataset.table"
       const fqnPath = fqn.includes(':') ? fqn.split(':')[1] : fqn;
       const fqnSegs = fqnPath.split('.');
       if (fqnSegs.length >= 3) parts.push(`${fqnSegs[fqnSegs.length - 2]}.${fqnSegs[fqnSegs.length - 1]}`);
     }
   } else if (source === 'DataplexGlossary') {
-    // glossary terms: extract glossary name from parent
     const parentCat = (p.parent_category as string) || (p.parent_glossary as string) || '';
     const match = parentCat.match(/glossaries\/([^/]+)/);
     if (match) parts.push(match[1].replace(/-/g, ' '));
   }
 
-  return parts.join(' · ');
+  return parts.join(' \u00b7 ');
 }
 
 /** Cytoscape node shape by entity type layer */
@@ -146,3 +144,49 @@ export function layerToShape(layer: string): string {
   };
   return map[layer] || 'ellipse';
 }
+
+/** Human-readable layer labels */
+export const LAYER_LABELS: Record<string, string> = {
+  physical: 'Physical',
+  logical: 'Logical',
+  semantic: 'Semantic',
+  business: 'Business',
+  metadata: 'Metadata',
+};
+
+/** Short descriptions for each layer */
+export const LAYER_DESCRIPTIONS: Record<string, string> = {
+  physical: 'Tables, columns, datasets, views',
+  logical: 'dbt models, sources, tests',
+  semantic: 'Glossary terms, categories',
+  business: 'Metrics, measures, dimensions',
+  metadata: 'Tags, aspects, other',
+};
+
+// --- Wizard Integration Colors (Phase 22.6) ---
+
+export const WIZARD_COLORS = {
+  generating: '#14B8A6',
+  queued: '#14B8A6',
+  context_source: '#F59E0B',
+  context_ring: '#5EEAD4',
+} as const;
+
+export const DRAFT_BADGE_COLORS: Record<string, string> = {
+  pending: '#8B5CF6',
+  accepted: '#22C55E',
+  edited: '#22C55E',
+  published: '#22C55E',
+  rejected: '#EF4444',
+} as const;
+
+export const CONTEXT_CATEGORY_COLORS: Record<string, string> = {
+  upstream_lineage: '#3B82F6',
+  downstream_lineage: '#0EA5E9',
+  glossary_terms: '#F59E0B',
+  dbt_links: '#FF694B',
+  usage_stats: '#38BDF8',
+  quality_info: '#22C55E',
+  tags: '#94A3B8',
+  semantic_layer: '#A855F7',
+} as const;

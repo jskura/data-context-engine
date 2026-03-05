@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { RoleProvider } from './context/RoleContext.tsx';
 import { EntityDetailProvider } from './context/EntityDetailContext.tsx';
+import { WizardActivityProvider } from './context/WizardActivityContext.tsx';
 import Layout from './components/shell/Layout.tsx';
 import Overview from './pages/Overview.tsx';
 import Explore from './pages/Explore.tsx';
@@ -18,12 +19,14 @@ import DemoSqlAssistant from './pages/DemoSqlAssistant.tsx';
 import DemoNl2Metadata from './pages/DemoNl2Metadata.tsx';
 import MetadataWizard from './pages/MetadataWizard.tsx';
 import McpPlayground from './pages/McpPlayground.tsx';
+import Chat from './pages/Chat.tsx';
 
 export default function App() {
   return (
     <BrowserRouter>
       <RoleProvider>
         <EntityDetailProvider>
+          <WizardActivityProvider>
           <Routes>
             <Route element={<Layout />}>
               <Route path="/" element={<Overview />} />
@@ -37,6 +40,7 @@ export default function App() {
               <Route path="/health" element={<Health />} />
               <Route path="/context" element={<Context />} />
               <Route path="/benchmarks" element={<Benchmarks />} />
+              <Route path="/chat" element={<Chat />} />
               <Route path="/mcp" element={<McpPlayground />} />
               <Route path="/demo/nl2sql" element={<DemoNl2Sql />} />
               <Route path="/demo/sql-assistant" element={<DemoSqlAssistant />} />
@@ -44,6 +48,7 @@ export default function App() {
               <Route path="/wizard" element={<MetadataWizard />} />
             </Route>
           </Routes>
+          </WizardActivityProvider>
         </EntityDetailProvider>
       </RoleProvider>
     </BrowserRouter>

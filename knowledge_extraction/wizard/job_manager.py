@@ -143,6 +143,13 @@ class WizardJobManager:
             return True
         return False
 
+    def get_active_jobs(self) -> List[WizardJob]:
+        """Return all jobs with status PENDING or RUNNING."""
+        return [
+            job for job in self._jobs.values()
+            if job.status in (JobStatus.PENDING, JobStatus.RUNNING)
+        ]
+
     def _cleanup_old_jobs(self) -> None:
         """Remove completed jobs beyond max_history.
 

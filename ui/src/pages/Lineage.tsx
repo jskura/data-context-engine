@@ -1,15 +1,23 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type cytoscape from 'cytoscape';
 import { getUpstreamLineage, getDownstreamLineage } from '../api/lineage.ts';
 import { useEntityDetail } from '../hooks/useEntityDetail.ts';
+import { useWizardActivity } from '../context/WizardActivityContext.tsx';
+import { useContextOverlay } from '../hooks/useContextOverlay.ts';
 import EntityPicker from '../components/shared/EntityPicker.tsx';
 import GraphCanvas from '../components/graph/GraphCanvas.tsx';
 import LineageControls from '../components/lineage/LineageControls.tsx';
 import LineageTable from '../components/lineage/LineageTable.tsx';
+import WizardActivityTicker from '../components/graph/WizardActivityTicker.tsx';
+import ContextDetailPanel from '../components/wizard/ContextDetailPanel.tsx';
 import type { LineageResponse } from '../api/types.ts';
 
 export default function Lineage() {
   const { open: openEntity } = useEntityDetail();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { activity, draftStatusMap } = useWizardActivity();
+  const contextOverlay = useContextOverlay();
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [direction, setDirection] = useState<'upstream' | 'downstream'>('upstream');
   const [maxDepth, setMaxDepth] = useState(5);
@@ -20,6 +28,26 @@ export default function Lineage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
+
+  // Handle URL params: ?entity_id=X&context_overlay=true
+  useEffect(() => {
+    const entityParam = searchParams.get('entity_id');
+    const overlayParam = searchParams.get('context_overlay');
+
+    if (entityParam && entityParam !== selectedEntityId) {
+      handleEntitySelect(entityParam);
+      if (overlayParam === 'true') {
+        contextOverlay.activateOverlay(entityParam);
+      }
+      // Clean URL params
+      setSearchParams(prev => {
+        const next = new URLSearchParams(prev);
+        next.delete('entity_id');
+        next.delete('context_overlay');
+        return next;
+      }, { replace: true });
+    }
+  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchLineage = useCallback(async (entityId: string, dir: 'upstream' | 'downstream', depth: number, conf: number) => {
     const thisRequest = ++requestIdRef.current;
@@ -85,7 +113,10 @@ export default function Lineage() {
 
   return (
     <div className="flex flex-col h-full p-6 space-y-4">
-      <h1 className="text-2xl font-bold text-[var(--text-primary)]">Lineage Explorer</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold text-[var(--text-primary)]">Lineage Explorer</h1>
+        <WizardActivityTicker />
+      </div>
 
       <div className="max-w-md">
         <EntityPicker onSelect={handleEntitySelect} placeholder="Select an entity to trace lineage..." />
@@ -139,11 +170,20 @@ export default function Lineage() {
                 selectedNodeId={selectedEntityId ?? undefined}
                 filterConfig={filterConfig}
                 className="h-full"
+                wizardEntityStatuses={activity?.entity_statuses}
+                draftStatusMap={draftStatusMap as Record<string, string>}
+                contextOverlayEntityIds={contextOverlay.isActive ? contextOverlay.overlayEntityIds : undefined}
               />
             </div>
           )}
         </>
       )}
+
+      <ContextDetailPanel
+        breakdown={contextOverlay.breakdown}
+        isOpen={contextOverlay.isActive}
+        onClose={contextOverlay.deactivateOverlay}
+      />
     </div>
   );
 }

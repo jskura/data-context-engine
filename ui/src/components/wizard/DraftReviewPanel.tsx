@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Check, Pencil, RefreshCw, XCircle, Clock, ChevronDown } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Check, Pencil, RefreshCw, XCircle, Clock, ChevronDown, Sparkles, Network } from 'lucide-react';
 import type { DraftVersion, DraftStatus } from '../../api/types.ts';
 
 interface DraftReviewPanelProps {
@@ -11,7 +12,10 @@ interface DraftReviewPanelProps {
   onRegenerate: (entityId: string, instructions: string) => void;
   onReject: (versionId: string, reason?: string) => void;
   onSelectVersion: (version: DraftVersion) => void;
+  onGenerateClick?: (entityId: string, tableName: string) => void;
   actionLoading: boolean;
+  selectedEntityId?: string | null;
+  selectedTableName?: string | null;
 }
 
 const STATUS_BADGE: Record<DraftStatus, { label: string; color: string }> = {
@@ -31,8 +35,12 @@ export default function DraftReviewPanel({
   onRegenerate,
   onReject,
   onSelectVersion,
+  onGenerateClick,
   actionLoading,
+  selectedEntityId,
+  selectedTableName,
 }: DraftReviewPanelProps) {
+  const navigate = useNavigate();
   const [editMode, setEditMode] = useState(false);
   const [editedText, setEditedText] = useState('');
   const [editNotes, setEditNotes] = useState('');
@@ -60,7 +68,23 @@ export default function DraftReviewPanel({
     return (
       <div className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] flex items-center justify-center">
         <div className="text-center text-[var(--text-muted)]">
-          <p className="text-sm">Select a table or column to review its draft</p>
+          {selectedEntityId ? (
+            <div className="space-y-3">
+              <p className="text-sm font-medium text-[var(--text-primary)]">{selectedTableName}</p>
+              <p className="text-sm">No draft generated yet for this table</p>
+              {onGenerateClick && (
+                <button
+                  onClick={() => onGenerateClick(selectedEntityId, selectedTableName || '')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors"
+                >
+                  <Sparkles size={14} />
+                  Generate Description
+                </button>
+              )}
+            </div>
+          ) : (
+            <p className="text-sm">Select a table or column to review its draft</p>
+          )}
         </div>
       </div>
     );
@@ -134,6 +158,16 @@ export default function DraftReviewPanel({
             <Clock size={12} />
             {new Date(draft.generated_at).toLocaleString()}
           </span>
+
+          {/* View Context Graph */}
+          <button
+            onClick={() => navigate(`/lineage?entity_id=${encodeURIComponent(draft.entity_id)}&context_overlay=true`)}
+            title="View context sources in graph"
+            className="flex items-center gap-1 px-2 py-1 text-xs rounded-lg border border-[var(--border)] hover:bg-[var(--bg-card)] text-[var(--text-secondary)]"
+          >
+            <Network size={12} />
+            Context Graph
+          </button>
 
           {/* Version history dropdown */}
           {versionHistory.length > 1 && (

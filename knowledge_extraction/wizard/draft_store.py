@@ -619,6 +619,23 @@ class DraftStore:
             documented_columns=documented_columns,
         )
 
+    def get_draft_status_map(self) -> Dict[str, str]:
+        """Return {entity_id: status} for all current drafts.
+
+        Single indexed Cypher query using the ``draft_is_current`` index.
+        Expected < 100ms for < 1,000 drafts.
+
+        Returns:
+            Dict mapping entity_id to draft status string.
+        """
+        results = self.storage.query(
+            """
+            MATCH (d:DraftVersion {is_current: true})
+            RETURN d.entity_id AS entity_id, d.status AS status
+            """
+        )
+        return {r["entity_id"]: r["status"] for r in results}
+
     # ------------------------------------------------------------------ #
     #  Private helpers                                                    #
     # ------------------------------------------------------------------ #

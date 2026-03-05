@@ -18,17 +18,24 @@ from ..utils.logging import get_logger
 from .description_generator import DescriptionGenerator
 from .job_manager import WizardJobManager
 from .models import (
+    ActiveJob,
     BatchGenerationRequest,
     BatchGenerationResult,
+    BatchProgress,
+    ConfidenceBreakdownModel,
+    ContextBreakdown,
+    ContextEntity,
     DraftStatus,
     DraftSummary,
     DraftVersion,
+    EntityGenerationStatus,
     GenerationRequest,
     GenerationResult,
     GenerationStrategy,
     JobStatus,
     PublishRequest,
     PublishResult,
+    WizardActivity,
     WizardJob,
     WizardStats,
 )
@@ -428,6 +435,132 @@ class WizardService:
             List of WizardJob instances, newest first.
         """
         return self.job_manager.list_jobs(limit=limit)
+
+    async def get_activity(self) -> "WizardActivity":
+        """Build activity snapshot from in-memory job state."""
+        active_jobs_raw = self.job_manager.get_active_jobs()
+        active_jobs = []
+        entity_statuses: Dict[str, EntityGenerationStatus] = {}
+
+        for job in active_jobs_raw:
+            context_ids: List[str] = []
+
+            active_jobs.append(ActiveJob(
+                job_id=job.job_id,
+                entity_id=job.entity_id,
+                status=job.status,
+                progress=self._extract_batch_progress(job),
+                started_at=job.created_at.isoformat() if hasattr(job.created_at, 'isoformat') else str(job.created_at),
+                context_entity_ids=context_ids,
+            ))
+
+            if job.status == JobStatus.RUNNING:
+                entity_statuses[job.entity_id] = EntityGenerationStatus.GENERATING
+            elif job.status == JobStatus.PENDING:
+                entity_statuses[job.entity_id] = EntityGenerationStatus.QUEUED
+
+        return WizardActivity(
+            active_jobs=active_jobs,
+            entity_statuses=entity_statuses,
+        )
+
+    async def get_context_breakdown(self, entity_id: str) -> "ContextBreakdown":
+        """Decompose a draft's context_snapshot into structured categories."""
+        draft = self.draft_store.get_current_draft(entity_id)
+        if not draft:
+            raise ValueError(f"No draft found for entity {entity_id}")
+
+        snapshot = draft.context_snapshot or {}
+
+        categories = {
+            "upstream_lineage": self._snapshot_to_entities(
+                snapshot.get("upstream_tables", []), "Upstream source"
+            ),
+            "downstream_lineage": self._snapshot_to_entities(
+                snapshot.get("downstream_tables", []), "Downstream consumer"
+            ),
+            "glossary_terms": self._snapshot_to_entities(
+                snapshot.get("glossary_terms", []), "Glossary term"
+            ),
+            "dbt_links": self._build_dbt_entities(snapshot),
+            "usage_stats": snapshot.get("usage_stats"),
+            "quality_info": snapshot.get("quality_info"),
+            "tags": snapshot.get("tags", []),
+            "semantic_layer": self._snapshot_to_entities(
+                snapshot.get("semantic_layer", []), "Semantic model"
+            ),
+        }
+
+        all_ids = self._collect_entity_ids(snapshot)
+
+        cb = ConfidenceBreakdownModel(
+            lineage=bool(snapshot.get("upstream_tables")),
+            glossary=bool(snapshot.get("glossary_terms")),
+            dbt_docs=bool(snapshot.get("dbt_description")),
+            usage=bool(snapshot.get("usage_stats")),
+            quality=bool(snapshot.get("quality_info", {}).get("test_count", 0)),
+        )
+
+        return ContextBreakdown(
+            entity_id=entity_id,
+            entity_name=snapshot.get("name", draft.entity_name),
+            strategy=draft.strategy,
+            confidence=draft.confidence,
+            confidence_breakdown=cb,
+            categories=categories,
+            all_entity_ids=all_ids,
+        )
+
+    def _snapshot_to_entities(
+        self, items: List[Dict], contribution_prefix: str
+    ) -> List:
+        """Convert context_snapshot list items to ContextEntity models."""
+        entities = []
+        for item in items:
+            eid = item.get("entity_id", "")
+            if not eid:
+                continue
+            entities.append(ContextEntity(
+                entity_id=eid,
+                entity_type=item.get("entity_type", "unknown"),
+                name=item.get("name") or item.get("term", ""),
+                contribution=f"{contribution_prefix} — {item.get('relationship_type', '')}",
+            ))
+        return entities
+
+    def _build_dbt_entities(self, snapshot: Dict) -> List:
+        """Extract dbt link from snapshot."""
+        if not snapshot.get("dbt_model_name"):
+            return []
+        return [ContextEntity(
+            entity_id="",
+            entity_type="dbt_model",
+            name=snapshot["dbt_model_name"],
+            contribution=f"dbt model — provided description ({len(snapshot.get('dbt_description', ''))} chars)",
+        )]
+
+    def _collect_entity_ids(self, snapshot: Dict) -> List[str]:
+        """Flatten all entity IDs from context_snapshot."""
+        ids = set()
+        for key in ("upstream_tables", "downstream_tables", "glossary_terms", "semantic_layer"):
+            for item in snapshot.get(key, []):
+                eid = item.get("entity_id")
+                if eid:
+                    ids.add(eid)
+        return list(ids)
+
+    def _extract_batch_progress(self, job) -> Optional["BatchProgress"]:
+        """Extract BatchProgress from job.progress dict if it's a batch job."""
+        prog = job.progress or {}
+        if "total" not in prog:
+            return None
+        return BatchProgress(
+            total=prog["total"],
+            completed=prog.get("completed", 0),
+            failed=prog.get("failed", 0),
+            current_entity_id=prog.get("current"),
+            queued_entity_ids=prog.get("queued_entity_ids", []),
+        )
 
     def _draft_to_summary(self, draft: DraftVersion) -> DraftSummary:
         """Convert a DraftVersion to a lightweight DraftSummary.

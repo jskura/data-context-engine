@@ -334,11 +334,25 @@ class WizardContextAssembler:
     def _query_upstream_lineage(
         self, entity_id: str, depth: int
     ) -> List[Dict[str, Any]]:
-        """Query upstream lineage tables up to ``depth`` hops."""
+        """Query upstream lineage tables up to ``depth`` hops.
+
+        Lineage is typically stored on dbt_model entities, not on the
+        BigQuery table entity directly.  This query first traverses
+        SAME_AS to any linked dbt_model / dbt_source, then follows
+        lineage relationships (DEPENDS_ON, DERIVES_FROM, SOURCES_FROM)
+        from both the original entity **and** its SAME_AS linked
+        entities.
+        """
         results = self.storage.query(
             f"""
             MATCH (e:Entity {{id: $entity_id}})
-            OPTIONAL MATCH path = (e)-[r*1..{depth}]->(upstream:Entity)
+            // Collect the entity itself + its SAME_AS linked entities
+            OPTIONAL MATCH (e)-[sa]-(linked:Entity)
+            WHERE type(sa) CONTAINS 'SAME_AS'
+            WITH collect(DISTINCT linked) + collect(DISTINCT e) AS starts
+            UNWIND starts AS start
+            // Follow lineage from each starting entity
+            OPTIONAL MATCH path = (start)-[r*1..{depth}]->(upstream:Entity)
             WHERE ALL(rel IN relationships(path)
                       WHERE type(rel) CONTAINS 'DERIVES_FROM'
                          OR type(rel) CONTAINS 'DEPENDS_ON'
@@ -371,11 +385,19 @@ class WizardContextAssembler:
         return upstream
 
     def _query_downstream_lineage(self, entity_id: str) -> List[Dict[str, Any]]:
-        """Query downstream consumer tables (depth 1)."""
+        """Query downstream consumer tables (depth 1).
+
+        Traverses SAME_AS first (same as upstream) to capture lineage
+        stored on dbt_model entities.
+        """
         results = self.storage.query(
             """
             MATCH (e:Entity {id: $entity_id})
-            OPTIONAL MATCH (downstream:Entity)-[r]->(e)
+            OPTIONAL MATCH (e)-[sa]-(linked:Entity)
+            WHERE type(sa) CONTAINS 'SAME_AS'
+            WITH collect(DISTINCT linked) + collect(DISTINCT e) AS starts
+            UNWIND starts AS start
+            OPTIONAL MATCH (downstream:Entity)-[r]->(start)
             WHERE (type(r) CONTAINS 'DERIVES_FROM'
                    OR type(r) CONTAINS 'DEPENDS_ON'
                    OR type(r) CONTAINS 'SOURCES_FROM')
@@ -431,7 +453,7 @@ class WizardContextAssembler:
             OPTIONAL MATCH (term:Entity)-[r]->(e)
             WHERE term.entity_type = 'glossary_term'
               AND (type(r) CONTAINS 'DEFINES' OR type(r) CONTAINS 'APPLIES_TO')
-            RETURN term.name AS term, term.description AS definition,
+            RETURN term.id AS entity_id, term.name AS term, term.description AS definition,
                    type(r) AS match_type, e.name AS target_name
             UNION
             MATCH (e:Entity {id: $entity_id})-[r_col]->(col:Entity)
@@ -439,7 +461,7 @@ class WizardContextAssembler:
             OPTIONAL MATCH (term:Entity)-[r]->(col)
             WHERE term.entity_type = 'glossary_term'
               AND (type(r) CONTAINS 'DEFINES' OR type(r) CONTAINS 'APPLIES_TO')
-            RETURN term.name AS term, term.description AS definition,
+            RETURN term.id AS entity_id, term.name AS term, term.description AS definition,
                    type(r) AS match_type, col.name AS target_name
             """,
             {"entity_id": entity_id},
@@ -457,6 +479,7 @@ class WizardContextAssembler:
             match_type = match_type.replace("RelationshipType.", "") if match_type else ""
             terms.append(
                 {
+                    "entity_id": r.get("entity_id", ""),
                     "term": term_name,
                     "definition": r.get("definition", ""),
                     "match_type": match_type,
@@ -544,17 +567,38 @@ class WizardContextAssembler:
         return tags
 
     def _query_semantic_layer(self, entity_id: str) -> List[Dict[str, Any]]:
-        """Query semantic layer info via SAME_AS linked dbt semantic model."""
+        """Query semantic layer info via SAME_AS linked dbt semantic model.
+
+        Path: table -SAME_AS- dbt_model <-BASED_ON- semantic_model
+              -HAS_MEASURE/HAS_DIMENSION-> measures/dimensions.
+        """
         results = self.storage.query(
             """
             MATCH (e:Entity {id: $entity_id})-[r1]-(linked:Entity)
             WHERE type(r1) CONTAINS 'SAME_AS'
-            OPTIONAL MATCH (linked)-[r2]->(measure:Entity)
+            // Direct measures/dimensions on linked entity
+            OPTIONAL MATCH (linked)-[r2]->(item:Entity)
             WHERE type(r2) CONTAINS 'HAS_MEASURE'
-              OR type(r2) CONTAINS 'HAS_DIMENSION'
-            RETURN measure.name AS metric_name,
-                   measure.entity_type AS type,
-                   measure.description AS description
+               OR type(r2) CONTAINS 'HAS_DIMENSION'
+            WITH e, collect({entity_id: item.id, metric_name: item.name, type: item.entity_type,
+                             description: item.description}) AS direct_items
+            // Semantic models that are BASED_ON the linked dbt_model
+            OPTIONAL MATCH (e)-[sa]-(dbt:Entity)
+            WHERE type(sa) CONTAINS 'SAME_AS'
+            OPTIONAL MATCH (sm:Entity)-[rb]->(dbt)
+            WHERE type(rb) CONTAINS 'BASED_ON'
+              AND sm.entity_type = 'dbt_semantic_model'
+            OPTIONAL MATCH (sm)-[r3]->(item2:Entity)
+            WHERE type(r3) CONTAINS 'HAS_MEASURE'
+               OR type(r3) CONTAINS 'HAS_DIMENSION'
+            WITH direct_items,
+                 collect({entity_id: item2.id, metric_name: item2.name, type: item2.entity_type,
+                          description: item2.description}) AS sm_items
+            UNWIND (direct_items + sm_items) AS item
+            RETURN DISTINCT item.entity_id AS entity_id,
+                   item.metric_name AS metric_name,
+                   item.type AS type,
+                   item.description AS description
             """,
             {"entity_id": entity_id},
         )
@@ -565,6 +609,7 @@ class WizardContextAssembler:
                 continue
             metrics.append(
                 {
+                    "entity_id": r.get("entity_id", ""),
                     "metric_name": r["metric_name"],
                     "type": r.get("type", ""),
                     "description": r.get("description", ""),

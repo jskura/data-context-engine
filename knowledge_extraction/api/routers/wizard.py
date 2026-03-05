@@ -16,8 +16,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from ..dependencies import get_wizard_service
 from ...wizard.models import (
     BatchGenerationRequest,
+    ContextBreakdown,
     DatasetCoverage,
     DraftStatus,
+    DraftStatusMap,
     DraftSummary,
     DraftVersion,
     EditRequest,
@@ -26,6 +28,7 @@ from ...wizard.models import (
     PublishResult,
     RegenerateRequest,
     RejectRequest,
+    WizardActivity,
     WizardJob,
     WizardStats,
 )
@@ -247,6 +250,25 @@ async def list_drafts(
         limit=limit,
         offset=offset,
     )
+
+
+# ---------------------------------------------------------------------------
+# 4b. GET /drafts/status-map  -- Draft status map
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/drafts/status-map",
+    response_model=DraftStatusMap,
+    summary="Get draft status map",
+    description="Lightweight map of all entity draft statuses for graph badges.",
+)
+async def get_draft_status_map(
+    service: WizardService = Depends(get_wizard_service),
+) -> DraftStatusMap:
+    """Get draft status map for graph badges."""
+    statuses = service.draft_store.get_draft_status_map()
+    return DraftStatusMap(statuses=statuses, total=len(statuses))
 
 
 # ---------------------------------------------------------------------------
@@ -510,3 +532,43 @@ async def get_coverage(
             detail=f"No entities found for dataset: {dataset}",
         )
     return coverage
+
+
+# ---------------------------------------------------------------------------
+# 14. GET /activity  -- Wizard generation activity
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/activity",
+    response_model=WizardActivity,
+    summary="Get wizard activity",
+    description="Get current wizard generation activity for graph page overlays.",
+)
+async def get_wizard_activity(
+    service: WizardService = Depends(get_wizard_service),
+) -> WizardActivity:
+    """Get current wizard generation activity."""
+    return await service.get_activity()
+
+
+# ---------------------------------------------------------------------------
+# 15. GET /activity/context/{entity_id}  -- Context breakdown
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/activity/context/{entity_id:path}",
+    response_model=ContextBreakdown,
+    summary="Get context breakdown",
+    description="Get structured context breakdown for an entity's current draft.",
+)
+async def get_wizard_context_breakdown(
+    entity_id: str,
+    service: WizardService = Depends(get_wizard_service),
+) -> ContextBreakdown:
+    """Get context breakdown for an entity's draft."""
+    try:
+        return await service.get_context_breakdown(entity_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))

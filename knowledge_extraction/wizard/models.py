@@ -205,3 +205,75 @@ class BatchGenerationResult(BaseModel):
     total: int = 0
     succeeded: int = 0
     generation_time_ms: int = 0
+
+
+# --- Phase 22.6: Wizard ↔ Graph Integration models ---
+
+
+class EntityGenerationStatus(str, Enum):
+    """Fine-grained status for individual entities within a job."""
+    QUEUED = "queued"
+    ASSEMBLING = "assembling"
+    GENERATING = "generating"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class BatchProgress(BaseModel):
+    """Progress tracking for batch generation jobs."""
+    total: int
+    completed: int
+    failed: int
+    current_entity_id: Optional[str] = None
+    queued_entity_ids: List[str] = Field(default_factory=list)
+
+
+class ActiveJob(BaseModel):
+    """A running or recently completed job in the activity feed."""
+    job_id: str
+    entity_id: str
+    status: JobStatus
+    progress: Optional[BatchProgress] = None
+    started_at: str
+    context_entity_ids: List[str] = Field(default_factory=list)
+
+
+class WizardActivity(BaseModel):
+    """Full activity snapshot for the polling endpoint."""
+    active_jobs: List[ActiveJob]
+    entity_statuses: Dict[str, EntityGenerationStatus]
+
+
+class ContextEntity(BaseModel):
+    """An entity that contributed to context assembly."""
+    entity_id: str
+    entity_type: str
+    name: str
+    contribution: str
+
+
+class ConfidenceBreakdownModel(BaseModel):
+    """Breakdown of confidence score by source category."""
+    base: float = 0.5
+    lineage: bool = False
+    glossary: bool = False
+    dbt_docs: bool = False
+    usage: bool = False
+    quality: bool = False
+
+
+class ContextBreakdown(BaseModel):
+    """Structured decomposition of context_snapshot by category."""
+    entity_id: str
+    entity_name: str
+    strategy: GenerationStrategy
+    confidence: float
+    confidence_breakdown: ConfidenceBreakdownModel
+    categories: Dict[str, Any]
+    all_entity_ids: List[str]
+
+
+class DraftStatusMap(BaseModel):
+    """Lightweight map of all entity draft statuses."""
+    statuses: Dict[str, DraftStatus]
+    total: int

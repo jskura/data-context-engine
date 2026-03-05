@@ -13,6 +13,9 @@ import type {
   PublishResult,
   WizardStats,
   DatasetCoverage,
+  WizardActivity,
+  ContextBreakdown,
+  DraftStatusMap,
 } from './types.ts';
 
 export async function startGeneration(req: GenerationRequest): Promise<WizardJob> {
@@ -87,5 +90,22 @@ export async function getWizardStats(): Promise<WizardStats> {
 
 export async function getDatasetCoverage(dataset: string): Promise<DatasetCoverage> {
   const { data } = await client.get<DatasetCoverage>(`/wizard/coverage/${encodeURIComponent(dataset)}`);
+  return data;
+}
+
+export async function getWizardActivity(): Promise<WizardActivity> {
+  const { data } = await client.get<WizardActivity>('/wizard/activity');
+  return data;
+}
+
+export async function getContextBreakdown(entityId: string): Promise<ContextBreakdown> {
+  const { data } = await client.get<ContextBreakdown>(
+    `/wizard/activity/context/${encodeURIComponent(entityId)}`
+  );
+  return data;
+}
+
+export async function getDraftStatusMap(): Promise<DraftStatusMap> {
+  const { data } = await client.get<DraftStatusMap>('/wizard/drafts/status-map');
   return data;
 }

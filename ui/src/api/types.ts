@@ -1368,3 +1368,74 @@ export interface DatasetCoverage {
   documented_tables: number;
   documented_columns: number;
 }
+
+// --- Wizard Activity (Phase 22.6) ---
+
+export type EntityGenerationStatus =
+  | 'queued'
+  | 'assembling'
+  | 'generating'
+  | 'completed'
+  | 'failed';
+
+export interface BatchProgress {
+  total: number;
+  completed: number;
+  failed: number;
+  current_entity_id: string | null;
+  queued_entity_ids: string[];
+}
+
+export interface ActiveJob {
+  job_id: string;
+  entity_id: string;
+  status: JobStatus;
+  progress: BatchProgress | null;
+  started_at: string;
+  context_entity_ids: string[];
+}
+
+export interface WizardActivity {
+  active_jobs: ActiveJob[];
+  entity_statuses: Record<string, EntityGenerationStatus>;
+}
+
+export interface ContextEntity {
+  entity_id: string;
+  entity_type: string;
+  name: string;
+  contribution: string;
+}
+
+export interface ConfidenceBreakdown {
+  base: number;
+  lineage: boolean;
+  glossary: boolean;
+  dbt_docs: boolean;
+  usage: boolean;
+  quality: boolean;
+}
+
+export interface ContextBreakdown {
+  entity_id: string;
+  entity_name: string;
+  strategy: GenerationStrategy;
+  confidence: number;
+  confidence_breakdown: ConfidenceBreakdown;
+  categories: {
+    upstream_lineage: ContextEntity[];
+    downstream_lineage: ContextEntity[];
+    glossary_terms: ContextEntity[];
+    dbt_links: ContextEntity[];
+    usage_stats: Record<string, unknown> | null;
+    quality_info: Record<string, unknown> | null;
+    tags: Array<{ key: string; value: string }>;
+    semantic_layer: ContextEntity[];
+  };
+  all_entity_ids: string[];
+}
+
+export interface DraftStatusMap {
+  statuses: Record<string, DraftStatus>;
+  total: number;
+}
