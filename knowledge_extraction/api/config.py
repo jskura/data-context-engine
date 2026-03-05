@@ -54,7 +54,7 @@ class APIConfig(BaseSettings):
 
     # CORS settings
     cors_origins: List[str] = Field(
-        default=["http://localhost:3000", "http://localhost:8080", "http://localhost:5173", "chrome-extension://*"],
+        default=["*"],
         description="Allowed CORS origins (comma-separated in env)"
     )
     cors_credentials: bool = Field(

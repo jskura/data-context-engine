@@ -9,6 +9,8 @@ import type {
   BatchTableResponse,
 } from "../shared/types";
 
+const LOG = "[BQ Context API]";
+
 interface ErrorResponse {
   error: string;
   detail: string | null;
@@ -34,18 +36,24 @@ export class ApiClient {
     path: string,
     params?: Record<string, string>
   ): Promise<T> {
-    const url = new URL(`${this.baseUrl}${API_PREFIX}${path}`);
+    // Ensure trailing slash to avoid 307 redirects
+    const normalizedPath = path.endsWith("/") ? path : path + "/";
+    const url = new URL(`${this.baseUrl}${API_PREFIX}${normalizedPath}`);
     if (params) {
       for (const [k, v] of Object.entries(params)) {
         if (v != null) url.searchParams.set(k, v);
       }
     }
-    const res = await fetch(url.toString());
+    console.log(`${LOG} GET ${url.toString()}`);
+    const res = await fetch(url.toString(), {
+      redirect: "follow",
+    });
     if (!res.ok) {
       const err: ErrorResponse = await res
         .json()
-        .catch(() => ({ error: res.statusText }));
-      throw new Error(err.error);
+        .catch(() => ({ error: `${res.status} ${res.statusText}` }));
+      console.error(`${LOG} GET ${path} failed:`, err);
+      throw new Error(err.error || err.detail || `HTTP ${res.status}`);
     }
     return res.json();
   }
@@ -54,16 +62,22 @@ export class ApiClient {
     path: string,
     body: Record<string, any>
   ): Promise<T> {
-    const res = await fetch(`${this.baseUrl}${API_PREFIX}${path}`, {
+    // Ensure trailing slash to avoid 307 redirects
+    const normalizedPath = path.endsWith("/") ? path : path + "/";
+    const url = `${this.baseUrl}${API_PREFIX}${normalizedPath}`;
+    console.log(`${LOG} POST ${url}`);
+    const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      redirect: "follow",
     });
     if (!res.ok) {
       const err: ErrorResponse = await res
         .json()
-        .catch(() => ({ error: res.statusText }));
-      throw new Error(err.error);
+        .catch(() => ({ error: `${res.status} ${res.statusText}` }));
+      console.error(`${LOG} POST ${path} failed:`, err);
+      throw new Error(err.error || err.detail || `HTTP ${res.status}`);
     }
     return res.json();
   }
@@ -168,11 +182,16 @@ export class ApiClient {
 
   async healthCheck(): Promise<boolean> {
     try {
-      const res = await fetch(`${this.baseUrl}${API_PREFIX}/health`, {
-        signal: AbortSignal.timeout(2000),
+      const url = `${this.baseUrl}${API_PREFIX}/health/`;
+      console.log(`${LOG} Health check: ${url}`);
+      const res = await fetch(url, {
+        signal: AbortSignal.timeout(5000),
+        redirect: "follow",
       });
+      console.log(`${LOG} Health check response: ${res.status}`);
       return res.ok;
-    } catch {
+    } catch (err) {
+      console.error(`${LOG} Health check failed:`, err);
       return false;
     }
   }
