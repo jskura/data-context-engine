@@ -83,68 +83,43 @@ export default function ContextDetailPanel({
 
           {/* Category Sections */}
           <div>
-            <ContextCategorySection
-              title="Upstream Lineage"
-              color={CONTEXT_CATEGORY_COLORS.upstream_lineage}
-              entities={cats.upstream_lineage}
-              defaultOpen={cats.upstream_lineage.length > 0}
-              onEntityClick={openEntity}
-              onHighlightEntity={onHighlightEntity}
-              graphEntityIds={graphEntityIds}
-            />
-            <ContextCategorySection
-              title="Downstream Lineage"
-              color={CONTEXT_CATEGORY_COLORS.downstream_lineage}
-              entities={cats.downstream_lineage}
-              defaultOpen={false}
-              onEntityClick={openEntity}
-              onHighlightEntity={onHighlightEntity}
-              graphEntityIds={graphEntityIds}
-            />
-            <ContextCategorySection
-              title="Glossary Terms"
-              color={CONTEXT_CATEGORY_COLORS.glossary_terms}
-              entities={cats.glossary_terms}
-              defaultOpen={cats.glossary_terms.length > 0}
-              onEntityClick={openEntity}
-              onHighlightEntity={onHighlightEntity}
-              graphEntityIds={graphEntityIds}
-            />
-            <ContextCategorySection
-              title="dbt Documentation"
-              color={CONTEXT_CATEGORY_COLORS.dbt_links}
-              entities={cats.dbt_links}
-              defaultOpen={cats.dbt_links.length > 0}
-              onEntityClick={openEntity}
-              onHighlightEntity={onHighlightEntity}
-              graphEntityIds={graphEntityIds}
-            />
+            {/* Entity-based sections (with click/highlight handlers) */}
+            {([
+              { key: 'upstream_lineage', title: 'Upstream Lineage', openWhenPresent: true },
+              { key: 'downstream_lineage', title: 'Downstream Lineage', openWhenPresent: false },
+              { key: 'glossary_terms', title: 'Glossary Terms', openWhenPresent: true },
+              { key: 'dbt_links', title: 'dbt Documentation', openWhenPresent: true },
+              { key: 'semantic_layer', title: 'Semantic Layer', openWhenPresent: false },
+            ] as const).map(({ key, title, openWhenPresent }) => (
+              <ContextCategorySection
+                key={key}
+                title={title}
+                color={CONTEXT_CATEGORY_COLORS[key]}
+                entities={cats[key]}
+                defaultOpen={openWhenPresent && cats[key].length > 0}
+                onEntityClick={openEntity}
+                onHighlightEntity={onHighlightEntity}
+                graphEntityIds={graphEntityIds}
+              />
+            ))}
+
+            {/* Data-based sections (key/value display) */}
             <ContextCategorySection
               title="Usage Statistics"
               color={CONTEXT_CATEGORY_COLORS.usage_stats}
               data={cats.usage_stats}
-              defaultOpen={false}
             />
             <ContextCategorySection
               title="Quality Info"
               color={CONTEXT_CATEGORY_COLORS.quality_info}
               data={cats.quality_info}
-              defaultOpen={false}
             />
+
+            {/* Tag section */}
             <ContextCategorySection
               title="Tags"
               color={CONTEXT_CATEGORY_COLORS.tags}
               tags={cats.tags}
-              defaultOpen={false}
-            />
-            <ContextCategorySection
-              title="Semantic Layer"
-              color={CONTEXT_CATEGORY_COLORS.semantic_layer}
-              entities={cats.semantic_layer}
-              defaultOpen={false}
-              onEntityClick={openEntity}
-              onHighlightEntity={onHighlightEntity}
-              graphEntityIds={graphEntityIds}
             />
           </div>
         </div>

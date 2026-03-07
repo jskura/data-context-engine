@@ -1,6 +1,5 @@
 import { useState, useCallback } from 'react';
 import { useEntityDetail } from '../hooks/useEntityDetail.ts';
-import { useWizardActivity } from '../context/WizardActivityContext.tsx';
 import EntityPicker from '../components/shared/EntityPicker.tsx';
 import TagCategoryBrowser from '../components/governance/TagCategoryBrowser.tsx';
 import AffectedEntitiesList from '../components/governance/AffectedEntitiesList.tsx';
@@ -14,7 +13,6 @@ type Tab = 'tags' | 'impact';
 
 export default function Governance() {
   const { open: openEntity } = useEntityDetail();
-  const { draftStatusMap } = useWizardActivity();
   const [tab, setTab] = useState<Tab>('tags');
 
   // Impact state
@@ -138,7 +136,6 @@ export default function Governance() {
                     onNodeClick={openEntity}
                     selectedNodeId={impactData.root_entity_id}
                     className="h-full"
-                    draftStatusMap={draftStatusMap as Record<string, string>}
                   />
                 </div>
               )}

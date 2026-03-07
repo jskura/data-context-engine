@@ -33,11 +33,8 @@ from .models import (
     GenerationResult,
     GenerationStrategy,
     JobStatus,
-    PublishRequest,
-    PublishResult,
     WizardActivity,
     WizardJob,
-    WizardStats,
 )
 
 logger = get_logger(__name__)
@@ -154,7 +151,6 @@ class WizardService:
         """
         start_time = time.time()
         skipped_count = 0
-        context_stats: Dict[str, int] = {}
         table_draft_summary: Optional[DraftSummary] = None
         column_draft_summaries: List[DraftSummary] = []
 
@@ -178,22 +174,12 @@ class WizardService:
         )
 
         # Track context stats
-        context_stats["columns"] = len(table_context.columns) if table_context.columns else 0
-        context_stats["upstream_tables"] = (
-            len(table_context.upstream_tables)
-            if table_context.upstream_tables
-            else 0
-        )
-        context_stats["downstream_tables"] = (
-            len(table_context.downstream_tables)
-            if table_context.downstream_tables
-            else 0
-        )
-        context_stats["glossary_terms"] = (
-            len(table_context.glossary_terms)
-            if table_context.glossary_terms
-            else 0
-        )
+        context_stats = {
+            "columns": len(table_context.columns or []),
+            "upstream_tables": len(table_context.upstream_tables or []),
+            "downstream_tables": len(table_context.downstream_tables or []),
+            "glossary_terms": len(table_context.glossary_terms or []),
+        }
 
         # Update job progress
         total_items = 1  # table itself
@@ -443,15 +429,13 @@ class WizardService:
         entity_statuses: Dict[str, EntityGenerationStatus] = {}
 
         for job in active_jobs_raw:
-            context_ids: List[str] = []
-
             active_jobs.append(ActiveJob(
                 job_id=job.job_id,
                 entity_id=job.entity_id,
                 status=job.status,
                 progress=self._extract_batch_progress(job),
-                started_at=job.created_at.isoformat() if hasattr(job.created_at, 'isoformat') else str(job.created_at),
-                context_entity_ids=context_ids,
+                started_at=job.created_at.isoformat(),
+                context_entity_ids=[],
             ))
 
             if job.status == JobStatus.RUNNING:

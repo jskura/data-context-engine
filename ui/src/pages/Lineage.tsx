@@ -3,7 +3,6 @@ import { useSearchParams } from 'react-router-dom';
 import type cytoscape from 'cytoscape';
 import { getUpstreamLineage, getDownstreamLineage } from '../api/lineage.ts';
 import { useEntityDetail } from '../hooks/useEntityDetail.ts';
-import { useWizardActivity } from '../context/WizardActivityContext.tsx';
 import { useContextOverlay } from '../hooks/useContextOverlay.ts';
 import EntityPicker from '../components/shared/EntityPicker.tsx';
 import GraphCanvas from '../components/graph/GraphCanvas.tsx';
@@ -16,7 +15,6 @@ import type { LineageResponse } from '../api/types.ts';
 export default function Lineage() {
   const { open: openEntity } = useEntityDetail();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { activity, draftStatusMap } = useWizardActivity();
   const contextOverlay = useContextOverlay();
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [direction, setDirection] = useState<'upstream' | 'downstream'>('upstream');
@@ -170,9 +168,6 @@ export default function Lineage() {
                 selectedNodeId={selectedEntityId ?? undefined}
                 filterConfig={filterConfig}
                 className="h-full"
-                wizardEntityStatuses={activity?.entity_statuses}
-                draftStatusMap={draftStatusMap as Record<string, string>}
-                contextOverlayEntityIds={contextOverlay.isActive ? contextOverlay.overlayEntityIds : undefined}
               />
             </div>
           )}

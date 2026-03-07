@@ -212,6 +212,7 @@ export default function GraphCanvas({
             'border-opacity': 0.06,
             'text-opacity': 0.06,
             'z-index': 0,
+            events: 'no',
           } as cytoscape.Css.Node,
         },
         // --- Highlighted: the clicked/focused node ---
@@ -323,6 +324,7 @@ export default function GraphCanvas({
           style: {
             opacity: 0.03,
             'z-index': 0,
+            events: 'no',
           } as cytoscape.Css.Edge,
         },
         // --- Neighborhood edge ---
@@ -367,6 +369,11 @@ export default function GraphCanvas({
           selector: 'edge.filtered',
           style: { display: 'none' } as cytoscape.Css.Edge,
         },
+        // --- Suppress Cytoscape's default :selected overlay ---
+        {
+          selector: ':selected',
+          style: { 'overlay-opacity': 0 } as cytoscape.Css.Node,
+        },
       ],
       layout: LAYOUT_CONFIGS[layout] || LAYOUT_CONFIGS['cose-bilkent'],
       minZoom: 0.1,
@@ -397,6 +404,29 @@ export default function GraphCanvas({
     cy.on('tap', (evt) => {
       if (evt.target === cy) {
         cy.elements().removeClass('dimmed highlighted neighborhood sibling sibling-edge');
+      }
+    });
+
+    // --- Box selection: highlight all selected nodes' neighborhoods ---
+    cy.on('boxend', () => {
+      const selected = cy.$(':selected');
+      if (selected.nonempty()) {
+        cy.elements().removeClass('dimmed highlighted neighborhood sibling sibling-edge');
+        cy.elements().addClass('dimmed');
+
+        selected.nodes().forEach((node: cytoscape.NodeSingular) => {
+          node.removeClass('dimmed').addClass('highlighted');
+          const connectedEdges = node.connectedEdges().filter((e: cytoscape.EdgeSingular) => !e.hasClass('filtered'));
+          connectedEdges.removeClass('dimmed').addClass('neighborhood');
+          connectedEdges.connectedNodes().forEach((n: cytoscape.NodeSingular) => {
+            if (!n.hasClass('filtered') && !n.hasClass('highlighted')) {
+              n.removeClass('dimmed').addClass('neighborhood');
+            }
+          });
+        });
+
+        // Clear Cytoscape's built-in :selected state (we use our own classes)
+        selected.unselect();
       }
     });
 
@@ -467,7 +497,7 @@ export default function GraphCanvas({
       {/* Cytoscape canvas */}
       <div
         ref={containerRef}
-        className="absolute inset-0 bg-[var(--bg-card)] rounded-xl border border-[var(--border)]"
+        className="w-full h-full bg-[var(--bg-card)] rounded-xl border border-[var(--border)]"
       />
 
       {/* Hover tooltip */}

@@ -60,9 +60,8 @@ MODEL_PROVIDER_MAP: Dict[LLMModel, LLMProvider] = {
     LLMModel.CLAUDE_35_SONNET: LLMProvider.ANTHROPIC,
     LLMModel.CLAUDE_3_HAIKU: LLMProvider.ANTHROPIC,
     LLMModel.CLAUDE_3_OPUS: LLMProvider.ANTHROPIC,
-    # Google
+    # Google (GEMINI_FLASH is an alias for GEMINI_25_FLASH)
     LLMModel.GEMINI_PRO: LLMProvider.GOOGLE,
-    LLMModel.GEMINI_FLASH: LLMProvider.GOOGLE,
     LLMModel.GEMINI_PRO_15: LLMProvider.GOOGLE,
     LLMModel.GEMINI_25_PRO: LLMProvider.GOOGLE,
     LLMModel.GEMINI_25_FLASH: LLMProvider.GOOGLE,

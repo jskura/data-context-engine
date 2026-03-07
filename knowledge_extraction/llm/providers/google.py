@@ -5,6 +5,8 @@ Uses the new google-genai SDK with Vertex AI for authentication via
 Application Default Credentials (ADC). Supports Gemini 2.5 Flash/Pro.
 """
 
+import asyncio
+import json
 import os
 import re
 import time
@@ -44,9 +46,9 @@ class GoogleClient(BaseLLMClient):
     provider = LLMProvider.GOOGLE
 
     # Cost per 1K tokens (approximate)
+    # Note: GEMINI_FLASH is an alias for GEMINI_25_FLASH in the enum
     COSTS = {
         LLMModel.GEMINI_PRO: (0.0005, 0.0015),
-        LLMModel.GEMINI_FLASH: (0.000075, 0.0003),
         LLMModel.GEMINI_PRO_15: (0.00125, 0.005),
         LLMModel.GEMINI_25_PRO: (0.00125, 0.01),
         LLMModel.GEMINI_25_FLASH: (0.000075, 0.0003),
@@ -55,7 +57,6 @@ class GoogleClient(BaseLLMClient):
     # Model name mapping for API
     MODEL_NAMES = {
         LLMModel.GEMINI_PRO: "gemini-pro",
-        LLMModel.GEMINI_FLASH: "gemini-2.5-flash",
         LLMModel.GEMINI_PRO_15: "gemini-1.5-pro",
         LLMModel.GEMINI_25_PRO: "gemini-2.5-pro",
         LLMModel.GEMINI_25_FLASH: "gemini-2.5-flash",
@@ -97,8 +98,6 @@ class GoogleClient(BaseLLMClient):
         request: SQLGenerationRequest
     ) -> SQLGenerationResponse:
         """Generate SQL using Gemini."""
-        import asyncio
-
         start = time.perf_counter()
 
         model_enum = request.model or self.get_default_model()
@@ -157,8 +156,6 @@ class GoogleClient(BaseLLMClient):
         request: SQLGenerationRequest
     ) -> AsyncIterator[str]:
         """Generate SQL with streaming response."""
-        import asyncio
-
         model_enum = request.model or self.get_default_model()
         model_name = self.MODEL_NAMES.get(model_enum, "gemini-2.5-flash")
 
@@ -203,8 +200,6 @@ class GoogleClient(BaseLLMClient):
         temperature: float = 0.3,
     ) -> str:
         """Generate text using Gemini without SQL-specific prompt wrapping."""
-        import asyncio
-
         model_name = self.MODEL_NAMES.get(self.get_default_model(), "gemini-2.5-flash")
         full_prompt = f"{system_prompt}\n\n{prompt}" if system_prompt else prompt
 
@@ -232,9 +227,6 @@ class GoogleClient(BaseLLMClient):
         system_prompt: str,
     ) -> dict:
         """Extract concepts using Gemini with JSON mode."""
-        import asyncio
-        import json
-
         model_name = self.MODEL_NAMES[self.get_default_model()]
 
         full_prompt = (

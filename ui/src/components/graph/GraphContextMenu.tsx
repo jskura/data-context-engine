@@ -48,7 +48,7 @@ export default function GraphContextMenu({
         className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-left text-[var(--text-primary)] hover:bg-[var(--bg-card)]"
       >
         <ExternalLink size={14} className="text-blue-400" />
-        {draftStatus ? 'Open in Wizard' : 'Open in Wizard'}
+        Open in Wizard
       </button>
 
       {draftStatus && (

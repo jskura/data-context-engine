@@ -16,9 +16,13 @@ import GraphContextMenu from '../components/graph/GraphContextMenu.tsx';
 import InlineGenerationPopover from '../components/wizard/InlineGenerationPopover.tsx';
 import ContextDetailPanel from '../components/wizard/ContextDetailPanel.tsx';
 
+function truncateLabel(name: string): string {
+  return name.length > 20 ? name.slice(0, 20) + '...' : name;
+}
+
 export default function Graph() {
   const { open: openEntity } = useEntityDetail();
-  const { activity, draftStatusMap } = useWizardActivity();
+  const { draftStatusMap } = useWizardActivity();
   const contextOverlay = useContextOverlay();
   const [searchParams, setSearchParams] = useSearchParams();
   const [elements, setElements] = useState<cytoscape.ElementDefinition[]>([]);
@@ -40,12 +44,76 @@ export default function Graph() {
     cyRef.current = cy;
   }, []);
 
+  // Fetch an entity's relationships and merge new nodes/edges into the graph.
+  // Returns true if the entity was found.
+  const fetchAndMergeEntity = useCallback(async (nodeId: string): Promise<boolean> => {
+    const result = await getEntityRelationships(nodeId, { direction: 'both', limit: 20 });
+    const newNodes: cytoscape.ElementDefinition[] = [];
+    const newEdges: cytoscape.ElementDefinition[] = [];
+
+    const existingIds = new Set(elements.map(el => el.data.id as string));
+
+    if (result.entity && !existingIds.has(result.entity.canonical_id)) {
+      newNodes.push({
+        group: 'nodes',
+        data: {
+          id: result.entity.canonical_id,
+          label: truncateLabel(result.entity.name),
+          entity_type: result.entity.entity_type,
+          source_system: result.entity.source_system,
+        },
+      });
+    }
+
+    const addedNodeIds = new Set(newNodes.map(n => n.data.id as string));
+    for (const neighbor of (result.neighbors ?? [])) {
+      if (!existingIds.has(neighbor.canonical_id) && !addedNodeIds.has(neighbor.canonical_id)) {
+        newNodes.push({
+          group: 'nodes',
+          data: {
+            id: neighbor.canonical_id,
+            label: truncateLabel(neighbor.name),
+            entity_type: neighbor.entity_type,
+            source_system: neighbor.source_system,
+          },
+        });
+        addedNodeIds.add(neighbor.canonical_id);
+      }
+    }
+
+    for (const rel of result.relationships) {
+      const edgeId = `${rel.source_id}-${rel.target_id}-${rel.relationship_type}`;
+      if (!existingIds.has(edgeId)) {
+        newEdges.push({
+          group: 'edges',
+          data: {
+            id: edgeId,
+            source: rel.source_id,
+            target: rel.target_id,
+            relationship_type: rel.relationship_type,
+            confidence: rel.confidence,
+          },
+        });
+      }
+    }
+
+    if (newNodes.length > 0 || newEdges.length > 0) {
+      setElements(prev => [...prev, ...newNodes, ...newEdges]);
+      const newETypes = newNodes
+        .map(n => n.data.entity_type as string)
+        .filter(t => t && !entityTypes.includes(t));
+      if (newETypes.length > 0) setEntityTypes(prev => [...prev, ...newETypes].sort());
+    }
+
+    return true;
+  }, [elements, entityTypes]);
+
   useEffect(() => {
     getCytoscapeExport({ max_nodes: 200 })
       .then(exp => {
         const nodes = exp.elements.nodes.map(n => ({
           group: 'nodes' as const,
-          data: { ...n.data, label: n.data.label.length > 20 ? n.data.label.slice(0, 20) + '...' : n.data.label },
+          data: { ...n.data, label: truncateLabel(n.data.label) },
         }));
         const edges = exp.elements.edges.map(e => ({
           group: 'edges' as const,
@@ -68,92 +136,27 @@ export default function Graph() {
     if (!targetEntity || loading) return;
 
     const focusNode = async () => {
-      const cy = cyRef.current;
-
-      // Check if entity already exists in graph
       let nodeExists = elements.some(el => el.data.id === targetEntity);
 
       if (!nodeExists) {
-        // Fetch entity + neighbors and add to graph (same pattern as handleExpandNode)
         try {
-          const result = await getEntityRelationships(targetEntity, { direction: 'both', limit: 20 });
-          const newNodes: cytoscape.ElementDefinition[] = [];
-          const newEdges: cytoscape.ElementDefinition[] = [];
-
-          if (result.entity) {
-            const exists = elements.some(el => el.data.id === result.entity.canonical_id);
-            if (!exists) {
-              newNodes.push({
-                group: 'nodes',
-                data: {
-                  id: result.entity.canonical_id,
-                  label: result.entity.name.length > 20 ? result.entity.name.slice(0, 20) + '...' : result.entity.name,
-                  entity_type: result.entity.entity_type,
-                  source_system: result.entity.source_system,
-                },
-              });
-            }
-          }
-
-          // Add neighbor nodes so edges have targets to connect to
-          for (const neighbor of (result.neighbors ?? [])) {
-            if (!elements.some(el => el.data.id === neighbor.canonical_id) && !newNodes.some(n => n.data.id === neighbor.canonical_id)) {
-              newNodes.push({
-                group: 'nodes',
-                data: {
-                  id: neighbor.canonical_id,
-                  label: neighbor.name.length > 20 ? neighbor.name.slice(0, 20) + '...' : neighbor.name,
-                  entity_type: neighbor.entity_type,
-                  source_system: neighbor.source_system,
-                },
-              });
-            }
-          }
-
-          for (const rel of result.relationships) {
-            const edgeId = `${rel.source_id}-${rel.target_id}-${rel.relationship_type}`;
-            if (!elements.some(el => el.data.id === edgeId)) {
-              newEdges.push({
-                group: 'edges',
-                data: {
-                  id: edgeId,
-                  source: rel.source_id,
-                  target: rel.target_id,
-                  relationship_type: rel.relationship_type,
-                  confidence: rel.confidence,
-                },
-              });
-            }
-          }
-
-          if (newNodes.length > 0 || newEdges.length > 0) {
-            setElements(prev => [...prev, ...newNodes, ...newEdges]);
-            const newETypes = newNodes
-              .map(n => n.data.entity_type as string)
-              .filter(t => t && !entityTypes.includes(t));
-            if (newETypes.length > 0) setEntityTypes(prev => [...prev, ...newETypes].sort());
-          }
-
+          await fetchAndMergeEntity(targetEntity);
           nodeExists = true;
         } catch {
-          // Entity fetch failed — still remove param
+          // Entity fetch failed -- still remove param
         }
       }
 
-      // Wait a tick for cytoscape to render the new elements
       setTimeout(() => {
-        const cy2 = cyRef.current;
-        if (cy2 && nodeExists) {
-          const node = cy2.getElementById(targetEntity);
-          if (node.length > 0) {
-            cy2.center(node);
-          }
+        const cy = cyRef.current;
+        if (cy && nodeExists) {
+          const node = cy.getElementById(targetEntity);
+          if (node.length > 0) cy.center(node);
         }
         setFocusedNodeId(targetEntity);
         openEntity(targetEntity);
       }, 200);
 
-      // Remove ?entity= from URL so back button works cleanly
       setSearchParams(prev => {
         const next = new URLSearchParams(prev);
         next.delete('entity');
@@ -162,7 +165,7 @@ export default function Graph() {
     };
 
     focusNode();
-  }, [searchParams, loading, elements, entityTypes, openEntity, setSearchParams]);
+  }, [searchParams, loading, elements, entityTypes, openEntity, setSearchParams, fetchAndMergeEntity]);
 
   const handleNodeClick = useCallback((nodeId: string) => {
     setContextMenu(null);
@@ -187,63 +190,7 @@ export default function Graph() {
   const handleExpandNode = async (nodeId: string) => {
     setContextMenu(null);
     try {
-      const result = await getEntityRelationships(nodeId, { direction: 'both', limit: 20 });
-      const newNodes: cytoscape.ElementDefinition[] = [];
-      const newEdges: cytoscape.ElementDefinition[] = [];
-
-      if (result.entity) {
-        const exists = elements.some(el => el.data.id === result.entity.canonical_id);
-        if (!exists) {
-          newNodes.push({
-            group: 'nodes',
-            data: {
-              id: result.entity.canonical_id,
-              label: result.entity.name.length > 20 ? result.entity.name.slice(0, 20) + '...' : result.entity.name,
-              entity_type: result.entity.entity_type,
-              source_system: result.entity.source_system,
-            },
-          });
-        }
-      }
-
-      // Add neighbor nodes so edges have targets to connect to
-      for (const neighbor of (result.neighbors ?? [])) {
-        if (!elements.some(el => el.data.id === neighbor.canonical_id) && !newNodes.some(n => n.data.id === neighbor.canonical_id)) {
-          newNodes.push({
-            group: 'nodes',
-            data: {
-              id: neighbor.canonical_id,
-              label: neighbor.name.length > 20 ? neighbor.name.slice(0, 20) + '...' : neighbor.name,
-              entity_type: neighbor.entity_type,
-              source_system: neighbor.source_system,
-            },
-          });
-        }
-      }
-
-      for (const rel of result.relationships) {
-        const edgeId = `${rel.source_id}-${rel.target_id}-${rel.relationship_type}`;
-        if (!elements.some(el => el.data.id === edgeId)) {
-          newEdges.push({
-            group: 'edges',
-            data: {
-              id: edgeId,
-              source: rel.source_id,
-              target: rel.target_id,
-              relationship_type: rel.relationship_type,
-              confidence: rel.confidence,
-            },
-          });
-        }
-      }
-
-      if (newNodes.length > 0 || newEdges.length > 0) {
-        setElements(prev => [...prev, ...newNodes, ...newEdges]);
-        const newETypes = newNodes
-          .map(n => n.data.entity_type as string)
-          .filter(t => t && !entityTypes.includes(t));
-        if (newETypes.length > 0) setEntityTypes(prev => [...prev, ...newETypes].sort());
-      }
+      await fetchAndMergeEntity(nodeId);
     } catch {
       // silently fail expand
     }
@@ -313,9 +260,6 @@ export default function Graph() {
               selectedNodeId={focusedNodeId ?? undefined}
               filterConfig={filterConfig}
               className="h-full"
-              wizardEntityStatuses={activity?.entity_statuses}
-              draftStatusMap={draftStatusMap as Record<string, string>}
-              contextOverlayEntityIds={contextOverlay.isActive ? contextOverlay.overlayEntityIds : undefined}
             />
             <GraphLegend />
           </>
