@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { Filter, ChevronDown, ChevronRight } from 'lucide-react';
-import { entityTypeToLayer, LAYER_COLORS, layerToShape } from '../../lib/colors.ts';
+import { entityTypeToLayer, LAYER_COLORS, LAYER_LABELS, layerToShape } from '../../lib/colors.ts';
 
 interface GraphFilterOverlayProps {
   entityTypes: string[];
@@ -13,32 +13,26 @@ interface GraphFilterOverlayProps {
   onMinConfidenceChange: (value: number) => void;
 }
 
-const LAYER_LABELS: Record<string, string> = {
-  physical: 'Physical Model',
-  logical: 'Logical Layer',
-  semantic: 'Semantic Layer',
-  business: 'Business Layer',
-  metadata: 'Metadata / Ontology',
-};
-
 const LAYER_ORDER = ['physical', 'logical', 'semantic', 'business', 'metadata'];
 
-/** SVG shape icon matching Cytoscape node shapes */
+/** Ring-style SVG shape icon matching Cytoscape graph rendering */
 function ShapeIcon({ shape, color, size = 12 }: { shape: string; color: string; size?: number }) {
   const s = size;
   const cx = s / 2;
   const cy = s / 2;
-  const r = s / 2 - 1;
+  const r = s / 2 - 2;
+  const strokeW = 1.5;
+  const common = { fill: color, fillOpacity: 0.15, stroke: color, strokeWidth: strokeW };
 
   switch (shape) {
     case 'ellipse':
-      return <svg width={s} height={s}><circle cx={cx} cy={cy} r={r} fill={color} /></svg>;
+      return <svg width={s} height={s}><circle cx={cx} cy={cy} r={r} {...common} /></svg>;
     case 'round-rectangle':
-      return <svg width={s} height={s}><rect x={1} y={1} width={s - 2} height={s - 2} rx={2} fill={color} /></svg>;
+      return <svg width={s} height={s}><rect x={2} y={2} width={s - 4} height={s - 4} rx={2} {...common} /></svg>;
     case 'diamond':
       return (
         <svg width={s} height={s}>
-          <polygon points={`${cx},1 ${s - 1},${cy} ${cx},${s - 1} 1,${cy}`} fill={color} />
+          <polygon points={`${cx},2 ${s - 2},${cy} ${cx},${s - 2} 2,${cy}`} {...common} />
         </svg>
       );
     case 'hexagon': {
@@ -46,20 +40,20 @@ function ShapeIcon({ shape, color, size = 12 }: { shape: string; color: string; 
         const angle = (Math.PI / 3) * i - Math.PI / 2;
         return `${cx + r * Math.cos(angle)},${cy + r * Math.sin(angle)}`;
       }).join(' ');
-      return <svg width={s} height={s}><polygon points={pts} fill={color} /></svg>;
+      return <svg width={s} height={s}><polygon points={pts} {...common} /></svg>;
     }
     case 'octagon': {
       const d = r * 0.38;
       const pts = [
-        `${cx - d},1`, `${cx + d},1`,
-        `${s - 1},${cy - d}`, `${s - 1},${cy + d}`,
-        `${cx + d},${s - 1}`, `${cx - d},${s - 1}`,
-        `1,${cy + d}`, `1,${cy - d}`,
+        `${cx - d},2`, `${cx + d},2`,
+        `${s - 2},${cy - d}`, `${s - 2},${cy + d}`,
+        `${cx + d},${s - 2}`, `${cx - d},${s - 2}`,
+        `2,${cy + d}`, `2,${cy - d}`,
       ].join(' ');
-      return <svg width={s} height={s}><polygon points={pts} fill={color} /></svg>;
+      return <svg width={s} height={s}><polygon points={pts} {...common} /></svg>;
     }
     default:
-      return <svg width={s} height={s}><circle cx={cx} cy={cy} r={r} fill={color} /></svg>;
+      return <svg width={s} height={s}><circle cx={cx} cy={cy} r={r} {...common} /></svg>;
   }
 }
 

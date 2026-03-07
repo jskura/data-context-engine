@@ -1,4 +1,6 @@
-import { LAYER_COLORS, layerToShape } from '../../lib/colors.ts';
+import { useState } from 'react';
+import { Info, ChevronDown, ChevronRight } from 'lucide-react';
+import { LAYER_COLORS, LAYER_DESCRIPTIONS, layerToShape, GRAPH_EDGE_COLOR, GRAPH_SAME_AS_COLOR } from '../../lib/colors.ts';
 
 const LAYERS = [
   { id: 'physical', label: 'Physical' },
@@ -8,21 +10,25 @@ const LAYERS = [
   { id: 'metadata', label: 'Metadata' },
 ];
 
-function ShapeIcon({ shape, color }: { shape: string; color: string }) {
-  const s = 14;
+/** Ring-style shape icon matching the actual graph rendering */
+function RingShapeIcon({ shape, color, size = 16 }: { shape: string; color: string; size?: number }) {
+  const s = size;
   const cx = s / 2;
   const cy = s / 2;
-  const r = s / 2 - 1;
+  const r = s / 2 - 2;
+  const strokeW = 2;
+
+  const common = { fill: color, fillOpacity: 0.12, stroke: color, strokeWidth: strokeW };
 
   switch (shape) {
     case 'ellipse':
-      return <svg width={s} height={s}><circle cx={cx} cy={cy} r={r} fill={color} /></svg>;
+      return <svg width={s} height={s}><circle cx={cx} cy={cy} r={r} {...common} /></svg>;
     case 'round-rectangle':
-      return <svg width={s} height={s}><rect x={1} y={1} width={s - 2} height={s - 2} rx={2} fill={color} /></svg>;
+      return <svg width={s} height={s}><rect x={2} y={2} width={s - 4} height={s - 4} rx={3} {...common} /></svg>;
     case 'diamond':
       return (
         <svg width={s} height={s}>
-          <polygon points={`${cx},1 ${s - 1},${cy} ${cx},${s - 1} 1,${cy}`} fill={color} />
+          <polygon points={`${cx},2 ${s - 2},${cy} ${cx},${s - 2} 2,${cy}`} {...common} />
         </svg>
       );
     case 'hexagon': {
@@ -30,50 +36,108 @@ function ShapeIcon({ shape, color }: { shape: string; color: string }) {
         const angle = (Math.PI / 3) * i - Math.PI / 2;
         return `${cx + r * Math.cos(angle)},${cy + r * Math.sin(angle)}`;
       }).join(' ');
-      return <svg width={s} height={s}><polygon points={pts} fill={color} /></svg>;
+      return <svg width={s} height={s}><polygon points={pts} {...common} /></svg>;
     }
     case 'octagon': {
       const d = r * 0.38;
       const pts = [
-        `${cx - d},1`, `${cx + d},1`,
-        `${s - 1},${cy - d}`, `${s - 1},${cy + d}`,
-        `${cx + d},${s - 1}`, `${cx - d},${s - 1}`,
-        `1,${cy + d}`, `1,${cy - d}`,
+        `${cx - d},2`, `${cx + d},2`,
+        `${s - 2},${cy - d}`, `${s - 2},${cy + d}`,
+        `${cx + d},${s - 2}`, `${cx - d},${s - 2}`,
+        `2,${cy + d}`, `2,${cy - d}`,
       ].join(' ');
-      return <svg width={s} height={s}><polygon points={pts} fill={color} /></svg>;
+      return <svg width={s} height={s}><polygon points={pts} {...common} /></svg>;
     }
     default:
-      return <svg width={s} height={s}><circle cx={cx} cy={cy} r={r} fill={color} /></svg>;
+      return <svg width={s} height={s}><circle cx={cx} cy={cy} r={r} {...common} /></svg>;
   }
 }
 
 export default function GraphLegend() {
+  const [expanded, setExpanded] = useState(false);
+
   return (
-    <div className="absolute bottom-4 right-4 z-10 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)]/90 backdrop-blur-sm shadow-lg px-3 py-2">
-      <div className="text-[10px] font-medium text-[var(--text-muted)] uppercase tracking-wider mb-1.5">Legend</div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1">
-        {LAYERS.map(l => (
-          <div key={l.id} className="flex items-center gap-1.5">
-            <ShapeIcon shape={layerToShape(l.id)} color={LAYER_COLORS[l.id] || '#64748B'} />
-            <span className="text-[11px] text-[var(--text-secondary)]">{l.label}</span>
+    <div className="absolute bottom-4 right-4 z-10 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)]/90 backdrop-blur-sm shadow-lg overflow-hidden">
+      {/* Header — always visible */}
+      <button
+        onClick={() => setExpanded(!expanded)}
+        className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+      >
+        <Info size={12} className="text-[var(--text-muted)]" />
+        <span>Graph Legend</span>
+        {expanded
+          ? <ChevronDown size={12} className="ml-auto text-[var(--text-muted)]" />
+          : <ChevronRight size={12} className="ml-auto text-[var(--text-muted)]" />
+        }
+      </button>
+
+      {expanded && (
+        <div className="px-3 pb-3 space-y-3">
+          {/* --- Node Layers --- */}
+          <div>
+            <div className="text-[9px] font-semibold uppercase tracking-widest text-[var(--text-muted)] mb-1.5">
+              Node Layers
+            </div>
+            <div className="space-y-1">
+              {LAYERS.map(l => {
+                const color = LAYER_COLORS[l.id] || '#7E8A9A';
+                const shape = layerToShape(l.id);
+                return (
+                  <div key={l.id} className="flex items-center gap-2">
+                    <RingShapeIcon shape={shape} color={color} size={16} />
+                    <span className="text-[11px] font-medium" style={{ color }}>{l.label}</span>
+                    <span className="text-[10px] text-[var(--text-muted)] ml-auto">
+                      {LAYER_DESCRIPTIONS[l.id]}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="text-[10px] text-[var(--text-muted)] mt-1.5 leading-tight">
+              Ring color indicates data layer. Larger ring = more connections.
+            </div>
           </div>
-        ))}
-      </div>
-      <div className="flex items-center gap-3 mt-1.5 pt-1.5 border-t border-[var(--border)]">
-        <div className="flex items-center gap-1.5">
-          <svg width={20} height={6}>
-            <line x1={0} y1={3} x2={20} y2={3} stroke="#F59E0B" strokeWidth={2} strokeDasharray="4 3" />
-          </svg>
-          <span className="text-[10px] text-[var(--text-muted)]">SAME_AS</span>
+
+          {/* --- Connections --- */}
+          <div>
+            <div className="text-[9px] font-semibold uppercase tracking-widest text-[var(--text-muted)] mb-1.5">
+              Connections
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <svg width={28} height={8}>
+                  <line x1={0} y1={4} x2={22} y2={4} stroke={GRAPH_EDGE_COLOR} strokeWidth={1.5} strokeOpacity={0.6} />
+                  <polygon points="22,1 28,4 22,7" fill={GRAPH_EDGE_COLOR} fillOpacity={0.6} />
+                </svg>
+                <span className="text-[10px] text-[var(--text-secondary)]">Structural relationship</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <svg width={28} height={8}>
+                  <line x1={0} y1={4} x2={22} y2={4} stroke={GRAPH_SAME_AS_COLOR} strokeWidth={1.5} strokeDasharray="4 3" />
+                  <polygon points="19,1 25,4 19,7" fill={GRAPH_SAME_AS_COLOR} />
+                </svg>
+                <span className="text-[10px] text-[var(--text-secondary)]">SAME_AS identity link</span>
+              </div>
+            </div>
+            <div className="text-[10px] text-[var(--text-muted)] mt-1.5 leading-tight">
+              Hover an edge to see its relationship type.
+            </div>
+          </div>
+
+          {/* --- Interactions --- */}
+          <div>
+            <div className="text-[9px] font-semibold uppercase tracking-widest text-[var(--text-muted)] mb-1.5">
+              Interactions
+            </div>
+            <div className="space-y-0.5 text-[10px] text-[var(--text-muted)]">
+              <div><span className="text-[var(--text-secondary)]">Click node</span> &mdash; focus its neighborhood</div>
+              <div><span className="text-[var(--text-secondary)]">Hover node</span> &mdash; see entity details</div>
+              <div><span className="text-[var(--text-secondary)]">Right-click</span> &mdash; expand neighbors</div>
+              <div><span className="text-[var(--text-secondary)]">Click background</span> &mdash; reset view</div>
+            </div>
+          </div>
         </div>
-        <div className="flex items-center gap-1.5">
-          <svg width={20} height={6}>
-            <line x1={0} y1={3} x2={16} y2={3} stroke="#22C55E" strokeWidth={2} />
-            <polygon points="16,0 20,3 16,6" fill="#22C55E" />
-          </svg>
-          <span className="text-[10px] text-[var(--text-muted)]">Directed</span>
-        </div>
-      </div>
+      )}
     </div>
   );
 }
