@@ -339,10 +339,19 @@ def get_wizard_service(
         except Exception as e:
             logger.warning(f"BigQuery client unavailable for wizard publish: {e}")
 
+        # Create Dataplex client for catalog updates
+        dataplex_client = None
+        try:
+            from google.cloud import dataplex_v1
+            dataplex_client = dataplex_v1.CatalogServiceClient()
+        except Exception as e:
+            logger.warning(f"Dataplex client unavailable for wizard publish: {e}")
+
         _wizard_service = WizardService(
             storage=storage,
             llm_client=llm_client,
             bigquery_client=bq_client,
+            dataplex_client=dataplex_client,
         )
 
         logger.info("Wizard service created")

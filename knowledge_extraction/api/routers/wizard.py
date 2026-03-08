@@ -26,6 +26,7 @@ from ...wizard.models import (
     GenerationRequest,
     PublishRequest,
     PublishResult,
+    PublishTarget,
     RegenerateRequest,
     RejectRequest,
     WizardActivity,
@@ -455,7 +456,29 @@ async def reject_draft(
 
 
 # ---------------------------------------------------------------------------
-# 11. POST /publish  -- Publish accepted drafts
+# 11. POST /drafts/accept-all  -- Bulk accept all pending drafts
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/drafts/accept-all",
+    summary="Accept all pending drafts",
+    description="Accept all drafts with status 'pending' in one call.",
+)
+async def accept_all_pending_drafts(
+    service: WizardService = Depends(get_wizard_service),
+) -> dict:
+    """Accept all drafts with status 'pending'."""
+    drafts = service.draft_store.list_drafts(status=DraftStatus.PENDING, limit=1000)
+    accepted = []
+    for draft in drafts:
+        service.draft_store.update_status(draft.version_id, DraftStatus.ACCEPTED)
+        accepted.append(draft.entity_id)
+    return {"accepted": len(accepted), "entity_ids": accepted}
+
+
+# ---------------------------------------------------------------------------
+# 12. POST /publish  -- Publish accepted drafts
 # ---------------------------------------------------------------------------
 
 
@@ -489,6 +512,46 @@ async def publish_drafts(
         draft_store=service.draft_store,
     )
     return result
+
+
+# ---------------------------------------------------------------------------
+# 13. POST /publish-all  -- Publish all accepted/edited drafts
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/publish-all",
+    response_model=PublishResult,
+    summary="Publish all accepted/edited drafts",
+    description=(
+        "Publish all drafts with status 'accepted' or 'edited' "
+        "to BigQuery and/or Dataplex Catalog."
+    ),
+)
+async def publish_all_drafts(
+    targets: PublishTarget = PublishTarget.BOTH,
+    dry_run: bool = False,
+    service: WizardService = Depends(get_wizard_service),
+) -> PublishResult:
+    """Publish all accepted/edited drafts to source systems."""
+    if not service.publisher:
+        raise HTTPException(
+            status_code=503,
+            detail="Publisher not configured. BigQuery client is required.",
+        )
+    drafts = service.draft_store.list_drafts(status=DraftStatus.ACCEPTED, limit=1000)
+    drafts += service.draft_store.list_drafts(status=DraftStatus.EDITED, limit=1000)
+    entity_ids = [d.entity_id for d in drafts]
+    if not entity_ids:
+        return PublishResult(
+            published=[], failed=[], dry_run=dry_run, targets_used=[]
+        )
+    return await service.publisher.publish(
+        entity_ids=entity_ids,
+        targets=targets,
+        dry_run=dry_run,
+        draft_store=service.draft_store,
+    )
 
 
 # ---------------------------------------------------------------------------

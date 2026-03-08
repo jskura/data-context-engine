@@ -61,6 +61,7 @@ class WizardService:
         storage,
         llm_client=None,
         bigquery_client=None,
+        dataplex_client=None,
     ):
         # Import here to avoid circular imports at module level;
         # these modules are created in parallel by other agents.
@@ -85,6 +86,7 @@ class WizardService:
             MetadataPublisher(
                 storage=storage,
                 bigquery_client=bigquery_client,
+                dataplex_client=dataplex_client,
             )
             if bigquery_client
             else None
