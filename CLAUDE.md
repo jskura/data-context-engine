@@ -110,7 +110,7 @@ A standalone React application in `ui/` with 10 pages, 38+ components, 17 API se
 - `traversal/` -- Bidirectional search, relevance pruning, indexed entry points
 - `pathfinder/` -- Path algorithms (shortest, all, optimal) with multi-factor scoring, cross-system entity expansion (SAME_AS + same-name peers), relationship type exclusion (CONTAINS, HAS_COLUMN filtered by default)
 - `context/` -- 7-step context assembly (concept extraction → graph traversal → packaging) + multi-strategy extraction (`extraction_strategies/` subpackage)
-- `ontology/` -- Ontology CRUD + exporters (YAML, SKOS, Dataplex)
+- `ontology/` -- Ontology CRUD + exporters (YAML, SKOS, Dataplex). See `docs/design/ONTOLOGY_EDITOR_PRD.md`, `knowledge_extraction/ontology/README.md`
 - `layers/` -- 4-layer architecture (Business, Semantic, Logical, Physical)
 - `api/` -- FastAPI routers, services, repositories (full CRUD + traversal + search)
 
@@ -274,6 +274,7 @@ Plugin interface: `KnowledgeExtractorPlugin` in `knowledge_extraction/core/plugi
 - **docs/design/GRAPH_VISUALIZATION_REDESIGN.md**: Ring nodes, neighborhood focus, muted palette design spec
 - **docs/design/WIZARD_GRAPH_INTEGRATION_PRD.md**: Phase 22.6 wizard ↔ graph integration PRD
 - **docs/design/CONSUMER_PROJECTION_MIGRATION_PRD.md**: Context projection for CA Service and NL2SQL
+- **docs/design/ONTOLOGY_EDITOR_PRD.md**: Ontology editor CRUD, relationships, pluggable export (YAML, Dataplex, SKOS)
 - **docs/tdd/PHASE_22_GRAPH_EXPLORER_UI_TDD.md**: Phase 22 technical design (all 5 sub-phases)
 - **docs/tdd/PHASE_22_6_WIZARD_GRAPH_INTEGRATION_TDD.md**: Phase 22.6 wizard integration TDD
 - **docs/tdd/PHASE_22_IMPLEMENTATION_TDD.md**: Phase 22.2-22.4 implementation spec (verified types, API modules, component specs)
@@ -391,6 +392,15 @@ Component-selectable context projection for downstream consumers:
 - API: `POST /deep/context/generate` accepts projection parameters
 - CA Service and NL2SQL migrated to use projected context (`4a4432f`)
 - **Docs**: `docs/design/CONSUMER_PROJECTION_MIGRATION_PRD.md`, `docs/tdd/CONSUMER_PROJECTION_MIGRATION_TDD.md`
+
+### Vertex AI Embeddings (2026-02-15)
+
+Embedding generation switched from mock/fake embeddings to real Vertex AI:
+- `GeminiEmbeddingAdapter` tries Vertex AI (ADC auth) first, falls back to `google-generativeai` (API key)
+- Model: `text-embedding-005`
+- Embedding vectors stripped from API responses centrally (`EntityResponse._sanitize_properties()`) — 53KB→2.5KB per response
+- `use_mock_gemini=False` in all dependency injection sites; `DualEmbeddingEngine` still falls back to mock if Vertex AI init fails
+- `GOOGLE_CLOUD_PROJECT` exported from `gcloud config` in `start_api.sh`
 
 ### Google LLM Provider: google-genai SDK (2026-03-09)
 
