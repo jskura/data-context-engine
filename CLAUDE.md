@@ -13,15 +13,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Architecture Principle:** Modularity and pluggability are paramount. Every knowledge source is a plugin, allowing the system to grow incrementally without modifying core components.
 
-**Current Status:** Core platform (Phases 1-19) ✅ | Graph intelligence (Phase 21) ✅ | Graph Explorer UI (Phase 22.1-22.5+) ✅ | Chrome Plugin V1 ✅ | Security fixes (Phase 18) -- next priority.
+**Current Status:** Core platform (Phases 1-19) ✅ | Graph intelligence (Phase 21) ✅ | Graph Explorer UI (Phase 22.1-22.6) ✅ | Chrome Plugin V1 ✅ | Graph viz redesign ✅ | Cross-system pathfinding ✅ | Security fixes (Phase 18) -- next priority.
 - **200+ production files** in `knowledge_extraction/`, **81 files** in `ui/src/`, **77 files** in `nl2sql_service/`, **33 files** in `chrome-plugin/`, **2,300+ tests**
 - 6 extraction plugins (BigQuery, dbt, Dataform, Dataplex x3) -- all production quality
 - 18 REST API routers, Neo4j storage, entity resolution, relationship discovery, traversal algorithms
 - Confidence scoring, tag propagation, personalization, usage-based learning, graph health metrics -- all operational
 - NL2SQL, Chat, Model Chat, SQL Assistant -- complete but **frozen** (use cases, not core product)
-- **Phase 22 complete (22.1-22.5+):** Graph Explorer UI -- 10 pages, 38+ components, 17 API services in `ui/`
+- **Phase 22 complete (22.1-22.6):** Graph Explorer UI -- 10 pages, 38+ components, 17 API services + Wizard ↔ Graph integration
 - **Phase 22.5+ complete:** Embedding-enhanced context assembly -- semantic discovery via `DualEmbeddingEngine`, parallel execution, provenance tracking
+- **Phase 22.6 complete:** Wizard ↔ Graph Integration -- inline generation, context overlays, draft review, bulk accept/publish to BQ/Dataplex
 - **Chrome Plugin V1 complete:** BigQuery Console side panel -- 10 React components, service worker, content scripts in `chrome-plugin/`
+- **Graph visualization redesign complete:** Ring-style nodes, muted palette, neighborhood focus, hover tooltips, comprehensive legend
+- **Cross-system pathfinding complete:** SAME_AS expansion, relationship type exclusion, meaningful semantic paths
+- **Glossary synonym extraction complete:** Synonym-enriched embeddings for improved search
+- **Context projection complete:** Component-selectable context projection for CA Service and NL2SQL consumers
 - **Next priority:** Phase 18 -- Security Fixes (see `docs/REMEDIATION_PLAN.md`)
 - **Codebase audit:** See `docs/AUDIT.md` for full assessment (2026-02-06)
 
@@ -41,31 +46,32 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 6. **Graph Health Metrics** ✅ - Quality score, density trends, daily snapshots
 7. **API Enrichment** ✅ - 6 pattern templates, impact analysis, 3 export formats (Cytoscape, GraphML, D3)
 
-### Completed: Graph Explorer UI (Phase 22.1-22.4)
+### Completed: Graph Explorer UI (Phase 22.1-22.6)
 
-A standalone React application in `ui/` with 9 pages, 38 components, 17 API service modules:
+A standalone React application in `ui/` with 10 pages, 38+ components, 17 API service modules:
 - **22.1** ✅: Core Shell + Overview + Explore (WorkspaceRail, CommandPalette, RoleSelector, EntityDetailPanel, 4 chart components)
 - **22.2** ✅: Graph Explorer + Lineage + Glossary (shared GraphCanvas with Cytoscape.js, 5 layout algorithms, EdgeDetail, GlossaryTreeNav)
 - **22.3** ✅: Paths & Similarity (PathVisualizer, PathScoreBreakdown, SimilarityResults, EntityComparison, DuplicatesList)
 - **22.4** ✅: Governance + Patterns + Health (TagCategoryBrowser, TemplateGallery, QualityGauge, TrendChart, LayerHealthMatrix, FeedbackStats)
 - **22.5+** ✅: Context Assembly Visualizer + Embedding-Enhanced Discovery (Context page, 8-step pipeline, semantic discovery via `DualEmbeddingEngine`, `DiscoverySource` provenance, parallel `asyncio.gather()` execution)
+- **22.6** ✅: Wizard ↔ Graph Integration (inline generation popovers, context overlays on GraphCanvas, draft review panel, confidence breakdown, bulk accept/publish to BQ/Dataplex)
 
 **Tech**: React 19.2, Vite 7.2, TypeScript 5.9, Tailwind CSS 4.1, Cytoscape.js 3.33 (+ cose-bilkent, dagre, cola), Recharts 3.7, cmdk 1.1, Axios 1.13
-**Docs**: `docs/design/GRAPH_EXPLORER_UI_PRD.md`, `docs/tdd/PHASE_22_GRAPH_EXPLORER_UI_TDD.md`
+**Docs**: `docs/design/GRAPH_EXPLORER_UI_PRD.md`, `docs/tdd/PHASE_22_GRAPH_EXPLORER_UI_TDD.md`, `docs/design/WIZARD_GRAPH_INTEGRATION_PRD.md`, `docs/tdd/PHASE_22_6_WIZARD_GRAPH_INTEGRATION_TDD.md`
 
 ### UI Development (ui/)
 
 - `cd ui && npm install && npm run dev` -- dev server on port 5173, proxies `/api` to port 8000
-- All 10 pages implemented and routed: Overview, Explore, Graph, Lineage, Glossary, Paths, Governance, Patterns, Health, Benchmarks
+- All 11 pages implemented and routed: Overview, Explore, Graph, Lineage, Glossary, Paths, Governance, Patterns, Health, Benchmarks, MCP Playground (tool catalog, live executor, setup guide)
 - Shell: WorkspaceRail (collapsible sidebar, Ctrl+1-9 nav), CommandPalette (Cmd+K), RoleSelector (6 roles), dark/light theme
 - Shared GraphCanvas component (Cytoscape.js) reused by Graph, Lineage, and Governance pages
 - 17 API service modules in `ui/src/api/` with TypeScript types matching backend Pydantic models
 - Global EntityDetailPanel (right slide-out) via EntityDetailContext
 - RoleContext injects role into all API requests via axios interceptor
-- Phase 22.5 (Context Assembly Visualizer) deferred
 - Frontend tests in `ui/src/test/` (vitest + testing-library)
 - `entityTypeToLayer()` in `ui/src/lib/colors.ts` maps entity types to layers (physical/logical/semantic/business/metadata) -- keep in sync with new entity types
 - `layerToShape()` maps layers to Cytoscape shapes: physical=ellipse, logical=round-rectangle, semantic=diamond, business=hexagon
+- **Graph visualization redesign**: Ring-style nodes (transparent center + colored ring), muted neutral palette, click-to-focus neighborhood highlighting with dimming, hover tooltips, box selection, 200ms smooth transitions. See `docs/design/GRAPH_VISUALIZATION_REDESIGN.md`
 - SAME_AS edges rendered as dashed amber lines; clicking a node highlights SAME_AS siblings with amber glow
 
 ### Chrome Plugin Development (chrome-plugin/)
@@ -102,7 +108,7 @@ A standalone React application in `ui/` with 9 pages, 38 components, 17 API serv
 - `resolution/` -- Entity resolution (blocking → matching → merging pipeline)
 - `discovery/` -- Relationship discovery (structural, pattern, co-occurrence strategies)
 - `traversal/` -- Bidirectional search, relevance pruning, indexed entry points
-- `pathfinder/` -- Path algorithms (shortest, all, optimal) with multi-factor scoring
+- `pathfinder/` -- Path algorithms (shortest, all, optimal) with multi-factor scoring, cross-system entity expansion (SAME_AS + same-name peers), relationship type exclusion (CONTAINS, HAS_COLUMN filtered by default)
 - `context/` -- 7-step context assembly (concept extraction → graph traversal → packaging) + multi-strategy extraction (`extraction_strategies/` subpackage)
 - `ontology/` -- Ontology CRUD + exporters (YAML, SKOS, Dataplex)
 - `layers/` -- 4-layer architecture (Business, Semantic, Logical, Physical)
@@ -264,8 +270,12 @@ Plugin interface: `KnowledgeExtractorPlugin` in `knowledge_extraction/core/plugi
 - **docs/guides/plugin_development_guide.md**: Comprehensive guide for creating custom extraction plugins
 - **docs/architecture/graph_exploration_api.md**: Full API specification for graph querying and exploration
 - **docs/design/GRAPH_EXPLORER_UI_PRD.md**: Phase 22 product requirements, user journeys, design system
+- **docs/design/GRAPH_TRAVERSAL_PRD.md**: Complete graph traversal system docs (pathfinding, context assembly, entry points)
+- **docs/design/GRAPH_VISUALIZATION_REDESIGN.md**: Ring nodes, neighborhood focus, muted palette design spec
+- **docs/design/WIZARD_GRAPH_INTEGRATION_PRD.md**: Phase 22.6 wizard ↔ graph integration PRD
+- **docs/design/CONSUMER_PROJECTION_MIGRATION_PRD.md**: Context projection for CA Service and NL2SQL
 - **docs/tdd/PHASE_22_GRAPH_EXPLORER_UI_TDD.md**: Phase 22 technical design (all 5 sub-phases)
-- **docs/tdd/PHASE_22_GRAPH_EXPLORER_UI_CRITICAL_ANALYSIS.md**: Phase 22 risks and mitigations
+- **docs/tdd/PHASE_22_6_WIZARD_GRAPH_INTEGRATION_TDD.md**: Phase 22.6 wizard integration TDD
 - **docs/tdd/PHASE_22_IMPLEMENTATION_TDD.md**: Phase 22.2-22.4 implementation spec (verified types, API modules, component specs)
 - **docs/tdd/PHASE_22_HANDOFF_PROMPT.md**: Developer agent handoff context for Phase 22.2-22.4
 
@@ -273,6 +283,10 @@ Plugin interface: `KnowledgeExtractorPlugin` in `knowledge_extraction/core/plugi
 - **docs/design/CONCEPT_EXTRACTION_STRATEGIES_PRD.md**: Multi-strategy extraction PRD (regex, embedding, llm_hybrid)
 - **docs/tdd/CONCEPT_EXTRACTION_STRATEGIES_TDD.md**: Full TDD (~3,200 lines, 20 sections)
 - **docs/design/BENCHMARKING_PRD.md**: Eval/benchmarking framework PRD
+- **docs/design/CONTEXT_PACKAGE_EVAL_PRD.md**: Context package assembly evaluation PRD
+- **docs/design/CONTEXT_RECALL_IMPROVEMENT_PRD.md**: Context recall via reverse traversal + column-name search
+- **docs/design/CONTEXT_ASSEMBLY_CALIBRATION_PRD.md**: Pipeline calibration for table discovery
+- **docs/design/QUERY_INTENT_LEARNING_PRD.md**: Phase 24 — query intent reconstruction
 
 ### Original Vision Documents
 - **docs/design/vision.md**: Original comprehensive platform vision
@@ -307,14 +321,15 @@ Plugin interface: `KnowledgeExtractorPlugin` in `knowledge_extraction/core/plugi
 - 6 CRITICAL vulnerabilities in extractors (path traversal, SQL injection)
 - See `docs/REMEDIATION_PLAN.md`
 
-### Completed: Phase 22 -- Graph Explorer UI + Context Assembly (2026-02-08)
+### Completed: Phase 22 -- Graph Explorer UI + Context Assembly (2026-02-08 → 2026-03-10)
 - 22.1: ✅ Core Shell + Overview + Explore (WorkspaceRail, CommandPalette, RoleSelector, charts)
 - 22.2: ✅ Graph Explorer + Lineage + Glossary (GraphCanvas shared Cytoscape.js component, 5 layouts)
 - 22.3: ✅ Paths & Similarity (path finder, similarity analysis, duplicate detection)
 - 22.4: ✅ Governance + Patterns + Health (tag browser, impact analysis, pattern templates, quality dashboard)
 - 22.5+: ✅ Context Assembly + Embedding Discovery (Context page, 8-step pipeline viewer, semantic discovery, provenance tracking)
-- 81 TypeScript files in `ui/src/`: 10 pages, 38+ components, 17 API services, 3 hooks, 2 contexts
-- See `docs/tdd/PHASE_22_IMPLEMENTATION_TDD.md` (verified against backend Pydantic models)
+- 22.6: ✅ Wizard ↔ Graph Integration (inline generation, context overlays, draft review, bulk accept/publish to BQ/Dataplex)
+- 81+ TypeScript files in `ui/src/`: 11 pages, 38+ components, 17 API services, 3 hooks, 3 contexts
+- See `docs/tdd/PHASE_22_IMPLEMENTATION_TDD.md`, `docs/tdd/PHASE_22_6_WIZARD_GRAPH_INTEGRATION_TDD.md`
 
 ### Completed: Chrome Plugin V1 -- BigQuery Console Side Panel (2026-03-05)
 
@@ -330,6 +345,59 @@ Chrome extension (`chrome-plugin/`) providing a side panel alongside BigQuery Co
 - **Build**: `cd chrome-plugin && npm install && npm run build` → `dist/` → Load Unpacked in Chrome
 - **Docs**: `docs/design/CHROME_PLUGIN_PRD.md`, `docs/tdd/CHROME_PLUGIN_TDD.md`, `docs/design/CHROME_PLUGIN_UX_SPEC.md`, `chrome-plugin/README.md`
 - **Known issue**: Editor detection may not work on all BQ Console versions; use diagnostics manual SQL input as workaround
+
+### Completed: Phase 22.6 -- Wizard ↔ Graph Integration (2026-03-10)
+
+The Metadata Wizard is now integrated with the Graph Explorer, enabling inline description generation from graph context:
+- **Backend**: `knowledge_extraction/wizard/` -- WizardService, ContextAssembler, DraftStore, JobManager
+- **API**: `POST /wizard/generate`, `POST /wizard/drafts/accept-all`, `POST /wizard/publish-all`
+- **Bulk publish**: Accepts all pending drafts and publishes to BigQuery + Dataplex via `CatalogServiceClient`
+- **UI components**: InlineGenerationPopover, ContextDetailPanel, DraftReviewPanel, ConfidenceBreakdown, WizardActivityTicker
+- **Graph overlays**: Context source highlighting on GraphCanvas nodes, right-click → "Generate description"
+- **Docs**: `docs/design/WIZARD_GRAPH_INTEGRATION_PRD.md`, `docs/tdd/PHASE_22_6_WIZARD_GRAPH_INTEGRATION_TDD.md`
+
+### Completed: Graph Visualization Redesign (2026-03-10)
+
+Complete visual overhaul of the GraphCanvas component:
+- **Ring-style nodes**: Transparent center (12% fill) + colored ring (2.5px border), 16-28px by degree. Shapes now distinguishable.
+- **Muted neutral palette**: Steel blue (physical), sage (logical), warm sand (semantic), lavender (business), cool gray (metadata)
+- **Neighborhood focus**: Click a node → all elements dim to 8% → clicked node + 1-hop neighbors highlight at full opacity
+- **Hover tooltips**: HTML overlay with layer badge, name, canonical ID, connection count
+- **Edge cleanup**: Uniform slate color, 0.35 opacity, confidence encoded in width only (no rainbow gradients)
+- **Smooth transitions**: 200ms on all opacity/border changes
+- **Docs**: `docs/design/GRAPH_VISUALIZATION_REDESIGN.md`
+
+### Completed: Cross-System Pathfinding (2026-03-17)
+
+Pathfinder algorithms now bridge across source systems transparently:
+- **SAME_AS expansion**: Source/target entities expanded via SAME_AS siblings + same-name peers before pathfinding
+- **Relationship exclusion**: CONTAINS, HAS_COLUMN, HAS_ASPECT, and internal system rels (OFFERED_TABLE, USED_TABLE, etc.) excluded by default
+- **Result**: Paths like `dim_customers → glossary:customer → RELATED_TO → glossary:account → dim_accounts` instead of nonsensical containment paths
+- **Override**: Callers can pass explicit `relationship_types` to include excluded types
+- **Docs**: Updated `docs/design/GRAPH_TRAVERSAL_PRD.md` (sections 5.2-5.3, design decisions 9-10)
+
+### Completed: Glossary Synonym Extraction (2026-03-12)
+
+- Dataplex glossary extractor now extracts synonyms from glossary term descriptions
+- Synonyms embedded alongside primary terms for improved semantic search
+- `DualEmbeddingEngine` generates embeddings for synonym forms
+- **Docs**: Updated `docs/design/GRAPH_EXPLORER_UI_PRD.md`
+
+### Completed: Context Projection (2026-03-08)
+
+Component-selectable context projection for downstream consumers:
+- `knowledge_extraction/context/projector.py` -- Projects full context packages into consumer-specific subsets
+- `knowledge_extraction/context/projection_models.py` -- Component selection models
+- API: `POST /deep/context/generate` accepts projection parameters
+- CA Service and NL2SQL migrated to use projected context (`4a4432f`)
+- **Docs**: `docs/design/CONSUMER_PROJECTION_MIGRATION_PRD.md`, `docs/tdd/CONSUMER_PROJECTION_MIGRATION_TDD.md`
+
+### Google LLM Provider: google-genai SDK (2026-03-09)
+
+The LLM provider (`knowledge_extraction/llm/providers/google.py`) was rewritten from `google.generativeai` to the new `google-genai` SDK:
+- Uses **Vertex AI ADC** authentication (no API key needed)
+- Supports Gemini 2.5 Pro and 2.5 Flash models
+- Required for wizard generation jobs to work in GCP environments
 
 ### Embedding-Enhanced Context Assembly (Phase 22.5+)
 
@@ -354,14 +422,14 @@ The context extraction step now supports three configurable strategies with auto
 - **`BusinessConcept` extended**: `extraction_source`, `matched_entity_id`, `grounding_score`, `reasoning` fields (all optional, backward-compatible)
 - **Docs**: `docs/design/CONCEPT_EXTRACTION_STRATEGIES_PRD.md`, `docs/tdd/CONCEPT_EXTRACTION_STRATEGIES_TDD.md`
 
-### Eval & Benchmarking Framework (Phase 23 -- in progress)
+### Eval & Benchmarking Framework (Phase 23 -- complete)
 
 Evaluation framework for measuring graph traversal and context assembly quality:
-- **`knowledge_extraction/eval/`** -- Base evaluator, graph traversal evaluator, context assembly evaluator, question sets (YAML), storage, reporter
+- **`knowledge_extraction/eval/`** -- Base evaluator, graph traversal evaluator, context assembly evaluator, question sets (YAML), storage, reporter, score tracker
 - **API**: `knowledge_extraction/api/routers/eval.py` -- eval endpoints for triggering runs and viewing results
 - **UI**: `ui/src/pages/Benchmarks.tsx` + 11 components in `ui/src/components/benchmarks/` (KPICard, QuestionsTable, RunCompare, DiffTable, RegressionAlerts, RoleHeatmap, ScoreTrendChart, etc.)
-- **Scripts**: `scripts/eval_loop.py` -- automated evaluation loop
-- **Status**: In development (not yet committed to main)
+- **Scripts**: `scripts/eval_loop.py` -- automated evaluation loop with score tracking and history CLI
+- **Docs**: `docs/design/BENCHMARKING_PRD.md`, `docs/design/CONTEXT_PACKAGE_EVAL_PRD.md`, `docs/tdd/CONTEXT_PACKAGE_EVAL_TDD.md`
 
 ## The Revised Goal
 

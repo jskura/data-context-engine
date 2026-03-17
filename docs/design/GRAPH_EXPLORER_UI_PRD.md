@@ -326,6 +326,21 @@ RecommendPathsResponse {
 | F57 | JSON output viewer with token estimate | Must |
 | F58 | Role comparison: same question, different roles, side-by-side | Should |
 
+### 5.11 MCP Playground Page (`/mcp`)
+
+*Added 2026-02-20. Not in original Phase 22 scope.*
+
+| ID | Requirement | Priority |
+|----|------------|----------|
+| F59 | Server catalog listing available MCP tool servers with descriptions | Must |
+| F60 | Tool playground with live executor for testing MCP tools against the Graph API | Must |
+| F61 | Prompt gallery showing example prompts for each tool | Should |
+| F62 | Resource browser for inspecting MCP resources and their schemas | Should |
+| F63 | Setup guide with configuration instructions | Must |
+
+**Components:** `McpPlayground.tsx`, `ServerCatalog.tsx`, `ToolPlayground.tsx`, `PromptGallery.tsx`, `ResourceBrowser.tsx`, `SetupGuide.tsx`
+**Data source:** Static catalog in `ui/src/lib/mcp-catalog.ts` (no backend API needed)
+
 ---
 
 ## 6. Non-Functional Requirements
