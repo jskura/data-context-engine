@@ -210,6 +210,11 @@ def build_glossary_data(data: dict):
     for t in data["terms"]:
         t_id = term_id(t["name"])
         term_id_map[t["name"]] = t_id
+
+        # Extract human-readable synonym text from resource names
+        synonym_refs = t.get("synonyms", [])
+        synonym_texts = [ref.split("/terms/")[-1].replace("_", " ") for ref in synonym_refs]
+
         entities.append(ExtractedEntity(
             id=t_id,
             type=EntityType.GLOSSARY_TERM,
@@ -222,7 +227,8 @@ def build_glossary_data(data: dict):
                 "parent_glossary": g["name"],
                 "parent_category": t.get("parent_category"),
                 "contacts": json.dumps(t.get("contacts", [])),
-                "synonym_count": len(t.get("synonyms", [])),
+                "synonyms": ", ".join(synonym_texts) if synonym_texts else "",
+                "synonym_count": len(synonym_refs),
                 "related_term_count": len(t.get("related_terms", [])),
                 "definition_link_count": 1 if t.get("defines_target") else 0,
             },
@@ -259,6 +265,43 @@ def build_glossary_data(data: dict):
                 type=RelationshipType.DEFINES,
                 properties={"link_type": "definition"},
                 confidence=0.85,
+            ))
+
+    # -- Synonym entities for non-existent synonym targets --
+    seen_synonym_ids = set()
+    for t in data["terms"]:
+        t_id = term_id_map[t["name"]]
+        for syn_ref in t.get("synonyms", []):
+            if syn_ref in term_id_map:
+                continue  # Target exists as a real term — handled by synonym_pairs
+            syn_slug = syn_ref.split("/terms/")[-1]
+            syn_id = f"glossary_synonym:{syn_slug}"
+
+            if syn_id not in seen_synonym_ids:
+                seen_synonym_ids.add(syn_id)
+                syn_display = syn_slug.replace("_", " ").title()
+                entities.append(ExtractedEntity(
+                    id=syn_id,
+                    type=EntityType.GLOSSARY_TERM,
+                    source_plugin=GLOSSARY_SOURCE_PLUGIN,
+                    properties={
+                        "name": syn_ref,
+                        "display_name": syn_display,
+                        "description": f"Synonym for {t['display_name']}. {t['description']}",
+                        "is_synonym": True,
+                        "synonym_of": t["display_name"],
+                        "parent_glossary": g["name"],
+                    },
+                    metadata={"extraction_timestamp": now},
+                ))
+
+            # SYNONYM_OF relationship (always create, even if entity was seen for another term)
+            relationships.append(ExtractedRelationship(
+                source_id=syn_id,
+                target_id=t_id,
+                type=RelationshipType.SYNONYM_OF,
+                properties={"link_type": "synonym", "bidirectional": True},
+                confidence=0.9,
             ))
 
     # -- Synonym pairs (deduplicated) --

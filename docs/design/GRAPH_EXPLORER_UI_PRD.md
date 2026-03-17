@@ -78,10 +78,13 @@ Overview (glance at health)
 ```
 Cmd+K: "revenue"
   → 3 Glossary Terms, 5 Tables, 2 Metrics
-  → Glossary page → "Revenue" term → 4 data asset mappings
+  → Glossary page → "Revenue" term (synonyms: "revenue", "top line") → 4 data asset mappings
     → Entity Detail → "Find Similar" → Paths > Similarity tab
       → Compare fct_orders vs fct_revenue_daily
-        → Paths > Path Finder → join path to dim_regions (score: 0.91)
+        → Paths > Join Paths tab → add fct_orders + dim_customers + dim_regions
+          → "Find Join Paths" → 3 recommendations (best: score 0.91, 4 hops)
+            → Join step 1: fct_orders → dim_customers (direct, score 0.95)
+            → Join step 2: dim_customers → Customer glossary term → dim_regions (3 hops, score 0.87)
 ```
 
 **Pages touched**: Glossary → Explore → Paths & Similarity
@@ -204,18 +207,85 @@ Context Engine → "Average order value by segment this quarter?"
 
 ### 5.7 Paths & Similarity (`/paths`)
 
-| ID | Requirement | Priority |
-|----|------------|----------|
-| F34 | Path Finder: two entity pickers, algorithm selector, max hops slider | Must |
-| F34a | Layer filter: Physical/Logical/Semantic/Business/Metadata toggle chips constraining `entity_types`. Physical includes only joinable entities (table, view, column) — containers like dataset/schema excluded to prevent spurious paths via shared containment. | Must |
-| F34b | Relationship type group filter: Lineage/Structural/Referential/Semantic/Resolution/Quality/Metadata checkbox groups | Must |
-| F34c | Collapsible filter panel (default collapsed, all filters enabled) | Must |
-| F35 | Multi-factor score breakdown (5 components) | Must |
-| F36 | Multi-table join recommendation | Should |
-| F36a | Join Paths tab: 2-10 table pickers, optimization goal selector (shortest/quality/performance), max hops slider, join path recommendations | Should |
-| F37 | Similarity: entity picker → find similar with score breakdown | Must |
-| F38 | Side-by-side entity comparison | Should |
-| F39 | Duplicate detection with threshold slider | Must |
+Four tabs: **Path Finder**, **Join Paths**, **Similarity**, **Duplicates**.
+
+| ID | Requirement | Priority | Status |
+|----|------------|----------|--------|
+| F34 | Path Finder: two entity pickers, algorithm selector (shortest/all/optimal), max hops slider (1-10) | Must | ✅ |
+| F34a | Layer filter: Physical/Logical/Semantic/Business/Metadata toggle chips constraining `entity_types`. Physical includes only joinable entities (table, view, column) — containers like dataset/schema excluded to prevent spurious paths via shared containment. | Must | ✅ |
+| F34b | Relationship type group filter: Lineage/Structural/Referential/Semantic/Resolution/Quality/Metadata checkbox groups | Must | ✅ |
+| F34c | Collapsible filter panel (default collapsed, all filters enabled). Shared between Path Finder and Join Paths tabs. | Must | ✅ |
+| F35 | Multi-factor score breakdown (5 components: hop 30%, quality 25%, freshness 20%, usage 15%, test 10%) | Must | ✅ |
+| F36 | Multi-table join recommendation | Should | ✅ |
+| F36a | Join Paths tab (see detailed spec below) | Should | ✅ |
+| F37 | Similarity: entity picker → find similar with score breakdown. Modes: by-entity (composite/embedding algorithm) and by-text (semantic search). Embedding strategies: hybrid/semantic/structural. Min-score slider. | Must | ✅ |
+| F38 | Side-by-side entity comparison (click a similar entity → compare panel) | Should | ✅ |
+| F39 | Duplicate detection with threshold slider. Optional entity scope (scan all or scope to one entity). | Must | ✅ |
+
+#### F36a: Join Paths — Detailed Specification
+
+**Purpose:** Given 2–10 entities, find optimal join paths connecting them all. Answers "how do I JOIN these tables in a query?"
+
+**UI Controls:**
+- **Entity Picker** — search-as-you-type, adds entity as a removable chip/tag. Deduplicates. Max 10.
+- **Optimization Goal** — radio selector:
+  - `shortest` — minimize total hop count (default)
+  - `quality` — maximize data quality scores along paths
+  - `performance` — balanced optimization across all factors
+- **Max Hops** — slider 1–10 (default 5), applied per table pair
+- **Find Join Paths** button — disabled until ≥ 2 tables selected
+- **Path Filters** — shared filter panel (same as Path Finder): layer chips + relationship type groups
+
+**Backend Algorithm** (`POST /api/v1/paths/recommend`):
+
+1. **Pairwise path discovery** — For each unique table pair, find up to 5 paths via `find_all_paths()`. Each path is scored using the 5-component scoring model (F35). Paths respect `entity_types` and `relationship_types` filters.
+
+2. **Cross-system resolution** — Each table ID is expanded to include its SAME_AS siblings and same-name peers. E.g., `dbt_model:dim_customers` also searches from `bigquery:project.analytics.dim_customers` and any linked catalog entries. This is handled by `_cross_system_preamble()` in the Cypher queries.
+
+3. **Minimum Spanning Tree** — Prim's greedy algorithm builds a join tree:
+   - Start from one table, greedily connect the next-best remaining table
+   - "Best" = highest composite path score from any already-connected table
+   - Repeat until all tables connected (or report unreachable tables)
+   - One recommendation generated per possible starting table (up to `max_recommendations`, default 5)
+   - Recommendations sorted by composite score (descending)
+
+4. **Scoring** — Each recommendation's `composite_score` = average of its join step scores. Each join step score comes from the underlying path's 5-component scoring.
+
+**Response structure:**
+```
+RecommendPathsResponse {
+  tables: string[]              — input table IDs
+  optimization_goal: string     — shortest | quality | performance
+  recommendations: [{
+    recommendation_id: string
+    join_sequence: [{           — ordered steps to connect all tables
+      from_table: string        — source entity canonical ID
+      to_table: string          — target entity canonical ID
+      via_path: string[]        — entity names along the path
+      nodes: PathNode[]         — full node objects (for visualization)
+      relationships: PathRelationship[]
+      join_type: string         — currently always "INNER"
+      score: float              — 0.0–1.0, this step's quality
+    }]
+    total_hops: int             — sum of hops across all steps
+    composite_score: float      — average score across steps
+    notes: string[]             — e.g. "X→Y is a direct relationship"
+  }]
+  warnings: string[]            — e.g. "No paths found connecting all specified tables"
+  took_ms: int
+}
+```
+
+**Results display** (`JoinPathResults` component):
+- Count + execution time header
+- Amber warning banner if any warnings
+- Per recommendation: header (#N), score badge, total hops, then each join step rendered via `PathVisualizer` (same component as Path Finder), followed by explanatory notes
+
+**Edge cases:**
+- Unreachable tables → warning message, partial recommendations omitted
+- Same entity added twice → deduplicated in UI (EntityPicker prevents duplicates)
+- No paths between any pair → "No join path recommendations found" empty state
+- Cross-system IDs → resolved transparently via SAME_AS expansion
 
 ### 5.8 Governance (`/governance`)
 

@@ -86,6 +86,9 @@ class DualEmbeddingEngine:
         """
         Find entities similar to the given entity.
 
+        Uses the Neo4j vector index for semantic/hybrid modes (fast ANN search).
+        Falls back to in-memory cosine for structural-only mode.
+
         Args:
             entity_id: Entity canonical ID to find similar entities for
             mode: Search mode (structural, semantic, or hybrid)
@@ -102,9 +105,31 @@ class DualEmbeddingEngine:
         min_similarity = min_similarity or self._config.min_similarity_threshold
         limit = limit or self._config.max_results
 
-        # Get or generate embeddings for query entity
-        query_embedding = await self._get_entity_embedding(entity_id)
+        # For semantic/hybrid: use the vector index directly (fast ANN)
+        if mode in (EmbeddingMode.SEMANTIC, EmbeddingMode.HYBRID):
+            semantic_vec = await self._get_entity_semantic_vector(entity_id)
+            if semantic_vec:
+                matches = await self._neo4j_adapter.find_similar_by_vector_index(
+                    query_vector=semantic_vec,
+                    limit=limit,
+                    min_similarity=min_similarity,
+                    entity_types=entity_types,
+                    exclude_entity_id=entity_id,
+                )
+                return EmbeddingSearchResult(
+                    query_entity_id=entity_id,
+                    mode=mode,
+                    matches=matches,
+                    total_found=len(matches),
+                    search_time_ms=(time.time() - start_time) * 1000,
+                    min_similarity=min_similarity,
+                    limit=limit,
+                )
 
+        # Structural mode: FastRP embedding space has low absolute cosine values
+        # (typically 0.0–0.2), so ranking matters more than threshold filtering.
+        # Use 0.0 threshold to always return top-N by structural rank.
+        query_embedding = await self._get_entity_embedding(entity_id)
         if not query_embedding:
             return EmbeddingSearchResult(
                 query_entity_id=entity_id,
@@ -116,36 +141,20 @@ class DualEmbeddingEngine:
                 limit=limit,
             )
 
-        # Get candidate entities
-        candidates = await self._get_candidate_entities(
-            entity_id, entity_types, limit * 5  # Get more candidates for filtering
-        )
-
-        # Generate embeddings for candidates
+        candidates = await self._get_candidate_entities(entity_id, entity_types, limit * 5)
         candidate_embeddings = await self._get_batch_embeddings(candidates, mode)
-
-        # Find similar based on mode
-        if mode == EmbeddingMode.STRUCTURAL:
-            matches = await self._find_structural_similar(
-                query_embedding, candidate_embeddings, min_similarity, limit
-            )
-        elif mode == EmbeddingMode.SEMANTIC:
-            matches = await self._find_semantic_similar(
-                query_embedding, candidate_embeddings, min_similarity, limit
-            )
-        else:  # HYBRID
-            matches = await self._find_hybrid_similar(
-                query_embedding, candidate_embeddings, min_similarity, limit
-            )
-
-        search_time_ms = (time.time() - start_time) * 1000
+        # Apply 0.0 threshold for structural mode so ranking is not suppressed
+        structural_threshold = 0.0 if mode == EmbeddingMode.STRUCTURAL else min_similarity
+        matches = await self._find_structural_similar(
+            query_embedding, candidate_embeddings, structural_threshold, limit
+        )
 
         return EmbeddingSearchResult(
             query_entity_id=entity_id,
             mode=mode,
             matches=matches,
             total_found=len(matches),
-            search_time_ms=search_time_ms,
+            search_time_ms=(time.time() - start_time) * 1000,
             min_similarity=min_similarity,
             limit=limit,
         )
@@ -161,8 +170,9 @@ class DualEmbeddingEngine:
         """
         Find entities similar to the given text.
 
-        This is useful for semantic search where you have a query
-        but no specific entity to compare against.
+        Generates a Gemini embedding for the query then uses the Neo4j
+        vector index for fast ANN search — no need to load all candidate
+        embeddings into memory.
 
         Args:
             query_text: Text to find similar entities for
@@ -180,34 +190,25 @@ class DualEmbeddingEngine:
         min_similarity = min_similarity or self._config.min_similarity_threshold
         limit = limit or self._config.max_results
 
-        # Generate embedding for query text
+        # Generate embedding for the query text using Gemini
         query_embedding = await self._gemini_adapter.generate_embedding(
             query_text, task_type="RETRIEVAL_QUERY"
         )
 
-        # Get all entities with embeddings
-        candidates = await self._get_candidate_entities(
-            None, entity_types, limit * 5
+        # Use vector index for fast ANN search (replaces in-memory cosine loop)
+        matches = await self._neo4j_adapter.find_similar_by_vector_index(
+            query_vector=query_embedding.vector,
+            limit=limit,
+            min_similarity=min_similarity,
+            entity_types=entity_types,
         )
-
-        # Generate embeddings for candidates
-        candidate_embeddings = await self._get_batch_embeddings(
-            candidates, EmbeddingMode.SEMANTIC
-        )
-
-        # Find similar (always semantic for text queries)
-        matches = await self._gemini_adapter.find_similar_by_embedding(
-            query_embedding, candidate_embeddings, min_similarity, limit
-        )
-
-        search_time_ms = (time.time() - start_time) * 1000
 
         return EmbeddingSearchResult(
             query_entity_id=f"text:{query_text[:50]}",
             mode=mode,
             matches=matches,
             total_found=len(matches),
-            search_time_ms=search_time_ms,
+            search_time_ms=(time.time() - start_time) * 1000,
             min_similarity=min_similarity,
             limit=limit,
         )
@@ -376,6 +377,16 @@ class DualEmbeddingEngine:
     # Private Methods
     # =========================================================================
 
+    async def _get_entity_semantic_vector(self, entity_id: str) -> Optional[List[float]]:
+        """Return the stored semantic_embedding vector for an entity, or None."""
+        results = self._storage.query(
+            "MATCH (n:Entity {id: $id}) RETURN n.semantic_embedding AS vec",
+            {"id": entity_id},
+        )
+        if results and results[0].get("vec"):
+            return results[0]["vec"]
+        return None
+
     async def _get_entity_embedding(
         self,
         entity_id: str,
@@ -466,6 +477,7 @@ class DualEmbeddingEngine:
                n.description as description,
                n.domain as domain,
                n.tags as tags,
+               n.synonyms as synonyms,
                columns
         """
 
@@ -479,6 +491,7 @@ class DualEmbeddingEngine:
                 "description": r.get("description"),
                 "domain": r.get("domain"),
                 "tags": r.get("tags", []),
+                "synonyms": r.get("synonyms", ""),
                 "columns": r.get("columns", []),
             }
             for r in results

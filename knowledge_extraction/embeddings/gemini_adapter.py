@@ -333,6 +333,7 @@ class GeminiEmbeddingAdapter:
         include_columns: bool = True,
         include_description: bool = True,
         include_tags: bool = True,
+        include_synonyms: bool = True,
     ) -> str:
         """Build text representation of an entity for embedding."""
         parts = []
@@ -362,9 +363,18 @@ class GeminiEmbeddingAdapter:
             if tags:
                 parts.append(f"Tags: {', '.join(tags[:10])}")
 
+        aliases = entity.get("search_aliases", [])
+        if aliases:
+            parts.append(f"Aliases: {', '.join(aliases[:10])}")
+
         domain = entity.get("domain", entity.get("category"))
         if domain:
             parts.append(f"Domain: {domain}")
+
+        if include_synonyms:
+            synonyms = entity.get("synonyms", "")
+            if synonyms:
+                parts.append(f"Also known as: {synonyms}")
 
         return " | ".join(parts)
 
