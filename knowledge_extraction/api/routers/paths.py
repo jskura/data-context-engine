@@ -311,6 +311,8 @@ async def recommend_paths(
             weights=request.weights,
             max_hops_per_pair=request.max_hops_per_pair,
             max_recommendations=request.max_recommendations,
+            relationship_types=request.relationship_types,
+            entity_types=request.entity_types,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

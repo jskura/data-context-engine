@@ -899,8 +899,8 @@ class IndexedEntryPoints:
         """Build table name index."""
         query = """
         MATCH (t)
-        WHERE t:Table OR t:View OR t:DbtModel OR t:DataformTable
-        RETURN t.canonical_id as id, toLower(t.name) as name
+        WHERE t.type IN ['table', 'view', 'dbt_model', 'dataform_table']
+        RETURN t.id as id, toLower(t.name) as name
         """
         results = self._storage.query(query, {})
 
@@ -913,8 +913,9 @@ class IndexedEntryPoints:
     async def _build_column_index(self) -> None:
         """Build column name index."""
         query = """
-        MATCH (c:Column)
-        RETURN c.canonical_id as id, toLower(c.name) as name
+        MATCH (c:Entity)
+        WHERE c.type = 'column'
+        RETURN c.id as id, toLower(c.name) as name
         """
         results = self._storage.query(query, {})
 

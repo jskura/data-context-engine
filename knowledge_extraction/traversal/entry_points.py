@@ -402,13 +402,12 @@ class DirectMatcher(BaseSearcher):
         """Search for table name matches."""
         type_filter = ""
         if entity_types:
-            type_labels = " OR ".join(f"t:{t}" for t in entity_types)
-            type_filter = f"AND ({type_labels})"
+            type_filter = "AND t.type IN $entity_types"
 
         # Search with different match types
         query = f"""
-        MATCH (t)
-        WHERE (t:Table OR t:View OR t:DbtModel OR t:DataformTable)
+        MATCH (t:Entity)
+        WHERE t.type IN ['table', 'view', 'dbt_model', 'dataform_table']
           {type_filter}
           AND (
             toLower(t.name) = toLower($term)
@@ -416,9 +415,9 @@ class DirectMatcher(BaseSearcher):
             OR toLower(t.name) ENDS WITH toLower($term)
             OR toLower(t.name) CONTAINS toLower($term)
           )
-        RETURN t.canonical_id as id,
+        RETURN t.id as id,
                t.name as name,
-               labels(t)[0] as type,
+               t.type as type,
                t.schema as schema,
                t.dataset as dataset,
                CASE
@@ -429,10 +428,13 @@ class DirectMatcher(BaseSearcher):
                END as match_type
         LIMIT $limit
         """
-        records = self._storage.query(query, {
+        params: dict = {
             "term": term,
             "limit": self._config.max_results_per_source,
-        })
+        }
+        if entity_types:
+            params["entity_types"] = entity_types
+        records = self._storage.query(query, params)
 
         results = []
         for r in records:
@@ -457,15 +459,16 @@ class DirectMatcher(BaseSearcher):
     async def _search_columns(self, term: str) -> List[DirectMatchResult]:
         """Search for column name matches."""
         query = """
-        MATCH (t)-[:HAS_COLUMN]->(c:Column)
-        WHERE t:Table OR t:View OR t:DbtModel
+        MATCH (t:Entity)-[]->(c:Entity)
+        WHERE t.type IN ['table', 'view', 'dbt_model', 'dataform_table']
+        AND c.type = 'column'
         AND (
             toLower(c.name) = toLower($term)
             OR toLower(c.name) STARTS WITH toLower($term)
             OR toLower(c.name) ENDS WITH toLower($term)
             OR toLower(c.name) CONTAINS toLower($term)
         )
-        RETURN c.canonical_id as id,
+        RETURN c.id as id,
                c.name as name,
                t.name as table_name,
                t.schema as schema,
@@ -578,7 +581,8 @@ class HistoryAnalyzer(BaseSearcher):
         lookback_date = datetime.utcnow() - timedelta(days=self._config.history_lookback_days)
 
         query = """
-        MATCH (u:User {id: $user_id})-[q:QUERIED]->(t:Table)
+        MATCH (u:Entity {id: $user_id})-[q:QUERIED]->(t:Entity)
+        WHERE t.type IN ['table', 'view']
         WHERE q.timestamp >= $lookback_date
           AND any(term IN $terms WHERE
               toLower(t.name) CONTAINS term
@@ -589,7 +593,7 @@ class HistoryAnalyzer(BaseSearcher):
              max(q.timestamp) as last_queried,
              collect(DISTINCT q.filters) as all_filters,
              collect(DISTINCT q.aggregations) as all_aggregations
-        RETURN t.canonical_id as id,
+        RETURN t.id as id,
                t.name as name,
                query_count,
                last_queried,

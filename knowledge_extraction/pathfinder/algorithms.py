@@ -19,16 +19,75 @@ if TYPE_CHECKING:
     from ..storage.neo4j_adapter import Neo4jAdapter
 
 
+def _cross_system_preamble() -> str:
+    """Cypher preamble that expands source/target to include SAME_AS siblings and same-name peers.
+
+    This allows pathfinding between entities from different source systems
+    (e.g. dbt_model:dim_customers -> dbt_model:dim_accounts) by also trying
+    their BigQuery table counterparts or any SAME_AS-linked entities.
+    """
+    return """
+        MATCH (src_direct:Entity)
+        WHERE src_direct.canonical_id = $source_id OR src_direct.id = $source_id
+        OPTIONAL MATCH (src_direct)-[:`RelationshipType.SAME_AS`]-(src_sib:Entity)
+        WITH collect(DISTINCT src_direct) + collect(DISTINCT src_sib) AS src_pool
+        WITH src_pool, head(src_pool).name AS src_name
+        OPTIONAL MATCH (src_peer:Entity)
+        WHERE src_peer.name = src_name AND NOT src_peer IN src_pool
+        WITH src_pool, collect(src_peer) AS src_peers
+        WITH src_pool + src_peers AS src_all
+
+        MATCH (tgt_direct:Entity)
+        WHERE tgt_direct.canonical_id = $target_id OR tgt_direct.id = $target_id
+        OPTIONAL MATCH (tgt_direct)-[:`RelationshipType.SAME_AS`]-(tgt_sib:Entity)
+        WITH src_all, collect(DISTINCT tgt_direct) + collect(DISTINCT tgt_sib) AS tgt_pool
+        WITH src_all, tgt_pool, head(tgt_pool).name AS tgt_name
+        OPTIONAL MATCH (tgt_peer:Entity)
+        WHERE tgt_peer.name = tgt_name AND NOT tgt_peer IN tgt_pool
+        WITH src_all, tgt_pool, collect(tgt_peer) AS tgt_peers
+        WITH src_all, tgt_pool + tgt_peers AS tgt_all
+
+        UNWIND src_all AS source
+        UNWIND tgt_all AS target
+        WITH source, target WHERE source <> target
+    """
+
+
+# Relationship types excluded from pathfinding by default.
+# Containment hierarchy (CONTAINS, HAS_COLUMN) produces meaningless paths
+# (e.g. table→dataset→table just means "same dataset").
+# Internal system relationships (OFFERED_TABLE, HAS_RESULT, etc.) are from
+# eval/wizard/context subsystems and are not knowledge graph edges.
+_EXCLUDED_REL_TYPES = [
+    # Containment hierarchy — not semantic connections
+    'RelationshipType.CONTAINS',
+    'RelationshipType.HAS_COLUMN',
+    'RelationshipType.HAS_ASPECT',
+    # Internal system relationships — not knowledge graph edges
+    'OFFERED_TABLE',
+    'USED_TABLE',
+    'HAS_RESULT',
+    'HAS_DRAFT',
+    'ABOUT',
+]
+
+
+_PATH_RETURN = """
+        [node IN path_nodes | properties(node)] as path_nodes,
+        [rel IN path_rels | {
+            source: coalesce(startNode(rel).canonical_id, startNode(rel).id),
+            target: coalesce(endNode(rel).canonical_id, endNode(rel).id),
+            type: type(rel),
+            properties: properties(rel)
+        }] as path_relationships,
+        hop_count
+"""
+
+
 class PathAlgorithm(ABC):
     """Abstract base class for path finding algorithms."""
 
     def __init__(self, storage: "Neo4jAdapter"):
-        """
-        Initialize the algorithm with a storage adapter.
-
-        Args:
-            storage: Neo4j adapter for graph queries
-        """
         self._storage = storage
 
     @abstractmethod
@@ -40,39 +99,15 @@ class PathAlgorithm(ABC):
         relationship_types: Optional[List[str]] = None,
         entity_types: Optional[List[str]] = None,
     ) -> Optional[Path]:
-        """
-        Find a path between two entities.
-
-        Args:
-            source_id: Source entity canonical ID
-            target_id: Target entity canonical ID
-            max_hops: Maximum path length
-            relationship_types: Filter by relationship types
-            entity_types: Filter by entity types
-
-        Returns:
-            Path object if path exists, None otherwise
-        """
         pass
 
     def _build_path_from_result(self, result: Dict[str, Any], path_id: Optional[str] = None) -> Optional[Path]:
-        """
-        Build a Path object from a Neo4j query result.
-
-        Args:
-            result: Query result containing path_nodes and path_relationships
-            path_id: Optional path ID (generated if not provided)
-
-        Returns:
-            Path object
-        """
         path_nodes_data = result.get("path_nodes", [])
         path_rels_data = result.get("path_relationships", [])
 
         if not path_nodes_data:
             return None
 
-        # Build nodes
         nodes = []
         for node_data in path_nodes_data:
             if isinstance(node_data, dict):
@@ -89,19 +124,17 @@ class PathAlgorithm(ABC):
                 )
                 nodes.append(node)
 
-        # Build relationships
         relationships = []
         for rel_data in path_rels_data:
             if isinstance(rel_data, dict):
                 rel = PathRelationship(
-                    source_id=rel_data.get("source", ""),
-                    target_id=rel_data.get("target", ""),
-                    relationship_type=rel_data.get("type", "UNKNOWN"),
-                    properties=rel_data.get("properties", {}),
+                    source_id=rel_data.get("source") or "",
+                    target_id=rel_data.get("target") or "",
+                    relationship_type=rel_data.get("type") or "UNKNOWN",
+                    properties=rel_data.get("properties") or {},
                 )
                 relationships.append(rel)
 
-        # Create path
         return Path(
             path_id=path_id or f"path_{uuid.uuid4().hex[:8]}",
             nodes=nodes,
@@ -109,42 +142,45 @@ class PathAlgorithm(ABC):
             hop_count=result.get("hop_count", len(relationships)),
         )
 
-    def _build_type_filter(
-        self,
-        relationship_types: Optional[List[str]] = None,
+    async def _execute(self, query: str, params: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Execute query with async-to-sync fallback."""
+        try:
+            return list(await self._storage.execute_query(query, params))
+        except Exception:
+            return self._storage.query(query, params)
+
+    @staticmethod
+    def _rel_pattern(relationship_types: Optional[List[str]] = None) -> str:
+        if relationship_types:
+            return ":" + "|".join(relationship_types)
+        return ""
+
+    @staticmethod
+    def _path_filter(
         entity_types: Optional[List[str]] = None,
+        relationship_types: Optional[List[str]] = None,
     ) -> str:
-        """
-        Build Cypher WHERE clause for type filtering.
+        """Build WHERE clause filtering path nodes/relationships.
 
-        Args:
-            relationship_types: Filter by relationship types
-            entity_types: Filter by entity types
-
-        Returns:
-            Cypher WHERE clause string
+        When no explicit relationship_types are given, excludes containment
+        relationships (CONTAINS, HAS_COLUMN, HAS_ASPECT) which produce
+        meaningless paths like table→dataset→table.
         """
         conditions = []
-
-        if relationship_types:
-            types_str = ", ".join(f"'{t}'" for t in relationship_types)
-            conditions.append(f"ALL(rel IN relationships(path) WHERE type(rel) IN [{types_str}])")
-
         if entity_types:
             types_str = ", ".join(f"'{t}'" for t in entity_types)
             conditions.append(f"ALL(node IN nodes(path) WHERE node.entity_type IN [{types_str}])")
-
+        if not relationship_types:
+            # Exclude containment hierarchy when caller didn't request specific types
+            excluded = ", ".join(f"'{t}'" for t in _EXCLUDED_REL_TYPES)
+            conditions.append(f"NONE(rel IN relationships(path) WHERE type(rel) IN [{excluded}])")
         if conditions:
             return "WHERE " + " AND ".join(conditions)
         return ""
 
 
 class ShortestPathAlgorithm(PathAlgorithm):
-    """
-    Shortest path finder using BFS.
-
-    Uses Neo4j's built-in shortestPath function for optimal performance.
-    """
+    """Shortest path finder using Neo4j's built-in shortestPath (BFS)."""
 
     async def find_path(
         self,
@@ -154,73 +190,30 @@ class ShortestPathAlgorithm(PathAlgorithm):
         relationship_types: Optional[List[str]] = None,
         entity_types: Optional[List[str]] = None,
     ) -> Optional[Path]:
-        """
-        Find shortest path between two entities using BFS.
-
-        Args:
-            source_id: Source entity canonical ID
-            target_id: Target entity canonical ID
-            max_hops: Maximum path length
-            relationship_types: Filter by relationship types
-            entity_types: Filter by entity types
-
-        Returns:
-            Path object if path exists, None otherwise
-        """
-        # Build relationship type filter for path pattern
-        rel_type_pattern = ""
-        if relationship_types:
-            rel_type_pattern = ":" + "|".join(relationship_types)
-
-        # Build WHERE clause for entity types
-        entity_filter = ""
-        if entity_types:
-            types_str = ", ".join(f"'{t}'" for t in entity_types)
-            entity_filter = f"WHERE ALL(node IN nodes(path) WHERE node.entity_type IN [{types_str}])"
+        rp = self._rel_pattern(relationship_types)
+        pf = self._path_filter(entity_types, relationship_types)
 
         query = f"""
-        MATCH (source:Entity), (target:Entity)
-        WHERE (source.canonical_id = $source_id OR source.id = $source_id)
-          AND (target.canonical_id = $target_id OR target.id = $target_id)
-        MATCH path = shortestPath((source)-[r{rel_type_pattern}*1..{max_hops}]-(target))
-        {entity_filter}
+        {_cross_system_preamble()}
+        MATCH path = shortestPath((source)-[r{rp}*1..{max_hops}]-(target))
+        {pf}
         WITH path,
              nodes(path) as path_nodes,
              relationships(path) as path_rels,
              length(path) as hop_count
-        RETURN [node IN path_nodes | properties(node)] as path_nodes,
-               [rel IN path_rels | {{
-                   source: coalesce(startNode(rel).canonical_id, startNode(rel).id),
-                   target: coalesce(endNode(rel).canonical_id, endNode(rel).id),
-                   type: type(rel),
-                   properties: properties(rel)
-               }}] as path_relationships,
-               hop_count
+        ORDER BY hop_count ASC
         LIMIT 1
+        RETURN {_PATH_RETURN}
         """
 
-        try:
-            results = await self._storage.execute_query(
-                query, {"source_id": source_id, "target_id": target_id}
-            )
-            if results:
-                return self._build_path_from_result(results[0])
-        except Exception:
-            # Fall back to synchronous query if async not available
-            results = self._storage.query(query, {"source_id": source_id, "target_id": target_id})
-            if results:
-                return self._build_path_from_result(results[0])
-
+        results = await self._execute(query, {"source_id": source_id, "target_id": target_id})
+        if results:
+            return self._build_path_from_result(results[0])
         return None
 
 
 class AllPathsAlgorithm(PathAlgorithm):
-    """
-    All paths finder using bounded DFS.
-
-    Finds all paths up to max_hops between two entities.
-    Returns paths sorted by length (shortest first).
-    """
+    """All paths finder using bounded DFS. Returns paths sorted by length."""
 
     async def find_paths(
         self,
@@ -231,72 +224,30 @@ class AllPathsAlgorithm(PathAlgorithm):
         relationship_types: Optional[List[str]] = None,
         entity_types: Optional[List[str]] = None,
     ) -> List[Path]:
-        """
-        Find all paths between two entities up to max_hops.
-
-        Args:
-            source_id: Source entity canonical ID
-            target_id: Target entity canonical ID
-            max_hops: Maximum path length
-            max_paths: Maximum paths to return
-            relationship_types: Filter by relationship types
-            entity_types: Filter by entity types
-
-        Returns:
-            List of Path objects sorted by length
-        """
-        # Build relationship type filter for path pattern
-        rel_type_pattern = ""
-        if relationship_types:
-            rel_type_pattern = ":" + "|".join(relationship_types)
-
-        # Build WHERE clause for entity types
-        entity_filter = ""
-        if entity_types:
-            types_str = ", ".join(f"'{t}'" for t in entity_types)
-            entity_filter = f"WHERE ALL(node IN nodes(path) WHERE node.entity_type IN [{types_str}])"
+        rp = self._rel_pattern(relationship_types)
+        pf = self._path_filter(entity_types, relationship_types)
 
         query = f"""
-        MATCH (source:Entity), (target:Entity)
-        WHERE (source.canonical_id = $source_id OR source.id = $source_id)
-          AND (target.canonical_id = $target_id OR target.id = $target_id)
-        MATCH path = (source)-[r{rel_type_pattern}*1..{max_hops}]-(target)
-        {entity_filter}
+        {_cross_system_preamble()}
+        MATCH path = (source)-[r{rp}*1..{max_hops}]-(target)
+        {pf}
         WITH DISTINCT path,
              nodes(path) as path_nodes,
              relationships(path) as path_rels,
              length(path) as hop_count
         ORDER BY hop_count ASC
         LIMIT $max_paths
-        RETURN [node IN path_nodes | properties(node)] as path_nodes,
-               [rel IN path_rels | {{
-                   source: coalesce(startNode(rel).canonical_id, startNode(rel).id),
-                   target: coalesce(endNode(rel).canonical_id, endNode(rel).id),
-                   type: type(rel),
-                   properties: properties(rel)
-               }}] as path_relationships,
-               hop_count
+        RETURN {_PATH_RETURN}
         """
 
+        results = await self._execute(
+            query, {"source_id": source_id, "target_id": target_id, "max_paths": max_paths}
+        )
         paths = []
-        try:
-            results = await self._storage.execute_query(
-                query, {"source_id": source_id, "target_id": target_id, "max_paths": max_paths}
-            )
-            for i, result in enumerate(results):
-                path = self._build_path_from_result(result, path_id=f"path_{i + 1}")
-                if path:
-                    paths.append(path)
-        except Exception:
-            # Fall back to synchronous query
-            results = self._storage.query(
-                query, {"source_id": source_id, "target_id": target_id, "max_paths": max_paths}
-            )
-            for i, result in enumerate(results):
-                path = self._build_path_from_result(result, path_id=f"path_{i + 1}")
-                if path:
-                    paths.append(path)
-
+        for i, result in enumerate(results):
+            path = self._build_path_from_result(result, path_id=f"path_{i + 1}")
+            if path:
+                paths.append(path)
         return paths
 
     async def find_path(
@@ -309,19 +260,14 @@ class AllPathsAlgorithm(PathAlgorithm):
     ) -> Optional[Path]:
         """Find single path (returns shortest)."""
         paths = await self.find_paths(
-            source_id, target_id, max_hops, max_paths=1, relationship_types=relationship_types, entity_types=entity_types
+            source_id, target_id, max_hops, max_paths=1,
+            relationship_types=relationship_types, entity_types=entity_types,
         )
         return paths[0] if paths else None
 
 
 class WeightedPathAlgorithm(PathAlgorithm):
-    """
-    Weighted path finder using Dijkstra-like approach.
-
-    Finds paths considering edge weights based on quality metrics.
-    This is implemented as finding all paths and then scoring them,
-    as Neo4j's native Dijkstra requires numeric weights on relationships.
-    """
+    """Weighted path finder. Finds all paths and scores by usage/quality."""
 
     async def find_path(
         self,
@@ -331,23 +277,6 @@ class WeightedPathAlgorithm(PathAlgorithm):
         relationship_types: Optional[List[str]] = None,
         entity_types: Optional[List[str]] = None,
     ) -> Optional[Path]:
-        """
-        Find optimal path considering quality weights.
-
-        This is a simplified implementation that finds all paths
-        and relies on external scoring to rank them.
-
-        Args:
-            source_id: Source entity canonical ID
-            target_id: Target entity canonical ID
-            max_hops: Maximum path length
-            relationship_types: Filter by relationship types
-            entity_types: Filter by entity types
-
-        Returns:
-            Path object (to be scored externally)
-        """
-        # Use all paths algorithm and return first (shortest)
         all_paths = AllPathsAlgorithm(self._storage)
         return await all_paths.find_path(
             source_id, target_id, max_hops, relationship_types, entity_types
@@ -362,39 +291,13 @@ class WeightedPathAlgorithm(PathAlgorithm):
         relationship_types: Optional[List[str]] = None,
         entity_types: Optional[List[str]] = None,
     ) -> List[Path]:
-        """
-        Find paths with additional weight information.
-
-        This query includes usage and quality information for scoring.
-
-        Args:
-            source_id: Source entity canonical ID
-            target_id: Target entity canonical ID
-            max_hops: Maximum path length
-            max_paths: Maximum paths to return
-            relationship_types: Filter by relationship types
-            entity_types: Filter by entity types
-
-        Returns:
-            List of Path objects with weight information in properties
-        """
-        # Build relationship type filter
-        rel_type_pattern = ""
-        if relationship_types:
-            rel_type_pattern = ":" + "|".join(relationship_types)
-
-        # Build entity type filter
-        entity_filter = ""
-        if entity_types:
-            types_str = ", ".join(f"'{t}'" for t in entity_types)
-            entity_filter = f"WHERE ALL(node IN nodes(path) WHERE node.entity_type IN [{types_str}])"
+        rp = self._rel_pattern(relationship_types)
+        pf = self._path_filter(entity_types, relationship_types)
 
         query = f"""
-        MATCH (source:Entity), (target:Entity)
-        WHERE (source.canonical_id = $source_id OR source.id = $source_id)
-          AND (target.canonical_id = $target_id OR target.id = $target_id)
-        MATCH path = (source)-[r{rel_type_pattern}*1..{max_hops}]-(target)
-        {entity_filter}
+        {_cross_system_preamble()}
+        MATCH path = (source)-[r{rp}*1..{max_hops}]-(target)
+        {pf}
         WITH DISTINCT path,
              nodes(path) as path_nodes,
              relationships(path) as path_rels,
@@ -403,46 +306,23 @@ class WeightedPathAlgorithm(PathAlgorithm):
                     total + coalesce(rel.usage_count, 0)) as total_usage
         ORDER BY hop_count ASC, total_usage DESC
         LIMIT $max_paths
-        RETURN [node IN path_nodes | properties(node)] as path_nodes,
-               [rel IN path_rels | {{
-                   source: coalesce(startNode(rel).canonical_id, startNode(rel).id),
-                   target: coalesce(endNode(rel).canonical_id, endNode(rel).id),
-                   type: type(rel),
-                   properties: properties(rel)
-               }}] as path_relationships,
-               hop_count,
+        RETURN {_PATH_RETURN},
                total_usage
         """
 
+        results = await self._execute(
+            query, {"source_id": source_id, "target_id": target_id, "max_paths": max_paths}
+        )
         paths = []
-        try:
-            results = await self._storage.execute_query(
-                query, {"source_id": source_id, "target_id": target_id, "max_paths": max_paths}
-            )
-            for i, result in enumerate(results):
-                path = self._build_path_from_result(result, path_id=f"path_{i + 1}")
-                if path:
-                    paths.append(path)
-        except Exception:
-            # Fall back to synchronous query
-            results = self._storage.query(
-                query, {"source_id": source_id, "target_id": target_id, "max_paths": max_paths}
-            )
-            for i, result in enumerate(results):
-                path = self._build_path_from_result(result, path_id=f"path_{i + 1}")
-                if path:
-                    paths.append(path)
-
+        for i, result in enumerate(results):
+            path = self._build_path_from_result(result, path_id=f"path_{i + 1}")
+            if path:
+                paths.append(path)
         return paths
 
 
 class ReachabilityAlgorithm(PathAlgorithm):
-    """
-    Reachability analysis algorithm.
-
-    Finds all entities reachable from a source within N hops.
-    Supports directional filtering (outgoing, incoming, both).
-    """
+    """Finds all entities reachable from a source within N hops."""
 
     async def find_path(
         self,
@@ -452,7 +332,6 @@ class ReachabilityAlgorithm(PathAlgorithm):
         relationship_types: Optional[List[str]] = None,
         entity_types: Optional[List[str]] = None,
     ) -> Optional[Path]:
-        """Not applicable for reachability - use find_reachable instead."""
         raise NotImplementedError("Use find_reachable() for reachability analysis")
 
     async def find_reachable(
@@ -465,39 +344,19 @@ class ReachabilityAlgorithm(PathAlgorithm):
         include_paths: bool = False,
         limit: int = 100,
     ) -> List[Dict[str, Any]]:
-        """
-        Find all entities reachable from source within N hops.
+        rp = self._rel_pattern(relationship_types)
 
-        Args:
-            source_id: Source entity canonical ID
-            max_hops: Maximum distance
-            direction: "outgoing", "incoming", "both"
-            relationship_types: Filter by relationship types
-            entity_types: Filter by entity types
-            include_paths: Include path information
-            limit: Maximum entities to return
-
-        Returns:
-            List of dicts with entity info and distance
-        """
-        # Build relationship type filter
-        rel_type_pattern = ""
-        if relationship_types:
-            rel_type_pattern = ":" + "|".join(relationship_types)
-
-        # Build entity type filter
         entity_filter = ""
         if entity_types:
             types_str = ", ".join(f"'{t}'" for t in entity_types)
             entity_filter = f"AND target.entity_type IN [{types_str}]"
 
-        # Build direction-specific query
         if direction == "outgoing":
-            direction_pattern = f"-[r{rel_type_pattern}*1..{max_hops}]->"
+            direction_pattern = f"-[r{rp}*1..{max_hops}]->"
         elif direction == "incoming":
-            direction_pattern = f"<-[r{rel_type_pattern}*1..{max_hops}]-"
-        else:  # both
-            direction_pattern = f"-[r{rel_type_pattern}*1..{max_hops}]-"
+            direction_pattern = f"<-[r{rp}*1..{max_hops}]-"
+        else:
+            direction_pattern = f"-[r{rp}*1..{max_hops}]-"
 
         path_return = ""
         if include_paths:
@@ -517,40 +376,15 @@ class ReachabilityAlgorithm(PathAlgorithm):
                {"" if not include_paths else ", rel_path"}
         """
 
-        results = []
-        try:
-            query_results = await self._storage.execute_query(
-                query, {"source_id": source_id, "limit": limit}
-            )
-            results = list(query_results)
-        except Exception:
-            # Fall back to synchronous query
-            results = self._storage.query(query, {"source_id": source_id, "limit": limit})
-
-        return results
+        return await self._execute(query, {"source_id": source_id, "limit": limit})
 
 
 async def check_path_exists(
     storage: "Neo4jAdapter", source_id: str, target_id: str, max_hops: int = 10
 ) -> bool:
-    """
-    Quickly check if any path exists between two entities.
-
-    More efficient than full path finding for simple existence checks.
-
-    Args:
-        storage: Neo4j adapter
-        source_id: Source entity canonical ID
-        target_id: Target entity canonical ID
-        max_hops: Maximum path length
-
-    Returns:
-        True if path exists, False otherwise
-    """
+    """Quickly check if any path exists between two entities (cross-system aware)."""
     query = f"""
-    MATCH (source:Entity), (target:Entity)
-    WHERE (source.canonical_id = $source_id OR source.id = $source_id)
-      AND (target.canonical_id = $target_id OR target.id = $target_id)
+    {_cross_system_preamble()}
     RETURN exists((source)-[*1..{max_hops}]-(target)) as path_exists
     """
 
@@ -561,7 +395,6 @@ async def check_path_exists(
         if results:
             return results[0].get("path_exists", False)
     except Exception:
-        # Fall back to synchronous
         results = storage.query(query, {"source_id": source_id, "target_id": target_id})
         if results:
             return results[0].get("path_exists", False)

@@ -1,7 +1,7 @@
 # Graph Traversal System — Product Requirements Document
 
 **Status:** Current Implementation (as-built)
-**Last Updated:** 2026-02-11
+**Last Updated:** 2026-03-17
 **Scope:** Documents the complete graph traversal process as currently implemented across `knowledge_extraction/traversal/`, `knowledge_extraction/pathfinder/`, `knowledge_extraction/context/`, `knowledge_extraction/discovery/`, and the API layer.
 
 ---
@@ -257,7 +257,38 @@ The main orchestrator for path finding and scoring. Delegates to specialized alg
 
 Integrates with `BidirectionalSearch` and `RelevancePruner` from the traversal module when available.
 
-### 5.2 Path Algorithms (`pathfinder/algorithms.py`)
+### 5.2 Cross-System Entity Expansion
+
+**Problem:** Entities from different source systems (e.g., `dbt_model:dim_customers` and `table:dim_customers`) represent the same real-world object but have different canonical IDs. A user searching for paths from "dim_customers" to "dim_accounts" expects the system to find paths regardless of which source system's entity they picked.
+
+**Solution:** All path algorithms use a **cross-system preamble** (`_cross_system_preamble()`) that expands the source and target entities before pathfinding begins:
+
+1. **Direct match** — Find the entity by `canonical_id` or `id`
+2. **SAME_AS siblings** — Follow `SAME_AS` relationships to find cross-system counterparts (per ADR-004/ADR-011)
+3. **Same-name peers** — Find other entities with the same `name` property (catches cases where SAME_AS links haven't been created yet)
+4. **Cartesian expansion** — Try all source×target combinations (excluding self-pairs)
+
+This aligns with the "link, not merge" entity resolution strategy: entities remain separate nodes connected by SAME_AS edges, and pathfinding transparently bridges across them.
+
+### 5.3 Relationship Type Exclusion
+
+**Problem:** Without filtering, pathfinding returns semantically meaningless paths through containment hierarchy. For example, `dim_customers → CONTAINS ← analytics_dataset → CONTAINS → dim_accounts` means "same dataset" — not a join path.
+
+**Solution:** When no explicit `relationship_types` filter is provided, the path algorithms automatically exclude:
+
+| Category | Excluded Types | Rationale |
+|----------|---------------|-----------|
+| **Containment hierarchy** | `CONTAINS`, `HAS_COLUMN`, `HAS_ASPECT` | Structural containment (table∈dataset, column∈table) is not a semantic connection |
+| **Internal system rels** | `OFFERED_TABLE`, `USED_TABLE`, `HAS_RESULT`, `HAS_DRAFT`, `ABOUT` | Artifacts from eval/wizard/context subsystems, not knowledge graph edges |
+
+**Important:** Callers can still request these relationship types explicitly via the `relationship_types` parameter. The exclusion only applies to the default (unfiltered) case.
+
+**Alignment note — HAS_COLUMN and Tier 3 join discovery:** The context assembly join discovery (Section 6, Step 6, Tier 3) explicitly uses `HAS_COLUMN` to find FK relationships: `(table)-[HAS_COLUMN]->(col)-[REFERENCES]->(col)<-[HAS_COLUMN]-(table)`. This is not affected by the pathfinder exclusion because:
+- Context assembly (`GraphTraverser._discover_join_paths()`) uses its own purpose-built Cypher queries, not the general pathfinder
+- The pathfinder exclusion only applies to general path discovery (`/paths` API endpoints)
+- The `/paths/recommend` endpoint accepts explicit `relationship_types` to override the default exclusion when needed
+
+### 5.4 Path Algorithms (`pathfinder/algorithms.py`)
 
 | Algorithm | Class | Description |
 |-----------|-------|-------------|
@@ -266,7 +297,7 @@ Integrates with `BidirectionalSearch` and `RelevancePruner` from the traversal m
 | **Weighted Path** | `WeightedPathAlgorithm` | Dijkstra-like weighted search using quality metrics |
 | **Reachability** | `ReachabilityAlgorithm` | BFS exploration with direction control (outgoing/incoming/both) |
 
-### 5.3 Path Scoring (`pathfinder/scoring.py`)
+### 5.5 Path Scoring (`pathfinder/scoring.py`)
 
 Multi-factor scoring system that evaluates path quality beyond just hop count.
 
@@ -284,7 +315,7 @@ Multi-factor scoring system that evaluates path quality beyond just hop count.
 
 **Defaults when data is missing:** strength=0.5, quality=0.7, freshness=0.8, usage=0.0.
 
-### 5.4 Path Models
+### 5.6 Path Models
 
 **`Path`** — A discovered path between two entities:
 - `path_id` (UUID), `nodes: List[PathNode]`, `relationships: List[PathRelationship]`
@@ -303,7 +334,7 @@ Multi-factor scoring system that evaluates path quality beyond just hop count.
 **`PathRecommendation`** — Recommended join order for multiple tables:
 - `tables`, `join_steps: List[JoinStep]`, `total_score`, `optimization_goal`
 
-### 5.5 Optimization Goals
+### 5.7 Optimization Goals
 
 | Goal | Behavior |
 |------|----------|
@@ -311,7 +342,7 @@ Multi-factor scoring system that evaluates path quality beyond just hop count.
 | `QUALITY` | Maximize composite quality score |
 | `PERFORMANCE` | Balanced optimization across all factors |
 
-### 5.6 Configuration (`PathfinderConfig`)
+### 5.8 Configuration (`PathfinderConfig`)
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
@@ -847,3 +878,7 @@ Due to `RelationshipType` being `(str, Enum)`, Neo4j stores full enum names like
 7. **Adaptive pruning** — Dynamically increases confidence threshold as more results are found, preventing combinatorial explosion on dense graphs.
 
 8. **Role-based post-processing** — Personalization applied after traversal (Step 6.5), not during. This keeps the core traversal role-agnostic and cacheable.
+
+9. **Cross-system entity expansion in pathfinding** — Path algorithms transparently expand source/target entities via SAME_AS siblings and same-name peers before searching. This bridges across source systems (e.g., dbt_model ↔ BigQuery table) without requiring callers to know which system's entity ID to use.
+
+10. **Structural relationship exclusion from general pathfinding** — Containment hierarchy (CONTAINS, HAS_COLUMN, HAS_ASPECT) and internal system relationships are excluded from pathfinding by default. These produce meaningless paths (e.g., "same dataset" or "same eval session"). Context assembly's join discovery (Step 6) uses its own purpose-built Cypher queries and is not affected by this exclusion. Callers can override by passing explicit `relationship_types`.

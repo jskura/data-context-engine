@@ -355,6 +355,8 @@ class PathDiscoveryEngine:
         weights: Optional[PathWeights] = None,
         max_hops_per_pair: int = 5,
         max_recommendations: int = 5,
+        relationship_types: Optional[List[str]] = None,
+        entity_types: Optional[List[str]] = None,
     ) -> List[PathRecommendation]:
         """
         Recommend paths for joining multiple tables.
@@ -367,6 +369,8 @@ class PathDiscoveryEngine:
             weights: Custom weights (optional)
             max_hops_per_pair: Max hops between any pair
             max_recommendations: Max recommendations to return
+            relationship_types: Filter by relationship types
+            entity_types: Filter path through entity types
 
         Returns:
             List of PathRecommendation objects
@@ -391,7 +395,9 @@ class PathDiscoveryEngine:
         for i, t1 in enumerate(tables):
             for t2 in tables[i + 1 :]:
                 paths = await self.find_all_paths(
-                    t1, t2, max_hops=max_hops_per_pair, max_paths=5
+                    t1, t2, max_hops=max_hops_per_pair, max_paths=5,
+                    relationship_types=relationship_types,
+                    entity_types=entity_types,
                 )
                 pair_paths[(t1, t2)] = paths
                 pair_paths[(t2, t1)] = paths  # Symmetric

@@ -292,6 +292,8 @@ class RecommendPathsRequest(BaseModel):
     weights: Optional[PathWeights] = Field(default=None, description="Custom weight configuration")
     max_hops_per_pair: int = Field(default=5, ge=1, le=10, description="Max hops between any pair")
     max_recommendations: int = Field(default=5, ge=1, le=20, description="Max recommendations to return")
+    relationship_types: Optional[List[str]] = Field(default=None, description="Filter by relationship types")
+    entity_types: Optional[List[str]] = Field(default=None, description="Filter path through entity types")
 
     model_config = {"extra": "forbid"}
 
