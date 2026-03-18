@@ -115,6 +115,40 @@ knowledge-extract -c "$CONFIG" enrich \
     2>&1 | tee -a "$LOG_FILE"
 log "Step 4 complete: Tags enriched"
 
+# --- Step 4b: Schema vocabulary enrichment ---
+log "Step 4b: Running vocabulary enrichment (LLM-based alias generation)..."
+python3 -c "
+import asyncio, os
+from knowledge_extraction.core.storage_adapter import StorageConfig
+from knowledge_extraction.storage.neo4j_adapter import Neo4jAdapter
+from knowledge_extraction.enrichment.vocabulary_enricher import VocabularyEnricher
+from knowledge_extraction.llm.providers.google import GoogleClient
+from knowledge_extraction.llm.models import LLMModel
+
+cfg = StorageConfig(
+    uri=os.getenv('NEO4J_URI', 'bolt://localhost:7687'),
+    username=os.getenv('NEO4J_USER', 'neo4j'),
+    password=os.getenv('NEO4J_PASSWORD', 'knowledge_graph_password'),
+    database=os.getenv('NEO4J_DATABASE', 'neo4j'),
+    encrypted=False,
+)
+adapter = Neo4jAdapter(cfg)
+adapter.connect()
+llm_client = GoogleClient()
+enricher = VocabularyEnricher(adapter, llm_client, model=LLMModel.GEMINI_FLASH_LITE)
+
+async def run():
+    result = await enricher.enrich_all()
+    print(f'  Enriched {result.tables_enriched} tables, {result.columns_enriched} columns')
+    print(f'  Generated {result.total_aliases_generated} aliases, {result.total_questions_generated} questions')
+    print(f'  Skipped: {result.tables_skipped}, Failed: {result.tables_failed}')
+    print(f'  Duration: {result.duration_seconds:.1f}s')
+
+asyncio.run(run())
+adapter.close()
+" 2>&1 | tee -a "$LOG_FILE"
+log "Step 4b complete: Vocabulary enriched"
+
 # --- Step 5: Learning ---
 log "Step 5/7: Processing feedback and detecting patterns..."
 knowledge-extract -c "$CONFIG" learn \
@@ -127,6 +161,33 @@ log "Step 6/7: Taking health snapshot..."
 knowledge-extract -c "$CONFIG" snapshot \
     2>&1 | tee -a "$LOG_FILE"
 log "Step 6 complete: Snapshot recorded"
+
+# --- Step 6b: Ensure semantic vector index exists (Community-compatible ANN search) ---
+log "Step 6b: Ensuring semantic vector index..."
+python3 -c "
+from neo4j import GraphDatabase
+import time
+
+driver = GraphDatabase.driver(
+    'bolt://localhost:7687',
+    auth=('neo4j', __import__('os').getenv('NEO4J_PASSWORD', 'knowledge_graph_password'))
+)
+with driver.session() as s:
+    existing = s.run(\"SHOW INDEXES WHERE name = 'semantic_embedding_index'\").data()
+    if existing and existing[0].get('state') == 'ONLINE':
+        print('  Vector index already ONLINE')
+    else:
+        s.run(\"CALL db.index.vector.createNodeIndex('semantic_embedding_index', 'Entity', 'semantic_embedding', 768, 'cosine')\")
+        for _ in range(30):
+            r = s.run(\"SHOW INDEXES WHERE name = 'semantic_embedding_index'\").data()
+            state = r[0].get('state') if r else 'unknown'
+            if state == 'ONLINE':
+                print(f'  Vector index ONLINE')
+                break
+            time.sleep(2)
+driver.close()
+" 2>&1 | tee -a "$LOG_FILE"
+log "Step 6b complete"
 
 # --- Step 7: Generate embeddings (requires GCP ADC for Gemini) ---
 log "Step 7/7: Generating embeddings for all entities..."

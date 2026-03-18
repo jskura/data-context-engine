@@ -956,10 +956,12 @@ def migrate_confidence(ctx: click.Context, dry_run: bool) -> None:
 def ingest_usage(ctx, project_id, location, lookback_days,
                  min_co_occurrences, dry_run, output):
     """
-    Ingest BigQuery query usage and create QUERIED_TOGETHER edges.
+    Ingest BigQuery query usage via full SQL parsing.
 
-    Queries INFORMATION_SCHEMA.JOBS for table co-occurrence patterns
-    and creates usage-based relationships in the knowledge graph.
+    Queries INFORMATION_SCHEMA.JOBS, parses SQL with sqlglot to extract
+    column-level JOIN conditions, and creates both QUERIED_TOGETHER
+    (table co-occurrence) and JOINED_ON (column-to-column join path)
+    relationships in the knowledge graph.
     """
     config_path = ctx.obj["config_path"]
 
@@ -970,57 +972,90 @@ def ingest_usage(ctx, project_id, location, lookback_days,
 
         storage = manager.storage_adapter
 
-        from knowledge_extraction.usage.ingestion import BigQueryUsageIngester
-        from knowledge_extraction.usage.co_occurrence import CoOccurrenceAnalyzer
+        from knowledge_extraction.plugins.bigquery_usage.extractor import (
+            BigQueryUsageExtractor,
+            BigQueryUsageConfig,
+        )
+
+        config = BigQueryUsageConfig(
+            project_id=project_id,
+            region=location,
+            window_days=lookback_days,
+            parse_query_text=True,
+            create_co_occurrence_relationships=True,
+            min_co_occurrence=min_co_occurrences,
+            create_join_path_relationships=True,
+            min_join_frequency=min_co_occurrences,
+        )
+
+        extractor = BigQueryUsageExtractor(config=config)
 
         console.print(
-            f"[bold]Ingesting usage data[/bold] "
+            f"[bold]Ingesting usage data (full SQL parsing)[/bold] "
             f"(project={project_id}, location={location}, "
             f"lookback_days={lookback_days}, dry_run={dry_run})"
         )
 
-        with console.status("[bold green]Querying BigQuery...", spinner="dots"):
-            ingester = BigQueryUsageIngester(
-                project_id=project_id,
-                location=location,
-                lookback_days=lookback_days,
-            )
-            events = list(ingester.ingest())
+        with console.status("[bold green]Validating config & detecting permissions...", spinner="dots"):
+            if not extractor.validate_config():
+                console.print("[red]✗ Config validation failed[/red]")
+                for err in extractor.errors:
+                    console.print(f"  [red]{err}[/red]")
+                sys.exit(1)
 
-        console.print(f"[green]✓ Collected {len(events)} usage events[/green]")
+        tier = extractor.get_permission_tier()
+        console.print(f"[green]✓ Permission tier: {tier.value if tier else 'unknown'}[/green]")
 
-        with console.status("[bold green]Analyzing co-occurrences...", spinner="dots"):
-            analyzer = CoOccurrenceAnalyzer(
-                storage=storage,
-                min_co_occurrences=min_co_occurrences,
-            )
-            result = analyzer.analyze_and_create(events, dry_run=dry_run)
+        # Iterate extraction batches
+        entity_count = 0
+        rel_count = 0
+        joined_on_count = 0
+        queried_together_count = 0
+
+        with console.status("[bold green]Extracting usage from BigQuery...", spinner="dots"):
+            for batch in extractor.extract():
+                entity_count += len(batch.entities)
+                rel_count += len(batch.relationships)
+
+                # Count relationship types
+                for rel in batch.relationships:
+                    if rel.type == "JOINED_ON":
+                        joined_on_count += 1
+                    elif rel.type == "QUERIED_TOGETHER":
+                        queried_together_count += 1
+
+                if not dry_run:
+                    storage.save_extraction_result(batch)
 
         # Display results
         result_table = Table(title="Usage Ingestion Results", box=box.ROUNDED)
         result_table.add_column("Metric", style="cyan")
         result_table.add_column("Value", justify="right", style="green")
-        result_table.add_row("Events processed", str(result["events_processed"]))
-        result_table.add_row("Total pairs found", str(result["total_pairs"]))
-        result_table.add_row("Qualifying pairs (≥ threshold)", str(result["qualifying_pairs"]))
-        result_table.add_row("Edges created", str(result["edges_created"]))
+        result_table.add_row("Permission tier", tier.value if tier else "unknown")
+        result_table.add_row("Entities extracted", str(entity_count))
+        result_table.add_row("Total relationships", str(rel_count))
+        result_table.add_row("QUERIED_TOGETHER edges", str(queried_together_count))
+        result_table.add_row("JOINED_ON edges", str(joined_on_count))
         result_table.add_row("Dry run", str(dry_run))
         console.print(result_table)
+
+        summary = extractor.get_extraction_summary()
 
         if dry_run:
             console.print(
                 f"\n[yellow]Dry run complete. "
-                f"{result['qualifying_pairs']} edges would be created.[/yellow]"
+                f"{queried_together_count} QUERIED_TOGETHER + "
+                f"{joined_on_count} JOINED_ON edges would be created.[/yellow]"
             )
         else:
             console.print(
-                f"\n[green]✓ Created {result['edges_created']} "
-                f"QUERIED_TOGETHER edges[/green]"
+                f"\n[green]✓ Created {queried_together_count} QUERIED_TOGETHER "
+                f"+ {joined_on_count} JOINED_ON edges[/green]"
             )
 
         if output:
             with open(output, "w") as f:
-                json.dump(result, f, indent=2, default=str)
+                json.dump(summary, f, indent=2, default=str)
             console.print(f"\n[dim]Results saved to: {output}[/dim]")
 
         manager.close()
@@ -1035,12 +1070,13 @@ def ingest_usage(ctx, project_id, location, lookback_days,
 @click.option(
     "--strategy",
     "-s",
-    type=click.Choice(["usage", "tags", "all"]),
+    type=click.Choice(["usage", "tags", "vocabulary", "all"]),
     default="all",
     help="Enrichment strategy to run",
 )
 @click.option("--dry-run", is_flag=True, help="Show what would change without modifying graph")
-def enrich(ctx, strategy, dry_run):
+@click.option("--force", is_flag=True, help="Re-enrich all entities regardless of freshness")
+def enrich(ctx, strategy, dry_run, force):
     """
     Run graph enrichment strategies.
 
@@ -1088,6 +1124,38 @@ def enrich(ctx, strategy, dry_run):
             console.print(f"[green]✓ Tag propagation: "
                           f"{result.tags_propagated} tags propagated, "
                           f"{result.entities_visited} entities visited[/green]")
+
+        if strategy in ("vocabulary", "all"):
+            import asyncio
+            from knowledge_extraction.enrichment.vocabulary_enricher import VocabularyEnricher
+            from knowledge_extraction.llm.providers.google import GoogleClient
+            from knowledge_extraction.llm.models import LLMModel
+
+            with console.status("[bold green]Initializing vocabulary enricher...", spinner="dots"):
+                llm_client = GoogleClient()
+                enricher = VocabularyEnricher(
+                    storage=storage,
+                    llm_client=llm_client,
+                    model=LLMModel.GEMINI_FLASH_LITE,
+                    skip_if_fresh=not force,
+                )
+
+            with console.status("[bold green]Enriching vocabulary...", spinner="dots"):
+                vocab_result = asyncio.run(enricher.enrich_all(dry_run=dry_run, force=force))
+
+            console.print(
+                f"[green]✓ Vocabulary enrichment: "
+                f"{vocab_result.tables_enriched} tables, "
+                f"{vocab_result.columns_enriched} columns, "
+                f"{vocab_result.total_aliases_generated} aliases, "
+                f"{vocab_result.total_questions_generated} questions "
+                f"({vocab_result.duration_seconds:.1f}s, "
+                f"${vocab_result.total_cost_usd:.4f})[/green]"
+            )
+
+            if vocab_result.errors:
+                for err in vocab_result.errors[:5]:
+                    console.print(f"[yellow]  ⚠ {err}[/yellow]")
 
         if strategy in ("usage", "all"):
             console.print(

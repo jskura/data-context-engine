@@ -52,6 +52,7 @@ class GoogleClient(BaseLLMClient):
         LLMModel.GEMINI_PRO_15: (0.00125, 0.005),
         LLMModel.GEMINI_25_PRO: (0.00125, 0.01),
         LLMModel.GEMINI_25_FLASH: (0.000075, 0.0003),
+        LLMModel.GEMINI_FLASH_LITE: (0.000038, 0.00015),
     }
 
     # Model name mapping for API
@@ -60,6 +61,7 @@ class GoogleClient(BaseLLMClient):
         LLMModel.GEMINI_PRO_15: "gemini-1.5-pro",
         LLMModel.GEMINI_25_PRO: "gemini-2.5-pro",
         LLMModel.GEMINI_25_FLASH: "gemini-2.5-flash",
+        LLMModel.GEMINI_FLASH_LITE: "gemini-2.5-flash-lite",
     }
 
     def __init__(self, api_key: Optional[str] = None):

@@ -13,6 +13,7 @@ The traversal follows the four-layer architecture:
     Business → Semantic → Logical → Physical
 """
 
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -1560,6 +1561,7 @@ class GraphTraverser:
           AND any(name IN $names WHERE
               toLower(t.name) CONTAINS name
               OR any(tag IN t.tags WHERE toLower(tag) CONTAINS name)
+              OR any(alias IN coalesce(t.search_aliases, []) WHERE alias CONTAINS name)
           )
         OPTIONAL MATCH (t)-[r_col]->(c:Entity)
         WHERE type(r_col) CONTAINS 'HAS_COLUMN'
@@ -1577,6 +1579,7 @@ class GraphTraverser:
         RETURN t.id as id,
                t.name as name,
                t.description as description,
+               t.search_aliases as search_aliases,
                t.row_count as row_count,
                t.last_updated as last_updated,
                t.quality_score as quality_score,
@@ -1624,6 +1627,17 @@ class GraphTraverser:
                         relevance = 0.90
                         reason = f"Fact table: '{c.concept}'"
                         break
+
+            # Vocabulary alias match (table matched via search_aliases, not name/tag)
+            if relevance <= 0.65:
+                table_aliases = [a.lower() for a in (r.get("search_aliases") or [])]
+                if table_aliases and concepts:
+                    for c in concepts:
+                        all_names = [c.concept.lower()] + [s.lower() for s in (c.synonyms or [])]
+                        if any(n in alias for n in all_names for alias in table_aliases):
+                            relevance = 0.80
+                            reason = f"Vocabulary match: '{c.concept}'"
+                            break
 
             tables.append(self._record_to_table(r, relevance, reason))
         return tables
@@ -1976,8 +1990,9 @@ class GraphTraverser:
         """
         Discover join paths between recommended tables.
 
-        Uses a three-tier strategy:
-        1. Semantic model entity matching (highest confidence, 0.95)
+        Uses a four-tier strategy:
+        0. Observed JOINED_ON from query history (highest signal, frequency-based)
+        1. Semantic model entity matching (0.95)
         2. Column name matching fallback (0.75-0.85)
         3. Legacy FK REFERENCES relationships (1.0 if they exist)
 
@@ -1992,9 +2007,22 @@ class GraphTraverser:
 
         join_paths: List[JoinPath] = []
 
-        # Tier 1: Semantic model entity joins
+        # Tier 0: Observed joins from query history (JOINED_ON column→column)
+        observed_joins = await self._discover_observed_joins(tables)
+        join_paths.extend(observed_joins)
+
+        # Tier 1: Semantic model entity joins (skip pairs already covered)
         semantic_joins = await self._infer_joins_from_semantic_entities(tables)
-        join_paths.extend(semantic_joins)
+        # Only add pairs not already covered by observed joins
+        covered_pairs: Set[Tuple[str, str]] = set()
+        for jp in join_paths:
+            if len(jp.tables) >= 2:
+                covered_pairs.add(tuple(sorted(jp.tables[:2])))
+        for sj in semantic_joins:
+            pair = tuple(sorted(sj.tables[:2]))
+            if pair not in covered_pairs:
+                join_paths.append(sj)
+                covered_pairs.add(pair)
 
         # Tier 2: Column name matching (skip pairs already covered)
         name_joins = self._infer_joins_from_column_names(tables, join_paths)
@@ -2004,6 +2032,151 @@ class GraphTraverser:
         if not join_paths:
             fk_joins = await self._discover_fk_joins(tables)
             join_paths.extend(fk_joins)
+
+        return join_paths
+
+    async def _discover_observed_joins(
+        self,
+        tables: List[TableRecommendation],
+    ) -> List[JoinPath]:
+        """
+        Discover joins from JOINED_ON relationships created by BigQuery usage extraction.
+
+        These are the highest-signal join paths because they come from actual
+        query history: table→column→JOINED_ON→column←table. The relationships
+        carry frequency, join_types, and confidence from observed usage.
+
+        Handles cross-system resolution (e.g. dbt_model IDs ↔ bigquery table IDs)
+        via SAME_AS traversal.
+        """
+        table_ids = [t.canonical_id for t in tables]
+        table_lookup = {t.canonical_id: t for t in tables}
+
+        # Traverse: table -[HAS_COLUMN]-> col -[JOINED_ON]- col2 <-[HAS_COLUMN]- table2
+        # Include SAME_AS siblings so dbt_model IDs find their bigquery counterparts
+        query = """
+        UNWIND $table_ids AS tid
+        MATCH (t:Entity)
+        WHERE t.id = tid OR t.canonical_id = tid
+        OPTIONAL MATCH (t)-[s_same]-(t_sib:Entity)
+        WHERE type(s_same) CONTAINS 'SAME_AS'
+        WITH tid, collect(DISTINCT t) + collect(DISTINCT t_sib) AS t_group
+        UNWIND t_group AS tbl
+        MATCH (tbl)-[hc]->(col:Entity)
+        WHERE type(hc) CONTAINS 'HAS_COLUMN'
+        MATCH (col)-[j]-(col2:Entity)
+        WHERE type(j) CONTAINS 'JOINED_ON'
+        MATCH (tbl2:Entity)-[hc2]->(col2)
+        WHERE type(hc2) CONTAINS 'HAS_COLUMN'
+          AND tbl2 <> tbl
+        WITH tid,
+             col.name as source_col_name,
+             col2.name as target_col_name,
+             j.frequency as frequency,
+             j.join_types as join_types,
+             j.confidence as confidence,
+             tbl2, collect(DISTINCT tbl2) as tbl2_group
+
+        // Resolve tbl2 back to one of our table_ids via SAME_AS
+        UNWIND tbl2_group AS t2
+        OPTIONAL MATCH (t2)-[t2_same]-(t2_sib:Entity)
+        WHERE type(t2_same) CONTAINS 'SAME_AS'
+        WITH tid, source_col_name, target_col_name, frequency, join_types, confidence,
+             collect(DISTINCT t2) + collect(DISTINCT t2_sib) AS t2_all
+        UNWIND t2_all AS t2_resolved
+        WITH tid, source_col_name, target_col_name, frequency, join_types, confidence,
+             t2_resolved
+        WHERE (t2_resolved.id IN $table_ids OR coalesce(t2_resolved.canonical_id, '') IN $table_ids)
+          AND coalesce(t2_resolved.id, '') <> tid
+          AND coalesce(t2_resolved.canonical_id, '') <> tid
+        RETURN tid as source_table_id,
+               source_col_name,
+               coalesce(t2_resolved.canonical_id, t2_resolved.id) as target_table_id,
+               target_col_name,
+               frequency,
+               join_types,
+               confidence
+        """
+        try:
+            results = self._storage.query(query, {"table_ids": table_ids})
+        except Exception:
+            return []
+
+        if not results:
+            return []
+
+        # Group by table pair, collect join conditions
+        pair_conditions: Dict[Tuple[str, str], List[Dict]] = {}
+        for r in results:
+            src_tid = r["source_table_id"]
+            tgt_tid = r["target_table_id"]
+            # Resolve to our canonical table IDs
+            src_key = src_tid if src_tid in table_lookup else None
+            tgt_key = tgt_tid if tgt_tid in table_lookup else None
+            if not src_key or not tgt_key or src_key == tgt_key:
+                continue
+            pair = tuple(sorted([src_key, tgt_key]))
+            if pair not in pair_conditions:
+                pair_conditions[pair] = []
+            pair_conditions[pair].append(r)
+
+        # Build JoinPath objects
+        join_paths: List[JoinPath] = []
+        for (t1_id, t2_id), conditions_data in pair_conditions.items():
+            t1 = table_lookup.get(t1_id)
+            t2 = table_lookup.get(t2_id)
+            if not t1 or not t2:
+                continue
+
+            conditions = []
+            seen_col_pairs: Set[Tuple[str, str]] = set()
+            total_frequency = 0
+            for cd in conditions_data:
+                freq = cd.get("frequency", 1) or 1
+                total_frequency += freq
+                conf = cd.get("confidence", 0.9) or 0.9
+
+                # Parse join_types to find the most common type
+                join_type = "INNER"
+                jt_raw = cd.get("join_types")
+                if jt_raw:
+                    try:
+                        jt_dict = json.loads(jt_raw) if isinstance(jt_raw, str) else jt_raw
+                        if isinstance(jt_dict, dict) and jt_dict:
+                            join_type = max(jt_dict, key=jt_dict.get)
+                    except (json.JSONDecodeError, TypeError):
+                        pass
+
+                # Determine which column belongs to which table
+                src_col = cd["source_col_name"]
+                tgt_col = cd["target_col_name"]
+                col_pair = tuple(sorted([src_col, tgt_col]))
+                if col_pair in seen_col_pairs:
+                    continue
+                seen_col_pairs.add(col_pair)
+                src_tid = cd["source_table_id"]
+                if src_tid == t2_id:
+                    src_col, tgt_col = tgt_col, src_col
+
+                conditions.append(JoinCondition(
+                    left_column=src_col,
+                    right_column=tgt_col,
+                    left_column_name=src_col,
+                    right_column_name=tgt_col,
+                    join_type=join_type,
+                    confidence=conf,
+                    source="query_history",
+                ))
+
+            best_confidence = max(c.confidence for c in conditions)
+            join_paths.append(JoinPath(
+                tables=[t1_id, t2_id],
+                table_names=[t1.name, t2.name],
+                conditions=conditions,
+                path_confidence=best_confidence,
+                path_length=1,
+                recommended=True,
+            ))
 
         return join_paths
 
