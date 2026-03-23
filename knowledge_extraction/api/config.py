@@ -54,8 +54,8 @@ class APIConfig(BaseSettings):
 
     # CORS settings
     cors_origins: List[str] = Field(
-        default=["*"],
-        description="Allowed CORS origins (comma-separated in env)"
+        default=["http://localhost:5173", "http://localhost:3000"],
+        description="Allowed CORS origins (comma-separated in env). Set API_CORS_ORIGINS for production."
     )
     cors_credentials: bool = Field(
         default=True,
@@ -66,8 +66,14 @@ class APIConfig(BaseSettings):
         description="Allowed HTTP methods for CORS"
     )
     cors_headers: List[str] = Field(
-        default=["*"],
+        default=["Content-Type", "Authorization", "X-Request-ID", "X-User-Role"],
         description="Allowed headers for CORS"
+    )
+
+    # Environment
+    environment: str = Field(
+        default="development",
+        description="Deployment environment (development, production). Controls docs visibility."
     )
 
     # Compression

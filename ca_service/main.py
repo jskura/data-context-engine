@@ -9,6 +9,7 @@ Run with:
     uvicorn ca_service.main:app --host 0.0.0.0 --port 8002 --reload
 """
 
+import os
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -76,10 +77,12 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=os.environ.get(
+        "CA_CORS_ORIGINS", "http://localhost:5173,http://localhost:3000"
+    ).split(","),
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "X-Request-ID"],
 )
 
 API_PREFIX = "/api/v1"
@@ -107,8 +110,8 @@ async def global_exception_handler(request: Request, exc: Exception):
         status_code=500,
         content={
             "error_code": "INTERNAL_ERROR",
-            "error_message": str(exc),
-            "path": str(request.url),
+            "error_message": "An unexpected error occurred. Check server logs.",
+            "path": str(request.url.path),
         },
     )
 

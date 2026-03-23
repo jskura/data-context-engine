@@ -216,10 +216,12 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Allow all origins for demo
+    allow_origins=os.environ.get(
+        "NL2SQL_CORS_ORIGINS", "http://localhost:5173,http://localhost:3000"
+    ).split(","),
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "X-Request-ID", "X-User-Role"],
 )
 
 
@@ -288,8 +290,8 @@ async def global_exception_handler(request: Request, exc: Exception):
         status_code=500,
         content={
             "error_code": "INTERNAL_ERROR",
-            "error_message": str(exc),
-            "path": str(request.url)
+            "error_message": "An unexpected error occurred. Check server logs.",
+            "path": str(request.url.path),
         }
     )
 

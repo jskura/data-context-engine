@@ -1,0 +1,246 @@
+# Deploy to Cloud Run on push to main
+#
+# This pipeline builds all 4 services and deploys them to Cloud Run.
+# Uses Workload Identity Federation (no service account keys).
+#
+# Setup (one-time):
+#   1. Run ./scripts/gcp/setup_infra.sh to create GCP infrastructure
+#   2. Create a Workload Identity Pool + Provider for GitHub:
+#      ./scripts/gcp/setup_github_wif.sh
+#   3. Set these GitHub repository secrets:
+#      - GCP_PROJECT_ID: your GCP project
+#      - GCP_WIF_PROVIDER: projects/<num>/locations/global/workloadIdentityPools/<pool>/providers/<provider>
+#      - GCP_SERVICE_ACCOUNT: cloud-run-graph-api@<project>.iam.gserviceaccount.com
+#
+name: Deploy Dev
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:  # allow manual trigger
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: true
+
+env:
+  REGION: us-central1
+  AR_REPO: us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/data-context-engine
+  NEO4J_VM: neo4j-graph-db
+  ZONE: us-central1-a
+
+jobs:
+  # =========================================================================
+  # Build all container images in parallel
+  # =========================================================================
+  build:
+    name: Build ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write  # for Workload Identity Federation
+    strategy:
+      matrix:
+        include:
+          - service: graph-api
+            dockerfile: Dockerfile
+            context: .
+          - service: nl2sql
+            dockerfile: Dockerfile.nl2sql
+            context: .
+          - service: ca-service
+            dockerfile: Dockerfile.ca
+            context: .
+          - service: ui
+            dockerfile: Dockerfile.ui
+            context: .
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: auth
+        name: Authenticate to GCP
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${REGION}-docker.pkg.dev --quiet
+
+      - name: Resolve backend URLs for UI
+        if: matrix.service == 'ui'
+        run: |
+          API_URL=$(gcloud run services describe graph-api --region=$REGION --format="value(status.url)" 2>/dev/null || echo "https://graph-api-placeholder.run.app")
+          NL2SQL_URL=$(gcloud run services describe nl2sql --region=$REGION --format="value(status.url)" 2>/dev/null || echo "https://nl2sql-placeholder.run.app")
+          CA_URL=$(gcloud run services describe ca-service --region=$REGION --format="value(status.url)" 2>/dev/null || echo "https://ca-service-placeholder.run.app")
+          echo "API_URL=$API_URL" >> $GITHUB_ENV
+          echo "NL2SQL_URL=$NL2SQL_URL" >> $GITHUB_ENV
+          echo "CA_URL=$CA_URL" >> $GITHUB_ENV
+
+      - name: Build and push image
+        run: |
+          TAG="${{ github.sha }}"
+          SHORT_SHA="${TAG:0:7}"
+          IMAGE="${AR_REPO}/${{ matrix.service }}"
+
+          BUILD_ARGS=""
+          if [ "${{ matrix.service }}" = "ui" ]; then
+            BUILD_ARGS="--build-arg API_URL=${API_URL} --build-arg NL2SQL_URL=${NL2SQL_URL} --build-arg CA_URL=${CA_URL}"
+          fi
+
+          docker build \
+            -t "${IMAGE}:${SHORT_SHA}" \
+            -t "${IMAGE}:latest" \
+            -f ${{ matrix.dockerfile }} \
+            ${BUILD_ARGS} \
+            ${{ matrix.context }}
+
+          docker push "${IMAGE}:${SHORT_SHA}"
+          docker push "${IMAGE}:latest"
+
+          echo "IMAGE_TAG=${SHORT_SHA}" >> $GITHUB_ENV
+
+      - name: Save image tag
+        run: echo "${{ github.sha }}" | head -c 7 > /tmp/image-tag.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-tag-${{ matrix.service }}
+          path: /tmp/image-tag.txt
+
+  # =========================================================================
+  # Deploy all services (sequential — API first, then dependents, UI last)
+  # =========================================================================
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: auth
+        name: Authenticate to GCP
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Set image tag
+        run: echo "TAG=$(echo ${{ github.sha }} | head -c 7)" >> $GITHUB_ENV
+
+      - name: Resolve Neo4j IP
+        run: |
+          NEO4J_IP=$(gcloud compute instances describe $NEO4J_VM \
+            --zone=$ZONE --format="value(networkInterfaces[0].networkIP)")
+          echo "NEO4J_URI=bolt://${NEO4J_IP}:7687" >> $GITHUB_ENV
+
+      # --- Graph API (must deploy first — others depend on it) ---
+      - name: Deploy Graph API
+        run: |
+          gcloud run deploy graph-api \
+            --image="${AR_REPO}/graph-api:${TAG}" \
+            --region=$REGION \
+            --platform=managed \
+            --no-allow-unauthenticated \
+            --service-account=${{ secrets.GCP_SERVICE_ACCOUNT }} \
+            --vpc-connector="projects/${{ secrets.GCP_PROJECT_ID }}/locations/${REGION}/connectors/graph-vpc-connector" \
+            --set-env-vars="API_NEO4J_URI=${NEO4J_URI}" \
+            --set-env-vars="API_NEO4J_USERNAME=neo4j" \
+            --set-env-vars="API_NEO4J_DATABASE=neo4j" \
+            --set-env-vars="API_NEO4J_ENCRYPTED=false" \
+            --set-env-vars="API_ENVIRONMENT=production" \
+            --set-env-vars="GOOGLE_CLOUD_PROJECT=${{ secrets.GCP_PROJECT_ID }}" \
+            --set-secrets="API_NEO4J_PASSWORD=neo4j-password:latest" \
+            --memory=1Gi --cpu=1 \
+            --min-instances=0 --max-instances=5 \
+            --timeout=60 --port=8000 \
+            --quiet
+
+      - name: Get Graph API URL
+        run: |
+          API_URL=$(gcloud run services describe graph-api --region=$REGION --format="value(status.url)")
+          echo "API_URL=$API_URL" >> $GITHUB_ENV
+
+      # --- NL2SQL + CA in parallel ---
+      - name: Deploy NL2SQL
+        run: |
+          gcloud run deploy nl2sql \
+            --image="${AR_REPO}/nl2sql:${TAG}" \
+            --region=$REGION \
+            --platform=managed \
+            --no-allow-unauthenticated \
+            --service-account=${{ secrets.GCP_SERVICE_ACCOUNT }} \
+            --vpc-connector="projects/${{ secrets.GCP_PROJECT_ID }}/locations/${REGION}/connectors/graph-vpc-connector" \
+            --set-env-vars="GRAPH_API_URL=${API_URL}" \
+            --set-env-vars="NEO4J_URI=${NEO4J_URI}" \
+            --set-env-vars="NEO4J_USER=neo4j" \
+            --set-env-vars="NEO4J_DATABASE=neo4j" \
+            --set-env-vars="GOOGLE_CLOUD_PROJECT=${{ secrets.GCP_PROJECT_ID }}" \
+            --set-secrets="NEO4J_PASSWORD=neo4j-password:latest" \
+            --memory=1Gi --cpu=1 \
+            --min-instances=0 --max-instances=3 \
+            --timeout=120 --port=8001 \
+            --quiet
+
+      - name: Deploy CA Service
+        run: |
+          gcloud run deploy ca-service \
+            --image="${AR_REPO}/ca-service:${TAG}" \
+            --region=$REGION \
+            --platform=managed \
+            --no-allow-unauthenticated \
+            --service-account=${{ secrets.GCP_SERVICE_ACCOUNT }} \
+            --set-env-vars="GRAPH_API_URL=${API_URL}" \
+            --set-env-vars="GOOGLE_CLOUD_PROJECT=${{ secrets.GCP_PROJECT_ID }}" \
+            --memory=512Mi --cpu=1 \
+            --min-instances=0 --max-instances=3 \
+            --timeout=60 --port=8002 \
+            --quiet
+
+      # --- UI last (needs all backend URLs for CORS update) ---
+      - name: Deploy UI
+        run: |
+          gcloud run deploy ui \
+            --image="${AR_REPO}/ui:${TAG}" \
+            --region=$REGION \
+            --platform=managed \
+            --no-allow-unauthenticated \
+            --service-account=${{ secrets.GCP_SERVICE_ACCOUNT }} \
+            --memory=256Mi --cpu=1 \
+            --min-instances=0 --max-instances=3 \
+            --timeout=30 --port=80 \
+            --quiet
+
+      - name: Update CORS origins
+        run: |
+          UI_URL=$(gcloud run services describe ui --region=$REGION --format="value(status.url)")
+          gcloud run services update graph-api --region=$REGION \
+            --update-env-vars="API_CORS_ORIGINS=${UI_URL}" --quiet
+          gcloud run services update nl2sql --region=$REGION \
+            --update-env-vars="NL2SQL_CORS_ORIGINS=${UI_URL}" --quiet
+          gcloud run services update ca-service --region=$REGION \
+            --update-env-vars="CA_CORS_ORIGINS=${UI_URL}" --quiet
+
+      # --- Summary ---
+      - name: Print deployment summary
+        run: |
+          echo "## Deployment Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Service | URL |" >> $GITHUB_STEP_SUMMARY
+          echo "|---------|-----|" >> $GITHUB_STEP_SUMMARY
+          for svc in graph-api nl2sql ca-service ui; do
+            url=$(gcloud run services describe $svc --region=$REGION --format="value(status.url)" 2>/dev/null || echo "n/a")
+            echo "| $svc | $url |" >> $GITHUB_STEP_SUMMARY
+          done
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Commit: \`${TAG}\`" >> $GITHUB_STEP_SUMMARY
+          echo "All services require IAM authentication." >> $GITHUB_STEP_SUMMARY

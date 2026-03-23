@@ -1,0 +1,53 @@
+# Git
+.git
+.gitignore
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+.pytest_cache
+.mypy_cache
+.coverage
+htmlcov/
+*.egg-info
+
+# Node
+node_modules
+ui/node_modules
+chrome-plugin/node_modules
+
+# IDE
+.vscode
+.idea
+.claude
+
+# Test artifacts
+test-results/
+ui/test-results/
+.playwright-mcp/
+
+# Screenshots and images
+*.png
+
+# Docs (not needed in container)
+docs/
+
+# Demo browser
+demo/
+
+# Docker
+docker-compose.yml
+Dockerfile*
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Logs
+logs/
+*.log
+
+# PID files
+*.pid
