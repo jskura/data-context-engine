@@ -22,6 +22,19 @@ stop_on_error: false       # Stop all extraction if one plugin fails
 batch_size: 500           # Default batch size for operations
 log_level: INFO           # Logging level: DEBUG, INFO, WARNING, ERROR, CRITICAL
 
+# Sync Configuration
+# Push ontology data to external systems (optional section)
+sync:
+  dataplex:
+    project_id: ${GCP_PROJECT_ID}
+    location: ${DATAPLEX_LOCATION:-us-central1}
+    auth_method: adc                    # "adc" (default) or "service_account"
+    # credentials_path: /path/to/sa.json  # Only needed for service_account auth
+    glossary_mapping:                   # editor_glossary_id → dataplex_glossary_id
+      saas-analytics-glossary: saas-analytics-glossary
+    max_backoff_seconds: 30             # Max adaptive backoff on 429s
+    max_sync_runs: 20                   # Sync history retention
+
 # Plugin Configurations
 # Each plugin extracts knowledge from a specific source
 plugins:
@@ -68,6 +81,34 @@ plugins:
       batch_size: 100
 
   # ============================================================================
+  # BigQuery Usage Extractor
+  # ============================================================================
+  # Extracts usage statistics from BigQuery INFORMATION_SCHEMA query logs
+  - name: BigQueryUsageExtractor
+    enabled: true
+    plugin_class: BigQueryUsageExtractor
+    module_path: knowledge_extraction.plugins.bigquery_usage.extractor
+    config:
+      project_id: ${GCP_PROJECT_ID}
+      regions:
+        - us-central1
+      window_days: 90
+      parse_query_text: true
+      extract_column_usage: true
+      create_co_occurrence_relationships: true
+      min_co_occurrence: 3
+      create_join_path_relationships: true
+      min_join_frequency: 3
+      include_datasets:
+        - salesforce
+        - stripe
+        - segment
+        - zendesk
+        - staging
+        - intermediate
+        - analytics
+
+  # ============================================================================
   # dbt Extractor
   # ============================================================================
   # Extracts metadata from dbt projects including models, sources, tests, and lineage
@@ -104,8 +145,9 @@ plugins:
       # GCP Project ID
       project_id: ${GCP_PROJECT_ID}
 
-      # Dataform location (region)
-      location: us-central1
+      # Dataform locations (regions)
+      locations:
+        - us-central1
 
       # Optional: Filter specific repositories
       # repositories: []
@@ -145,8 +187,9 @@ plugins:
       # GCP Project ID
       project_id: ${GCP_PROJECT_ID}
 
-      # Dataplex location (region)
-      location: us-central1
+      # Dataplex locations (regions)
+      locations:
+        - us-central1
 
       # Optional: Filter specific entry groups
       # entry_groups: []
@@ -182,8 +225,9 @@ plugins:
       # GCP Project ID
       project_id: ${GCP_PROJECT_ID}
 
-      # Dataplex location (region) - lineage is regional
-      location: us-central1
+      # Dataplex locations (regions) - lineage is regional
+      locations:
+        - us-central1
 
       # Authentication method
       # Options: adc, service_account, workload_identity
@@ -259,8 +303,9 @@ plugins:
       # GCP Project ID
       project_id: ${GCP_PROJECT_ID}
 
-      # Dataplex location (region)
-      location: us-central1
+      # Dataplex locations (regions)
+      locations:
+        - us-central1
 
       # Optional: Filter specific glossaries
       # glossaries: []

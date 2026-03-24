@@ -118,6 +118,7 @@ class QueryLogReader:
     def __init__(
         self,
         project_id: str,
+        regions: Optional[List[str]] = None,
         region: str = "us",
         config: Optional[UsageExtractionConfig] = None
     ):
@@ -126,11 +127,13 @@ class QueryLogReader:
 
         Args:
             project_id: BigQuery project ID
-            region: BigQuery region (default: "us")
+            regions: List of BigQuery regions to read from
+            region: Single BigQuery region (backward compat, default: "us")
             config: Extraction configuration
         """
         self.project_id = project_id
-        self.region = region
+        self.regions = regions if regions else [region]
+        self.region = self.regions[0]  # backward compat
         self.config = config or UsageExtractionConfig()
         self._client = None
         self._permission_tier: Optional[PermissionTier] = None
@@ -251,10 +254,23 @@ class QueryLogReader:
 
     def read_query_logs(self) -> Iterator[Dict[str, Any]]:
         """
-        Read query logs based on detected permission tier.
+        Read query logs from all configured regions.
 
-        Yields query log entries as dictionaries. Applies sampling
-        if configured.
+        Iterates over each region in self.regions and yields log entries.
+
+        Yields:
+            Dict containing query log entry fields
+        """
+        for region in self.regions:
+            logger.info(f"Reading query logs from region: {region}")
+            yield from self._read_region_logs(region)
+
+    def _read_region_logs(self, region: str) -> Iterator[Dict[str, Any]]:
+        """
+        Read query logs from a single region based on detected permission tier.
+
+        Args:
+            region: BigQuery region to read from
 
         Yields:
             Dict containing query log entry fields
@@ -280,7 +296,7 @@ class QueryLogReader:
 
         query = query_template.format(
             project_id=self.project_id,
-            region=self.region,
+            region=region,
             window_days=self.config.window_days,
             user_filter=user_filter,
             dataset_filter=dataset_filter,
@@ -289,7 +305,7 @@ class QueryLogReader:
 
         logger.info(
             f"Reading query logs with {tier.value} permission tier "
-            f"(window: {self.config.window_days} days, max: {self.config.max_queries})"
+            f"(region: {region}, window: {self.config.window_days} days, max: {self.config.max_queries})"
         )
 
         # Execute query with streaming
@@ -309,11 +325,11 @@ class QueryLogReader:
 
             # Log progress periodically
             if processed_count % 50000 == 0:
-                logger.info(f"Read {processed_count} query log entries...")
+                logger.info(f"Read {processed_count} query log entries from {region}...")
 
             yield entry
 
-        logger.info(f"Finished reading {processed_count} query log entries")
+        logger.info(f"Finished reading {processed_count} query log entries from {region}")
 
     def get_table_access_summary(self) -> Dict[str, int]:
         """
@@ -414,11 +430,12 @@ class MockQueryLogReader(QueryLogReader):
     def __init__(
         self,
         project_id: str = "demo-project",
+        regions: Optional[List[str]] = None,
         region: str = "us",
         config: Optional[UsageExtractionConfig] = None,
         mock_data: Optional[List[Dict[str, Any]]] = None
     ):
-        super().__init__(project_id, region, config)
+        super().__init__(project_id, regions=regions, region=region, config=config)
         self._mock_data = mock_data or []
         self._permission_tier = PermissionTier.ADVANCED
 

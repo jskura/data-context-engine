@@ -13,13 +13,14 @@ Components:
 - extractor: Main plugin implementation
 
 Usage:
-    >>> from knowledge_extraction.plugins.bigquery_usage import BigQueryUsageExtractor
-    >>> extractor = BigQueryUsageExtractor(project_id="my-project")
+    >>> from knowledge_extraction.plugins.bigquery_usage import BigQueryUsageExtractor, BigQueryUsageConfig
+    >>> config = BigQueryUsageConfig(project_id="my-project")
+    >>> extractor = BigQueryUsageExtractor(config)
     >>> for result in extractor.extract():
     ...     print(f"Extracted {result.entity_count} usage stats")
 """
 
-from .extractor import BigQueryUsageExtractor, BigQueryUsageConfig
+from .extractor import BigQueryUsageExtractor, BigQueryUsageConfig, BigQueryUsageExtractorConfig
 from .models import (
     UsageExtractionConfig,
     TableUsageStats,
@@ -36,6 +37,7 @@ from .aggregator import StatsAggregator
 __all__ = [
     "BigQueryUsageExtractor",
     "BigQueryUsageConfig",
+    "BigQueryUsageExtractorConfig",
     "UsageExtractionConfig",
     "TableUsageStats",
     "ColumnUsageStats",

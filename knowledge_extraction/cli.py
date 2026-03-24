@@ -922,13 +922,14 @@ def migrate_confidence(ctx: click.Context, dry_run: bool) -> None:
 @click.pass_context
 @click.option(
     "--project-id",
-    required=True,
-    help="GCP project ID for BigQuery INFORMATION_SCHEMA",
+    required=False,
+    default=None,
+    help="GCP project ID (reads from plugins.yaml if omitted)",
 )
 @click.option(
     "--location",
-    default="us",
-    help="BigQuery location (e.g., 'us', 'EU')",
+    default=None,
+    help="BigQuery location (e.g., 'us', 'EU'). Reads from plugins.yaml if omitted.",
 )
 @click.option(
     "--lookback-days",
@@ -943,6 +944,16 @@ def migrate_confidence(ctx: click.Context, dry_run: bool) -> None:
     help="Minimum co-occurrences to create edge",
 )
 @click.option(
+    "--include-datasets",
+    multiple=True,
+    help="Only scan queries referencing these datasets (repeatable, supports wildcards)",
+)
+@click.option(
+    "--exclude-datasets",
+    multiple=True,
+    help="Skip queries referencing these datasets (repeatable, supports wildcards)",
+)
+@click.option(
     "--dry-run",
     is_flag=True,
     help="Analyze without creating edges",
@@ -954,7 +965,8 @@ def migrate_confidence(ctx: click.Context, dry_run: bool) -> None:
     help="Output results to JSON file",
 )
 def ingest_usage(ctx, project_id, location, lookback_days,
-                 min_co_occurrences, dry_run, output):
+                 min_co_occurrences, include_datasets, exclude_datasets,
+                 dry_run, output):
     """
     Ingest BigQuery query usage via full SQL parsing.
 
@@ -977,23 +989,54 @@ def ingest_usage(ctx, project_id, location, lookback_days,
             BigQueryUsageConfig,
         )
 
-        config = BigQueryUsageConfig(
-            project_id=project_id,
-            region=location,
-            window_days=lookback_days,
-            parse_query_text=True,
-            create_co_occurrence_relationships=True,
-            min_co_occurrence=min_co_occurrences,
-            create_join_path_relationships=True,
-            min_join_frequency=min_co_occurrences,
-        )
+        if not project_id:
+            # Try to read config from plugins.yaml
+            usage_plugin = manager.plugins.get("BigQueryUsageExtractor")
+            if usage_plugin:
+                config = usage_plugin.config
+                # Apply CLI overrides
+                if location:
+                    config.regions = [location]
+                    config.region = location
+                if lookback_days != 90:
+                    config.window_days = lookback_days
+                if min_co_occurrences != 3:
+                    config.min_co_occurrence = min_co_occurrences
+                    config.min_join_frequency = min_co_occurrences
+                if include_datasets:
+                    config.include_datasets = list(include_datasets)
+                if exclude_datasets:
+                    config.exclude_datasets = list(exclude_datasets)
+                project_id = config.project_id
+                location = location or config.region
+            else:
+                console.print("[red]No --project-id and no BigQueryUsageExtractor in plugins.yaml[/red]")
+                sys.exit(1)
+        else:
+            config = BigQueryUsageConfig(
+                project_id=project_id,
+                region=location or "us",
+                window_days=lookback_days,
+                parse_query_text=True,
+                create_co_occurrence_relationships=True,
+                min_co_occurrence=min_co_occurrences,
+                create_join_path_relationships=True,
+                min_join_frequency=min_co_occurrences,
+                include_datasets=list(include_datasets) if include_datasets else None,
+                exclude_datasets=list(exclude_datasets),
+            )
 
         extractor = BigQueryUsageExtractor(config=config)
 
+        ds_info = ""
+        if include_datasets:
+            ds_info = f", include={list(include_datasets)}"
+        if exclude_datasets:
+            ds_info += f", exclude={list(exclude_datasets)}"
         console.print(
             f"[bold]Ingesting usage data (full SQL parsing)[/bold] "
             f"(project={project_id}, location={location}, "
-            f"lookback_days={lookback_days}, dry_run={dry_run})"
+            f"lookback_days={lookback_days}{ds_info}, dry_run={dry_run})"
         )
 
         with console.status("[bold green]Validating config & detecting permissions...", spinner="dots"):

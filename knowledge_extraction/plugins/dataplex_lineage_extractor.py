@@ -240,8 +240,9 @@ class DataplexLineageExtractorConfig(PluginConfig):
     # Required fields (validated in validate())
     project_id: str = ""  # Required but has default for dataclass inheritance
 
-    # Location
-    location: str = "us-central1"  # Lineage is regional
+    # Location (multi-region support)
+    location: str = ""
+    locations: List[str] = field(default_factory=list)
 
     # Authentication
     auth_method: AuthenticationMethod = AuthenticationMethod.ADC
@@ -300,6 +301,14 @@ class DataplexLineageExtractorConfig(PluginConfig):
 
     def __post_init__(self):
         """Post-initialization validation and defaults."""
+        # Normalize locations/location
+        if not self.locations and self.location:
+            self.locations = [self.location]
+        elif not self.locations:
+            self.locations = ["us-central1"]
+        if self.locations and not self.location:
+            self.location = self.locations[0]
+
         # Auto-generate checkpoint file if needed
         if self.enable_checkpointing and not self.checkpoint_file:
             self.checkpoint_file = f".dataplex_lineage_{self.project_id}_{self.location}.checkpoint"
@@ -1190,12 +1199,21 @@ class DataplexLineageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
         """
         Extract lineage metadata from Dataplex Data Lineage API.
 
+        Iterates over all configured locations, yielding results from each.
+
         Yields:
             ExtractionResult containing entities and relationships
 
         Raises:
             ExtractionException: If extraction fails
         """
+        for loc in self.config.locations:
+            self.config.location = loc
+            self.logger.info(f"Extracting lineage from location: {loc}")
+            yield from self._extract_single_location()
+
+    def _extract_single_location(self) -> Iterator[ExtractionResult]:
+        """Extract lineage from the current self.config.location."""
         self.logger.info(f"Starting Dataplex Lineage extraction for project: {self.config.project_id}")
 
         # Reset statistics

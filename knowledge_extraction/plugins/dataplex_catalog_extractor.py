@@ -147,7 +147,8 @@ class DataplexCatalogExtractorConfig(PluginConfig):
     project_id: str = ""
 
     # Location (global for Universal Catalog)
-    location: str = "global"
+    location: str = ""
+    locations: List[str] = field(default_factory=list)
 
     # Authentication
     auth_method: AuthenticationMethod = AuthenticationMethod.ADC
@@ -199,6 +200,14 @@ class DataplexCatalogExtractorConfig(PluginConfig):
 
     def __post_init__(self):
         """Initialize derived fields."""
+        # Normalize locations/location
+        if not self.locations and self.location:
+            self.locations = [self.location]
+        elif not self.locations:
+            self.locations = ["global"]
+        if self.locations and not self.location:
+            self.location = self.locations[0]
+
         # Auto-generate checkpoint file path
         if self.enable_checkpoints and self.checkpoint_file is None:
             self.checkpoint_file = f"/tmp/dataplex_extraction_{self.project_id}_{self.location}.json"
@@ -1206,6 +1215,8 @@ class DataplexCatalogExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
         """
         Extract knowledge from Dataplex Universal Catalog.
 
+        Iterates over all configured locations, yielding results from each.
+
         Yields ExtractionResult batches containing:
         - Entry Group entities
         - Entry entities (catalog entries)
@@ -1219,6 +1230,13 @@ class DataplexCatalogExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
         Raises:
             ExtractionException: If extraction fails
         """
+        for loc in self.config.locations:
+            self.config.location = loc
+            self._logger.info(f"Extracting from location: {loc}")
+            yield from self._extract_location()
+
+    def _extract_location(self) -> Iterator[ExtractionResult]:
+        """Extract from the current self.config.location."""
         start_time = time.time()
 
         try:

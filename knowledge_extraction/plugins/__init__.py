@@ -15,7 +15,7 @@ Available Extractors:
 """
 
 from .bigquery_extractor import BigQueryExtractor, BigQueryExtractorConfig, AuthenticationMethod
-from .bigquery_usage import BigQueryUsageExtractor, BigQueryUsageConfig, UsageExtractionConfig
+from .bigquery_usage import BigQueryUsageExtractor, BigQueryUsageConfig, BigQueryUsageExtractorConfig, UsageExtractionConfig
 from .dbt_extractor import DbtExtractor, DbtExtractorConfig
 from .dataform_extractor import DataformExtractor, DataformExtractorConfig
 from .dataplex_catalog_extractor import DataplexCatalogExtractor, DataplexCatalogExtractorConfig
@@ -30,6 +30,7 @@ __all__ = [
     # BigQuery Usage
     "BigQueryUsageExtractor",
     "BigQueryUsageConfig",
+    "BigQueryUsageExtractorConfig",
     "UsageExtractionConfig",
     # dbt
     "DbtExtractor",

@@ -70,6 +70,22 @@ export default function WorkspaceRail() {
         expanded ? 'w-60' : 'w-12'
       }`}
     >
+      {/* Logo */}
+      <div className={`flex items-center border-b border-[var(--border)] transition-all duration-200 ${
+        expanded ? 'px-3 py-3 gap-3' : 'px-1.5 py-2 justify-center'
+      }`}>
+        <img
+          src={darkMode ? '/logo-dark.png' : '/logo-light.png'}
+          alt="Logo"
+          className={`transition-all duration-200 ${expanded ? 'h-8 w-8' : 'h-7 w-7'}`}
+        />
+        {expanded && (
+          <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
+            Supergraph
+          </span>
+        )}
+      </div>
+
       <div className="flex-1 py-2 overflow-y-auto overflow-x-hidden">
         {NAV_ITEMS.map((group, gi) => (
           <div key={group.group}>

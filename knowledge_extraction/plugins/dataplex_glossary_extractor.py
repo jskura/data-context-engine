@@ -169,7 +169,8 @@ class DataplexGlossaryExtractorConfig(PluginConfig):
     """
 
     project_id: str = ""
-    location: str = "us-central1"
+    location: str = ""
+    locations: List[str] = field(default_factory=list)
     auth_method: AuthenticationMethod = AuthenticationMethod.APPLICATION_DEFAULT_CREDENTIALS
     credentials_path: Optional[str] = None
 
@@ -193,6 +194,15 @@ class DataplexGlossaryExtractorConfig(PluginConfig):
     # Incremental extraction
     incremental: bool = False
     since_timestamp: Optional[datetime] = None
+
+    def __post_init__(self):
+        """Normalize locations/location."""
+        if not self.locations and self.location:
+            self.locations = [self.location]
+        elif not self.locations:
+            self.locations = ["us-central1"]
+        if self.locations and not self.location:
+            self.location = self.locations[0]
 
 
 class DataplexGlossaryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
@@ -490,6 +500,8 @@ class DataplexGlossaryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
         """
         Extract all glossary metadata.
 
+        Iterates over all configured locations, yielding results from each.
+
         Yields ExtractionResult batches containing:
         - Glossary entities
         - Category entities (with hierarchy)
@@ -499,6 +511,13 @@ class DataplexGlossaryExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
         Yields:
             ExtractionResult: Batches of extracted entities and relationships
         """
+        for loc in self.config.locations:
+            self.config.location = loc
+            self.logger.info(f"Extracting glossary from location: {loc}")
+            yield from self._extract_single_location()
+
+    def _extract_single_location(self) -> Iterator[ExtractionResult]:
+        """Extract glossary metadata from the current self.config.location."""
         self.logger.info(
             "Starting Dataplex Glossary extraction",
             extra={

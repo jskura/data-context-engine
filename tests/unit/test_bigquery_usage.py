@@ -29,7 +29,9 @@ from knowledge_extraction.plugins.bigquery_usage.query_parser import (
     QueryParser,
     ParsedQuery,
     TableAliasResolver,
+    JoinInfo,
 )
+from knowledge_extraction.plugins.bigquery_usage.models import JoinPathStats
 from knowledge_extraction.plugins.bigquery_usage.aggregator import StatsAggregator
 from knowledge_extraction.plugins.bigquery_usage.query_reader import MockQueryLogReader
 
@@ -414,11 +416,14 @@ class TestBigQueryUsageExtractor:
 
     def test_extractor_with_mock_data(self, mock_data):
         """Test extractor with mock data."""
-        extractor = BigQueryUsageExtractor(
+        config = BigQueryUsageConfig(
             project_id="proj",
             use_mock_data=True,
-            mock_data=mock_data
+            min_query_count=1,
+            min_co_occurrence=1,
         )
+        config.mock_data = mock_data
+        extractor = BigQueryUsageExtractor(config)
 
         results = list(extractor.extract())
         assert len(results) > 0
@@ -442,11 +447,12 @@ class TestBigQueryUsageExtractor:
 
     def test_extractor_metadata(self, mock_data):
         """Test extractor metadata."""
-        extractor = BigQueryUsageExtractor(
+        config = BigQueryUsageConfig(
             project_id="proj",
             use_mock_data=True,
-            mock_data=mock_data
+            mock_data=mock_data,
         )
+        extractor = BigQueryUsageExtractor(config)
 
         metadata = extractor.get_metadata()
         assert metadata.name == "BigQueryUsageExtractor"
@@ -455,9 +461,8 @@ class TestBigQueryUsageExtractor:
 
     def test_extractor_validate_config_mock(self):
         """Test config validation with mock mode."""
-        extractor = BigQueryUsageExtractor(
-            use_mock_data=True
-        )
+        config = BigQueryUsageConfig(use_mock_data=True)
+        extractor = BigQueryUsageExtractor(config)
 
         assert extractor.validate_config() is True
 
@@ -567,3 +572,375 @@ class TestTableCoOccurrenceModel:
         )
 
         assert co_occ.join_ratio == 0.8
+
+
+class TestJoinInfo:
+    """Test JoinInfo dataclass and backward compatibility."""
+
+    def test_join_info_creation(self):
+        """Test creating a JoinInfo with join type."""
+        info = JoinInfo(
+            left_table="c",
+            left_column="id",
+            right_table="o",
+            right_column="customer_id",
+            join_type="LEFT",
+        )
+        assert info.left_table == "c"
+        assert info.join_type == "LEFT"
+
+    def test_join_info_tuple_unpacking(self):
+        """Test JoinInfo can be unpacked as (t1, c1, t2, c2)."""
+        info = JoinInfo("c", "id", "o", "customer_id", "INNER")
+        t1, c1, t2, c2 = info
+        assert t1 == "c"
+        assert c1 == "id"
+        assert t2 == "o"
+        assert c2 == "customer_id"
+
+    def test_join_info_default_type(self):
+        """Test default join type is INNER."""
+        info = JoinInfo("a", "x", "b", "y")
+        assert info.join_type == "INNER"
+
+
+class TestJoinTypeExtraction:
+    """Test join type extraction from SQL."""
+
+    @pytest.fixture
+    def parser(self) -> QueryParser:
+        return QueryParser(dialect="bigquery")
+
+    def test_extract_inner_join(self, parser: QueryParser):
+        """Test INNER JOIN type detection."""
+        result = parser.parse("""
+            SELECT c.name, o.amount
+            FROM `proj.ds.customers` c
+            INNER JOIN `proj.ds.orders` o ON c.id = o.customer_id
+        """)
+        assert result.is_valid
+        assert len(result.columns_joined) >= 1
+        assert result.columns_joined[0].join_type == "INNER"
+
+    def test_extract_left_join(self, parser: QueryParser):
+        """Test LEFT JOIN type detection."""
+        result = parser.parse("""
+            SELECT c.name, o.amount
+            FROM `proj.ds.customers` c
+            LEFT JOIN `proj.ds.orders` o ON c.id = o.customer_id
+        """)
+        assert result.is_valid
+        assert len(result.columns_joined) >= 1
+        assert result.columns_joined[0].join_type == "LEFT"
+
+    def test_extract_right_join(self, parser: QueryParser):
+        """Test RIGHT JOIN type detection."""
+        result = parser.parse("""
+            SELECT c.name, o.amount
+            FROM `proj.ds.customers` c
+            RIGHT JOIN `proj.ds.orders` o ON c.id = o.customer_id
+        """)
+        assert result.is_valid
+        assert len(result.columns_joined) >= 1
+        assert result.columns_joined[0].join_type == "RIGHT"
+
+    def test_extract_full_join(self, parser: QueryParser):
+        """Test FULL OUTER JOIN type detection."""
+        result = parser.parse("""
+            SELECT a.id, b.id
+            FROM `proj.ds.table_a` a
+            FULL OUTER JOIN `proj.ds.table_b` b ON a.key = b.key
+        """)
+        assert result.is_valid
+        assert len(result.columns_joined) >= 1
+        assert result.columns_joined[0].join_type == "FULL"
+
+    def test_extract_plain_join_defaults_inner(self, parser: QueryParser):
+        """Test plain JOIN (no qualifier) defaults to INNER."""
+        result = parser.parse("""
+            SELECT c.name, o.amount
+            FROM `proj.ds.customers` c
+            JOIN `proj.ds.orders` o ON c.id = o.customer_id
+        """)
+        assert result.is_valid
+        assert len(result.columns_joined) >= 1
+        assert result.columns_joined[0].join_type == "INNER"
+
+    def test_multiple_joins_different_types(self, parser: QueryParser):
+        """Test multiple joins with different types in one query."""
+        result = parser.parse("""
+            SELECT c.name, o.amount, p.name as product
+            FROM `proj.ds.customers` c
+            INNER JOIN `proj.ds.orders` o ON c.id = o.customer_id
+            LEFT JOIN `proj.ds.products` p ON o.product_id = p.id
+        """)
+        assert result.is_valid
+        assert len(result.columns_joined) >= 2
+
+        join_types = {j.join_type for j in result.columns_joined}
+        assert "INNER" in join_types
+        assert "LEFT" in join_types
+
+
+class TestJoinPathAccumulation:
+    """Test join path accumulation in aggregator."""
+
+    @pytest.fixture
+    def config(self) -> UsageExtractionConfig:
+        return UsageExtractionConfig(
+            min_query_count=1,
+            min_co_occurrence=1,
+            min_join_frequency=1,
+            parse_query_text=True,
+            extract_column_usage=True,
+            create_co_occurrence_relationships=True,
+            create_join_path_relationships=True,
+        )
+
+    @pytest.fixture
+    def aggregator(self, config: UsageExtractionConfig) -> StatsAggregator:
+        return StatsAggregator(config)
+
+    def _create_join_log_entry(
+        self,
+        query: str,
+        tables: list,
+        user: str = "user@example.com",
+    ) -> Dict[str, Any]:
+        now = datetime.utcnow()
+        referenced_tables = []
+        for t in tables:
+            parts = t.split(".")
+            if len(parts) == 3:
+                referenced_tables.append({
+                    "project_id": parts[0],
+                    "dataset_id": parts[1],
+                    "table_id": parts[2],
+                })
+        return {
+            "job_id": f"job_{id(query)}",
+            "user_email": user,
+            "query": query,
+            "statement_type": "SELECT",
+            "creation_time": now,
+            "end_time": now + timedelta(seconds=1),
+            "total_bytes_processed": 1000,
+            "total_slot_ms": 500,
+            "referenced_tables": referenced_tables,
+        }
+
+    def test_join_paths_accumulated(self, aggregator: StatsAggregator):
+        """Test that join column pairs are accumulated."""
+        entry = self._create_join_log_entry(
+            query="SELECT c.name FROM `proj.ds.customers` c JOIN `proj.ds.orders` o ON c.id = o.customer_id",
+            tables=["proj.ds.customers", "proj.ds.orders"],
+        )
+        aggregator.process_query_log(entry)
+
+        paths = list(aggregator.get_join_paths())
+        assert len(paths) == 1
+        assert paths[0].frequency == 1
+
+        # Check column FQNs are resolved (not aliases)
+        fqns = {paths[0].source_column_fqn, paths[0].target_column_fqn}
+        assert "proj.ds.customers.id" in fqns or "proj.ds.orders.customer_id" in fqns
+
+    def test_join_paths_frequency_aggregation(self, aggregator: StatsAggregator):
+        """Test same join across multiple queries aggregates frequency."""
+        query = "SELECT c.name FROM `proj.ds.customers` c JOIN `proj.ds.orders` o ON c.id = o.customer_id"
+        tables = ["proj.ds.customers", "proj.ds.orders"]
+
+        for _ in range(5):
+            entry = self._create_join_log_entry(query=query, tables=tables)
+            aggregator.process_query_log(entry)
+
+        paths = list(aggregator.get_join_paths())
+        assert len(paths) == 1
+        assert paths[0].frequency == 5
+
+    def test_join_paths_min_frequency_filter(self, aggregator: StatsAggregator):
+        """Test join paths below min_join_frequency are filtered."""
+        aggregator.config.min_join_frequency = 3
+
+        query = "SELECT c.name FROM `proj.ds.customers` c JOIN `proj.ds.orders` o ON c.id = o.customer_id"
+        tables = ["proj.ds.customers", "proj.ds.orders"]
+
+        # Only 2 queries (below threshold of 3)
+        for _ in range(2):
+            entry = self._create_join_log_entry(query=query, tables=tables)
+            aggregator.process_query_log(entry)
+
+        paths = list(aggregator.get_join_paths())
+        assert len(paths) == 0
+
+        # Add one more to hit threshold
+        entry = self._create_join_log_entry(query=query, tables=tables)
+        aggregator.process_query_log(entry)
+
+        paths = list(aggregator.get_join_paths())
+        assert len(paths) == 1
+        assert paths[0].frequency == 3
+
+    def test_join_paths_track_join_types(self, aggregator: StatsAggregator):
+        """Test that join types are tracked per path."""
+        tables = ["proj.ds.customers", "proj.ds.orders"]
+
+        # 3 INNER joins
+        for _ in range(3):
+            entry = self._create_join_log_entry(
+                query="SELECT c.name FROM `proj.ds.customers` c JOIN `proj.ds.orders` o ON c.id = o.customer_id",
+                tables=tables,
+            )
+            aggregator.process_query_log(entry)
+
+        # 2 LEFT joins (same columns)
+        for _ in range(2):
+            entry = self._create_join_log_entry(
+                query="SELECT c.name FROM `proj.ds.customers` c LEFT JOIN `proj.ds.orders` o ON c.id = o.customer_id",
+                tables=tables,
+            )
+            aggregator.process_query_log(entry)
+
+        paths = list(aggregator.get_join_paths())
+        assert len(paths) == 1
+        assert paths[0].frequency == 5
+        assert paths[0].join_types.get("INNER", 0) == 3
+        assert paths[0].join_types.get("LEFT", 0) == 2
+
+    def test_co_occurrence_common_join_columns_populated(self, aggregator: StatsAggregator):
+        """Test that common_join_columns is populated on co-occurrences."""
+        query = "SELECT c.name FROM `proj.ds.customers` c JOIN `proj.ds.orders` o ON c.id = o.customer_id"
+        tables = ["proj.ds.customers", "proj.ds.orders"]
+
+        for _ in range(3):
+            entry = self._create_join_log_entry(query=query, tables=tables)
+            aggregator.process_query_log(entry)
+
+        co_occs = list(aggregator.get_co_occurrences())
+        assert len(co_occs) == 1
+        assert len(co_occs[0].common_join_columns) >= 1
+
+        # Check structure of common_join_columns
+        col_info = co_occs[0].common_join_columns[0]
+        assert "source_column" in col_info
+        assert "target_column" in col_info
+        assert "count" in col_info
+        assert col_info["count"] == "3"
+
+
+class TestJoinPathStatsModel:
+    """Test JoinPathStats model."""
+
+    def test_primary_join_type(self):
+        """Test primary_join_type returns most frequent."""
+        now = datetime.utcnow()
+        stats = JoinPathStats(
+            source_column_fqn="p.d.t1.col1",
+            target_column_fqn="p.d.t2.col2",
+            frequency=10,
+            join_types={"INNER": 7, "LEFT": 3},
+            first_seen=now,
+            last_seen=now,
+            confidence=0.8,
+        )
+        assert stats.primary_join_type == "INNER"
+
+    def test_primary_join_type_empty(self):
+        """Test primary_join_type defaults to INNER when empty."""
+        now = datetime.utcnow()
+        stats = JoinPathStats(
+            source_column_fqn="p.d.t1.col1",
+            target_column_fqn="p.d.t2.col2",
+            frequency=0,
+            first_seen=now,
+            last_seen=now,
+        )
+        assert stats.primary_join_type == "INNER"
+
+
+class TestExtractorJoinedOnRelationships:
+    """Test that the extractor yields JOINED_ON relationships."""
+
+    def test_extractor_yields_joined_on(self):
+        """Test extractor generates JOINED_ON relationships from joins."""
+        now = datetime.utcnow()
+        mock_data = []
+        # Create enough queries with joins to exceed thresholds
+        for i in range(5):
+            mock_data.append({
+                "job_id": f"job_{i}",
+                "user_email": "user@example.com",
+                "query": "SELECT c.name, o.amount FROM `proj.ds.customers` c JOIN `proj.ds.orders` o ON c.id = o.customer_id",
+                "statement_type": "SELECT",
+                "creation_time": now + timedelta(seconds=i),
+                "end_time": now + timedelta(seconds=i + 1),
+                "total_bytes_processed": 1000,
+                "total_slot_ms": 500,
+                "referenced_tables": [
+                    {"project_id": "proj", "dataset_id": "ds", "table_id": "customers"},
+                    {"project_id": "proj", "dataset_id": "ds", "table_id": "orders"},
+                ],
+            })
+
+        config = BigQueryUsageConfig(
+            project_id="proj",
+            use_mock_data=True,
+            min_query_count=1,
+            min_co_occurrence=1,
+            min_join_frequency=1,
+            create_join_path_relationships=True,
+        )
+
+        config.mock_data = mock_data
+        extractor = BigQueryUsageExtractor(config)
+
+        results = list(extractor.extract())
+        all_rels = []
+        for result in results:
+            all_rels.extend(result.relationships)
+
+        joined_on_rels = [r for r in all_rels if r.type == "JOINED_ON"]
+        assert len(joined_on_rels) >= 1
+
+        # Verify properties
+        rel = joined_on_rels[0]
+        assert rel.properties["frequency"] == 5
+        assert rel.properties["discovery_source"] == "query_history"
+        assert rel.confidence > 0
+
+    def test_extractor_joined_on_disabled(self):
+        """Test JOINED_ON not generated when disabled."""
+        now = datetime.utcnow()
+        mock_data = [{
+            "job_id": "job_1",
+            "user_email": "user@example.com",
+            "query": "SELECT c.name FROM `proj.ds.customers` c JOIN `proj.ds.orders` o ON c.id = o.customer_id",
+            "statement_type": "SELECT",
+            "creation_time": now,
+            "end_time": now + timedelta(seconds=1),
+            "total_bytes_processed": 1000,
+            "total_slot_ms": 500,
+            "referenced_tables": [
+                {"project_id": "proj", "dataset_id": "ds", "table_id": "customers"},
+                {"project_id": "proj", "dataset_id": "ds", "table_id": "orders"},
+            ],
+        }]
+
+        config = BigQueryUsageConfig(
+            project_id="proj",
+            use_mock_data=True,
+            min_query_count=1,
+            min_co_occurrence=1,
+            create_join_path_relationships=False,
+        )
+
+        config.mock_data = mock_data
+        extractor = BigQueryUsageExtractor(config)
+        results = list(extractor.extract())
+
+        all_rels = []
+        for result in results:
+            all_rels.extend(result.relationships)
+
+        joined_on_rels = [r for r in all_rels if r.type == "JOINED_ON"]
+        assert len(joined_on_rels) == 0

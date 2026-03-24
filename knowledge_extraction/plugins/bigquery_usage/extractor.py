@@ -8,6 +8,7 @@ usage statistics from BigQuery query logs.
 from typing import Iterator, Dict, Any, Optional, List
 from datetime import datetime
 from dataclasses import dataclass, field
+import json
 import logging
 
 from knowledge_extraction.core.plugin_base import (
@@ -40,6 +41,7 @@ COLUMN_USAGE_STATS = "column_usage_stats"
 # These should be added to RelationshipType enum in core/models.py
 HAS_USAGE_STATS = "HAS_USAGE_STATS"
 QUERIED_TOGETHER = "QUERIED_TOGETHER"
+JOINED_ON = "JOINED_ON"
 
 
 @dataclass
@@ -51,7 +53,8 @@ class BigQueryUsageConfig(PluginConfig):
     """
     # BigQuery connection
     project_id: str = ""
-    region: str = "us"
+    region: str = ""
+    regions: List[str] = field(default_factory=list)
 
     # Usage extraction settings
     window_days: int = 30
@@ -70,12 +73,25 @@ class BigQueryUsageConfig(PluginConfig):
     extract_column_usage: bool = True
     create_co_occurrence_relationships: bool = True
     min_co_occurrence: int = 10
+    create_join_path_relationships: bool = True
+    min_join_frequency: int = 3
 
     # Demo mode
     use_mock_data: bool = False
 
+    # Mock data (used by tests)
+    mock_data: Optional[List[Dict[str, Any]]] = None
+
     def __post_init__(self) -> None:
         """Validate configuration after initialization."""
+        # Normalize regions/region
+        if not self.regions and self.region:
+            self.regions = [self.region]
+        elif not self.regions:
+            self.regions = ["us"]
+        if self.regions and not self.region:
+            self.region = self.regions[0]
+
         if not self.project_id and not self.use_mock_data:
             raise ValueError("project_id is required unless using mock data")
 
@@ -94,6 +110,8 @@ class BigQueryUsageConfig(PluginConfig):
             extract_column_usage=self.extract_column_usage,
             create_co_occurrence_relationships=self.create_co_occurrence_relationships,
             min_co_occurrence=self.min_co_occurrence,
+            create_join_path_relationships=self.create_join_path_relationships,
+            min_join_frequency=self.min_join_frequency,
             batch_size=self.batch_size
         )
 
@@ -110,37 +128,21 @@ class BigQueryUsageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
     - HAS_USAGE_STATS relationships linking tables to their stats
     """
 
-    def __init__(
-        self,
-        project_id: str = "",
-        region: str = "us",
-        config: Optional[BigQueryUsageConfig] = None,
-        use_mock_data: bool = False,
-        mock_data: Optional[List[Dict[str, Any]]] = None
-    ):
+    def __init__(self, config: BigQueryUsageConfig):
         """
         Initialize the extractor.
 
         Args:
-            project_id: BigQuery project ID
-            region: BigQuery region (default: "us")
-            config: Full configuration object (overrides other params)
-            use_mock_data: Whether to use mock data for testing
-            mock_data: Optional mock query log data
+            config: Full configuration object
         """
-        # Build config
-        if config is None:
-            config = BigQueryUsageConfig(
-                project_id=project_id,
-                region=region,
-                use_mock_data=use_mock_data
-            )
-
-        super().__init__(config)
+        # Set attributes before super().__init__ because it calls _get_source_identifier()
         self.project_id = config.project_id
         self.region = config.region
+        self.regions = config.regions
         self.use_mock_data = config.use_mock_data
-        self.mock_data = mock_data
+        self.mock_data = config.mock_data
+
+        super().__init__(config)
 
         # Initialize components
         self._usage_config = config.to_usage_config()
@@ -157,14 +159,14 @@ class BigQueryUsageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
             if self.use_mock_data:
                 self._reader = MockQueryLogReader(
                     project_id=self.project_id or "mock-project",
-                    region=self.region,
+                    regions=self.regions,
                     config=self._usage_config,
                     mock_data=self.mock_data
                 )
             else:
                 self._reader = QueryLogReader(
                     project_id=self.project_id,
-                    region=self.region,
+                    regions=self.regions,
                     config=self._usage_config
                 )
         return self._reader
@@ -307,6 +309,36 @@ class BigQueryUsageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
             logger.info(f"Generated {co_occurrence_count} QUERIED_TOGETHER relationships")
             self._extraction_stats["co_occurrence_count"] = co_occurrence_count
 
+        # Yield JOINED_ON relationships (column-to-column join paths)
+        if self._usage_config.create_join_path_relationships:
+            join_path_count = 0
+            for jp in aggregator.get_join_paths():
+                join_path_count += 1
+                rel = ExtractedRelationship(
+                    source_id=f"bigquery:{jp.source_column_fqn}",
+                    target_id=f"bigquery:{jp.target_column_fqn}",
+                    type=JOINED_ON,
+                    properties={
+                        "frequency": jp.frequency,
+                        "join_types": json.dumps(jp.join_types),
+                        "confidence": jp.confidence,
+                        "first_seen": jp.first_seen.isoformat(),
+                        "last_seen": jp.last_seen.isoformat(),
+                        "discovery_source": "query_history",
+                        "window_days": self._usage_config.window_days,
+                    },
+                    confidence=jp.confidence,
+                )
+                relationships.append(rel)
+
+                if len(relationships) >= self.config.batch_size:
+                    yield self.create_batch_result(entities, relationships)
+                    entities = []
+                    relationships = []
+
+            logger.info(f"Generated {join_path_count} JOINED_ON relationships")
+            self._extraction_stats["join_path_count"] = join_path_count
+
         # Yield any remaining entities/relationships
         if entities or relationships:
             yield self.create_batch_result(entities, relationships)
@@ -398,7 +430,7 @@ class BigQueryUsageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
             supported_sources=["bigquery"],
             requires_credentials=True,
             entity_types=[TABLE_USAGE_STATS, COLUMN_USAGE_STATS],
-            relationship_types=[HAS_USAGE_STATS, QUERIED_TOGETHER],
+            relationship_types=[HAS_USAGE_STATS, QUERIED_TOGETHER, JOINED_ON],
             supports_incremental=True,
             supports_batch=True
         )
@@ -410,7 +442,8 @@ class BigQueryUsageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
         Returns:
             Source identifier string
         """
-        return f"{self.project_id}:{self.region}"
+        regions_str = ",".join(self.regions)
+        return f"{self.project_id}:{regions_str}"
 
     def get_permission_tier(self) -> Optional[PermissionTier]:
         """
@@ -431,7 +464,12 @@ class BigQueryUsageExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
         return {
             "project_id": self.project_id,
             "region": self.region,
+            "regions": self.regions,
             "permission_tier": self._permission_tier.value if self._permission_tier else None,
             "config": self._usage_config.model_dump(),
             **self._extraction_stats
         }
+
+
+# Alias for PluginManager discovery (looks for {PluginClass}Config)
+BigQueryUsageExtractorConfig = BigQueryUsageConfig

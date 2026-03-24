@@ -126,11 +126,11 @@ class TestBigQueryUsageIntegration:
 
     def test_full_extraction_pipeline(self, mock_data):
         """Test the full extraction pipeline with mock data."""
-        extractor = BigQueryUsageExtractor(
+        extractor = BigQueryUsageExtractor(BigQueryUsageConfig(
             project_id="demo-project",
             use_mock_data=True,
-            mock_data=mock_data
-        )
+            mock_data=mock_data,
+        ))
 
         # Run extraction
         all_entities = []
@@ -163,11 +163,11 @@ class TestBigQueryUsageIntegration:
 
     def test_extraction_metadata(self, mock_data):
         """Test extraction metadata is populated correctly."""
-        extractor = BigQueryUsageExtractor(
+        extractor = BigQueryUsageExtractor(BigQueryUsageConfig(
             project_id="demo-project",
             use_mock_data=True,
-            mock_data=mock_data
-        )
+            mock_data=mock_data,
+        ))
 
         # Run extraction
         list(extractor.extract())
@@ -187,10 +187,8 @@ class TestBigQueryUsageIntegration:
             window_days=30
         )
 
-        extractor = BigQueryUsageExtractor(
-            config=config,
-            mock_data=mock_data
-        )
+        config.mock_data = mock_data
+        extractor = BigQueryUsageExtractor(config)
 
         all_entities = []
         for result in extractor.extract():
@@ -204,11 +202,11 @@ class TestBigQueryUsageIntegration:
 
     def test_co_occurrence_discovery(self, mock_data):
         """Test co-occurrence relationship discovery."""
-        extractor = BigQueryUsageExtractor(
+        extractor = BigQueryUsageExtractor(BigQueryUsageConfig(
             project_id="demo-project",
             use_mock_data=True,
-            mock_data=mock_data
-        )
+            mock_data=mock_data,
+        ))
 
         all_relationships = []
         for result in extractor.extract():
@@ -226,11 +224,11 @@ class TestBigQueryUsageIntegration:
 
     def test_entity_ids_are_unique(self, mock_data):
         """Test that entity IDs are unique."""
-        extractor = BigQueryUsageExtractor(
+        extractor = BigQueryUsageExtractor(BigQueryUsageConfig(
             project_id="demo-project",
             use_mock_data=True,
-            mock_data=mock_data
-        )
+            mock_data=mock_data,
+        ))
 
         all_entity_ids = set()
         for result in extractor.extract():
@@ -430,11 +428,11 @@ class TestEndToEndScenarios:
                 ]
             })
 
-        extractor = BigQueryUsageExtractor(
+        extractor = BigQueryUsageExtractor(BigQueryUsageConfig(
             project_id="p",
             use_mock_data=True,
-            mock_data=mock_data
-        )
+            mock_data=mock_data,
+        ))
 
         all_relationships = []
         for result in extractor.extract():
@@ -457,11 +455,11 @@ class TestEndToEndScenarios:
         """
         mock_data = generate_realistic_mock_data(500)
 
-        extractor = BigQueryUsageExtractor(
+        extractor = BigQueryUsageExtractor(BigQueryUsageConfig(
             project_id="demo-project",
             use_mock_data=True,
-            mock_data=mock_data
-        )
+            mock_data=mock_data,
+        ))
 
         all_entities = []
         for result in extractor.extract():

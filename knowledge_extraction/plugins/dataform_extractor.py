@@ -106,6 +106,7 @@ class DataformExtractorConfig(PluginConfig):
     # Required
     project_id: str = ""
     location: str = ""
+    locations: List[str] = field(default_factory=list)
 
     # Optional - Repository/Workspace targeting
     repository_id: Optional[str] = None
@@ -133,6 +134,12 @@ class DataformExtractorConfig(PluginConfig):
         """Validate and normalize configuration."""
         super().__post_init__()
 
+        # Normalize locations/location
+        if not self.locations and self.location:
+            self.locations = [self.location]
+        elif self.locations and not self.location:
+            self.location = self.locations[0]
+
         # Check if Dataform library is available
         if not HAS_DATAFORM:
             raise ConfigurationException(
@@ -153,9 +160,9 @@ class DataformExtractorConfig(PluginConfig):
             )
 
         # Validate location is provided
-        if not self.location:
+        if not self.location and not self.locations:
             raise ConfigurationException(
-                "location is required for Dataform extractor"
+                "location or locations is required for Dataform extractor"
             )
 
         # Validate location format (basic check)
@@ -171,13 +178,13 @@ class DataformExtractorConfig(PluginConfig):
             "southamerica-east1", "southamerica-west1"
         ]
 
-        if self.location not in valid_locations:
-            # Issue a warning but don't fail
-            logger = get_logger(__name__)
-            logger.warning(
-                f"Location '{self.location}' may not be a valid Dataform location. "
-                f"Common locations: us-central1, europe-west1, asia-northeast1"
-            )
+        for loc in self.locations:
+            if loc not in valid_locations:
+                logger = get_logger(__name__)
+                logger.warning(
+                    f"Location '{loc}' may not be a valid Dataform location. "
+                    f"Common locations: us-central1, europe-west1, asia-northeast1"
+                )
 
         # CRITICAL: Git-based SQLX parsing has unresolved security issues (DF-CRIT-001 fix)
         # See REMEDIATION_PLAN.md for details
@@ -375,14 +382,7 @@ class DataformExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
         """
         Extract knowledge from Dataform project.
 
-        Extraction process:
-        1. Authenticate with GCP
-        2. List repositories (or use specific repository_id)
-        3. Get latest compilation result
-        4. Parse compilation result
-        5. Extract entities (repositories, workflows, tables, assertions, etc.)
-        6. Build dependency graph
-        7. Extract relationships
+        Iterates over all configured locations, yielding results from each.
 
         Yields:
             ExtractionResult: Batches of entities and relationships
@@ -391,6 +391,13 @@ class DataformExtractor(KnowledgeExtractorPlugin, BatchExtractorMixin):
             ExtractionException: If extraction fails
             ConnectionException: If API connection fails
         """
+        for loc in self.config.locations:
+            self.config.location = loc
+            self._logger.info(f"Extracting from location: {loc}")
+            yield from self._extract_single_location()
+
+    def _extract_single_location(self) -> Iterator[ExtractionResult]:
+        """Extract from the current self.config.location."""
         try:
             start_time = datetime.now()
             self._logger.info(

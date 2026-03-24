@@ -436,10 +436,11 @@ async def _run_extraction(
             sample_rate=sample_rate
         )
 
-        extractor = BigQueryUsageExtractor(
+        from knowledge_extraction.plugins.bigquery_usage.extractor import BigQueryUsageConfig
+        extractor = BigQueryUsageExtractor(BigQueryUsageConfig(
             project_id=project_id,
-            region=region
-        )
+            region=region,
+        ))
 
         queries_processed = 0
         tables_extracted = 0

@@ -2,15 +2,13 @@
 # daily_intelligence.sh - Orchestrate graph intelligence pipeline
 #
 # Usage:
-#   ./scripts/daily_intelligence.sh                                    # local (no GCP)
+#   ./scripts/daily_intelligence.sh                                    # default config
 #   ./scripts/daily_intelligence.sh config/plugins.yaml                # explicit config
-#   ./scripts/daily_intelligence.sh config/plugins.yaml my-gcp-project # with GCP usage ingestion
-#   ./scripts/daily_intelligence.sh config/plugins.yaml my-gcp-project us
 #
 # Steps:
 #   1. Entity resolution (cross-system SAME_AS relationships)
 #   1b. Column-level resolution (dbt_source→BQ + column matching)
-#   2. Ingest usage data from BigQuery INFORMATION_SCHEMA.JOBS (requires GCP)
+#   2. Ingest usage data via BigQueryUsageExtractor plugin (config from plugins.yaml)
 #   3. Relationship discovery (all strategies)
 #   4. Tag enrichment: seed tags from column patterns + propagate along lineage
 #   5. Learning: process feedback and detect patterns
@@ -32,10 +30,6 @@ export GCP_PROJECT_ID="${GCP_PROJECT_ID:-$(gcloud config get-value project 2>/de
 
 # --- Configuration (all optional with defaults) ---
 CONFIG="${1:-config/plugins.yaml}"
-PROJECT_ID="${2:-$GCP_PROJECT_ID}"
-BQ_LOCATION="${3:-us}"
-LOOKBACK_DAYS="${LOOKBACK_DAYS:-90}"
-MIN_CO_OCCURRENCES="${MIN_CO_OCCURRENCES:-3}"
 
 # --- Logging ---
 LOG_DIR="logs/intelligence"
@@ -51,8 +45,6 @@ EMBEDDING_BATCH_SIZE="${EMBEDDING_BATCH_SIZE:-50}"
 
 log "=== Daily Intelligence Run ==="
 log "Config:  $CONFIG"
-log "Project: ${PROJECT_ID:-<none — usage ingestion will be skipped>}"
-log "Location: $BQ_LOCATION"
 
 # --- Step 1: Entity Resolution ---
 log "Step 1/7: Running entity resolution..."
@@ -84,21 +76,13 @@ adapter.close()
 " 2>&1 | tee -a "$LOG_FILE"
 log "Step 1b complete: Column resolution finished"
 
-# --- Step 2: Ingest usage data (requires GCP project ID) ---
-if [[ -n "$PROJECT_ID" ]]; then
-    log "Step 2/7: Ingesting BigQuery usage data..."
-    if knowledge-extract -c "$CONFIG" ingest-usage \
-        --project-id "$PROJECT_ID" \
-        --location "$BQ_LOCATION" \
-        --lookback-days "$LOOKBACK_DAYS" \
-        --min-co-occurrences "$MIN_CO_OCCURRENCES" \
-        2>&1 | tee -a "$LOG_FILE"; then
-        log "Step 2 complete: Usage data ingested"
-    else
-        log "WARNING: Step 2 failed (usage ingestion) - continuing with existing data"
-    fi
+# --- Step 2: Ingest usage data (via PluginManager, config from plugins.yaml) ---
+log "Step 2/7: Ingesting BigQuery usage data..."
+if knowledge-extract -c "$CONFIG" run --plugin BigQueryUsageExtractor \
+    2>&1 | tee -a "$LOG_FILE"; then
+    log "Step 2 complete: Usage data ingested"
 else
-    log "Step 2/7: Skipped (no GCP project ID — pass as 2nd arg to enable)"
+    log "WARNING: Step 2 failed (usage ingestion) - continuing with existing data"
 fi
 
 # --- Step 3: Discovery ---
