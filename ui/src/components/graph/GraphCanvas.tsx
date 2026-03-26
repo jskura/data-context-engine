@@ -16,18 +16,37 @@ cytoscape.use(coseBilkent);
 cytoscape.use(dagre);
 cytoscape.use(cola);
 
+export interface PathHighlight {
+  sourceId: string;
+  targetId: string;
+  pathNodes: string[];
+  pathEdgeKeys: string[];
+  pathRelationships?: Array<{
+    source_id: string;
+    target_id: string;
+    relationship_type: string;
+  }>;
+  score?: number;
+  hopCount?: number;
+}
+
 interface GraphCanvasProps {
   elements: cytoscape.ElementDefinition[];
   layout?: 'cose-bilkent' | 'dagre' | 'concentric' | 'breadthfirst' | 'cola';
+  mode?: 'full' | 'joins';
+  maxFrequency?: number;
+  pathHighlight?: PathHighlight | null;
   onNodeClick?: (nodeId: string) => void;
   onEdgeClick?: (edgeId: string, data: Record<string, unknown>) => void;
   onNodeRightClick?: (nodeId: string, position: { x: number; y: number }) => void;
+  onBackgroundClick?: () => void;
   onInit?: (cy: cytoscape.Core) => void;
   selectedNodeId?: string;
   filterConfig?: {
     entityTypes?: string[];
     relationshipTypes?: string[];
     minConfidence?: number;
+    minFrequency?: number;
   };
   className?: string;
 }
@@ -41,6 +60,16 @@ interface TooltipData {
   canonicalId: string;
   sourceSystem: string;
   degree: number;
+}
+
+interface EdgeTooltipData {
+  x: number;
+  y: number;
+  relationshipType: string;
+  frequency: number;
+  joinTypes: Record<string, number> | null;
+  confidence: number;
+  lastSeen: string | null;
 }
 
 const LAYOUT_CONFIGS: Record<string, cytoscape.LayoutOptions> = {
@@ -74,6 +103,9 @@ const LAYOUT_CONFIGS: Record<string, cytoscape.LayoutOptions> = {
   } as cytoscape.LayoutOptions,
 };
 
+const PHYSICAL_EDGE_COLOR = '#6E8FA5';
+const PATH_HIGHLIGHT_COLOR = '#C4A46C';
+
 function getLayerColor(el: cytoscape.NodeSingular): string {
   const eType = el.data('entity_type') as string;
   return LAYER_COLORS[entityTypeToLayer(eType)] || '#7E8A9A';
@@ -82,9 +114,13 @@ function getLayerColor(el: cytoscape.NodeSingular): string {
 export default function GraphCanvas({
   elements,
   layout = 'cose-bilkent',
+  mode = 'full',
+  maxFrequency = 1,
+  pathHighlight,
   onNodeClick,
   onEdgeClick,
   onNodeRightClick,
+  onBackgroundClick,
   onInit,
   selectedNodeId,
   filterConfig,
@@ -92,8 +128,10 @@ export default function GraphCanvas({
 }: GraphCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const cyRef = useRef<cytoscape.Core | null>(null);
+  const suppressNeighborhoodRef = useRef(false);
   const [initError, setInitError] = useState<string | null>(null);
   const [tooltip, setTooltip] = useState<TooltipData | null>(null);
+  const [edgeTooltip, setEdgeTooltip] = useState<EdgeTooltipData | null>(null);
 
   const applyFilter = useCallback((cy: cytoscape.Core) => {
     if (!filterConfig) {
@@ -110,15 +148,21 @@ export default function GraphCanvas({
     cy.edges().forEach(edge => {
       const rType = edge.data('relationship_type') as string;
       const conf = edge.data('confidence') as number;
-      const hidden =
+      let hidden =
         (filterConfig.relationshipTypes && filterConfig.relationshipTypes.length > 0 && !filterConfig.relationshipTypes.includes(rType)) ||
         (filterConfig.minConfidence != null && conf < filterConfig.minConfidence);
+      // Frequency filter for joins mode
+      if (!hidden && filterConfig.minFrequency != null && filterConfig.minFrequency > 0) {
+        const freq = (edge.data('frequency') as number)
+          ?? (edge.data('co_occurrence_count') as number)
+          ?? 0;
+        if (freq < filterConfig.minFrequency) hidden = true;
+      }
       if (hidden) edge.addClass('filtered');
       else edge.removeClass('filtered');
     });
   }, [filterConfig]);
 
-  // Highlight a node and its 1-hop neighborhood, dimming everything else
   const highlightNeighborhood = useCallback((cy: cytoscape.Core, nodeId: string) => {
     const node = cy.$id(nodeId);
     if (node.length === 0) return;
@@ -126,10 +170,8 @@ export default function GraphCanvas({
     cy.elements().removeClass('dimmed highlighted neighborhood sibling sibling-edge');
     cy.elements().addClass('dimmed');
 
-    // Focal node
     node.removeClass('dimmed').addClass('highlighted');
 
-    // 1-hop neighbors + connecting edges
     const connectedEdges = node.connectedEdges().filter((e: cytoscape.EdgeSingular) => !e.hasClass('filtered'));
     connectedEdges.removeClass('dimmed').addClass('neighborhood');
     connectedEdges.connectedNodes().not(node).forEach((n: cytoscape.NodeSingular) => {
@@ -138,7 +180,6 @@ export default function GraphCanvas({
       }
     });
 
-    // SAME_AS siblings
     const sameAsEdges = connectedEdges.filter(
       (e: cytoscape.EdgeSingular) => e.data('relationship_type') === 'SAME_AS'
     );
@@ -146,166 +187,286 @@ export default function GraphCanvas({
     sameAsEdges.connectedNodes().not(node).addClass('sibling');
   }, []);
 
+  const applyPathHighlight = useCallback((cy: cytoscape.Core, path: PathHighlight) => {
+    cy.elements().removeClass('dimmed highlighted neighborhood sibling sibling-edge path-source path-target path-waypoint path-active path-dimmed');
+    cy.elements().addClass('path-dimmed');
+
+    cy.$id(path.sourceId).removeClass('path-dimmed').addClass('path-source');
+    cy.$id(path.targetId).removeClass('path-dimmed').addClass('path-target');
+
+    for (const nodeId of path.pathNodes) {
+      if (nodeId !== path.sourceId && nodeId !== path.targetId) {
+        cy.$id(nodeId).removeClass('path-dimmed').addClass('path-waypoint');
+      }
+    }
+
+    for (const edgeKey of path.pathEdgeKeys) {
+      let edge = cy.$id(edgeKey);
+      if (edge.length === 0 && path.pathRelationships) {
+        const rel = path.pathRelationships.find(r =>
+          `${r.source_id}-${r.target_id}-${r.relationship_type}` === edgeKey
+        );
+        if (rel) {
+          edge = cy.$id(`${rel.target_id}-${rel.source_id}-${rel.relationship_type}`);
+        }
+      }
+      edge.removeClass('path-dimmed').addClass('path-active');
+    }
+  }, []);
+
   useEffect(() => {
     if (!containerRef.current || elements.length === 0) return;
     setInitError(null);
 
-    const maxRels = Math.max(
+    const isJoins = mode === 'joins';
+    const sizeField = isJoins ? 'total_join_frequency' : 'relationship_count';
+    const maxSizeVal = Math.max(
       1,
       ...elements
         .filter(el => el.group === 'nodes' || !el.data.source)
-        .map(el => (el.data as Record<string, unknown>).relationship_count as number || 0)
+        .map(el => (el.data as Record<string, unknown>)[sizeField] as number || 0)
     );
+    const maxF = Math.max(1, maxFrequency);
 
-    // Theme-aware label colors
     const isDark = document.documentElement.classList.contains('dark');
     const labelColor = isDark ? '#CBD5E1' : '#334155';
     const labelOutlineColor = isDark ? '#0F172A' : '#F8FAFC';
 
     let cy: cytoscape.Core;
     try {
-    cy = cytoscape({
-      container: containerRef.current,
-      elements,
-      style: [
-        // --- Base node: ring style ---
-        {
-          selector: 'node',
-          style: {
-            'background-color': (el: cytoscape.NodeSingular) => getLayerColor(el),
-            'background-opacity': 0.12,
-            'border-width': 2.5,
-            'border-color': (el: cytoscape.NodeSingular) => getLayerColor(el),
-            'border-opacity': 0.85,
-            shape: (el: cytoscape.NodeSingular) => {
-              const eType = el.data('entity_type') as string;
-              return layerToShape(entityTypeToLayer(eType)) as cytoscape.Css.NodeShape;
-            },
-            width: (el: cytoscape.NodeSingular) => {
-              const rc = (el.data('relationship_count') as number) || 0;
-              return 16 + (rc / maxRels) * 12;
-            },
-            height: (el: cytoscape.NodeSingular) => {
-              const rc = (el.data('relationship_count') as number) || 0;
-              return 16 + (rc / maxRels) * 12;
-            },
-            label: 'data(label)',
-            'text-valign': 'bottom',
-            'text-halign': 'center',
-            'font-size': '9px',
-            color: labelColor,
-            'text-margin-y': 4,
-            'text-max-width': '70px',
-            'text-wrap': 'ellipsis',
-            'text-outline-width': 2,
-            'text-outline-color': labelOutlineColor,
-            'text-outline-opacity': 0.6,
-            'transition-property': 'background-opacity, border-opacity, opacity, text-opacity, width, height',
-            'transition-duration': '200ms',
-          } as cytoscape.Css.Node,
-        },
-        // --- Dimmed (neighborhood focus active, this node not in neighborhood) ---
-        {
-          selector: 'node.dimmed',
-          style: {
-            'background-opacity': 0.03,
-            'border-opacity': 0.06,
-            'text-opacity': 0.06,
-            'z-index': 0,
-            events: 'no',
-          } as cytoscape.Css.Node,
-        },
-        // --- Highlighted: the clicked/focused node ---
-        {
-          selector: 'node.highlighted',
-          style: {
-            'background-opacity': 0.28,
-            'border-opacity': 1,
-            'border-width': 3.5,
-            'text-opacity': 1,
-            'overlay-color': (el: cytoscape.NodeSingular) => getLayerColor(el),
-            'overlay-opacity': 0.12,
-            'overlay-padding': 8,
-            'z-index': 999,
-            width: (el: cytoscape.NodeSingular) => {
-              const rc = (el.data('relationship_count') as number) || 0;
-              return (16 + (rc / maxRels) * 12) * 1.15;
-            },
-            height: (el: cytoscape.NodeSingular) => {
-              const rc = (el.data('relationship_count') as number) || 0;
-              return (16 + (rc / maxRels) * 12) * 1.15;
-            },
-          } as cytoscape.Css.Node,
-        },
-        // --- Neighborhood: 1-hop context around focused node ---
-        {
-          selector: 'node.neighborhood',
-          style: {
-            'background-opacity': 0.18,
-            'border-opacity': 0.9,
-            'text-opacity': 1,
-            'z-index': 10,
-          } as cytoscape.Css.Node,
-        },
-        // --- SAME_AS sibling ---
-        {
-          selector: 'node.sibling',
-          style: {
-            'border-width': 3,
-            'border-color': GRAPH_SAME_AS_COLOR,
-            'border-style': 'dashed',
-            'background-opacity': 0.18,
-            'border-opacity': 1,
-            'overlay-color': GRAPH_SAME_AS_COLOR,
-            'overlay-opacity': 0.1,
-            'overlay-padding': 5,
-            'text-opacity': 1,
-            'z-index': 20,
-          } as cytoscape.Css.Node,
-        },
-        // --- Discovery source borders ---
-        {
-          selector: 'node[discovery_source="embedding"]',
-          style: {
-            'border-width': 3,
-            'border-color': '#8F7EB8',
-            'border-style': 'dashed',
-          } as cytoscape.Css.Node,
-        },
-        {
-          selector: 'node[discovery_source="hybrid"]',
-          style: {
-            'border-width': 3,
-            'border-color': '#6FA585',
-            'border-style': 'solid',
-          } as cytoscape.Css.Node,
-        },
-        // --- Filtered: hidden ---
-        {
-          selector: 'node.filtered',
-          style: { display: 'none' } as cytoscape.Css.Node,
-        },
 
-        // --- Base edge: muted slate, thin ---
+    // --- Build base edge style based on mode ---
+    const baseEdgeStyle: cytoscape.Css.Edge = isJoins
+      ? {
+          width: (el: cytoscape.EdgeSingular) => {
+            const c = (el.data('confidence') as number) ?? 0.5;
+            return 0.75 + c * 1.25;
+          },
+          'line-color': PHYSICAL_EDGE_COLOR,
+          opacity: (el: cytoscape.EdgeSingular) => {
+            const freq = (el.data('frequency') as number)
+              ?? (el.data('co_occurrence_count') as number)
+              ?? 0;
+            return 0.08 + (Math.log(freq + 1) / Math.log(maxF + 1)) * 0.77;
+          },
+          'target-arrow-shape': 'triangle',
+          'target-arrow-color': PHYSICAL_EDGE_COLOR,
+          'arrow-scale': 0.6,
+          'curve-style': 'bezier',
+          label: '',
+          'transition-property': 'opacity, width',
+          'transition-duration': '200ms',
+        } as cytoscape.Css.Edge
+      : {
+          width: (el: cytoscape.EdgeSingular) => {
+            const c = (el.data('confidence') as number) ?? 0.5;
+            return 0.75 + c * 1.25;
+          },
+          'line-color': GRAPH_EDGE_COLOR,
+          opacity: 0.35,
+          'target-arrow-shape': 'triangle',
+          'target-arrow-color': GRAPH_EDGE_COLOR,
+          'arrow-scale': 0.6,
+          'curve-style': 'bezier',
+          label: '',
+          'transition-property': 'opacity, width',
+          'transition-duration': '200ms',
+        } as cytoscape.Css.Edge;
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const styleSheet: any[] = [
+      // --- Base node: ring style ---
+      {
+        selector: 'node',
+        style: {
+          'background-color': (el: cytoscape.NodeSingular) => getLayerColor(el),
+          'background-opacity': 0.12,
+          'border-width': 2.5,
+          'border-color': (el: cytoscape.NodeSingular) => getLayerColor(el),
+          'border-opacity': 0.85,
+          shape: (el: cytoscape.NodeSingular) => {
+            const eType = el.data('entity_type') as string;
+            return layerToShape(entityTypeToLayer(eType)) as cytoscape.Css.NodeShape;
+          },
+          width: (el: cytoscape.NodeSingular) => {
+            const val = (el.data(sizeField) as number) || 0;
+            return 16 + (val / maxSizeVal) * 12;
+          },
+          height: (el: cytoscape.NodeSingular) => {
+            const val = (el.data(sizeField) as number) || 0;
+            return 16 + (val / maxSizeVal) * 12;
+          },
+          label: 'data(label)',
+          'text-valign': 'bottom',
+          'text-halign': 'center',
+          'font-size': '9px',
+          color: labelColor,
+          'text-margin-y': 4,
+          'text-max-width': '70px',
+          'text-wrap': 'ellipsis',
+          'text-outline-width': 2,
+          'text-outline-color': labelOutlineColor,
+          'text-outline-opacity': 0.6,
+          'transition-property': 'background-opacity, border-opacity, opacity, text-opacity, width, height',
+          'transition-duration': '200ms',
+        } as cytoscape.Css.Node,
+      },
+      // --- Dimmed ---
+      {
+        selector: 'node.dimmed',
+        style: {
+          'background-opacity': 0.03,
+          'border-opacity': 0.06,
+          'text-opacity': 0.06,
+          'z-index': 0,
+          events: 'no',
+        } as cytoscape.Css.Node,
+      },
+      // --- Highlighted ---
+      {
+        selector: 'node.highlighted',
+        style: {
+          'background-opacity': 0.28,
+          'border-opacity': 1,
+          'border-width': 3.5,
+          'text-opacity': 1,
+          'overlay-color': (el: cytoscape.NodeSingular) => getLayerColor(el),
+          'overlay-opacity': 0.12,
+          'overlay-padding': 8,
+          'z-index': 999,
+          width: (el: cytoscape.NodeSingular) => {
+            const val = (el.data(sizeField) as number) || 0;
+            return (16 + (val / maxSizeVal) * 12) * 1.15;
+          },
+          height: (el: cytoscape.NodeSingular) => {
+            const val = (el.data(sizeField) as number) || 0;
+            return (16 + (val / maxSizeVal) * 12) * 1.15;
+          },
+        } as cytoscape.Css.Node,
+      },
+      // --- Neighborhood ---
+      {
+        selector: 'node.neighborhood',
+        style: {
+          'background-opacity': 0.18,
+          'border-opacity': 0.9,
+          'text-opacity': 1,
+          'z-index': 10,
+        } as cytoscape.Css.Node,
+      },
+      // --- SAME_AS sibling ---
+      {
+        selector: 'node.sibling',
+        style: {
+          'border-width': 3,
+          'border-color': GRAPH_SAME_AS_COLOR,
+          'border-style': 'dashed',
+          'background-opacity': 0.18,
+          'border-opacity': 1,
+          'overlay-color': GRAPH_SAME_AS_COLOR,
+          'overlay-opacity': 0.1,
+          'overlay-padding': 5,
+          'text-opacity': 1,
+          'z-index': 20,
+        } as cytoscape.Css.Node,
+      },
+      // --- Discovery source borders ---
+      {
+        selector: 'node[discovery_source="embedding"]',
+        style: {
+          'border-width': 3,
+          'border-color': '#8F7EB8',
+          'border-style': 'dashed',
+        } as cytoscape.Css.Node,
+      },
+      {
+        selector: 'node[discovery_source="hybrid"]',
+        style: {
+          'border-width': 3,
+          'border-color': '#6FA585',
+          'border-style': 'solid',
+        } as cytoscape.Css.Node,
+      },
+      // --- Filtered: hidden ---
+      { selector: 'node.filtered', style: { display: 'none' } as cytoscape.Css.Node },
+
+      // --- Path highlight styles ---
+      {
+        selector: 'node.path-source, node.path-target',
+        style: {
+          'border-width': 3.5,
+          'border-opacity': 1,
+          'background-opacity': 0.25,
+          'text-opacity': 1,
+          'overlay-color': (el: cytoscape.NodeSingular) => getLayerColor(el),
+          'overlay-opacity': 0.12,
+          'overlay-padding': 8,
+          'z-index': 999,
+        } as cytoscape.Css.Node,
+      },
+      {
+        selector: 'node.path-waypoint',
+        style: {
+          'border-opacity': 0.9,
+          'border-width': 2.5,
+          'background-opacity': 0.18,
+          'text-opacity': 1,
+          'z-index': 100,
+        } as cytoscape.Css.Node,
+      },
+      {
+        selector: 'node.path-dimmed',
+        style: {
+          'background-opacity': 0.03,
+          'border-opacity': 0.06,
+          'text-opacity': 0.06,
+          'z-index': 0,
+          events: 'no',
+        } as cytoscape.Css.Node,
+      },
+      {
+        selector: 'node.path-source-pending',
+        style: {
+          'border-width': 3,
+          'border-opacity': 0.8,
+          'overlay-color': (el: cytoscape.NodeSingular) => getLayerColor(el),
+          'overlay-opacity': 0.1,
+          'overlay-padding': 6,
+          'z-index': 500,
+        } as cytoscape.Css.Node,
+      },
+      {
+        selector: 'edge.path-active',
+        style: {
+          'line-color': PATH_HIGHLIGHT_COLOR,
+          'target-arrow-color': PATH_HIGHLIGHT_COLOR,
+          width: 3,
+          opacity: 0.85,
+          'z-index': 999,
+        } as cytoscape.Css.Edge,
+      },
+      {
+        selector: 'edge.path-dimmed',
+        style: {
+          opacity: 0.03,
+          'z-index': 0,
+          events: 'no',
+        } as cytoscape.Css.Edge,
+      },
+
+      // --- Base edge ---
+      { selector: 'edge', style: baseEdgeStyle },
+      // --- SAME_AS: dashed amber (full mode only) ---
+      ...(isJoins ? [
+        // QUERIED_TOGETHER: dashed in joins mode
         {
-          selector: 'edge',
+          selector: 'edge[relationship_type="QUERIED_TOGETHER"]',
           style: {
-            width: (el: cytoscape.EdgeSingular) => {
-              const c = (el.data('confidence') as number) ?? 0.5;
-              return 0.75 + c * 1.25;
-            },
-            'line-color': GRAPH_EDGE_COLOR,
-            opacity: 0.35,
-            'target-arrow-shape': 'triangle',
-            'target-arrow-color': GRAPH_EDGE_COLOR,
-            'arrow-scale': 0.6,
-            'curve-style': 'bezier',
-            label: '',
-            'transition-property': 'opacity, width',
-            'transition-duration': '200ms',
+            'line-style': 'dashed',
+            'line-dash-pattern': [6, 4],
           } as cytoscape.Css.Edge,
         },
-        // --- SAME_AS: dashed amber ---
+      ] : [
         {
           selector: 'edge[relationship_type="SAME_AS"]',
           style: {
@@ -318,72 +479,70 @@ export default function GraphCanvas({
             opacity: 0.5,
           } as cytoscape.Css.Edge,
         },
-        // --- Dimmed edge ---
-        {
-          selector: 'edge.dimmed',
-          style: {
-            opacity: 0.03,
-            'z-index': 0,
-            events: 'no',
-          } as cytoscape.Css.Edge,
-        },
-        // --- Neighborhood edge ---
-        {
-          selector: 'edge.neighborhood',
-          style: {
-            opacity: 0.65,
-            width: (el: cytoscape.EdgeSingular) => {
-              const c = (el.data('confidence') as number) ?? 0.5;
-              return 1 + c * 1.5;
-            },
-            'z-index': 10,
-          } as cytoscape.Css.Edge,
-        },
-        // --- SAME_AS sibling edge highlight ---
-        {
-          selector: 'edge.sibling-edge',
-          style: {
-            'line-color': GRAPH_SAME_AS_COLOR,
-            'target-arrow-color': GRAPH_SAME_AS_COLOR,
-            width: 2.5,
-            opacity: 0.9,
-            'z-index': 20,
-          } as cytoscape.Css.Edge,
-        },
-        // --- Edge hover: show type label ---
-        {
-          selector: 'edge.hover',
-          style: {
-            label: 'data(relationship_type)',
-            'font-size': '8px',
-            color: labelColor,
-            'text-outline-width': 1.5,
-            'text-outline-color': labelOutlineColor,
-            'text-outline-opacity': 0.5,
-            'text-rotation': 'autorotate',
-            opacity: 0.7,
-          } as cytoscape.Css.Edge,
-        },
-        // --- Filtered edge: hidden ---
-        {
-          selector: 'edge.filtered',
-          style: { display: 'none' } as cytoscape.Css.Edge,
-        },
-        // --- Suppress Cytoscape's default :selected overlay ---
-        {
-          selector: ':selected',
-          style: { 'overlay-opacity': 0 } as cytoscape.Css.Node,
-        },
-      ],
+      ]),
+      // --- Dimmed edge ---
+      {
+        selector: 'edge.dimmed',
+        style: { opacity: 0.03, 'z-index': 0, events: 'no' } as cytoscape.Css.Edge,
+      },
+      // --- Neighborhood edge ---
+      {
+        selector: 'edge.neighborhood',
+        style: {
+          opacity: 0.65,
+          width: (el: cytoscape.EdgeSingular) => {
+            const c = (el.data('confidence') as number) ?? 0.5;
+            return 1 + c * 1.5;
+          },
+          'z-index': 10,
+        } as cytoscape.Css.Edge,
+      },
+      // --- SAME_AS sibling edge highlight ---
+      {
+        selector: 'edge.sibling-edge',
+        style: {
+          'line-color': GRAPH_SAME_AS_COLOR,
+          'target-arrow-color': GRAPH_SAME_AS_COLOR,
+          width: 2.5,
+          opacity: 0.9,
+          'z-index': 20,
+        } as cytoscape.Css.Edge,
+      },
+      // --- Edge hover: show type label (full mode) ---
+      ...(!isJoins ? [{
+        selector: 'edge.hover',
+        style: {
+          label: 'data(relationship_type)',
+          'font-size': '8px',
+          color: labelColor,
+          'text-outline-width': 1.5,
+          'text-outline-color': labelOutlineColor,
+          'text-outline-opacity': 0.5,
+          'text-rotation': 'autorotate',
+          opacity: 0.7,
+        } as cytoscape.Css.Edge,
+      }] : []),
+      // --- Filtered edge: hidden ---
+      { selector: 'edge.filtered', style: { display: 'none' } as cytoscape.Css.Edge },
+      // --- Suppress default :selected overlay ---
+      { selector: ':selected', style: { 'overlay-opacity': 0 } as cytoscape.Css.Node },
+    ];
+
+    cy = cytoscape({
+      container: containerRef.current,
+      elements,
+      style: styleSheet,
       layout: LAYOUT_CONFIGS[layout] || LAYOUT_CONFIGS['cose-bilkent'],
       minZoom: 0.1,
       maxZoom: 5,
     });
 
-    // --- Node click: neighborhood focus ---
+    // --- Node click ---
     cy.on('tap', 'node', (evt) => {
       const node = evt.target;
-      highlightNeighborhood(cy, node.id());
+      if (!suppressNeighborhoodRef.current) {
+        highlightNeighborhood(cy, node.id());
+      }
       onNodeClick?.(node.id());
     });
 
@@ -400,14 +559,15 @@ export default function GraphCanvas({
       onNodeRightClick?.(nodeId, { x: pos.x, y: pos.y });
     });
 
-    // --- Background click: clear all highlights ---
+    // --- Background click ---
     cy.on('tap', (evt) => {
       if (evt.target === cy) {
-        cy.elements().removeClass('dimmed highlighted neighborhood sibling sibling-edge');
+        cy.elements().removeClass('dimmed highlighted neighborhood sibling sibling-edge path-source path-target path-waypoint path-active path-dimmed path-source-pending');
+        onBackgroundClick?.();
       }
     });
 
-    // --- Box selection: highlight all selected nodes' neighborhoods ---
+    // --- Box selection ---
     cy.on('boxend', () => {
       const selected = cy.$(':selected');
       if (selected.nonempty()) {
@@ -425,14 +585,37 @@ export default function GraphCanvas({
           });
         });
 
-        // Clear Cytoscape's built-in :selected state (we use our own classes)
         selected.unselect();
       }
     });
 
     // --- Edge hover ---
-    cy.on('mouseover', 'edge', (evt) => evt.target.addClass('hover'));
-    cy.on('mouseout', 'edge', (evt) => evt.target.removeClass('hover'));
+    if (isJoins) {
+      // Joins mode: HTML tooltip with frequency data
+      cy.on('mouseover', 'edge', (evt) => {
+        const edge = evt.target;
+        const midpoint = edge.renderedMidpoint();
+        const joinTypesRaw = edge.data('join_types') as string | undefined;
+        let joinTypes: Record<string, number> | null = null;
+        if (joinTypesRaw) {
+          try { joinTypes = JSON.parse(joinTypesRaw); } catch { /* ignore */ }
+        }
+        setEdgeTooltip({
+          x: midpoint.x,
+          y: midpoint.y,
+          relationshipType: edge.data('relationship_type') as string,
+          frequency: (edge.data('frequency') as number) ?? (edge.data('co_occurrence_count') as number) ?? 0,
+          joinTypes,
+          confidence: (edge.data('confidence') as number) ?? 0,
+          lastSeen: (edge.data('last_seen') as string) ?? null,
+        });
+      });
+      cy.on('mouseout', 'edge', () => setEdgeTooltip(null));
+    } else {
+      // Full mode: Cytoscape label on hover
+      cy.on('mouseover', 'edge', (evt) => evt.target.addClass('hover'));
+      cy.on('mouseout', 'edge', (evt) => evt.target.removeClass('hover'));
+    }
 
     // --- Node hover: tooltip ---
     cy.on('mouseover', 'node', (evt) => {
@@ -451,7 +634,7 @@ export default function GraphCanvas({
       });
     });
     cy.on('mouseout', 'node', () => setTooltip(null));
-    cy.on('viewport', () => setTooltip(null));
+    cy.on('viewport', () => { setTooltip(null); setEdgeTooltip(null); });
 
     cyRef.current = cy;
     onInit?.(cy);
@@ -465,7 +648,7 @@ export default function GraphCanvas({
       cy.destroy();
       cyRef.current = null;
     };
-  }, [elements, layout, onNodeClick, onEdgeClick, onNodeRightClick, onInit, applyFilter, highlightNeighborhood]);
+  }, [elements, layout, mode, maxFrequency, onNodeClick, onEdgeClick, onNodeRightClick, onBackgroundClick, onInit, applyFilter, highlightNeighborhood, applyPathHighlight]);
 
   // External selection (URL param, etc.)
   useEffect(() => {
@@ -478,6 +661,18 @@ export default function GraphCanvas({
       highlightNeighborhood(cy, selectedNodeId);
     }
   }, [selectedNodeId, highlightNeighborhood]);
+
+  // Path highlight
+  useEffect(() => {
+    const cy = cyRef.current;
+    if (!cy) return;
+
+    cy.elements().removeClass('path-source path-target path-waypoint path-active path-dimmed path-source-pending');
+
+    if (pathHighlight) {
+      applyPathHighlight(cy, pathHighlight);
+    }
+  }, [pathHighlight, applyPathHighlight]);
 
   useEffect(() => {
     const cy = cyRef.current;
@@ -494,13 +689,12 @@ export default function GraphCanvas({
 
   return (
     <div className={`relative w-full h-full min-h-[400px] ${className}`}>
-      {/* Cytoscape canvas */}
       <div
         ref={containerRef}
         className="w-full h-full bg-[var(--bg-card)] rounded-xl border border-[var(--border)]"
       />
 
-      {/* Hover tooltip */}
+      {/* Node hover tooltip */}
       {tooltip && (
         <div
           className="absolute z-30 pointer-events-none"
@@ -510,7 +704,6 @@ export default function GraphCanvas({
           }}
         >
           <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-lg shadow-xl px-3 py-2.5 min-w-[160px] max-w-[260px] backdrop-blur-sm">
-            {/* Layer badge */}
             <div className="flex items-center gap-1.5 mb-1">
               <span
                 className="w-2 h-2 rounded-full shrink-0"
@@ -526,14 +719,51 @@ export default function GraphCanvas({
                 {tooltip.entityType}
               </span>
             </div>
-            {/* Canonical ID */}
             <div className="text-[11px] font-mono text-[var(--text-secondary)] truncate" title={tooltip.canonicalId}>
               {tooltip.canonicalId}
             </div>
-            {/* Degree */}
             <div className="text-[10px] text-[var(--text-muted)] mt-1">
               {tooltip.degree} connection{tooltip.degree !== 1 ? 's' : ''}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edge hover tooltip (joins mode) */}
+      {edgeTooltip && (
+        <div
+          className="absolute z-30 pointer-events-none"
+          style={{
+            left: Math.min(edgeTooltip.x + 14, (containerRef.current?.offsetWidth ?? 400) - 280),
+            top: Math.max(edgeTooltip.y - 12, 8),
+          }}
+        >
+          <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-lg shadow-xl px-3 py-2.5 min-w-[180px] max-w-[280px] backdrop-blur-sm">
+            <div className="text-[11px] font-medium text-[var(--text-primary)] mb-1">
+              {edgeTooltip.relationshipType}
+            </div>
+            <div className="text-[10px] text-[var(--text-secondary)]">
+              Frequency: {edgeTooltip.frequency.toLocaleString()} queries
+            </div>
+            {edgeTooltip.joinTypes && (
+              <div className="text-[10px] text-[var(--text-muted)] mt-0.5">
+                {Object.entries(edgeTooltip.joinTypes)
+                  .map(([type, count]) => {
+                    const total = edgeTooltip.frequency || 1;
+                    const pct = Math.round((count / total) * 100);
+                    return `${type} ${pct}%`;
+                  })
+                  .join(', ')}
+              </div>
+            )}
+            <div className="text-[10px] text-[var(--text-muted)] mt-0.5">
+              Confidence: {edgeTooltip.confidence.toFixed(2)}
+            </div>
+            {edgeTooltip.lastSeen && (
+              <div className="text-[10px] text-[var(--text-muted)]">
+                Last seen: {new Date(edgeTooltip.lastSeen).toLocaleDateString()}
+              </div>
+            )}
           </div>
         </div>
       )}

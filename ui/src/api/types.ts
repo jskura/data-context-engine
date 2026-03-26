@@ -167,6 +167,7 @@ export interface CytoscapeNode {
     label: string;
     entity_type: string;
     source_system: string;
+    total_join_frequency?: number;  // Join Paths mode: sum of edge frequencies
   };
 }
 
@@ -176,6 +177,13 @@ export interface CytoscapeEdge {
     target: string;
     relationship_type: string;
     confidence: number;
+    // Join Paths mode extensions (present only on join edges)
+    frequency?: number;
+    co_occurrence_count?: number;
+    join_count?: number;
+    join_types?: string;        // JSON string: {"INNER": 400, "LEFT": 80}
+    first_seen?: string;        // ISO datetime
+    last_seen?: string;         // ISO datetime
   };
 }
 
@@ -189,6 +197,8 @@ export interface CytoscapeExport {
     edge_count: number;
     exported_at: string;
     took_ms: number;
+    max_frequency?: number;    // Join Paths mode: for opacity normalization
+    warnings?: string[];       // e.g. "No join data available"
   };
 }
 

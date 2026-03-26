@@ -1,31 +1,50 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import type cytoscape from 'cytoscape';
-import { getCytoscapeExport } from '../api/export.ts';
+import { getCytoscapeExport, getCytoscapeJoinsExport } from '../api/export.ts';
 import { getEntityRelationships } from '../api/entities.ts';
+import { findPaths } from '../api/paths.ts';
 import { useEntityDetail } from '../hooks/useEntityDetail.ts';
 import { useWizardActivity } from '../context/WizardActivityContext.tsx';
 import { useContextOverlay } from '../hooks/useContextOverlay.ts';
 import GraphCanvas from '../components/graph/GraphCanvas.tsx';
+import type { PathHighlight } from '../components/graph/GraphCanvas.tsx';
 import GraphControls from '../components/graph/GraphControls.tsx';
 import GraphFilterOverlay from '../components/graph/GraphFilterOverlay.tsx';
 import GraphLegend from '../components/graph/GraphLegend.tsx';
 import EdgeDetail from '../components/graph/EdgeDetail.tsx';
 import WizardActivityTicker from '../components/graph/WizardActivityTicker.tsx';
 import GraphContextMenu from '../components/graph/GraphContextMenu.tsx';
+import PathResultOverlay from '../components/graph/PathResultOverlay.tsx';
 import InlineGenerationPopover from '../components/wizard/InlineGenerationPopover.tsx';
 import ContextDetailPanel from '../components/wizard/ContextDetailPanel.tsx';
+import type { PathResult } from '../api/types.ts';
 
 function truncateLabel(name: string): string {
   return name.length > 20 ? name.slice(0, 20) + '...' : name;
 }
 
+type PathMode = 'idle' | 'selecting-source' | 'selecting-target' | 'found';
+
 export default function Graph() {
   const { open: openEntity } = useEntityDetail();
   const { draftStatusMap } = useWizardActivity();
   const contextOverlay = useContextOverlay();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [elements, setElements] = useState<cytoscape.ElementDefinition[]>([]);
+
+  // --- Mode state ---
+  const [mode, setMode] = useState<'full' | 'joins'>(() =>
+    searchParams.get('mode') === 'joins' ? 'joins' : 'full'
+  );
+
+  // --- Cached data per mode ---
+  const [fullElements, setFullElements] = useState<cytoscape.ElementDefinition[]>([]);
+  const [joinsElements, setJoinsElements] = useState<cytoscape.ElementDefinition[] | null>(null);
+  const [joinsMaxFrequency, setJoinsMaxFrequency] = useState(1);
+  const [joinsWarnings, setJoinsWarnings] = useState<string[]>([]);
+
+  // --- Shared UI state ---
   const [layout, setLayout] = useState<string>('cose-bilkent');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -34,24 +53,119 @@ export default function Graph() {
   const [selectedEntityTypes, setSelectedEntityTypes] = useState<string[]>([]);
   const [selectedRelationshipTypes, setSelectedRelationshipTypes] = useState<string[]>([]);
   const [minConfidence, setMinConfidence] = useState(0);
+  const [minFrequency, setMinFrequency] = useState(0);
   const [edgeDetail, setEdgeDetail] = useState<{ data: Record<string, unknown>; position: { x: number; y: number } } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ nodeId: string; nodeName: string; x: number; y: number } | null>(null);
   const [genPopover, setGenPopover] = useState<{ entityId: string; entityName: string; position: { x: number; y: number } } | null>(null);
   const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
   const cyRef = useRef<cytoscape.Core | null>(null);
 
+  // --- Pathfinding state ---
+  const [pathMode, setPathMode] = useState<PathMode>('idle');
+  const [pathSource, setPathSource] = useState<string | null>(null);
+  const [pathTarget, setPathTarget] = useState<string | null>(null);
+  const [pathResults, setPathResults] = useState<PathResult[] | null>(null);
+  const [pathIndex, setPathIndex] = useState(0);
+  const [pathLoading, setPathLoading] = useState(false);
+  const [pathHighlight, setPathHighlight] = useState<PathHighlight | null>(null);
+  const pathRequestIdRef = useRef(0);
+
+  // Ref for suppressing neighborhood focus during path mode
+  const suppressNeighborhoodRef = useRef(false);
+  useEffect(() => { suppressNeighborhoodRef.current = pathMode !== 'idle'; }, [pathMode]);
+
+  // --- Derived active elements ---
+  const elements = mode === 'full' ? fullElements : (joinsElements ?? []);
+
   const handleCyInit = useCallback((cy: cytoscape.Core) => {
     cyRef.current = cy;
   }, []);
 
-  // Fetch an entity's relationships and merge new nodes/edges into the graph.
-  // Returns true if the entity was found.
+  // --- Clear path helper ---
+  const clearPath = useCallback(() => {
+    pathRequestIdRef.current++;
+    setPathMode('idle');
+    setPathSource(null);
+    setPathTarget(null);
+    setPathResults(null);
+    setPathIndex(0);
+    setPathHighlight(null);
+    setPathLoading(false);
+    const cy = cyRef.current;
+    if (cy) {
+      cy.elements().removeClass('path-source path-target path-waypoint path-active path-dimmed path-source-pending');
+    }
+  }, []);
+
+  // --- Path result → PathHighlight conversion ---
+  const applyPathFromResult = useCallback((path: PathResult) => {
+    const pathNodes = path.nodes.map(n => n.canonical_id);
+    const pathEdgeKeys = path.relationships.map(r =>
+      `${r.source_id}-${r.target_id}-${r.relationship_type}`
+    );
+    setPathHighlight({
+      sourceId: pathNodes[0],
+      targetId: pathNodes[pathNodes.length - 1],
+      pathNodes,
+      pathEdgeKeys,
+      pathRelationships: path.relationships.map(r => ({
+        source_id: r.source_id,
+        target_id: r.target_id,
+        relationship_type: r.relationship_type,
+      })),
+      score: path.scores?.composite,
+      hopCount: path.hop_count,
+    });
+  }, []);
+
+  // --- Trigger pathfinding with race condition protection ---
+  const triggerPathfinding = useCallback(async (sourceId: string, targetId: string) => {
+    const requestId = ++pathRequestIdRef.current;
+    setPathLoading(true);
+    try {
+      const params: Parameters<typeof findPaths>[0] = {
+        from: sourceId,
+        to: targetId,
+        algorithm: 'shortest',
+        max_hops: 5,
+        max_paths: 5,
+      };
+      if (mode === 'joins') {
+        params.relationship_types = ['JOINED_ON', 'QUERIED_TOGETHER'];
+        params.entity_types = ['table', 'view'];
+      }
+      const response = await findPaths(params);
+      if (requestId !== pathRequestIdRef.current) return;
+
+      if (response.paths.length > 0) {
+        setPathResults(response.paths);
+        setPathIndex(0);
+        setPathMode('found');
+        applyPathFromResult(response.paths[0]);
+      } else {
+        setPathResults([]);
+        setPathMode('found');
+        setPathHighlight(null);
+      }
+    } catch {
+      if (requestId !== pathRequestIdRef.current) return;
+      setPathResults([]);
+      setPathMode('found');
+    } finally {
+      if (requestId === pathRequestIdRef.current) {
+        setPathLoading(false);
+      }
+    }
+  }, [mode, applyPathFromResult]);
+
+  // --- Fetch and merge entity into active dataset ---
   const fetchAndMergeEntity = useCallback(async (nodeId: string): Promise<boolean> => {
     const result = await getEntityRelationships(nodeId, { direction: 'both', limit: 20 });
     const newNodes: cytoscape.ElementDefinition[] = [];
     const newEdges: cytoscape.ElementDefinition[] = [];
 
-    const existingIds = new Set(elements.map(el => el.data.id as string));
+    const currentElements = mode === 'full' ? fullElements : (joinsElements ?? []);
+    const existingIds = new Set(currentElements.map(el => el.data.id as string));
 
     if (result.entity && !existingIds.has(result.entity.canonical_id)) {
       newNodes.push({
@@ -98,7 +212,11 @@ export default function Graph() {
     }
 
     if (newNodes.length > 0 || newEdges.length > 0) {
-      setElements(prev => [...prev, ...newNodes, ...newEdges]);
+      if (mode === 'full') {
+        setFullElements(prev => [...prev, ...newNodes, ...newEdges]);
+      } else {
+        setJoinsElements(prev => [...(prev ?? []), ...newNodes, ...newEdges]);
+      }
       const newETypes = newNodes
         .map(n => n.data.entity_type as string)
         .filter(t => t && !entityTypes.includes(t));
@@ -106,8 +224,9 @@ export default function Graph() {
     }
 
     return true;
-  }, [elements, entityTypes]);
+  }, [mode, fullElements, joinsElements, entityTypes]);
 
+  // --- Initial data load ---
   useEffect(() => {
     getCytoscapeExport({ max_nodes: 200 })
       .then(exp => {
@@ -119,7 +238,7 @@ export default function Graph() {
           group: 'edges' as const,
           data: { ...e.data, id: `${e.data.source}-${e.data.target}-${e.data.relationship_type}` },
         }));
-        setElements([...nodes, ...edges]);
+        setFullElements([...nodes, ...edges]);
 
         const eTypes = [...new Set(exp.elements.nodes.map(n => n.data.entity_type))].sort();
         const rTypes = [...new Set(exp.elements.edges.map(e => e.data.relationship_type))].sort();
@@ -130,7 +249,66 @@ export default function Graph() {
       .finally(() => setLoading(false));
   }, []);
 
-  // Handle ?entity= URL param: fetch entity into graph, center, highlight, open detail panel
+  // --- Mode switch handler ---
+  const handleModeChange = useCallback((newMode: 'full' | 'joins') => {
+    if (newMode === mode) return;
+    setMode(newMode);
+    clearPath();
+
+    // Update URL
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev);
+      if (newMode === 'joins') next.set('mode', 'joins');
+      else next.delete('mode');
+      return next;
+    }, { replace: true });
+
+    // Reset filters
+    setSelectedEntityTypes([]);
+    setSelectedRelationshipTypes([]);
+    setMinConfidence(0);
+    setMinFrequency(0);
+
+    // Lazy-load joins data
+    if (newMode === 'joins' && joinsElements === null) {
+      setLoading(true);
+      getCytoscapeJoinsExport({ max_nodes: 200 })
+        .then(exp => {
+          const nodes = exp.elements.nodes.map(n => ({
+            group: 'nodes' as const,
+            data: { ...n.data, label: truncateLabel(n.data.label) },
+          }));
+          const edges = exp.elements.edges.map(e => ({
+            group: 'edges' as const,
+            data: { ...e.data, id: `${e.data.source}-${e.data.target}-${e.data.relationship_type}` },
+          }));
+          setJoinsElements([...nodes, ...edges]);
+          setJoinsMaxFrequency(exp.metadata.max_frequency ?? 1);
+          setJoinsWarnings(exp.metadata.warnings ?? []);
+
+          const eTypes = [...new Set(exp.elements.nodes.map(n => n.data.entity_type))].sort();
+          const rTypes = [...new Set(exp.elements.edges.map(e => e.data.relationship_type))].sort();
+          setEntityTypes(eTypes);
+          setRelationshipTypes(rTypes);
+        })
+        .catch(err => setError(err.message))
+        .finally(() => setLoading(false));
+    } else if (newMode === 'joins' && joinsElements !== null) {
+      // Restore cached type lists
+      const eTypes = [...new Set(joinsElements.filter(el => !el.data.source).map(el => el.data.entity_type as string))].sort();
+      const rTypes = [...new Set(joinsElements.filter(el => el.data.source).map(el => el.data.relationship_type as string))].sort();
+      setEntityTypes(eTypes);
+      setRelationshipTypes(rTypes);
+    } else {
+      // Back to full mode
+      const eTypes = [...new Set(fullElements.filter(el => !el.data.source).map(el => el.data.entity_type as string))].sort();
+      const rTypes = [...new Set(fullElements.filter(el => el.data.source).map(el => el.data.relationship_type as string))].sort();
+      setEntityTypes(eTypes);
+      setRelationshipTypes(rTypes);
+    }
+  }, [mode, joinsElements, fullElements, clearPath, setSearchParams]);
+
+  // --- Handle ?entity= URL param ---
   useEffect(() => {
     const targetEntity = searchParams.get('entity');
     if (!targetEntity || loading) return;
@@ -143,7 +321,7 @@ export default function Graph() {
           await fetchAndMergeEntity(targetEntity);
           nodeExists = true;
         } catch {
-          // Entity fetch failed -- still remove param
+          // Entity fetch failed
         }
       }
 
@@ -167,11 +345,37 @@ export default function Graph() {
     focusNode();
   }, [searchParams, loading, elements, entityTypes, openEntity, setSearchParams, fetchAndMergeEntity]);
 
+  // --- Node click: path-mode aware ---
   const handleNodeClick = useCallback((nodeId: string) => {
     setContextMenu(null);
     setEdgeDetail(null);
+
+    if (pathMode === 'selecting-source') {
+      if (nodeId === pathTarget) return;
+      setPathSource(nodeId);
+      const cy = cyRef.current;
+      if (cy) {
+        cy.elements().removeClass('path-source-pending');
+        cy.$id(nodeId).addClass('path-source-pending');
+      }
+      if (pathTarget) {
+        triggerPathfinding(nodeId, pathTarget);
+      } else {
+        setPathMode('selecting-target');
+      }
+      return;
+    }
+
+    if (pathMode === 'selecting-target') {
+      if (nodeId === pathSource) return;
+      setPathTarget(nodeId);
+      triggerPathfinding(pathSource!, nodeId);
+      return;
+    }
+
+    // Default: open entity detail
     openEntity(nodeId);
-  }, [openEntity]);
+  }, [pathMode, pathSource, pathTarget, openEntity, triggerPathfinding]);
 
   const handleEdgeClick = useCallback((_edgeId: string, data: Record<string, unknown>) => {
     setContextMenu(null);
@@ -196,9 +400,85 @@ export default function Graph() {
     }
   };
 
-  const filterConfig = (selectedEntityTypes.length > 0 || selectedRelationshipTypes.length > 0 || minConfidence > 0)
-    ? { entityTypes: selectedEntityTypes, relationshipTypes: selectedRelationshipTypes, minConfidence }
+  // --- Path actions from context menu ---
+  const handleFindPathsFrom = useCallback((nodeId: string) => {
+    setPathSource(nodeId);
+    setPathTarget(null);
+    setPathMode('selecting-target');
+    const cy = cyRef.current;
+    if (cy) {
+      cy.elements().removeClass('path-source-pending');
+      cy.$id(nodeId).addClass('path-source-pending');
+    }
+  }, []);
+
+  const handleFindPathsTo = useCallback((nodeId: string) => {
+    if (pathSource && pathSource !== nodeId) {
+      setPathTarget(nodeId);
+      triggerPathfinding(pathSource, nodeId);
+    } else {
+      setPathTarget(nodeId);
+      setPathSource(null);
+      setPathMode('selecting-source');
+    }
+  }, [pathSource, triggerPathfinding]);
+
+  // --- "Open in Paths" navigation ---
+  const handleOpenInPaths = useCallback(() => {
+    const params = new URLSearchParams();
+    if (mode === 'joins' && pathSource && pathTarget) {
+      params.set('tab', 'join-paths');
+      params.set('tables', [pathSource, pathTarget].join(','));
+    } else if (pathSource && pathTarget) {
+      params.set('tab', 'path-finder');
+      params.set('from', pathSource);
+      params.set('to', pathTarget);
+    }
+    navigate(`/paths?${params.toString()}`);
+  }, [mode, pathSource, pathTarget, navigate]);
+
+  // --- Keyboard shortcuts ---
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      // Don't capture when focused in an input
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+
+      if (e.key === 'Escape') {
+        clearPath();
+        return;
+      }
+      if ((e.key === 'p' || e.key === 'P') && pathMode === 'idle') {
+        setPathMode('selecting-source');
+        return;
+      }
+      if (pathMode === 'found' && pathResults && pathResults.length > 1) {
+        if (e.key === 'ArrowRight') {
+          const next = (pathIndex + 1) % pathResults.length;
+          setPathIndex(next);
+          applyPathFromResult(pathResults[next]);
+        }
+        if (e.key === 'ArrowLeft') {
+          const prev = (pathIndex - 1 + pathResults.length) % pathResults.length;
+          setPathIndex(prev);
+          applyPathFromResult(pathResults[prev]);
+        }
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [pathMode, pathResults, pathIndex, clearPath, applyPathFromResult]);
+
+  // --- Build filter config ---
+  const filterConfig = (selectedEntityTypes.length > 0 || selectedRelationshipTypes.length > 0 || minConfidence > 0 || (mode === 'joins' && minFrequency > 0))
+    ? { entityTypes: selectedEntityTypes, relationshipTypes: selectedRelationshipTypes, minConfidence, minFrequency: mode === 'joins' ? minFrequency : undefined }
     : undefined;
+
+  // --- Get node name for pathfinding overlay ---
+  const getNodeName = (nodeId: string | null): string => {
+    if (!nodeId) return '';
+    const el = elements.find(e => e.data.id === nodeId);
+    return (el?.data.label as string) || nodeId.split(':').pop() || nodeId;
+  };
 
   return (
     <div className="flex flex-col h-full">
@@ -206,6 +486,12 @@ export default function Graph() {
         <GraphControls
           layout={layout}
           onLayoutChange={setLayout}
+          mode={mode}
+          onModeChange={handleModeChange}
+          pathModeActive={pathMode !== 'idle'}
+          onTogglePathMode={() => pathMode === 'idle' ? setPathMode('selecting-source') : clearPath()}
+          onClearPath={clearPath}
+          hasPathHighlight={pathHighlight !== null}
           onZoomIn={() => {
             const cy = cyRef.current;
             if (cy) cy.zoom({ level: cy.zoom() * 1.3, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } });
@@ -238,6 +524,15 @@ export default function Graph() {
           </div>
         )}
 
+        {/* Joins mode warning banner */}
+        {mode === 'joins' && joinsWarnings.length > 0 && (
+          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-20 max-w-md">
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-300">
+              {joinsWarnings.join(' ')}
+            </div>
+          </div>
+        )}
+
         {!loading && !error && elements.length > 0 && (
           <>
             <GraphFilterOverlay
@@ -249,19 +544,27 @@ export default function Graph() {
               onEntityTypesChange={setSelectedEntityTypes}
               onRelationshipTypesChange={setSelectedRelationshipTypes}
               onMinConfidenceChange={setMinConfidence}
+              mode={mode}
+              minFrequency={minFrequency}
+              maxFrequency={joinsMaxFrequency}
+              onMinFrequencyChange={setMinFrequency}
             />
             <GraphCanvas
               elements={elements}
               layout={layout as 'cose-bilkent' | 'dagre' | 'concentric' | 'breadthfirst' | 'cola'}
+              mode={mode}
+              maxFrequency={joinsMaxFrequency}
+              pathHighlight={pathHighlight}
               onNodeClick={handleNodeClick}
               onEdgeClick={handleEdgeClick}
               onNodeRightClick={handleNodeRightClick}
+              onBackgroundClick={clearPath}
               onInit={handleCyInit}
               selectedNodeId={focusedNodeId ?? undefined}
               filterConfig={filterConfig}
               className="h-full"
             />
-            <GraphLegend />
+            <GraphLegend mode={mode} />
           </>
         )}
 
@@ -288,6 +591,9 @@ export default function Graph() {
             }}
             onShowContext={(nodeId) => contextOverlay.activateOverlay(nodeId)}
             onExpandNeighborhood={handleExpandNode}
+            onFindPathsFrom={handleFindPathsFrom}
+            onFindPathsTo={handleFindPathsTo}
+            pathSourceSelected={pathSource !== null}
           />
         )}
 
@@ -298,6 +604,50 @@ export default function Graph() {
             position={genPopover.position}
             onClose={() => setGenPopover(null)}
           />
+        )}
+
+        {/* Path result overlay */}
+        {(pathMode === 'found' || pathLoading) && (
+          <PathResultOverlay
+            source={getNodeName(pathSource)}
+            target={getNodeName(pathTarget)}
+            paths={pathResults ?? []}
+            currentIndex={pathIndex}
+            mode={mode}
+            loading={pathLoading}
+            onNext={() => {
+              if (pathResults && pathResults.length > 1) {
+                const next = (pathIndex + 1) % pathResults.length;
+                setPathIndex(next);
+                applyPathFromResult(pathResults[next]);
+              }
+            }}
+            onPrev={() => {
+              if (pathResults && pathResults.length > 1) {
+                const prev = (pathIndex - 1 + pathResults.length) % pathResults.length;
+                setPathIndex(prev);
+                applyPathFromResult(pathResults[prev]);
+              }
+            }}
+            onClear={clearPath}
+            onOpenInPaths={handleOpenInPaths}
+          />
+        )}
+
+        {/* Path selection indicator */}
+        {pathMode === 'selecting-source' && (
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20">
+            <div className="rounded-lg border border-[#C4A46C]/30 bg-[#C4A46C]/10 px-4 py-2 text-sm text-[#C4A46C]">
+              Click a node to select the <strong>source</strong> &middot; Press Esc to cancel
+            </div>
+          </div>
+        )}
+        {pathMode === 'selecting-target' && (
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20">
+            <div className="rounded-lg border border-[#C4A46C]/30 bg-[#C4A46C]/10 px-4 py-2 text-sm text-[#C4A46C]">
+              Click a node to select the <strong>target</strong> &middot; Press Esc to cancel
+            </div>
+          </div>
         )}
       </div>
 

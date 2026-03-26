@@ -11,3 +11,12 @@ export async function getCytoscapeExport(params: {
   });
   return data;
 }
+
+export async function getCytoscapeJoinsExport(params: {
+  max_nodes?: number;
+} = {}): Promise<CytoscapeExport> {
+  const { data } = await client.get('/export/cytoscape/joins', {
+    params: { max_nodes: 200, ...params },
+  });
+  return data;
+}

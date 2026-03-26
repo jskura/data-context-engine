@@ -1,7 +1,8 @@
 # Graph Explorer UI — Product Requirements Document
 
-**Version**: 1.0
+**Version**: 1.1
 **Date**: 2026-02-07
+**Updated**: 2026-03-23 — Added dual-mode visualization (Full Graph / Join Paths) and on-graph pathfinding (F64–F72)
 **Status**: Planning
 **Phase**: 22
 **Author**: Phase 22 Planning Session
@@ -46,7 +47,7 @@ The existing HTML demos in `demo/browser/` predate Phase 21, are frozen per stra
 
 | Role | Primary Use | Pages Used Most |
 |------|------------|-----------------|
-| Data Engineer | Impact analysis, lineage, join discovery | Graph, Lineage, Paths |
+| Data Engineer | Impact analysis, lineage, join discovery, join frequency analysis | Graph (Full + Join Paths modes), Lineage, Paths |
 | Data Analyst | Entity discovery, glossary, similarity | Explore, Glossary, Paths |
 | Governance Lead | PII tracking, tag audit, compliance | Governance, Patterns |
 | Platform Engineer | Health monitoring, quality trends | Health, Overview |
@@ -138,6 +139,57 @@ Context Engine → "Average order value by segment this quarter?"
 **Pages touched**: Context Engine
 **Time to insight**: < 3 minutes
 
+### Journey 7: "Which tables are commonly joined together?" (Data Engineer)
+
+```
+Graph page → toggle to "Join Paths" mode
+  → Canvas shows only tables with join connections
+    → Thick bold edges between dim_customers ↔ fct_orders (480 queries)
+      → Faint ghostly edges between dim_products ↔ stg_inventory (3 queries)
+        → Hover fct_orders edge: "JOINED_ON, 480 queries, INNER 83% / LEFT 17%"
+          → Click dim_customers → neighborhood focus → see all its join partners
+            → Right-click fct_revenue → "Find Paths From Here"
+              → Click dim_regions → path highlighted: fct_revenue → dim_customers → dim_regions (2 hops, score 0.87)
+```
+
+**Pages touched**: Graph (Join Paths mode only)
+**Time to insight**: < 1 minute (join structure visible at a glance)
+
+### Journey 8: "How are these two tables connected?" (Data Analyst)
+
+```
+Graph page (Full Graph mode) → Cmd+K: "dim_customers"
+  → Graph centers on dim_customers, neighborhood focused
+    → Right-click dim_customers → "Find Paths From Here"
+      → Source node gets pulsing ring indicator
+        → Click fct_revenue_daily (target node)
+          → Path highlighted on canvas with marching-ant animation:
+            dim_customers → DEFINES ← glossary:customer → RELATED_TO → glossary:revenue → DEFINES → fct_revenue_daily
+          → Path overlay: "4 hops, Score: 0.78, Algorithm: shortest"
+          → [Next ▶] → Alternative path: dim_customers → SAME_AS → dbt:dim_customers → DEPENDS_ON → ...
+          → [Open in Paths ↗] → navigates to Paths page for full analysis
+```
+
+**Pages touched**: Graph (Full Graph mode)
+**Time to insight**: < 30 seconds (path found without leaving graph)
+
+### Journey 9: "Plan a query joining 3 tables I see on the graph" (Data Engineer)
+
+```
+Graph page → toggle to "Join Paths" mode
+  → Scan the frequency-weighted edges → identify high-frequency cluster
+    → Right-click fct_orders → "Find Paths From Here"
+      → Click dim_customers → path highlighted (1 hop, JOINED_ON via customer_id, frequency 480)
+        → Clear path → Right-click dim_customers → "Find Paths From Here"
+          → Click dim_regions → path highlighted (2 hops via dim_addresses, JOINED_ON via region_id)
+            → Path overlay: "2 hops, Score: 0.87"
+              → [Open in Paths ↗] → switch to Paths page > Join Paths tab
+                → Pre-filled with fct_orders + dim_customers + dim_regions
+```
+
+**Pages touched**: Graph (Join Paths mode) → Paths
+**Time to insight**: < 2 minutes
+
 ---
 
 ## 5. Feature Requirements
@@ -185,6 +237,66 @@ Context Engine → "Average order value by segment this quarter?"
 | F22 | Filter overlay: entity type toggles, relationship type toggles, confidence slider | Must |
 | F23 | Right-click expand neighborhood | Must |
 | F24 | Node click → Entity Detail Panel; edge click → confidence detail | Must |
+
+#### 5.4a Graph Visualization Modes (v1.1 — 2026-03-23)
+
+Two-mode visualization system with on-graph pathfinding. See `docs/design/GRAPH_VISUALIZATION_REDESIGN.md` sections 13–19 for full visual specification.
+
+| ID | Requirement | Priority | Status |
+|----|------------|----------|--------|
+| F64 | **Mode toggle**: Segmented control in controls bar with two modes — "Full Graph" (default, current behavior) and "Join Paths" (physical-layer focus with frequency-driven edge opacity) | Must | |
+| F65 | **Join Paths data source**: New `GET /export/cytoscape/joins` backend endpoint returning only table/view nodes with `JOINED_ON` + `QUERIED_TOGETHER` edges, including `frequency`, `join_types`, `confidence`, `first_seen`, `last_seen`, `co_occurrence_count` properties | Must | |
+| F66 | **Frequency-driven edge opacity**: In Join Paths mode, edge opacity scales logarithmically with join frequency (0.08 for unused → 0.85 for max frequency; formula: `0.08 + (log(freq+1) / log(maxFreq+1)) * 0.77`). Log scale handles skewed distributions where a few joins dominate. Width still encodes confidence. All edges use physical-layer steel blue color. `QUERIED_TOGETHER` edges rendered dashed to distinguish from `JOINED_ON` (solid). | Must | |
+| F67 | **Join-aware node sizing**: In Join Paths mode, node ring size scales by total join frequency (sum of connected edge frequencies) instead of degree count | Should | |
+| F68 | **Join edge hover tooltip**: HTML overlay showing frequency count, join type breakdown (e.g., "INNER 83%, LEFT 17%"), confidence, and last seen date | Must | |
+| F69 | **Mode-aware legend**: Legend adapts content based on active mode — Full Graph shows current layer/connection legend; Join Paths shows frequency scale, join connection types, table-only node encoding | Must | |
+| F70 | **On-graph pathfinding**: Two-node selection via "Find Path" button or right-click → "Find Paths From/To Here". Path highlighted on canvas with distinct color (warm sand `#C4A46C`) and increased width (3px). Available in both modes. | Must | |
+| F71 | **Path results overlay**: Bottom-center overlay showing hop count, composite score, path breadcrumb with relationship types. Multi-path navigation (Prev/Next). "Open in Paths" link for full analysis. In Join Paths mode, shows frequency data inline. | Must | |
+| F72 | **Mode-specific pathfinding**: In Full Graph mode, pathfinding uses general algorithm (all relationship types, standard exclusions). In Join Paths mode, restricted to `JOINED_ON` + `QUERIED_TOGETHER` relationships only, returning physical join routes. | Must | |
+| F73 | **Frequency filter**: In Join Paths mode, minimum frequency slider in filter panel to hide low-frequency join noise | Should | |
+| F74 | **Mode URL persistence**: Active mode stored in URL search params (`?mode=joins`) for shareable/bookmarkable state | Should | |
+| F75 | **Paths page URL pre-fill**: Paths page accepts URL params (`?from=X&to=Y&tab=join-paths&tables=A,B,C`) to pre-fill entity pickers and auto-select tab. Used by "Open in Paths" link from on-graph pathfinding. | Must | |
+
+#### F70: On-Graph Pathfinding — Detailed Specification
+
+**Purpose:** Find and visualize paths between two entities directly on the graph canvas without navigating to the Paths page. Keeps the user in spatial context.
+
+**Selection interaction:**
+1. Enter path mode: Click "Find Path" button in controls bar, press `P`, or right-click → "Find Paths From Here"
+2. Select source: Click a node → pulsing ring animation (2s cycle), "[Source]" subtitle
+3. Select target: Click a second node → pathfinding triggers automatically
+4. View results: Path highlighted with marching-ant animation + score overlay at bottom
+5. Clear: Click background, press Escape, or click "Clear Path"
+
+**Visual encoding of found path:**
+- Source/target nodes: solid ring, 100% border opacity, 3.5px width, layer color, overlay glow
+- Waypoint nodes (intermediate): enhanced ring, 90% border, 2.5px width
+- Path edges: distinct warm sand color (`#C4A46C`), 3px width, 0.85 opacity, z-index 999 (no animation — static highlight is sufficient and avoids Cytoscape animation complexity)
+- All non-path elements dimmed to 3% opacity
+
+**API integration:**
+- Full Graph mode: `GET /paths?from={source}&to={target}&algorithm=shortest&max_hops=5&max_paths=5`
+- Join Paths mode: `GET /paths?from={source}&to={target}&algorithm=shortest&max_hops=5&max_paths=5&relationship_types=JOINED_ON,QUERIED_TOGETHER&entity_types=table,view`
+
+**Path results overlay (bottom-center anchored):**
+```
+ ┌──────────────────────────────────────────────────────┐
+ │  Path: dim_customers → fct_orders          ✕ Clear  │
+ │  ──────────────────────────────────────────────────  │
+ │  3 hops  •  Score: 0.91  •  Algorithm: shortest     │
+ │                                                      │
+ │  ○ dim_customers → JOINED_ON → ○ fct_orders         │
+ │    (via customer_id, 480 queries)                    │
+ │                                                      │
+ │  [◀ Prev]  Path 1 of 3  [Next ▶]  [Open in Paths ↗]│
+ └──────────────────────────────────────────────────────┘
+```
+
+**Edge cases:**
+- No path found → overlay shows "No path found between X and Y within 5 hops"
+- Same node selected twice → ignored (no self-path)
+- Source node not in target mode's entity set → gracefully disabled in right-click menu
+- Path edge not currently visible on canvas (collapsed/filtered) → auto-expand to include path nodes
 
 ### 5.5 Lineage (`/lineage`)
 
@@ -286,6 +398,43 @@ RecommendPathsResponse {
 - Same entity added twice → deduplicated in UI (EntityPicker prevents duplicates)
 - No paths between any pair → "No join path recommendations found" empty state
 - Cross-system IDs → resolved transparently via SAME_AS expansion
+
+#### F36a-pipeline: Query History → JOINED_ON → Context Package Pipeline
+
+**Data flow:** Real BigQuery query history feeds column-level join paths into context packages.
+
+```
+BigQuery INFORMATION_SCHEMA.JOBS (real query history)
+  ↓ QueryLogReader (auto-detects permission tier: ADVANCED/STANDARD/BASIC)
+  ↓ StatsAggregator + QueryParser (sqlglot SQL parsing)
+  ↓ Column-level JOIN extraction with alias resolution
+  ↓ BigQueryUsageExtractor.extract() yields batches
+  ↓ storage.save_extraction_result() → Neo4j
+  ↓
+JOINED_ON relationships: column → column
+  (frequency, join_types, confidence, first_seen, last_seen, discovery_source)
+  ↓
+Context Assembly _discover_observed_joins() [Tier 0]
+  table → HAS_COLUMN → column → JOINED_ON → column ← HAS_COLUMN ← table
+  ↓
+JoinPath in context_package with source="query_history"
+```
+
+**Extraction trigger:** `daily_intelligence.sh` Step 2 runs `knowledge-extract ingest-usage` which invokes `BigQueryUsageExtractor` with full SQL parsing (`parse_query_text=True`, `create_join_path_relationships=True`).
+
+**JOINED_ON properties:**
+| Property | Type | Description |
+|----------|------|-------------|
+| `frequency` | int | Total queries using this join |
+| `join_types` | JSON string | e.g. `{"INNER": 400, "LEFT": 80}` |
+| `confidence` | float | Score based on frequency relative to table query counts |
+| `first_seen` | ISO datetime | First query using this join |
+| `last_seen` | ISO datetime | Most recent query using this join |
+| `discovery_source` | string | Always `"query_history"` |
+
+**Context consumption:** Tier 0 in `_discover_join_paths()` (traversal.py) queries JOINED_ON relationships before falling back to heuristic column-name matching. Join paths with `source: "query_history"` are ranked highest.
+
+**Learning loop:** As analysts run queries with JOINs, new JOINED_ON relationships are created or existing ones strengthened (frequency incremented), which improves future context package recommendations.
 
 ### 5.8 Governance (`/governance`)
 
@@ -505,6 +654,10 @@ Gap 4 Fix (0 edges) ──→ 22.2 (Graph + Lineage)
 | Component test coverage | > 80% | Vitest coverage report |
 | Dark mode consistent | All pages | Visual audit |
 | Keyboard navigation functional | Cmd+K, Cmd+1-0, Tab, Esc | Manual test |
+| Join Paths mode shows frequency-weighted edges | Top 3 joins visually identifiable at a glance | Visual audit |
+| On-graph pathfinding completes | Path highlighted in < 1s in both modes | Manual test |
+| Mode toggle preserves context | Physical nodes stay positioned on switch | Visual audit |
+| All 9 user journeys completable | 100% | Manual walkthrough |
 
 ---
 

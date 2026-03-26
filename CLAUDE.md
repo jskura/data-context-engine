@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Architecture Principle:** Modularity and pluggability are paramount. Every knowledge source is a plugin, allowing the system to grow incrementally without modifying core components.
 
-**Current Status:** Core platform (Phases 1-19) ✅ | Graph intelligence (Phase 21) ✅ | Graph Explorer UI (Phase 22.1-22.6) ✅ | Chrome Plugin V1 ✅ | Graph viz redesign ✅ | Cross-system pathfinding ✅ | Security fixes (Phase 18) -- next priority.
+**Current Status:** Core platform (Phases 1-19) ✅ | Graph intelligence (Phase 21) ✅ | Graph Explorer UI (Phase 22.1-22.6) ✅ | Chrome Plugin V1 ✅ | Graph viz redesign ✅ | Cross-system pathfinding ✅ | Dual-mode graph + on-graph pathfinding ✅ | Security fixes (Phase 18) -- next priority.
 - **200+ production files** in `knowledge_extraction/`, **81 files** in `ui/src/`, **77 files** in `nl2sql_service/`, **33 files** in `chrome-plugin/`, **2,300+ tests**
 - 6 extraction plugins (BigQuery, dbt, Dataform, Dataplex x3) -- all production quality
 - 18 REST API routers, Neo4j storage, entity resolution, relationship discovery, traversal algorithms
@@ -27,6 +27,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Cross-system pathfinding complete:** SAME_AS expansion, relationship type exclusion, meaningful semantic paths
 - **Glossary synonym extraction complete:** Synonym-enriched embeddings for improved search
 - **Context projection complete:** Component-selectable context projection for CA Service and NL2SQL consumers
+- **Dual-mode graph visualization complete:** Full Graph / Join Paths toggle, frequency-driven edge opacity, on-graph pathfinding
 - **Next priority:** Phase 18 -- Security Fixes (see `docs/REMEDIATION_PLAN.md`)
 - **Codebase audit:** See `docs/AUDIT.md` for full assessment (2026-02-06)
 
@@ -367,6 +368,22 @@ Complete visual overhaul of the GraphCanvas component:
 - **Edge cleanup**: Uniform slate color, 0.35 opacity, confidence encoded in width only (no rainbow gradients)
 - **Smooth transitions**: 200ms on all opacity/border changes
 - **Docs**: `docs/design/GRAPH_VISUALIZATION_REDESIGN.md`
+
+### Completed: Dual-Mode Graph Visualization & On-Graph Pathfinding (2026-03-26)
+
+Two visualization modes on the Graph page with integrated pathfinding:
+- **Full Graph mode** (default): All entity types, all relationship types, current ring-node styling
+- **Join Paths mode**: Physical-layer tables only, `JOINED_ON` + `QUERIED_TOGETHER` edges, frequency-driven opacity (logarithmic scale)
+- **Mode toggle**: Segmented control in GraphControls, URL-persisted (`?mode=joins`), cached data per mode (instant toggle)
+- **On-graph pathfinding**: Select two nodes → path highlighted with warm sand `#C4A46C` color. Available in both modes.
+  - Full mode: general pathfinder (all relationship types)
+  - Join mode: restricted to `JOINED_ON` + `QUERIED_TOGETHER` only
+- **PathResultOverlay**: Bottom-center overlay with hop count, score, path breadcrumb, Prev/Next, "Open in Paths" link
+- **Edge hover tooltip** (joins mode): HTML overlay with frequency, join type breakdown, confidence, last seen
+- **Context menu**: "Find Paths From/To Here" actions with source-set indicator
+- **Paths page pre-fill**: URL params `?from=X&to=Y&tab=join-paths&tables=A,B,C`
+- **Backend**: `GET /export/cytoscape/joins` endpoint with `max_frequency`, `total_join_frequency`, warnings
+- **Docs**: `docs/design/GRAPH_VISUALIZATION_REDESIGN.md` (sections 13-19), `docs/tdd/GRAPH_DUAL_MODE_PATHFINDING_TDD.md`
 
 ### Completed: Cross-System Pathfinding (2026-03-17)
 

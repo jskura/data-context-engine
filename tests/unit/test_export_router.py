@@ -1,7 +1,7 @@
 """
 Tests for the Export API router.
 
-Tests GET /export/cytoscape, /export/graphml, and /export/d3 endpoints.
+Tests GET /export/cytoscape, /export/cytoscape/joins, /export/graphml, and /export/d3 endpoints.
 """
 
 import pytest
@@ -255,3 +255,142 @@ class TestD3Export:
         data = response.json()
         assert len(data["nodes"]) == 0
         assert len(data["links"]) == 0
+
+
+def _mock_storage_with_join_data():
+    """Create a mock storage that returns join relationship data."""
+    storage = MagicMock()
+
+    def query_side_effect(cypher, params):
+        if "JOINED_ON" in cypher:
+            return [
+                {
+                    "source_id": "bq:project.analytics.dim_customers",
+                    "source_name": "dim_customers",
+                    "source_type": "table",
+                    "source_system": "bigquery",
+                    "target_id": "bq:project.analytics.fct_orders",
+                    "target_name": "fct_orders",
+                    "target_type": "table",
+                    "target_system": "bigquery",
+                    "rel_type": "RelationshipType.JOINED_ON",
+                    "frequency": 480,
+                    "co_occurrence_count": 0,
+                    "join_count": 0,
+                    "join_types": '{"INNER": 400, "LEFT": 80}',
+                    "confidence": 0.92,
+                    "first_seen": "2025-02-01T00:00:00",
+                    "last_seen": "2026-03-20T00:00:00",
+                },
+                {
+                    "source_id": "bq:project.analytics.dim_customers",
+                    "source_name": "dim_customers",
+                    "source_type": "table",
+                    "source_system": "bigquery",
+                    "target_id": "bq:project.analytics.dim_regions",
+                    "target_name": "dim_regions",
+                    "target_type": "table",
+                    "target_system": "bigquery",
+                    "rel_type": "RelationshipType.QUERIED_TOGETHER",
+                    "frequency": 0,
+                    "co_occurrence_count": 50,
+                    "join_count": 30,
+                    "join_types": None,
+                    "confidence": 0.75,
+                    "first_seen": None,
+                    "last_seen": None,
+                },
+            ]
+        return []
+
+    storage.query.side_effect = query_side_effect
+    return storage
+
+
+class TestCytoscapeJoinsExport:
+    """Tests for GET /export/cytoscape/joins."""
+
+    def test_returns_frequency_metadata(self):
+        """Join export edges should include frequency, join_types, confidence."""
+        app = _create_test_app()
+        storage = _mock_storage_with_join_data()
+        app.dependency_overrides[get_neo4j_adapter] = lambda: storage
+        client = TestClient(app)
+
+        response = client.get("/export/cytoscape/joins")
+
+        assert response.status_code == 200
+        data = response.json()
+        edges = data["elements"]["edges"]
+        assert len(edges) == 2
+
+        joined_on_edge = next(e for e in edges if e["data"]["relationship_type"] == "JOINED_ON")
+        assert joined_on_edge["data"]["frequency"] == 480
+        assert joined_on_edge["data"]["confidence"] == 0.92
+        assert joined_on_edge["data"]["join_types"] == '{"INNER": 400, "LEFT": 80}'
+        assert joined_on_edge["data"]["first_seen"] == "2025-02-01T00:00:00"
+        assert joined_on_edge["data"]["last_seen"] == "2026-03-20T00:00:00"
+
+    def test_max_frequency_computed(self):
+        """metadata.max_frequency should be the max frequency across all edges."""
+        app = _create_test_app()
+        storage = _mock_storage_with_join_data()
+        app.dependency_overrides[get_neo4j_adapter] = lambda: storage
+        client = TestClient(app)
+
+        response = client.get("/export/cytoscape/joins")
+        data = response.json()
+
+        # max(480, 50) = 480
+        assert data["metadata"]["max_frequency"] == 480
+
+    def test_node_total_join_frequency(self):
+        """Each node should have total_join_frequency aggregated from edges."""
+        app = _create_test_app()
+        storage = _mock_storage_with_join_data()
+        app.dependency_overrides[get_neo4j_adapter] = lambda: storage
+        client = TestClient(app)
+
+        response = client.get("/export/cytoscape/joins")
+        data = response.json()
+
+        nodes = {n["data"]["id"]: n["data"] for n in data["elements"]["nodes"]}
+        # dim_customers: JOINED_ON freq=480 + QUERIED_TOGETHER co_occ=50 = 530
+        assert nodes["bq:project.analytics.dim_customers"]["total_join_frequency"] == 530
+        # fct_orders: only JOINED_ON freq=480
+        assert nodes["bq:project.analytics.fct_orders"]["total_join_frequency"] == 480
+        # dim_regions: only QUERIED_TOGETHER co_occ=50
+        assert nodes["bq:project.analytics.dim_regions"]["total_join_frequency"] == 50
+
+    def test_empty_graph_returns_warning(self):
+        """Empty join graph should return a warning message."""
+        app = _create_test_app()
+        storage = _mock_empty_storage()
+        app.dependency_overrides[get_neo4j_adapter] = lambda: storage
+        client = TestClient(app)
+
+        response = client.get("/export/cytoscape/joins")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert len(data["elements"]["nodes"]) == 0
+        assert len(data["elements"]["edges"]) == 0
+        assert data["metadata"]["max_frequency"] == 0
+        assert len(data["metadata"]["warnings"]) == 1
+        assert "daily_intelligence" in data["metadata"]["warnings"][0]
+
+    def test_strips_relationship_prefix(self):
+        """RelationshipType.JOINED_ON should become JOINED_ON."""
+        app = _create_test_app()
+        storage = _mock_storage_with_join_data()
+        app.dependency_overrides[get_neo4j_adapter] = lambda: storage
+        client = TestClient(app)
+
+        response = client.get("/export/cytoscape/joins")
+        data = response.json()
+
+        rel_types = {e["data"]["relationship_type"] for e in data["elements"]["edges"]}
+        assert "JOINED_ON" in rel_types
+        assert "QUERIED_TOGETHER" in rel_types
+        # Should NOT contain the enum prefix
+        assert not any("RelationshipType" in rt for rt in rel_types)

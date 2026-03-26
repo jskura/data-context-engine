@@ -11,6 +11,10 @@ interface GraphFilterOverlayProps {
   onEntityTypesChange: (types: string[]) => void;
   onRelationshipTypesChange: (types: string[]) => void;
   onMinConfidenceChange: (value: number) => void;
+  mode?: 'full' | 'joins';
+  minFrequency?: number;
+  maxFrequency?: number;
+  onMinFrequencyChange?: (value: number) => void;
 }
 
 const LAYER_ORDER = ['physical', 'logical', 'semantic', 'business', 'metadata'];
@@ -66,6 +70,10 @@ export default function GraphFilterOverlay({
   onEntityTypesChange,
   onRelationshipTypesChange,
   onMinConfidenceChange,
+  mode = 'full',
+  minFrequency,
+  maxFrequency,
+  onMinFrequencyChange,
 }: GraphFilterOverlayProps) {
   const [expanded, setExpanded] = useState(true);
   const [showEntityDetail, setShowEntityDetail] = useState(false);
@@ -145,7 +153,7 @@ export default function GraphFilterOverlay({
     onMinConfidenceChange(0);
   };
 
-  const hasActiveFilters = selectedEntityTypes.length > 0 || selectedRelationshipTypes.length > 0 || minConfidence > 0;
+  const hasActiveFilters = selectedEntityTypes.length > 0 || selectedRelationshipTypes.length > 0 || minConfidence > 0 || (minFrequency != null && minFrequency > 0);
 
   return (
     <div className="absolute top-4 left-4 z-10 w-60 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] shadow-lg">
@@ -281,6 +289,24 @@ export default function GraphFilterOverlay({
               className="w-full"
             />
           </div>
+
+          {/* Frequency slider (joins mode only) */}
+          {mode === 'joins' && onMinFrequencyChange && (
+            <div>
+              <div className="text-xs font-medium text-[var(--text-muted)] uppercase mb-1">
+                Min Frequency: {(minFrequency ?? 0).toLocaleString()}
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={maxFrequency ?? 100}
+                step={1}
+                value={minFrequency ?? 0}
+                onChange={e => onMinFrequencyChange(Number(e.target.value))}
+                className="w-full"
+              />
+            </div>
+          )}
         </div>
       )}
     </div>
