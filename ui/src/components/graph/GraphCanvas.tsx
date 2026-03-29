@@ -42,6 +42,8 @@ interface GraphCanvasProps {
   onBackgroundClick?: () => void;
   onInit?: (cy: cytoscape.Core) => void;
   selectedNodeId?: string;
+  pathSelecting?: boolean;       // true when user is selecting source/target for pathfinding
+  stageMode?: boolean;           // Package Builder stage glow styles
   filterConfig?: {
     entityTypes?: string[];
     relationshipTypes?: string[];
@@ -123,12 +125,16 @@ export default function GraphCanvas({
   onBackgroundClick,
   onInit,
   selectedNodeId,
+  pathSelecting = false,
+  stageMode = false,
   filterConfig,
   className = '',
 }: GraphCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const cyRef = useRef<cytoscape.Core | null>(null);
+  // Suppress neighborhood focus when pathfinding is active (selecting or path displayed)
   const suppressNeighborhoodRef = useRef(false);
+  suppressNeighborhoodRef.current = pathSelecting || pathHighlight != null;
   const [initError, setInitError] = useState<string | null>(null);
   const [tooltip, setTooltip] = useState<TooltipData | null>(null);
   const [edgeTooltip, setEdgeTooltip] = useState<EdgeTooltipData | null>(null);
@@ -524,6 +530,57 @@ export default function GraphCanvas({
       }] : []),
       // --- Filtered edge: hidden ---
       { selector: 'edge.filtered', style: { display: 'none' } as cytoscape.Css.Edge },
+      // --- Stage glow styles (Package Builder) ---
+      ...(stageMode ? [
+        {
+          selector: 'node.stage-active',
+          style: {
+            'border-width': 5,
+            'border-opacity': 1,
+            'background-opacity': 0.4,
+            'text-opacity': 1,
+            'overlay-opacity': 0.2,
+            'overlay-padding': 10,
+            'z-index': 999,
+            width: 28,
+            height: 28,
+          } as cytoscape.Css.Node,
+        },
+        {
+          selector: 'node.stage-settled',
+          style: {
+            'border-width': 3,
+            'border-opacity': 0.8,
+            'background-opacity': 0.2,
+            'text-opacity': 0.9,
+            'z-index': 100,
+            width: 24,
+            height: 24,
+          } as cytoscape.Css.Node,
+        },
+        {
+          selector: 'edge.stage-active',
+          style: { opacity: 0.9, width: 3, 'z-index': 999 } as cytoscape.Css.Edge,
+        },
+        {
+          selector: 'edge.stage-settled',
+          style: { opacity: 0.5, width: 2, 'z-index': 100 } as cytoscape.Css.Edge,
+        },
+        // --- Package dimmed: ghostly but visible background graph ---
+        {
+          selector: 'node.pkg-dimmed',
+          style: {
+            'background-opacity': 0.06,
+            'border-opacity': 0.15,
+            'text-opacity': 0.2,
+            'z-index': 0,
+          } as cytoscape.Css.Node,
+        },
+        {
+          selector: 'edge.pkg-dimmed',
+          style: { opacity: 0.08, 'z-index': 0 } as cytoscape.Css.Edge,
+        },
+      ] : []),
       // --- Suppress default :selected overlay ---
       { selector: ':selected', style: { 'overlay-opacity': 0 } as cytoscape.Css.Node },
     ];
@@ -648,7 +705,7 @@ export default function GraphCanvas({
       cy.destroy();
       cyRef.current = null;
     };
-  }, [elements, layout, mode, maxFrequency, onNodeClick, onEdgeClick, onNodeRightClick, onBackgroundClick, onInit, applyFilter, highlightNeighborhood, applyPathHighlight]);
+  }, [elements, layout, mode, maxFrequency, stageMode, onNodeClick, onEdgeClick, onNodeRightClick, onBackgroundClick, onInit, applyFilter, highlightNeighborhood, applyPathHighlight]);
 
   // External selection (URL param, etc.)
   useEffect(() => {

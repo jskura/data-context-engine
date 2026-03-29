@@ -59,6 +59,8 @@ export default function Graph() {
   const [genPopover, setGenPopover] = useState<{ entityId: string; entityName: string; position: { x: number; y: number } } | null>(null);
   const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
   const cyRef = useRef<cytoscape.Core | null>(null);
+  // Saved viewport for mode switch (preserves zoom/pan across Cytoscape rebuilds)
+  const savedViewportRef = useRef<{ zoom: number; pan: { x: number; y: number } } | null>(null);
 
   // --- Pathfinding state ---
   const [pathMode, setPathMode] = useState<PathMode>('idle');
@@ -70,15 +72,24 @@ export default function Graph() {
   const [pathHighlight, setPathHighlight] = useState<PathHighlight | null>(null);
   const pathRequestIdRef = useRef(0);
 
-  // Ref for suppressing neighborhood focus during path mode
-  const suppressNeighborhoodRef = useRef(false);
-  useEffect(() => { suppressNeighborhoodRef.current = pathMode !== 'idle'; }, [pathMode]);
+  // Whether pathfinding selection is active (suppresses neighborhood focus in GraphCanvas)
+  const pathSelecting = pathMode === 'selecting-source' || pathMode === 'selecting-target';
 
   // --- Derived active elements ---
   const elements = mode === 'full' ? fullElements : (joinsElements ?? []);
 
   const handleCyInit = useCallback((cy: cytoscape.Core) => {
     cyRef.current = cy;
+    // Restore saved viewport from mode switch
+    if (savedViewportRef.current) {
+      const { zoom, pan } = savedViewportRef.current;
+      savedViewportRef.current = null;
+      // Defer to after layout completes
+      setTimeout(() => {
+        cy.zoom(zoom);
+        cy.pan(pan);
+      }, 50);
+    }
   }, []);
 
   // --- Clear path helper ---
@@ -252,6 +263,11 @@ export default function Graph() {
   // --- Mode switch handler ---
   const handleModeChange = useCallback((newMode: 'full' | 'joins') => {
     if (newMode === mode) return;
+    // Save current viewport so we can restore after Cytoscape rebuild
+    const cy = cyRef.current;
+    if (cy) {
+      savedViewportRef.current = { zoom: cy.zoom(), pan: { ...cy.pan() } };
+    }
     setMode(newMode);
     clearPath();
 
@@ -555,6 +571,7 @@ export default function Graph() {
               mode={mode}
               maxFrequency={joinsMaxFrequency}
               pathHighlight={pathHighlight}
+              pathSelecting={pathSelecting}
               onNodeClick={handleNodeClick}
               onEdgeClick={handleEdgeClick}
               onNodeRightClick={handleNodeRightClick}
@@ -590,7 +607,7 @@ export default function Graph() {
               setGenPopover({ entityId: nodeId, entityName: name, position: { x: contextMenu.x, y: contextMenu.y } });
             }}
             onShowContext={(nodeId) => contextOverlay.activateOverlay(nodeId)}
-            onExpandNeighborhood={handleExpandNode}
+            onExpandNeighborhood={mode === 'full' ? handleExpandNode : undefined}
             onFindPathsFrom={handleFindPathsFrom}
             onFindPathsTo={handleFindPathsTo}
             pathSourceSelected={pathSource !== null}

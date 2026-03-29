@@ -97,7 +97,12 @@ export default function Paths() {
     if (urlTo) setToId(urlTo);
     if (urlTables) {
       const ids = urlTables.split(',').filter(Boolean);
-      setJoinTables(ids.map(id => ({ id, name: id.split(':').pop() || id })));
+      // Derive readable name from canonical IDs like "bq:project.analytics.dim_customers"
+      setJoinTables(ids.map(id => {
+        const lastSep = Math.max(id.lastIndexOf('.'), id.lastIndexOf(':'));
+        const name = lastSep >= 0 ? id.slice(lastSep + 1) : id;
+        return { id, name };
+      }));
     }
 
     if (urlTab || urlFrom || urlTo || urlTables) {
