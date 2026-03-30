@@ -1,14 +1,15 @@
 import { useState, useEffect, useCallback } from 'react';
-import { ChevronDown, ChevronRight, BookOpen, FolderOpen, Search, Plus } from 'lucide-react';
+import { ChevronDown, ChevronRight, BookOpen, FolderOpen, Search, Plus, Tag, MoveRight } from 'lucide-react';
+import { getGlossaries, getGlossaryCategories, getGlossaryTerms } from '../../api/glossary.ts';
 import { listGlossaries, listCategories, listTerms } from '../../api/ontology.ts';
-import type { OntologyGlossary, OntologyCategory, OntologyTerm } from '../../api/types.ts';
 import SyncStatusBadge from './SyncStatusBadge.tsx';
+import type { Entity } from '../../api/types.ts';
+import type { OntologyGlossary, OntologyCategory, OntologyTerm } from '../../api/types.ts';
 
-export type SelectedItem = {
-  type: 'glossary' | 'category' | 'term';
-  id: string;
-  glossaryId: string;
-};
+export type SelectedItem =
+  | { type: 'glossary'; id: string; glossaryId: string; source: 'graph' | 'ontology' }
+  | { type: 'category'; id: string; glossaryId: string; source: 'graph' | 'ontology' }
+  | { type: 'term'; id: string; glossaryId: string; source: 'graph' | 'ontology' };
 
 interface GlossaryTreeNavProps {
   onSelect: (item: SelectedItem) => void;
@@ -17,9 +18,18 @@ interface GlossaryTreeNavProps {
   onCreateGlossary?: () => void;
   onCreateCategory?: (glossaryId: string) => void;
   onCreateTerm?: (glossaryId: string, categoryId?: string) => void;
+  onMoveCategory?: (categoryId: string, glossaryId: string, currentParentId: string | null) => void;
 }
 
-interface GlossaryNode {
+interface GraphGlossaryNode {
+  glossary: Entity;
+  categories: Entity[];
+  terms: Entity[];
+  expanded: boolean;
+  loading: boolean;
+}
+
+interface OntologyGlossaryNode {
   glossary: OntologyGlossary;
   categories: OntologyCategory[];
   terms: OntologyTerm[];
@@ -28,87 +38,93 @@ interface GlossaryNode {
 }
 
 export default function GlossaryTreeNav({
-  onSelect, selectedId, refreshKey, onCreateGlossary, onCreateCategory, onCreateTerm,
+  onSelect, selectedId, refreshKey, onCreateGlossary, onCreateCategory, onCreateTerm, onMoveCategory,
 }: GlossaryTreeNavProps) {
-  const [glossaries, setGlossaries] = useState<GlossaryNode[]>([]);
+  const [graphNodes, setGraphNodes] = useState<GraphGlossaryNode[]>([]);
+  const [ontologyNodes, setOntologyNodes] = useState<OntologyGlossaryNode[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<OntologyTerm[] | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const loadGlossaries = useCallback(() => {
+  const loadAll = useCallback(() => {
     setLoading(true);
-    listGlossaries()
-      .then(res => {
-        setGlossaries(res.items.map(g => ({
-          glossary: g,
-          categories: [],
-          terms: [],
-          expanded: false,
-          loading: false,
-        })));
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
+    Promise.all([
+      getGlossaries().catch(() => ({ entities: [] as Entity[], total: 0, offset: 0, limit: 0, has_more: false })),
+      listGlossaries().catch(() => ({ items: [] as OntologyGlossary[], total: 0 })),
+    ]).then(([graphRes, ontRes]) => {
+      setGraphNodes(graphRes.entities.map(g => ({
+        glossary: g, categories: [], terms: [], expanded: false, loading: false,
+      })));
+      setOntologyNodes(ontRes.items.map(g => ({
+        glossary: g, categories: [], terms: [], expanded: false, loading: false,
+      })));
+    }).finally(() => setLoading(false));
   }, []);
 
-  useEffect(() => { loadGlossaries(); }, [loadGlossaries, refreshKey]);
+  useEffect(() => { loadAll(); }, [loadAll, refreshKey]);
 
-  const toggleGlossary = async (index: number) => {
-    const g = glossaries[index];
+  // --- Graph glossary expansion ---
+  const toggleGraphGlossary = async (index: number) => {
+    const g = graphNodes[index];
     if (g.expanded) {
-      setGlossaries(prev => prev.map((n, i) => i === index ? { ...n, expanded: false } : n));
+      setGraphNodes(prev => prev.map((n, i) => i === index ? { ...n, expanded: false } : n));
       return;
     }
     if (g.categories.length === 0 && g.terms.length === 0) {
-      setGlossaries(prev => prev.map((n, i) => i === index ? { ...n, loading: true } : n));
+      setGraphNodes(prev => prev.map((n, i) => i === index ? { ...n, loading: true } : n));
+      try {
+        const [catRes, termRes] = await Promise.all([
+          getGlossaryCategories(g.glossary.canonical_id),
+          getGlossaryTerms(g.glossary.canonical_id),
+        ]);
+        setGraphNodes(prev => prev.map((n, i) =>
+          i === index ? { ...n, categories: catRes.entities, terms: termRes.entities, expanded: true, loading: false } : n
+        ));
+      } catch {
+        setGraphNodes(prev => prev.map((n, i) => i === index ? { ...n, loading: false } : n));
+      }
+    } else {
+      setGraphNodes(prev => prev.map((n, i) => i === index ? { ...n, expanded: true } : n));
+    }
+  };
+
+  // --- Ontology glossary expansion ---
+  const toggleOntologyGlossary = async (index: number) => {
+    const g = ontologyNodes[index];
+    if (g.expanded) {
+      setOntologyNodes(prev => prev.map((n, i) => i === index ? { ...n, expanded: false } : n));
+      return;
+    }
+    if (g.categories.length === 0 && g.terms.length === 0) {
+      setOntologyNodes(prev => prev.map((n, i) => i === index ? { ...n, loading: true } : n));
       try {
         const [catRes, termRes] = await Promise.all([
           listCategories(g.glossary.id),
           listTerms(g.glossary.id),
         ]);
-        setGlossaries(prev => prev.map((n, i) =>
+        setOntologyNodes(prev => prev.map((n, i) =>
           i === index ? { ...n, categories: catRes.items, terms: termRes.items, expanded: true, loading: false } : n
         ));
       } catch {
-        setGlossaries(prev => prev.map((n, i) => i === index ? { ...n, loading: false } : n));
+        setOntologyNodes(prev => prev.map((n, i) => i === index ? { ...n, loading: false } : n));
       }
     } else {
-      setGlossaries(prev => prev.map((n, i) => i === index ? { ...n, expanded: true } : n));
+      setOntologyNodes(prev => prev.map((n, i) => i === index ? { ...n, expanded: true } : n));
     }
   };
 
-  // Debounced search across all glossaries
-  useEffect(() => {
-    if (!searchQuery.trim()) {
-      setSearchResults(null);
-      return;
-    }
-    const timer = setTimeout(async () => {
-      try {
-        const results: OntologyTerm[] = [];
-        const gRes = await listGlossaries();
-        for (const g of gRes.items.slice(0, 5)) {
-          const tRes = await listTerms(g.id, { name_contains: searchQuery, limit: 10 });
-          results.push(...tRes.items);
-        }
-        setSearchResults(results);
-      } catch {
-        setSearchResults([]);
-      }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
+  const filteredGraphTerms = (terms: Entity[]) =>
+    searchQuery.trim()
+      ? terms.filter(t => t.name.toLowerCase().includes(searchQuery.toLowerCase()))
+      : terms;
 
-  // Group terms by category for display
-  const getUncategorizedTerms = (node: GlossaryNode) =>
-    node.terms.filter(t => !t.category_id);
-
-  const getTermsInCategory = (node: GlossaryNode, catId: string) =>
-    node.terms.filter(t => t.category_id === catId);
+  const filteredOntologyTerms = (terms: OntologyTerm[]) =>
+    searchQuery.trim()
+      ? terms.filter(t => t.display_name.toLowerCase().includes(searchQuery.toLowerCase()))
+      : terms;
 
   return (
     <div className="h-full flex flex-col">
-      {/* Header with search + create */}
+      {/* Header */}
       <div className="p-3 border-b border-[var(--border)] space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">Glossaries</span>
@@ -134,7 +150,7 @@ export default function GlossaryTreeNav({
         </div>
       </div>
 
-      {/* Tree content */}
+      {/* Tree */}
       <div className="flex-1 overflow-y-auto p-2">
         {loading && (
           <div className="animate-pulse space-y-2 p-2">
@@ -143,124 +159,200 @@ export default function GlossaryTreeNav({
           </div>
         )}
 
-        {/* Search results */}
-        {searchResults ? (
-          searchResults.length === 0 ? (
-            <div className="text-xs text-[var(--text-muted)] p-2">No matching terms</div>
-          ) : (
-            searchResults.map(term => (
+        {!loading && graphNodes.length === 0 && ontologyNodes.length === 0 && (
+          <div className="text-xs text-[var(--text-muted)] p-2">No glossaries found</div>
+        )}
+
+        {/* ── Graph-extracted glossaries (read-only) ── */}
+        {graphNodes.map((g, i) => (
+          <div key={g.glossary.canonical_id}>
+            <div className="flex items-center group">
               <button
-                key={term.id}
-                onClick={() => onSelect({ type: 'term', id: term.id, glossaryId: term.glossary_id })}
-                className={`w-full text-left px-3 py-1.5 rounded text-xs hover:bg-[var(--bg-card)] ${
-                  selectedId === term.id ? 'bg-[var(--bg-card)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'
+                onClick={() => toggleGraphGlossary(i)}
+                className={`flex-1 flex items-center gap-1.5 px-2 py-1.5 rounded text-xs font-medium hover:bg-[var(--bg-card)] ${
+                  selectedId === g.glossary.canonical_id ? 'bg-[var(--bg-card)] text-[var(--text-primary)]' : 'text-[var(--text-primary)]'
                 }`}
               >
-                <div>{term.display_name}</div>
-                <div className="text-[10px] text-[var(--text-muted)]">{term.glossary_id}</div>
-              </button>
-            ))
-          )
-        ) : (
-          /* Glossary tree */
-          glossaries.map((g, i) => (
-            <div key={g.glossary.id}>
-              {/* Glossary row */}
-              <div className="flex items-center group">
-                <button
-                  onClick={() => toggleGlossary(i)}
-                  className={`flex-1 flex items-center gap-1.5 px-2 py-1.5 rounded text-xs font-medium hover:bg-[var(--bg-card)] ${
-                    selectedId === g.glossary.id ? 'bg-[var(--bg-card)] text-[var(--text-primary)]' : 'text-[var(--text-primary)]'
-                  }`}
+                {g.expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                <BookOpen size={12} className="text-[var(--text-muted)] shrink-0" />
+                <span
+                  className="truncate"
+                  onClick={e => { e.stopPropagation(); onSelect({ type: 'glossary', id: g.glossary.canonical_id, glossaryId: g.glossary.canonical_id, source: 'graph' }); }}
                 >
-                  {g.expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                  <BookOpen size={12} className="text-[var(--text-muted)]" />
-                  <span className="truncate" onClick={e => { e.stopPropagation(); onSelect({ type: 'glossary', id: g.glossary.id, glossaryId: g.glossary.id }); }}>
-                    {g.glossary.display_name}
-                  </span>
-                  {g.glossary.term_count != null && (
-                    <span className="ml-auto text-[var(--text-muted)]">{g.glossary.term_count}</span>
-                  )}
-                </button>
-                {/* Create buttons on hover */}
-                <div className="hidden group-hover:flex items-center gap-0.5 mr-1">
-                  {onCreateCategory && (
-                    <button
-                      onClick={() => onCreateCategory(g.glossary.id)}
-                      className="p-0.5 rounded hover:bg-[var(--bg-card)] text-[var(--text-muted)]"
-                      title="Add category"
-                    >
-                      <FolderOpen size={10} />
-                    </button>
-                  )}
-                  {onCreateTerm && (
-                    <button
-                      onClick={() => onCreateTerm(g.glossary.id)}
-                      className="p-0.5 rounded hover:bg-[var(--bg-card)] text-[var(--text-muted)]"
-                      title="Add term"
-                    >
-                      <Plus size={10} />
-                    </button>
-                  )}
-                </div>
+                  {g.glossary.name}
+                </span>
+                {g.glossary.properties?.term_count != null && (
+                  <span className="ml-auto text-[var(--text-muted)]">{String(g.glossary.properties.term_count)}</span>
+                )}
+              </button>
+              {/* No create buttons — graph glossaries are read-only */}
+            </div>
+
+            {g.loading && (
+              <div className="pl-7 py-1 text-xs text-[var(--text-muted)] animate-pulse">Loading...</div>
+            )}
+
+            {g.expanded && (
+              <>
+                {g.categories.map(cat => (
+                  <button
+                    key={cat.canonical_id}
+                    onClick={() => onSelect({ type: 'category', id: cat.canonical_id, glossaryId: g.glossary.canonical_id, source: 'graph' })}
+                    className={`w-full flex items-center gap-1.5 pl-6 pr-2 py-1 rounded text-xs hover:bg-[var(--bg-card)] ${
+                      selectedId === cat.canonical_id ? 'bg-[var(--bg-card)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    <FolderOpen size={11} className="text-[var(--text-muted)] shrink-0" />
+                    <span className="truncate">{cat.name}</span>
+                  </button>
+                ))}
+                {filteredGraphTerms(g.terms).map(term => (
+                  <button
+                    key={term.canonical_id}
+                    onClick={() => onSelect({ type: 'term', id: term.canonical_id, glossaryId: g.glossary.canonical_id, source: 'graph' })}
+                    className={`w-full text-left flex items-center gap-1.5 pl-7 pr-2 py-1 rounded text-xs hover:bg-[var(--bg-card)] ${
+                      selectedId === term.canonical_id ? 'bg-[var(--bg-card)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    <Tag size={10} className="text-[var(--text-muted)] shrink-0" />
+                    <span className="truncate">{term.name}</span>
+                  </button>
+                ))}
+                {searchQuery && filteredGraphTerms(g.terms).length === 0 && g.terms.length > 0 && (
+                  <div className="pl-7 py-1 text-xs text-[var(--text-muted)]">No matching terms</div>
+                )}
+              </>
+            )}
+          </div>
+        ))}
+
+        {/* ── User-created ontology glossaries (editable) ── */}
+        {ontologyNodes.length > 0 && (
+          <>
+            {graphNodes.length > 0 && (
+              <div className="px-2 py-1.5 mt-1 border-t border-[var(--border)]">
+                <span className="text-[10px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">User-created</span>
               </div>
-
-              {g.loading && (
-                <div className="pl-7 py-1 text-xs text-[var(--text-muted)] animate-pulse">Loading...</div>
-              )}
-
-              {/* Expanded: categories then uncategorized terms */}
-              {g.expanded && (
-                <>
-                  {g.categories.map(cat => (
-                    <div key={cat.id}>
+            )}
+            {ontologyNodes.map((g, i) => (
+              <div key={g.glossary.id}>
+                <div className="flex items-center group">
+                  <button
+                    onClick={() => toggleOntologyGlossary(i)}
+                    className={`flex-1 flex items-center gap-1.5 px-2 py-1.5 rounded text-xs font-medium hover:bg-[var(--bg-card)] ${
+                      selectedId === g.glossary.id ? 'bg-[var(--bg-card)] text-[var(--text-primary)]' : 'text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {g.expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                    <BookOpen size={12} className="text-blue-400 shrink-0" />
+                    <span
+                      className="truncate"
+                      onClick={e => { e.stopPropagation(); onSelect({ type: 'glossary', id: g.glossary.id, glossaryId: g.glossary.id, source: 'ontology' }); }}
+                    >
+                      {g.glossary.display_name}
+                    </span>
+                  </button>
+                  {/* Create buttons visible on hover — only for ontology glossaries */}
+                  <div className="hidden group-hover:flex items-center gap-0.5 mr-1">
+                    {onCreateCategory && (
                       <button
-                        onClick={() => onSelect({ type: 'category', id: cat.id, glossaryId: g.glossary.id })}
-                        className={`w-full flex items-center gap-1.5 pl-6 pr-2 py-1 rounded text-xs hover:bg-[var(--bg-card)] ${
-                          selectedId === cat.id ? 'bg-[var(--bg-card)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'
-                        }`}
+                        onClick={() => onCreateCategory(g.glossary.id)}
+                        className="p-0.5 rounded hover:bg-[var(--bg-card)] text-[var(--text-muted)]"
+                        title="Add category"
                       >
-                        <FolderOpen size={11} className="text-[var(--text-muted)] shrink-0" />
-                        <span className="truncate">{cat.display_name}</span>
-                        <SyncStatusBadge status={cat.sync_status} />
+                        <FolderOpen size={10} />
                       </button>
-                      {/* Terms in category */}
-                      {getTermsInCategory(g, cat.id).map(term => (
-                        <button
-                          key={term.id}
-                          onClick={() => onSelect({ type: 'term', id: term.id, glossaryId: g.glossary.id })}
-                          className={`w-full text-left pl-10 pr-2 py-1 rounded text-xs hover:bg-[var(--bg-card)] ${
-                            selectedId === term.id ? 'bg-[var(--bg-card)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'
-                          }`}
-                        >
-                          <span className="flex items-center gap-1.5">
+                    )}
+                    {onCreateTerm && (
+                      <button
+                        onClick={() => onCreateTerm(g.glossary.id)}
+                        className="p-0.5 rounded hover:bg-[var(--bg-card)] text-[var(--text-muted)]"
+                        title="Add term"
+                      >
+                        <Plus size={10} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {g.loading && (
+                  <div className="pl-7 py-1 text-xs text-[var(--text-muted)] animate-pulse">Loading...</div>
+                )}
+
+                {g.expanded && (
+                  <>
+                    {g.categories.map(cat => (
+                      <div key={cat.id}>
+                        <div className="flex items-center group/cat">
+                          <button
+                            onClick={() => onSelect({ type: 'category', id: cat.id, glossaryId: g.glossary.id, source: 'ontology' })}
+                            className={`flex-1 flex items-center gap-1.5 pl-6 pr-2 py-1 rounded text-xs hover:bg-[var(--bg-card)] ${
+                              selectedId === cat.id ? 'bg-[var(--bg-card)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'
+                            }`}
+                          >
+                            <FolderOpen size={11} className="text-[var(--text-muted)] shrink-0" />
+                            <span className="truncate">{cat.display_name}</span>
+                            <SyncStatusBadge status={cat.sync_status} />
+                          </button>
+                          <div className="hidden group-hover/cat:flex items-center gap-0.5 mr-1">
+                          {onMoveCategory && (
+                            <button
+                              onClick={() => onMoveCategory(cat.id, g.glossary.id, cat.parent_category_id ?? null)}
+                              className="p-0.5 rounded hover:bg-[var(--bg-card)] text-[var(--text-muted)]"
+                              title="Move category"
+                            >
+                              <MoveRight size={10} />
+                            </button>
+                          )}
+                          {onCreateTerm && (
+                            <button
+                              onClick={() => onCreateTerm(g.glossary.id, cat.id)}
+                              className="p-0.5 rounded hover:bg-[var(--bg-card)] text-[var(--text-muted)]"
+                              title="Add term in category"
+                            >
+                              <Plus size={10} />
+                            </button>
+                          )}
+                          </div>
+                        </div>
+                        {/* Terms in this category */}
+                        {filteredOntologyTerms(g.terms.filter(t => t.category_id === cat.id)).map(term => (
+                          <button
+                            key={term.id}
+                            onClick={() => onSelect({ type: 'term', id: term.id, glossaryId: g.glossary.id, source: 'ontology' })}
+                            className={`w-full text-left flex items-center gap-1.5 pl-10 pr-2 py-1 rounded text-xs hover:bg-[var(--bg-card)] ${
+                              selectedId === term.id ? 'bg-[var(--bg-card)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'
+                            }`}
+                          >
+                            <Tag size={10} className="text-[var(--text-muted)] shrink-0" />
                             <span className="truncate">{term.display_name}</span>
                             <SyncStatusBadge status={term.sync_status} />
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  ))}
-
-                  {/* Uncategorized terms */}
-                  {getUncategorizedTerms(g).map(term => (
-                    <button
-                      key={term.id}
-                      onClick={() => onSelect({ type: 'term', id: term.id, glossaryId: g.glossary.id })}
-                      className={`w-full text-left pl-7 pr-2 py-1 rounded text-xs hover:bg-[var(--bg-card)] ${
-                        selectedId === term.id ? 'bg-[var(--bg-card)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'
-                      }`}
-                    >
-                      <span className="flex items-center gap-1.5">
+                          </button>
+                        ))}
+                      </div>
+                    ))}
+                    {/* Uncategorized terms */}
+                    {filteredOntologyTerms(g.terms.filter(t => !t.category_id)).map(term => (
+                      <button
+                        key={term.id}
+                        onClick={() => onSelect({ type: 'term', id: term.id, glossaryId: g.glossary.id, source: 'ontology' })}
+                        className={`w-full text-left flex items-center gap-1.5 pl-7 pr-2 py-1 rounded text-xs hover:bg-[var(--bg-card)] ${
+                          selectedId === term.id ? 'bg-[var(--bg-card)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        <Tag size={10} className="text-[var(--text-muted)] shrink-0" />
                         <span className="truncate">{term.display_name}</span>
                         <SyncStatusBadge status={term.sync_status} />
-                      </span>
-                    </button>
-                  ))}
-                </>
-              )}
-            </div>
-          ))
+                      </button>
+                    ))}
+                    {g.terms.length === 0 && g.categories.length === 0 && (
+                      <div className="pl-7 py-1 text-xs text-[var(--text-muted)]">Empty — add a term or category</div>
+                    )}
+                  </>
+                )}
+              </div>
+            ))}
+          </>
         )}
       </div>
     </div>

@@ -57,7 +57,7 @@ export default function TermDetail({ termId, glossaryId, onDeleted, onUpdated }:
 
   useEffect(() => { loadData(); setEditing(false); }, [loadData]);
 
-  const handleSave = async () => {
+  const handleSave = useCallback(async () => {
     if (!term) return;
     setSaving(true);
     setError(null);
@@ -82,7 +82,20 @@ export default function TermDetail({ termId, glossaryId, onDeleted, onUpdated }:
     } finally {
       setSaving(false);
     }
-  };
+  }, [term, termId, form, onUpdated]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement).tagName;
+      const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement).isContentEditable;
+      if (e.key === 'e' && !inInput && !editing) { setEditing(true); return; }
+      if (e.key === 's' && e.ctrlKey && editing) { e.preventDefault(); handleSave(); return; }
+      if (e.key === 'Escape' && editing) { setEditing(false); return; }
+      if (e.key === 'Delete' && !inInput && !editing) { setShowDeleteConfirm(true); return; }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editing, handleSave]);
 
   const handleDelete = async () => {
     setShowDeleteConfirm(false);

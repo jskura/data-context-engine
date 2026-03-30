@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { RefreshCw, AlertTriangle } from 'lucide-react';
-import { getSyncConfig, pushSync, getSyncRuns, listGlossaries } from '../../api/ontology.ts';
+import { getSyncConfig, pushSync, getSyncRuns, listGlossaries, getSyncStatusCounts } from '../../api/ontology.ts';
 import type { SyncConfig, SyncRun, SyncReport, OntologyGlossary } from '../../api/types.ts';
 
 export default function SyncPanel() {
@@ -13,6 +13,7 @@ export default function SyncPanel() {
   const [lastReport, setLastReport] = useState<SyncReport | null>(null);
   const [force, setForce] = useState(false);
   const [includeRels, setIncludeRels] = useState(true);
+  const [statusCounts, setStatusCounts] = useState<Record<string, number> | null>(null);
 
   useEffect(() => {
     listGlossaries()
@@ -37,6 +38,7 @@ export default function SyncPanel() {
   const loadRuns = useCallback(() => {
     if (selectedGlossary) {
       getSyncRuns(selectedGlossary).then(setRuns).catch(() => setRuns([]));
+      getSyncStatusCounts(selectedGlossary).then(setStatusCounts).catch(() => {});
     }
   }, [selectedGlossary]);
 
@@ -87,6 +89,39 @@ export default function SyncPanel() {
             <span className="font-mono text-[var(--text-secondary)]">{config.location}</span>
             <span className="text-[var(--text-muted)]">Auth</span>
             <span className="text-[var(--text-secondary)]">{config.auth_method}</span>
+          </div>
+          {Object.keys(config.glossary_mapping).length > 0 && (
+            <div className="pt-2 border-t border-[var(--border)]">
+              <div className="text-[10px] font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">Glossary Mapping</div>
+              {Object.entries(config.glossary_mapping).map(([local, remote]) => (
+                <div key={local} className="flex items-center gap-1.5 text-xs py-0.5">
+                  <span className="text-[var(--text-secondary)] font-medium truncate">{local}</span>
+                  <span className="text-[var(--text-muted)]">→</span>
+                  <span className="font-mono text-[var(--text-muted)] truncate text-[10px]">{remote}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Status counts */}
+      {statusCounts && (
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-card)] p-4">
+          <h3 className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-3">Term Status</h3>
+          <div className="grid grid-cols-5 gap-2 text-center">
+            {[
+              { key: 'approved', label: 'Approved', color: 'text-blue-400' },
+              { key: 'modified', label: 'Modified', color: 'text-amber-400' },
+              { key: 'synced',   label: 'Synced',   color: 'text-green-500' },
+              { key: 'pending',  label: 'Pending',  color: 'text-[var(--text-muted)]' },
+              { key: 'failed',   label: 'Failed',   color: 'text-red-500' },
+            ].map(({ key, label, color }) => (
+              <div key={key}>
+                <div className={`text-lg font-bold ${color}`}>{statusCounts[key] ?? 0}</div>
+                <div className="text-[10px] text-[var(--text-muted)]">{label}</div>
+              </div>
+            ))}
           </div>
         </div>
       )}

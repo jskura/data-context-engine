@@ -219,6 +219,12 @@ export async function getSyncRuns(glossaryId: string, limit = 10): Promise<SyncR
   return data;
 }
 
+export async function getSyncStatusCounts(glossaryId: string): Promise<Record<string, number>> {
+  const { data } = await client.get(`/ontology/glossaries/${enc(glossaryId)}/sync-status-counts`);
+  return data;
+}
+
+
 // --- Utility ---
 
 export function slugify(text: string): string {

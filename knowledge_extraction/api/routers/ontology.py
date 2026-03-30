@@ -803,3 +803,121 @@ def _term_to_response(term) -> TermResponse:
         source_type=term.source_type.value if hasattr(term.source_type, 'value') else str(term.source_type),
         contacts=term.contacts,
     )
+
+
+# =========================================================================
+# Sync Endpoints
+# =========================================================================
+
+def _get_sync_config():
+    """Load sync config from plugins.yaml. Returns None if not configured."""
+    from pathlib import Path
+    from ...manager.config_loader import ConfigLoader
+
+    config_path = Path(__file__).parent.parent.parent.parent / "config" / "plugins.yaml"
+    if not config_path.exists():
+        return None
+    try:
+        config = ConfigLoader.load_from_file(config_path)
+        return ConfigLoader.parse_sync_config(config)
+    except Exception:
+        return None
+
+
+def _require_sync_config():
+    """Get sync config or raise 503."""
+    sync_config = _get_sync_config()
+    if sync_config is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Sync not configured — add sync.dataplex section to config/plugins.yaml",
+        )
+    return sync_config
+
+
+@router.get("/sync/health")
+def sync_health():
+    """Check Dataplex API connectivity and glossary existence."""
+    sync_config = _require_sync_config()
+
+    from ...ontology.sync.client import DataplexGlossaryClient
+
+    client = DataplexGlossaryClient(sync_config)
+    return client.check_connectivity()
+
+
+@router.get("/sync/config")
+def sync_config_read():
+    """Read-only view of sync configuration (no secrets)."""
+    sync_config = _require_sync_config()
+    return {
+        "project_id": sync_config.project_id,
+        "location": sync_config.location,
+        "auth_method": sync_config.auth_method,
+        "glossary_mapping": sync_config.glossary_mapping,
+        "max_backoff_seconds": sync_config.max_backoff_seconds,
+        "max_sync_runs": sync_config.max_sync_runs,
+    }
+
+
+@router.post("/sync/push/{glossary_id}")
+def sync_push(
+    glossary_id: str = Path(..., description="Editor glossary ID to sync"),
+    force: bool = Query(False, description="Sync all entities regardless of status"),
+    include_relationships: bool = Query(True, description="Also sync EntryLinks"),
+):
+    """Push approved/modified entities to Dataplex."""
+    sync_config = _require_sync_config()
+
+    from ...ontology.sync.client import DataplexGlossaryClient
+    from ...ontology.sync.engine import SyncEngine
+    from ...ontology.sync.mapper import DataplexMapper
+
+    adapter = get_neo4j_adapter()
+    repository = OntologyRepository(adapter)
+
+    dataplex_glossary_id = sync_config.get_target_glossary_id(glossary_id)
+    if not dataplex_glossary_id:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Glossary '{glossary_id}' not in glossary_mapping",
+        )
+
+    client = DataplexGlossaryClient(sync_config)
+    mapper = DataplexMapper(sync_config, dataplex_glossary_id)
+    engine = SyncEngine(client, mapper, repository, sync_config)
+
+    report = engine.push(
+        glossary_id,
+        force=force,
+        include_relationships=include_relationships,
+    )
+    return report.to_dict()
+
+
+@router.get("/sync/runs/{glossary_id}")
+def sync_runs(
+    glossary_id: str = Path(..., description="Editor glossary ID"),
+    limit: int = Query(10, ge=1, le=50),
+):
+    """Get recent sync run history for a glossary."""
+    _require_sync_config()
+
+    adapter = get_neo4j_adapter()
+    repository = OntologyRepository(adapter)
+    return repository.get_sync_runs(glossary_id, limit=limit)
+
+
+@router.get("/glossaries/{glossary_id}/sync-status-counts")
+def sync_status_counts(glossary_id: str = Path(..., description="Editor glossary ID")):
+    """Count terms by sync status for a glossary."""
+    adapter = get_neo4j_adapter()
+    repository = OntologyRepository(adapter)
+    statuses = ["synced", "modified", "approved", "pending", "failed"]
+    counts = {
+        status: len(repository.get_terms_by_sync_status(glossary_id, status))
+        for status in statuses
+    }
+    return counts
+
+
