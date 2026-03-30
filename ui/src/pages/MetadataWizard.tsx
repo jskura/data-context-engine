@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Upload } from 'lucide-react';
+import { Upload, AlertTriangle } from 'lucide-react';
 import WizardStatsComponent from '../components/wizard/WizardStats.tsx';
 import WizardTableSelector from '../components/wizard/WizardTableSelector.tsx';
 import DraftReviewPanel from '../components/wizard/DraftReviewPanel.tsx';
@@ -20,7 +20,7 @@ import {
   getJobStatus,
   publishDrafts,
 } from '../api/wizard.ts';
-import { getEntities } from '../api/entities.ts';
+import { getEntities, getEntity } from '../api/entities.ts';
 import type {
   WizardStats,
   DraftVersion,
@@ -75,6 +75,9 @@ export default function MetadataWizard() {
 
   // Publish dialog
   const [publishOpen, setPublishOpen] = useState(false);
+
+  // Selected entity metadata (for no-draft view)
+  const [selectedEntity, setSelectedEntity] = useState<import('../api/types.ts').Entity | null>(null);
 
   // Load stats and dataset list on mount
   useEffect(() => {
@@ -155,12 +158,14 @@ export default function MetadataWizard() {
     setCurrentDraft(null);
     setColumnDrafts([]);
     setVersionHistory([]);
+    setSelectedEntity(null);
 
     try {
-      const [draft, history, allDrafts] = await Promise.allSettled([
+      const [draft, history, allDrafts, entity] = await Promise.allSettled([
         getDraft(entityId),
         getDraftHistory(entityId),
         listDrafts({ entity_type: 'column', limit: 200 }),
+        getEntity(entityId),
       ]);
 
       if (draft.status === 'fulfilled') {
@@ -178,6 +183,10 @@ export default function MetadataWizard() {
           d.entity_id.startsWith(entityId + '.') && d.is_current
         );
         setColumnDrafts(cols);
+      }
+
+      if (entity.status === 'fulfilled') {
+        setSelectedEntity(entity.value);
       }
     } catch {
       // Failed to load drafts
@@ -446,6 +455,12 @@ export default function MetadataWizard() {
 
   return (
     <div className="flex flex-col h-full">
+      {/* Demo banner */}
+      <div className="flex items-center justify-center gap-2 px-4 py-1.5 bg-amber-500/15 border-b border-amber-500/30 text-amber-400 text-xs font-medium">
+        <AlertTriangle size={14} />
+        Demo tool, not for production use
+      </div>
+
       {/* Top bar */}
       <div className="p-4 border-b border-[var(--border)]">
         <div className="flex items-center justify-between mb-3">
@@ -514,6 +529,7 @@ export default function MetadataWizard() {
             actionLoading={actionLoading}
             selectedEntityId={selectedEntityId}
             selectedTableName={selectedTableName}
+            selectedEntity={selectedEntity}
           />
 
           {/* Column draft list */}

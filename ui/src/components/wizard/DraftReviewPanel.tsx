@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, Pencil, RefreshCw, XCircle, Clock, ChevronDown, Sparkles, Network } from 'lucide-react';
-import type { DraftVersion, DraftStatus } from '../../api/types.ts';
+import { Check, Pencil, RefreshCw, XCircle, Clock, ChevronDown, Sparkles, Network, Database, Columns3, Tag } from 'lucide-react';
+import type { DraftVersion, DraftStatus, Entity } from '../../api/types.ts';
 
 interface DraftReviewPanelProps {
   draft: DraftVersion | null;
@@ -16,6 +16,7 @@ interface DraftReviewPanelProps {
   actionLoading: boolean;
   selectedEntityId?: string | null;
   selectedTableName?: string | null;
+  selectedEntity?: Entity | null;
 }
 
 const STATUS_BADGE: Record<DraftStatus, { label: string; color: string }> = {
@@ -39,6 +40,7 @@ export default function DraftReviewPanel({
   actionLoading,
   selectedEntityId,
   selectedTableName,
+  selectedEntity,
 }: DraftReviewPanelProps) {
   const navigate = useNavigate();
   const [editMode, setEditMode] = useState(false);
@@ -65,26 +67,162 @@ export default function DraftReviewPanel({
   }
 
   if (!draft) {
-    return (
-      <div className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] flex items-center justify-center">
-        <div className="text-center text-[var(--text-muted)]">
-          {selectedEntityId ? (
-            <div className="space-y-3">
-              <p className="text-sm font-medium text-[var(--text-primary)]">{selectedTableName}</p>
-              <p className="text-sm">No draft generated yet for this table</p>
+    // No draft — show existing entity metadata if available
+    if (selectedEntityId && selectedEntity) {
+      const props = selectedEntity.properties ?? {};
+      const description = props.description as string | undefined;
+      const columns = (props.columns ?? props.column_names) as string[] | undefined;
+      const tags = props.tags as Record<string, string> | string[] | undefined;
+      const rowCount = props.row_count as number | undefined;
+      const sizeBytes = props.size_bytes as number | undefined;
+      const partitionColumn = props.partition_column as string | undefined;
+      const clusteringColumns = props.clustering_columns as string[] | undefined;
+
+      return (
+        <div className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] flex flex-col overflow-hidden">
+          {/* Header */}
+          <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
+            <div className="flex items-center gap-3 min-w-0">
+              <Database size={16} className="text-[var(--text-muted)] flex-shrink-0" />
+              <h3 className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                {selectedTableName}
+              </h3>
+              <span className="px-2 py-0.5 text-xs rounded-full bg-[var(--bg-card)] text-[var(--text-muted)]">
+                {selectedEntity.entity_type}
+              </span>
+              <span className="text-xs text-[var(--text-muted)]">
+                {selectedEntity.source_system}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 flex-shrink-0">
               {onGenerateClick && (
                 <button
                   onClick={() => onGenerateClick(selectedEntityId, selectedTableName || '')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors"
                 >
                   <Sparkles size={14} />
                   Generate Description
                 </button>
               )}
             </div>
-          ) : (
-            <p className="text-sm">Select a table or column to review its draft</p>
-          )}
+          </div>
+
+          {/* Entity details */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            {/* Description */}
+            <div>
+              <h4 className="text-xs font-medium text-[var(--text-muted)] mb-1.5">Current Description</h4>
+              {description ? (
+                <p className="text-sm text-[var(--text-secondary)] whitespace-pre-wrap leading-relaxed">
+                  {description}
+                </p>
+              ) : (
+                <p className="text-sm text-[var(--text-muted)] italic">No description</p>
+              )}
+            </div>
+
+            {/* Stats row */}
+            {(rowCount != null || sizeBytes != null || partitionColumn) && (
+              <div className="flex flex-wrap gap-4">
+                {rowCount != null && (
+                  <div className="text-xs">
+                    <span className="text-[var(--text-muted)]">Rows: </span>
+                    <span className="text-[var(--text-primary)] font-medium">{rowCount.toLocaleString()}</span>
+                  </div>
+                )}
+                {sizeBytes != null && (
+                  <div className="text-xs">
+                    <span className="text-[var(--text-muted)]">Size: </span>
+                    <span className="text-[var(--text-primary)] font-medium">
+                      {sizeBytes > 1_073_741_824 ? `${(sizeBytes / 1_073_741_824).toFixed(1)} GB` : `${(sizeBytes / 1_048_576).toFixed(1)} MB`}
+                    </span>
+                  </div>
+                )}
+                {partitionColumn && (
+                  <div className="text-xs">
+                    <span className="text-[var(--text-muted)]">Partition: </span>
+                    <span className="text-[var(--text-primary)] font-mono">{partitionColumn}</span>
+                  </div>
+                )}
+                {clusteringColumns && clusteringColumns.length > 0 && (
+                  <div className="text-xs">
+                    <span className="text-[var(--text-muted)]">Clustering: </span>
+                    <span className="text-[var(--text-primary)] font-mono">{clusteringColumns.join(', ')}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Columns */}
+            {columns && columns.length > 0 && (
+              <div>
+                <h4 className="text-xs font-medium text-[var(--text-muted)] mb-1.5 flex items-center gap-1.5">
+                  <Columns3 size={12} />
+                  Columns ({columns.length})
+                </h4>
+                <div className="flex flex-wrap gap-1.5">
+                  {columns.map(col => (
+                    <span key={col} className="px-2 py-0.5 text-xs font-mono rounded bg-[var(--bg-card)] text-[var(--text-secondary)]">
+                      {col}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Tags */}
+            {tags && (Array.isArray(tags) ? tags.length > 0 : Object.keys(tags).length > 0) && (
+              <div>
+                <h4 className="text-xs font-medium text-[var(--text-muted)] mb-1.5 flex items-center gap-1.5">
+                  <Tag size={12} />
+                  Tags
+                </h4>
+                <div className="flex flex-wrap gap-1.5">
+                  {Array.isArray(tags)
+                    ? tags.map(t => (
+                        <span key={t} className="px-2 py-0.5 text-xs rounded bg-blue-500/10 text-blue-400">
+                          {t}
+                        </span>
+                      ))
+                    : Object.entries(tags).map(([k, v]) => (
+                        <span key={k} className="px-2 py-0.5 text-xs rounded bg-blue-500/10 text-blue-400">
+                          {k}: {v}
+                        </span>
+                      ))
+                  }
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // No entity selected at all
+    if (selectedEntityId) {
+      return (
+        <div className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] flex items-center justify-center">
+          <div className="text-center text-[var(--text-muted)] space-y-3">
+            <p className="text-sm font-medium text-[var(--text-primary)]">{selectedTableName}</p>
+            <p className="text-sm">No draft generated yet for this table</p>
+            {onGenerateClick && (
+              <button
+                onClick={() => onGenerateClick(selectedEntityId, selectedTableName || '')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors"
+              >
+                <Sparkles size={14} />
+                Generate Description
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] flex items-center justify-center">
+        <div className="text-center text-[var(--text-muted)]">
+          <p className="text-sm">Select a table or column to review its draft</p>
         </div>
       </div>
     );
