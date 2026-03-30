@@ -28,6 +28,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Glossary synonym extraction complete:** Synonym-enriched embeddings for improved search
 - **Context projection complete:** Component-selectable context projection for CA Service and NL2SQL consumers
 - **Dual-mode graph visualization complete:** Full Graph / Join Paths toggle, frequency-driven edge opacity, on-graph pathfinding
+- **Ontology Editor UI complete:** Full CRUD for glossaries/categories/terms, relationship management, Dataplex sync panel, export modal, graph context menu linking
 - **Next priority:** Phase 18 -- Security Fixes (see `docs/REMEDIATION_PLAN.md`)
 - **Codebase audit:** See `docs/AUDIT.md` for full assessment (2026-02-06)
 

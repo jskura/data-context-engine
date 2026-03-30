@@ -1,42 +1,143 @@
-import { useState, useEffect } from 'react';
-import { getTermDetail, getTermSynonyms, getTermRelated, getTermDefinitions } from '../../api/glossary.ts';
+import { useState, useEffect, useCallback } from 'react';
+import { Pencil, Trash2, X, Plus } from 'lucide-react';
+import { getTerm, updateTerm, deleteTerm, getSynonyms, getRelatedTerms, addSynonym, removeSynonym, addRelatedTerm, removeRelatedTerm, addDefinitionLink, removeDefinitionLink } from '../../api/ontology.ts';
+import { getTermDefinitions } from '../../api/glossary.ts';
 import type { DefinitionRelationship } from '../../api/glossary.ts';
-import { useEntityDetail } from '../../hooks/useEntityDetail.ts';
-import TagBadge from '../shared/TagBadge.tsx';
-import type { Entity } from '../../api/types.ts';
-
-/** Prefer display_name from properties over the raw resource name. */
-function displayName(entity: Entity): string {
-  return String(entity.properties?.display_name || entity.name || entity.canonical_id);
-}
+import type { OntologyTerm } from '../../api/types.ts';
+import RelationshipPicker from './RelationshipPicker.tsx';
+import AssetLinker from './AssetLinker.tsx';
+import ConfirmDialog from './ConfirmDialog.tsx';
 
 interface TermDetailProps {
   termId: string;
+  glossaryId: string;
+  onDeleted?: () => void;
+  onUpdated?: () => void;
 }
 
-export default function TermDetail({ termId }: TermDetailProps) {
-  const { open: openEntity } = useEntityDetail();
-  const [term, setTerm] = useState<Entity | null>(null);
-  const [synonyms, setSynonyms] = useState<Entity[]>([]);
-  const [related, setRelated] = useState<Entity[]>([]);
+export default function TermDetail({ termId, glossaryId, onDeleted, onUpdated }: TermDetailProps) {
+  const [term, setTerm] = useState<OntologyTerm | null>(null);
+  const [synonyms, setSynonyms] = useState<OntologyTerm[]>([]);
+  const [related, setRelated] = useState<OntologyTerm[]>([]);
   const [definitions, setDefinitions] = useState<DefinitionRelationship[]>([]);
   const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({ display_name: '', description: '', abbreviation: '', overview: '' });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showSynonymPicker, setShowSynonymPicker] = useState(false);
+  const [showRelatedPicker, setShowRelatedPicker] = useState(false);
+  const [showAssetLinker, setShowAssetLinker] = useState(false);
 
-  useEffect(() => {
+  const loadData = useCallback(() => {
     setLoading(true);
+    setError(null);
     Promise.allSettled([
-      getTermDetail(termId),
-      getTermSynonyms(termId),
-      getTermRelated(termId),
+      getTerm(termId),
+      getSynonyms(termId),
+      getRelatedTerms(termId),
       getTermDefinitions(termId),
     ]).then(([termR, synR, relR, defR]) => {
-      if (termR.status === 'fulfilled') setTerm(termR.value);
-      if (synR.status === 'fulfilled') setSynonyms(synR.value.entities);
-      if (relR.status === 'fulfilled') setRelated(relR.value.entities);
+      if (termR.status === 'fulfilled') {
+        setTerm(termR.value);
+        setForm({
+          display_name: termR.value.display_name,
+          description: termR.value.description,
+          abbreviation: termR.value.abbreviation || '',
+          overview: termR.value.overview || '',
+        });
+      }
+      if (synR.status === 'fulfilled') setSynonyms(synR.value.items);
+      if (relR.status === 'fulfilled') setRelated(relR.value.items);
       if (defR.status === 'fulfilled') setDefinitions(defR.value);
       setLoading(false);
     });
   }, [termId]);
+
+  useEffect(() => { loadData(); setEditing(false); }, [loadData]);
+
+  const handleSave = async () => {
+    if (!term) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await updateTerm(termId, {
+        display_name: form.display_name,
+        description: form.description,
+        abbreviation: form.abbreviation || undefined,
+        overview: form.overview || undefined,
+        expected_version: term.version,
+      });
+      setTerm(updated);
+      setEditing(false);
+      onUpdated?.();
+    } catch (err: unknown) {
+      const resp = (err as { response?: { status?: number; data?: { detail?: string } } })?.response;
+      if (resp?.status === 409) {
+        setError('Modified by another user. Refresh and try again.');
+      } else {
+        setError(resp?.data?.detail || 'Failed to save');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    setShowDeleteConfirm(false);
+    try {
+      await deleteTerm(termId);
+      onDeleted?.();
+    } catch {
+      setError('Failed to delete term');
+    }
+  };
+
+  const handleAddSynonym = async (targetId: string) => {
+    try {
+      await addSynonym(termId, targetId);
+      const res = await getSynonyms(termId);
+      setSynonyms(res.items);
+    } catch { /* ignore */ }
+  };
+
+  const handleRemoveSynonym = async (targetId: string) => {
+    try {
+      await removeSynonym(termId, targetId);
+      setSynonyms(prev => prev.filter(s => s.id !== targetId));
+    } catch { /* ignore */ }
+  };
+
+  const handleAddRelated = async (targetId: string) => {
+    try {
+      await addRelatedTerm(termId, targetId);
+      const res = await getRelatedTerms(termId);
+      setRelated(res.items);
+    } catch { /* ignore */ }
+  };
+
+  const handleRemoveRelated = async (targetId: string) => {
+    try {
+      await removeRelatedTerm(termId, targetId);
+      setRelated(prev => prev.filter(r => r.id !== targetId));
+    } catch { /* ignore */ }
+  };
+
+  const handleAddAsset = async (assetId: string) => {
+    try {
+      await addDefinitionLink(termId, assetId);
+      const defs = await getTermDefinitions(termId);
+      setDefinitions(defs);
+    } catch { /* ignore */ }
+  };
+
+  const handleRemoveAsset = async (assetId: string) => {
+    try {
+      await removeDefinitionLink(termId, assetId);
+      setDefinitions(prev => prev.filter(d => d.target_id !== assetId));
+    } catch { /* ignore */ }
+  };
 
   if (loading) {
     return (
@@ -49,94 +150,208 @@ export default function TermDetail({ termId }: TermDetailProps) {
   }
 
   if (!term) {
-    return (
-      <div className="p-6 text-[var(--text-muted)]">Term not found</div>
-    );
+    return <div className="p-6 text-[var(--text-muted)]">Term not found</div>;
   }
-
-  const props = term.properties || {};
-  const definition = String(props.definition || props.description || '');
-  const overview = String(props.overview || '');
-  const sqlExpression = String(props.sql_expression || props.expression || '');
 
   return (
     <div className="p-6 space-y-6">
-      <div>
-        <h2 className="text-xl font-bold text-[var(--text-primary)]">{displayName(term)}</h2>
-        <div className="flex items-center gap-2 mt-1 text-xs text-[var(--text-muted)]">
-          <span>{term.entity_type}</span>
-          <span>from {term.source_system}</span>
+      {/* Header */}
+      <div className="flex items-start justify-between">
+        <div>
+          {editing ? (
+            <input
+              type="text" value={form.display_name}
+              onChange={e => setForm(f => ({ ...f, display_name: e.target.value }))}
+              className="text-xl font-bold text-[var(--text-primary)] bg-transparent border-b border-[var(--border)] outline-none w-full"
+            />
+          ) : (
+            <h2 className="text-xl font-bold text-[var(--text-primary)]">{term.display_name}</h2>
+          )}
+          <div className="flex items-center gap-2 mt-1 text-xs text-[var(--text-muted)]">
+            <span className="font-mono">{term.id}</span>
+            <span>&middot;</span>
+            <span>v{term.version}</span>
+          </div>
+        </div>
+        <div className="flex items-center gap-1">
+          {editing ? (
+            <>
+              <button onClick={() => { setEditing(false); setForm({ display_name: term.display_name, description: term.description, abbreviation: term.abbreviation || '', overview: term.overview || '' }); }}
+                className="px-2 py-1 rounded text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-card)]">Cancel</button>
+              <button onClick={handleSave} disabled={saving}
+                className="px-2 py-1 rounded text-xs bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50">
+                {saving ? 'Saving...' : 'Save'}
+              </button>
+            </>
+          ) : (
+            <>
+              <button onClick={() => setEditing(true)} className="p-1.5 rounded hover:bg-[var(--bg-card)] text-[var(--text-muted)]" title="Edit">
+                <Pencil size={14} />
+              </button>
+              <button onClick={() => setShowDeleteConfirm(true)} className="p-1.5 rounded hover:bg-[var(--bg-card)] text-red-400" title="Delete">
+                <Trash2 size={14} />
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {definition && (
+      {error && (
+        <div className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded px-3 py-1.5">{error}</div>
+      )}
+
+      {/* Description */}
+      <div>
+        <h3 className="text-sm font-medium text-[var(--text-muted)] mb-1">Description</h3>
+        {editing ? (
+          <textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
+            rows={4} className="w-full px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--bg-card)] text-sm text-[var(--text-primary)] outline-none resize-none" />
+        ) : (
+          <p className="text-sm text-[var(--text-secondary)]">{term.description || 'No description'}</p>
+        )}
+      </div>
+
+      {/* Abbreviation */}
+      {(editing || term.abbreviation) && (
         <div>
-          <h3 className="text-sm font-medium text-[var(--text-muted)] mb-1">Definition</h3>
-          <p className="text-sm text-[var(--text-secondary)]">{definition}</p>
+          <h3 className="text-sm font-medium text-[var(--text-muted)] mb-1">Abbreviation</h3>
+          {editing ? (
+            <input type="text" value={form.abbreviation} onChange={e => setForm(f => ({ ...f, abbreviation: e.target.value }))}
+              className="w-full px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--bg-card)] text-sm text-[var(--text-primary)] outline-none" />
+          ) : (
+            <p className="text-sm text-[var(--text-secondary)] font-mono">{term.abbreviation}</p>
+          )}
         </div>
       )}
 
-      {overview && (
+      {/* Overview */}
+      {(editing || term.overview) && (
         <div>
           <h3 className="text-sm font-medium text-[var(--text-muted)] mb-1">Overview</h3>
-          <p className="text-sm text-[var(--text-secondary)]">{overview}</p>
+          {editing ? (
+            <textarea value={form.overview} onChange={e => setForm(f => ({ ...f, overview: e.target.value }))}
+              rows={3} className="w-full px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--bg-card)] text-sm text-[var(--text-primary)] outline-none resize-none" />
+          ) : (
+            <p className="text-sm text-[var(--text-secondary)]">{term.overview}</p>
+          )}
         </div>
       )}
 
-      {sqlExpression && (
-        <div>
-          <h3 className="text-sm font-medium text-[var(--text-muted)] mb-1">SQL Expression</h3>
-          <pre className="bg-[var(--bg-card)] rounded-lg p-3 text-xs font-mono text-[var(--text-primary)] overflow-x-auto">
-            {sqlExpression}
-          </pre>
+      {/* Synonyms */}
+      <div>
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="text-sm font-medium text-[var(--text-muted)]">Synonyms</h3>
+          <button onClick={() => setShowSynonymPicker(!showSynonymPicker)}
+            className="p-1 rounded hover:bg-[var(--bg-card)] text-[var(--text-muted)]" title="Add synonym">
+            <Plus size={14} />
+          </button>
         </div>
-      )}
-
-      {synonyms.length > 0 && (
-        <div>
-          <h3 className="text-sm font-medium text-[var(--text-muted)] mb-2">Synonyms</h3>
-          <div className="flex flex-wrap gap-1.5">
-            {synonyms.map(s => (
-              <TagBadge key={s.canonical_id} tag={displayName(s)} variant="outline" />
-            ))}
+        {showSynonymPicker && (
+          <div className="mb-2">
+            <RelationshipPicker
+              glossaryId={glossaryId}
+              exclude={[termId, ...synonyms.map(s => s.id)]}
+              onSelect={(id) => handleAddSynonym(id)}
+              onClose={() => setShowSynonymPicker(false)}
+            />
           </div>
-        </div>
-      )}
-
-      {related.length > 0 && (
-        <div>
-          <h3 className="text-sm font-medium text-[var(--text-muted)] mb-2">Related Terms</h3>
-          <div className="space-y-1">
-            {related.map(r => (
-              <button
-                key={r.canonical_id}
-                onClick={() => openEntity(r.canonical_id)}
-                className="block text-sm text-blue-500 hover:underline"
-              >
-                {displayName(r)}
+        )}
+        <div className="flex flex-wrap gap-1.5">
+          {synonyms.map(s => (
+            <span key={s.id} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--border)] text-xs text-[var(--text-secondary)]">
+              {s.display_name}
+              <button onClick={() => handleRemoveSynonym(s.id)} className="text-[var(--text-muted)] hover:text-red-400">
+                <X size={10} />
               </button>
-            ))}
-          </div>
+            </span>
+          ))}
+          {synonyms.length === 0 && !showSynonymPicker && (
+            <span className="text-xs text-[var(--text-muted)]">No synonyms</span>
+          )}
         </div>
-      )}
+      </div>
 
-      {definitions.length > 0 && (
-        <div>
-          <h3 className="text-sm font-medium text-[var(--text-muted)] mb-2">Linked Assets</h3>
-          <div className="space-y-1">
-            {definitions.map(d => (
-              <button
-                key={d.target_id}
-                onClick={() => openEntity(d.target_id)}
-                className="flex items-center gap-2 text-sm text-blue-500 hover:underline"
-              >
+      {/* Related Terms */}
+      <div>
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="text-sm font-medium text-[var(--text-muted)]">Related Terms</h3>
+          <button onClick={() => setShowRelatedPicker(!showRelatedPicker)}
+            className="p-1 rounded hover:bg-[var(--bg-card)] text-[var(--text-muted)]" title="Add related term">
+            <Plus size={14} />
+          </button>
+        </div>
+        {showRelatedPicker && (
+          <div className="mb-2">
+            <RelationshipPicker
+              glossaryId={glossaryId}
+              exclude={[termId, ...related.map(r => r.id)]}
+              onSelect={(id) => handleAddRelated(id)}
+              onClose={() => setShowRelatedPicker(false)}
+            />
+          </div>
+        )}
+        <div className="space-y-1">
+          {related.map(r => (
+            <div key={r.id} className="flex items-center justify-between group">
+              <span className="text-sm text-[var(--text-secondary)]">{r.display_name}</span>
+              <button onClick={() => handleRemoveRelated(r.id)}
+                className="hidden group-hover:block p-0.5 text-[var(--text-muted)] hover:text-red-400">
+                <X size={12} />
+              </button>
+            </div>
+          ))}
+          {related.length === 0 && !showRelatedPicker && (
+            <span className="text-xs text-[var(--text-muted)]">No related terms</span>
+          )}
+        </div>
+      </div>
+
+      {/* Linked Assets */}
+      <div>
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="text-sm font-medium text-[var(--text-muted)]">Linked Assets</h3>
+          <button onClick={() => setShowAssetLinker(!showAssetLinker)}
+            className="p-1 rounded hover:bg-[var(--bg-card)] text-[var(--text-muted)]" title="Link asset">
+            <Plus size={14} />
+          </button>
+        </div>
+        {showAssetLinker && (
+          <div className="mb-2">
+            <AssetLinker
+              exclude={definitions.map(d => d.target_id)}
+              onSelect={(id) => handleAddAsset(id)}
+              onClose={() => setShowAssetLinker(false)}
+            />
+          </div>
+        )}
+        <div className="space-y-1">
+          {definitions.map(d => (
+            <div key={d.target_id} className="flex items-center justify-between group">
+              <span className="text-sm text-blue-500">
                 {String(d.properties?.target_name || d.target_id)}
-                <span className="text-xs text-[var(--text-muted)]">({String(d.properties?.target_type || 'asset')})</span>
+                <span className="text-xs text-[var(--text-muted)] ml-1">({String(d.properties?.target_type || 'asset')})</span>
+              </span>
+              <button onClick={() => handleRemoveAsset(d.target_id)}
+                className="hidden group-hover:block p-0.5 text-[var(--text-muted)] hover:text-red-400">
+                <X size={12} />
               </button>
-            ))}
-          </div>
+            </div>
+          ))}
+          {definitions.length === 0 && !showAssetLinker && (
+            <span className="text-xs text-[var(--text-muted)]">No linked assets</span>
+          )}
         </div>
-      )}
+      </div>
+
+      <ConfirmDialog
+        open={showDeleteConfirm}
+        title="Delete Term"
+        message={`Are you sure you want to delete "${term.display_name}"? This cannot be undone.`}
+        confirmLabel="Delete"
+        confirmVariant="danger"
+        onConfirm={handleDelete}
+        onCancel={() => setShowDeleteConfirm(false)}
+      />
     </div>
   );
 }

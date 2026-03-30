@@ -1449,3 +1449,93 @@ export interface DraftStatusMap {
   statuses: Record<string, DraftStatus>;
   total: number;
 }
+
+// --- Ontology Editor Types ---
+
+export interface OntologyGlossary {
+  id: string;
+  display_name: string;
+  description: string;
+  overview: string;
+  source_type: string;
+  created_at: string;
+  updated_at: string;
+  version: number;
+  term_count?: number;
+}
+
+export interface OntologyCategory {
+  id: string;
+  glossary_id: string;
+  display_name: string;
+  description: string;
+  parent_category_id: string | null;
+  contacts: string[];
+  source_type: string;
+  created_at: string;
+  updated_at: string;
+  version: number;
+  nesting_level: number;
+  sync_status: string | null;
+  last_synced_at: string | null;
+  dataplex_entry_name: string | null;
+}
+
+export interface OntologyTerm {
+  id: string;
+  glossary_id: string;
+  display_name: string;
+  description: string;
+  abbreviation: string;
+  overview: string;
+  category_id: string | null;
+  contacts: string[];
+  source_type: string;
+  created_at: string;
+  updated_at: string;
+  version: number;
+  sync_status: string | null;
+  last_synced_at: string | null;
+  dataplex_entry_name: string | null;
+  sql_expression?: string;
+}
+
+export interface Paginated<T> {
+  items: T[];
+  total: number;
+  offset: number;
+  limit: number;
+}
+
+export interface SyncConfig {
+  project_id: string;
+  location: string;
+  auth_method: string;
+  glossary_mapping: Record<string, string>;
+  enabled: boolean;
+}
+
+export interface SyncRun {
+  run_id: string;
+  glossary_id: string;
+  status: string;
+  started_at: string;
+  completed_at: string | null;
+  items_synced: number;
+  items_failed: number;
+  errors: string[];
+}
+
+export interface SyncReport {
+  run_id: string;
+  glossary_id: string;
+  status: string;
+  started_at: string;
+  completed_at: string;
+  total_items: number;
+  synced_count: number;
+  failed_count: number;
+  skipped_count: number;
+  errors: string[];
+  warnings: string[];
+}

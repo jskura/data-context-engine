@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, ExternalLink, Eye, GitBranch, Network, Route } from 'lucide-react';
+import { Sparkles, ExternalLink, Eye, GitBranch, Network, Route, BookOpen } from 'lucide-react';
 
 interface GraphContextMenuProps {
   nodeId: string;
@@ -13,6 +13,7 @@ interface GraphContextMenuProps {
   onFindPathsFrom?: (nodeId: string) => void;
   onFindPathsTo?: (nodeId: string) => void;
   pathSourceSelected?: boolean;
+  onLinkToGlossaryTerm?: (nodeId: string) => void;
 }
 
 export default function GraphContextMenu({
@@ -27,6 +28,7 @@ export default function GraphContextMenu({
   onFindPathsFrom,
   onFindPathsTo,
   pathSourceSelected,
+  onLinkToGlossaryTerm,
 }: GraphContextMenuProps) {
   const navigate = useNavigate();
 
@@ -64,6 +66,16 @@ export default function GraphContextMenu({
         >
           <Eye size={14} className="text-amber-400" />
           Show Generation Context
+        </button>
+      )}
+
+      {onLinkToGlossaryTerm && (
+        <button
+          onClick={() => { onLinkToGlossaryTerm(nodeId); onClose(); }}
+          className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-left text-[var(--text-primary)] hover:bg-[var(--bg-card)]"
+        >
+          <BookOpen size={14} className="text-[#C4A46C]" />
+          Link to Glossary Term...
         </button>
       )}
 

@@ -19,6 +19,7 @@ import PathResultOverlay from '../components/graph/PathResultOverlay.tsx';
 import InlineGenerationPopover from '../components/wizard/InlineGenerationPopover.tsx';
 import ContextDetailPanel from '../components/wizard/ContextDetailPanel.tsx';
 import type { PathResult } from '../api/types.ts';
+import { listGlossaries, listTerms, addDefinitionLink } from '../api/ontology.ts';
 
 function truncateLabel(name: string): string {
   return name.length > 20 ? name.slice(0, 20) + '...' : name;
@@ -57,6 +58,9 @@ export default function Graph() {
   const [edgeDetail, setEdgeDetail] = useState<{ data: Record<string, unknown>; position: { x: number; y: number } } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ nodeId: string; nodeName: string; x: number; y: number } | null>(null);
   const [genPopover, setGenPopover] = useState<{ entityId: string; entityName: string; position: { x: number; y: number } } | null>(null);
+  const [glossaryLinkTarget, setGlossaryLinkTarget] = useState<{ nodeId: string; position: { x: number; y: number } } | null>(null);
+  const [glossaryLinkQuery, setGlossaryLinkQuery] = useState('');
+  const [glossaryLinkResults, setGlossaryLinkResults] = useState<Array<{ id: string; display_name: string; glossary_id: string }>>([]);
   const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
   const cyRef = useRef<cytoscape.Core | null>(null);
   // Saved viewport for mode switch (preserves zoom/pan across Cytoscape rebuilds)
@@ -484,6 +488,37 @@ export default function Graph() {
     return () => window.removeEventListener('keydown', handler);
   }, [pathMode, pathResults, pathIndex, clearPath, applyPathFromResult]);
 
+  // --- Glossary link picker ---
+  useEffect(() => {
+    if (!glossaryLinkTarget || !glossaryLinkQuery.trim()) {
+      setGlossaryLinkResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const gRes = await listGlossaries();
+        const results: Array<{ id: string; display_name: string; glossary_id: string }> = [];
+        for (const g of gRes.items.slice(0, 5)) {
+          const tRes = await listTerms(g.id, { name_contains: glossaryLinkQuery, limit: 5 });
+          results.push(...tRes.items.map(t => ({ id: t.id, display_name: t.display_name, glossary_id: t.glossary_id })));
+        }
+        setGlossaryLinkResults(results);
+      } catch {
+        setGlossaryLinkResults([]);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [glossaryLinkQuery, glossaryLinkTarget]);
+
+  const handleLinkToGlossaryTerm = useCallback(async (termId: string) => {
+    if (!glossaryLinkTarget) return;
+    try {
+      await addDefinitionLink(termId, glossaryLinkTarget.nodeId);
+      setGlossaryLinkTarget(null);
+      setGlossaryLinkQuery('');
+    } catch { /* ignore */ }
+  }, [glossaryLinkTarget]);
+
   // --- Build filter config ---
   const filterConfig = (selectedEntityTypes.length > 0 || selectedRelationshipTypes.length > 0 || minConfidence > 0 || (mode === 'joins' && minFrequency > 0))
     ? { entityTypes: selectedEntityTypes, relationshipTypes: selectedRelationshipTypes, minConfidence, minFrequency: mode === 'joins' ? minFrequency : undefined }
@@ -611,6 +646,10 @@ export default function Graph() {
             onFindPathsFrom={handleFindPathsFrom}
             onFindPathsTo={handleFindPathsTo}
             pathSourceSelected={pathSource !== null}
+            onLinkToGlossaryTerm={(nodeId) => {
+              setGlossaryLinkTarget({ nodeId, position: { x: contextMenu.x, y: contextMenu.y } });
+              setGlossaryLinkQuery('');
+            }}
           />
         )}
 
@@ -621,6 +660,42 @@ export default function Graph() {
             position={genPopover.position}
             onClose={() => setGenPopover(null)}
           />
+        )}
+
+        {/* Glossary link picker */}
+        {glossaryLinkTarget && (
+          <div
+            className="absolute z-30"
+            style={{ left: glossaryLinkTarget.position.x, top: glossaryLinkTarget.position.y }}
+          >
+            <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-lg shadow-xl p-2 w-64">
+              <div className="text-xs font-medium text-[var(--text-muted)] mb-1.5 px-1">Link to Glossary Term</div>
+              <input
+                type="text"
+                value={glossaryLinkQuery}
+                onChange={e => setGlossaryLinkQuery(e.target.value)}
+                placeholder="Search terms..."
+                autoFocus
+                className="w-full px-2 py-1 rounded border border-[var(--border)] bg-[var(--bg-card)] text-xs text-[var(--text-primary)] outline-none mb-1"
+                onKeyDown={e => { if (e.key === 'Escape') { setGlossaryLinkTarget(null); setGlossaryLinkQuery(''); } }}
+              />
+              <div className="max-h-40 overflow-y-auto">
+                {glossaryLinkResults.map(t => (
+                  <button
+                    key={t.id}
+                    onClick={() => handleLinkToGlossaryTerm(t.id)}
+                    className="w-full text-left px-2 py-1 rounded text-xs hover:bg-[var(--bg-card)] text-[var(--text-secondary)]"
+                  >
+                    <div>{t.display_name}</div>
+                    <div className="text-[10px] text-[var(--text-muted)]">{t.glossary_id}</div>
+                  </button>
+                ))}
+                {glossaryLinkQuery.trim() && glossaryLinkResults.length === 0 && (
+                  <div className="text-xs text-[var(--text-muted)] p-1">No matches</div>
+                )}
+              </div>
+            </div>
+          </div>
         )}
 
         {/* Path result overlay */}
