@@ -696,7 +696,8 @@ class ContextPackager:
                 if t.usage_frequency:
                     table_lines.append(f"Usage frequency: {t.usage_frequency}")
                 if hasattr(t, 'discovery_source') and t.discovery_source:
-                    table_lines.append(f"Discovered via: {t.discovery_source.value}")
+                    ds = t.discovery_source.value if hasattr(t.discovery_source, 'value') else str(t.discovery_source)
+                    table_lines.append(f"Discovered via: {ds}")
 
                 if t.row_count:
                     table_lines.append(f"Rows: {t.row_count:,}")

@@ -2,7 +2,7 @@
 
 **Version**: 1.1
 **Date**: 2026-02-07
-**Updated**: 2026-03-23 — Added dual-mode visualization (Full Graph / Join Paths) and on-graph pathfinding (F64–F72)
+**Updated**: 2026-03-24 — Added Context Pipeline Debugger / Package Builder (F76–F85), dual-mode visualization (F64–F75)
 **Status**: Planning
 **Phase**: 22
 **Author**: Phase 22 Planning Session
@@ -189,6 +189,23 @@ Graph page → toggle to "Join Paths" mode
 
 **Pages touched**: Graph (Join Paths mode) → Paths
 **Time to insight**: < 2 minutes
+
+### Journey 10: "Why is my context package so huge?" (AI/ML Engineer)
+
+```
+Context page → type "What is our total revenue by region?" → Generate
+  → Switch to "Package Builder" tab
+    → Step through stages manually with Next button
+      → Concepts (2 nodes), Terms (4 nodes), Semantic Discovery (3 more — "Territory" looks noisy)
+        → Physical Layer step: TOKEN BAR JUMPS from 3K to 31K
+          → Stage detail: dim_regions=47 columns, fct_orders=62 columns
+            → "That's 109 columns for a 2-concept question. Columns are the bloat."
+              → Step to Joins: 5 join paths, 3 are between irrelevant tables
+                → Insight: reduce max_tables, tighten column relevance
+```
+
+**Pages touched**: Context (Package Builder tab)
+**Time to insight**: < 2 minutes (bloat source identified visually)
 
 ---
 
@@ -467,13 +484,133 @@ JoinPath in context_package with source="query_history"
 
 ### 5.11 Context Engine (`/context`)
 
+| ID | Requirement | Priority | Status |
+|----|------------|----------|--------|
+| F54 | NL question input + role selector | Must | ✅ |
+| F55 | 7-step vertical pipeline/stepper with results at each stage | Must | ✅ |
+| F56 | Mini graph showing traversed nodes at each step | Should | Superseded by F76 |
+| F57 | JSON output viewer with token estimate | Must | ✅ |
+| F58 | Role comparison: same question, different roles, side-by-side | Should | ✅ |
+
+#### 5.11a Context Pipeline Debugger (v1.2 — 2026-03-27)
+
+*Replaces the existing "Graph" tab on the Context page with a stage-by-stage interactive graph debugger. Purpose: visually verify what the context pipeline selects from the full knowledge graph and WHY, to diagnose package bloat (too many tables, irrelevant columns, noisy join paths).*
+
+**Design Principle: "Watch the pipeline search the graph."** The full knowledge graph (200 nodes, 550+ edges) is displayed with all entities dimmed. As the user steps through pipeline stages, the entities that become relevant to the context package light up with a glowing highlight. The user sees what was SELECTED from the full topology — and more importantly, what was NOT selected. A right-side detail panel lists every highlighted entity with WHY it became relevant (discovery source, confidence, relevance reason). This is a diagnostic tool, not an editor.
+
+**Tabs change**: The current 4 tabs (`Pipeline`, `Graph`, `Output`, `Compare`) become (`Pipeline`, `Package Builder`, `Output`, `Compare`). The `Graph` tab is replaced by `Package Builder` — the pipeline debugger graph. The static `ContextGraph` component is retired.
+
 | ID | Requirement | Priority |
 |----|------------|----------|
-| F54 | NL question input + role selector | Must |
-| F55 | 7-step vertical pipeline/stepper with results at each stage | Must |
-| F56 | Mini graph showing traversed nodes at each step | Should |
-| F57 | JSON output viewer with token estimate | Must |
-| F58 | Role comparison: same question, different roles, side-by-side | Should |
+| F76 | **Package Builder tab**: Full-viewport GraphCanvas showing the FULL knowledge graph (fetched from `/export/cytoscape`), all entities dimmed. As the user steps through pipeline stages, entities matching context package results light up with a glowing highlight. Shows the full topology — user sees what was selected AND what was not. Replaces the static "Graph" tab. | Must |
+| F77 | **Stage stepper**: Horizontal stepper bar above the graph showing all pipeline stages. User clicks Next/Prev to advance. Current stage highlighted. Completed stages show checkmarks. Each stage has a name, icon, and entity count badge. | Must |
+| F78 | **Stage-by-stage highlighting on full graph**: When stepping to a new stage, entities matching that stage's results light up from their dimmed state with a glowing border (layer-colored). Previously-highlighted entities remain lit at reduced glow (settled state). Non-matching entities stay dimmed but visible for spatial context. | Must |
+| F79 | **Cumulative token budget bar**: Horizontal stacked bar at the bottom showing cumulative token contribution per stage. Each stage is a colored segment. Bar grows left-to-right as stages are stepped. Shows total token estimate and per-stage contribution on hover. | Must |
+| F80 | **Right detail panel (always visible)**: Permanent right-side panel listing ALL entities highlighted so far, grouped by stage. Each entity shows: name, entity type, confidence score, discovery source badge (keyword/embedding/hybrid), relevance reason, column count (for tables), and token contribution. Panel scrolls independently. Current stage's entities shown at top with accent color header. | Must |
+| F81 | **Traversal layer sub-steps**: Graph Traversal (Stage 3 in the original pipeline) is exploded into 4 sub-steps: Business Layer, Semantic Layer, Logical Layer, Physical Layer. Each sub-step adds its own entity types. Total stepper has ~12 steps. | Must |
+| F82 | **Node glow states**: Three visual states for nodes on the graph: (1) **Active glow** — just added by current stage, bright pulsing ring in layer color; (2) **Settled** — added by a previous stage, steady ring at 60% opacity; (3) **Not yet added** — not visible on canvas (graph starts empty). | Must |
+| F83 | **Edge appearance**: Edges appear when both endpoints exist on the graph. Join paths appear at the Join Path Discovery stage. Semantic mappings (concept → table) appear when both concept and table are on the graph. Edge glow matches the stage that caused it to appear. | Must |
+| F84 | **Stage-colored accumulation**: Each stage has a distinct accent color. Nodes/edges added by that stage carry the accent as a subtle border tint or badge, so the user can visually scan "which stage added this entity?" even after multiple stages. | Should |
+| F85 | **Running stats counters**: Below the stepper, show running totals that update per step: Tables: N, Columns: N, Concepts: N, Joins: N, Metrics: N, Tokens: ~NK. Numbers animate on change. | Must |
+
+#### Pipeline Stages for the Stepper (F81)
+
+The original 8-step pipeline is reorganized into ~12 user-facing steps for maximum debuggability:
+
+| Step | Stage Name | What Appears on Graph | Token Contribution |
+|------|-----------|----------------------|-------------------|
+| 1 | **Concept Extraction** | Business concept nodes (diamond shapes, semantic layer color). One node per extracted concept from the question. | Low (~200 tokens for concept list) |
+| 2 | **Term Resolution** | Glossary term nodes linked to concepts via RESOLVES_TO edges. Terms carry definitions, SQL expressions. Unmatched concepts stay orphaned. | Medium (~500 tokens for term definitions) |
+| 3 | **Semantic Discovery** | Additional glossary terms and tables found via embedding similarity (not graph traversal). These nodes appear with purple `embedding` discovery border. | Variable — this is where embedding search adds surprise entities |
+| 4 | **Metric Resolution** | Metric definition nodes linked to concepts. Hexagon shapes (business layer). SQL snippets visible on hover. | Medium (~300 tokens for metric definitions + SQL) |
+| 5 | **Business Layer** | Glossary categories, business terms connected to extracted concepts. Expands the concept → term graph. | Low |
+| 6 | **Semantic Layer** | Semantic models, dimensions, measures, exposures connected to resolved terms. | Medium |
+| 7 | **Logical Layer** | dbt models, Dataform tables. Rounded-rectangle shapes (logical layer). Connected via MATERIALIZES, DEPENDS_ON. | Medium |
+| 8 | **Physical Layer** | BigQuery tables and columns. Ellipse shapes (physical layer). This is typically the **largest token contribution** — tables bring all their columns. | **High** (~60-70% of total tokens) |
+| 9 | **Join Path Discovery** | Join path edges between tables. Dashed lines showing how tables connect. Each join path adds conditions and fanout estimates. | Medium (~500 tokens per join path) |
+| 10 | **Example Matching** | Example query nodes (if visualized) or a badge on relevant tables showing matched examples. | Low-Medium |
+| 11 | **Role Personalization** | No new nodes — but relevance scores change. Tables may be re-ranked. The token bar may shift as low-relevance tables get deprioritized. | Varies by role |
+| 12 | **Package Assembly** | Final state. All elements settled. Token bar shows full breakdown. Total token estimate displayed prominently. | N/A (aggregation) |
+
+#### F76: Package Builder — Detailed Specification
+
+**Graph behavior per step:**
+
+When the user clicks **Next**:
+1. New entities for the current stage are computed from the `ContextPackage` response (parsed client-side from the existing response — no new API needed)
+2. New Cytoscape elements are added to the graph (`cy.add(elements)`)
+3. New elements get the `stage-active` class → bright glowing ring (layer color, 80% opacity, 3px border)
+4. Previously active elements transition from `stage-active` to `stage-settled` → steady ring (40% opacity, 2px border)
+5. Layout re-runs incrementally (nodes settle into position, new nodes find space)
+6. Token budget bar gains a new colored segment
+7. Stats counters update with animation
+
+When the user clicks **Prev**:
+1. Elements added by the current stage are removed from the graph (`cy.remove(elements)`)
+2. The previous stage's elements transition back to `stage-active`
+3. Token budget bar segment is removed
+4. Stats counters decrement
+
+**No backend changes required.** The existing `POST /deep/context/generate` response contains all the data needed. The frontend reconstructs per-stage contributions by parsing the `ContextPackage`:
+- Stage 1 (Concepts): `context_package.business_concepts`
+- Stage 2 (Terms): `context_package.semantic_mappings[].glossary_term`
+- Stage 3 (Embeddings): `context_package.metadata.embedding_discovery.raw_matches`
+- Stage 4 (Metrics): `context_package.metric_definitions`
+- Stages 5-8 (Layers): `context_package.recommended_tables` filtered by entity type + `context_package.semantic_mappings[].model_references` and `column_references`
+- Stage 9 (Joins): `context_package.join_paths`
+- Stage 10 (Examples): `context_package.example_queries`
+- Stage 11 (Personalization): Re-ranked tables (compare `relevance_score` changes)
+- Stage 12 (Assembly): Final token estimate from `token_estimate`
+
+**Token estimation per stage:** Approximate token counts by summing character lengths / 4 for each stage's contributed elements. The total should roughly match the API's `token_estimate`.
+
+**Cumulative token bar design:**
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ ██ Concepts  ███ Terms  ██ Embed  ████████████████████ Physical  ██ │
+│ 200          500        400       28,000                         │
+│                                                     Total: ~45K    │
+└──────────────────────────────────────────────────────────────────────┘
+```
+- Each segment is colored by stage accent color
+- Hover a segment → tooltip shows stage name + token count + percentage
+- The Physical Layer segment will typically dominate (60-70%), making the bloat immediately visible
+
+**Stage stepper design:**
+```
+○ Concepts → ○ Terms → ● Semantic → ○ Metrics → ○ Business → ○ Semantic → ○ Logical → ○ Physical → ○ Joins → ○ Examples → ○ Role → ○ Assembly
+                        ▲ current
+[◀ Prev]                                                                                              [Next ▶]
+```
+- Completed stages: filled circle with checkmark
+- Current stage: pulsing filled circle with accent color
+- Future stages: hollow circle
+- Click any completed stage to jump back to it
+
+#### CUJ: "Why is the context package 45K tokens for a simple revenue question?"
+
+```
+Context page → type "What is our total revenue by region?"
+  → Pipeline runs → Switch to "Package Builder" tab
+    → Step 1 (Concepts): 2 nodes appear — "revenue", "region"
+      → Token bar: 200 tokens (tiny segment)
+    → Step 2 (Terms): Glossary matches glow — "Revenue" (exact), "Region" (synonym)
+      → 4 nodes now, 2 RESOLVES_TO edges
+      → Token bar: +500 tokens
+    → Step 3 (Semantic Discovery): 3 more glossary terms via embedding — "Sales", "Geographic Area", "Territory"
+      → Purple-bordered nodes appear. "Hmm, Territory? That seems noisy."
+      → Token bar: +400 tokens
+    → Step 8 (Physical Layer): 8 tables appear with columns
+      → Token bar JUMPS from 3K to 31K — "That's where the bloat is!"
+      → Stage detail panel: dim_regions has 47 columns. fct_orders has 62 columns.
+      → "Most of these columns are irrelevant — address_line_2, fax_number..."
+    → Step 9 (Joins): 5 join paths materialize between tables
+      → Token bar: +2.5K tokens. "3 of these join paths are between tables I don't need."
+    → Insight: "I need to reduce max_tables from 10 to 4, and the column selection is pulling everything."
+```
+
+**Pages touched**: Context (Package Builder tab only)
+**Time to insight**: < 2 minutes
 
 ### 5.11 MCP Playground Page (`/mcp`)
 
@@ -657,7 +794,9 @@ Gap 4 Fix (0 edges) ──→ 22.2 (Graph + Lineage)
 | Join Paths mode shows frequency-weighted edges | Top 3 joins visually identifiable at a glance | Visual audit |
 | On-graph pathfinding completes | Path highlighted in < 1s in both modes | Manual test |
 | Mode toggle preserves context | Physical nodes stay positioned on switch | Visual audit |
-| All 9 user journeys completable | 100% | Manual walkthrough |
+| All 10 user journeys completable | 100% | Manual walkthrough |
+| Package Builder identifies bloat stage | Physical Layer stage token jump visible | Visual audit |
+| Stage stepper walks through all 12 steps | Forward/backward navigation works | Manual test |
 
 ---
 

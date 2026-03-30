@@ -216,8 +216,13 @@ class GraphTraverser:
         result.layers_traversed.append("semantic")
         nodes_visited += len(semantic_entities)
 
-        # Step 3.5: Resolve metric chains and saved queries
+        # Step 3.5: Resolve metric chains, score relevance, filter
         metric_definitions = await self._resolve_metric_chains(semantic_entities)
+        # Reconstruct question text from concept original_texts for metric scoring
+        question_text = " ".join(c.original_text for c in concepts if c.original_text)
+        for md in metric_definitions:
+            md.relevance_score = self._score_metric_relevance(md, concepts, question_text)
+        metric_definitions = [md for md in metric_definitions if md.relevance_score >= 0.3]
         result.metric_definitions = metric_definitions
         saved_queries = await self._resolve_saved_queries(semantic_entities)
         result.saved_queries = saved_queries
@@ -271,6 +276,13 @@ class GraphTraverser:
                 result.reverse_enrichment["sm_children"] = [
                     c for c in reverse_result.sm_children if c.get("id")
                 ]
+
+        # Step 5.7: Filter columns to relevant ones only
+        referenced_col_ids: set = set()
+        for m in result.semantic_mappings:
+            referenced_col_ids.update(m.column_references)
+        for t in tables:
+            t.columns = self._filter_relevant_columns(t, concepts, referenced_col_ids)
 
         # Step 6: Discover join paths between tables
         if len(tables) > 1:
@@ -932,6 +944,35 @@ class GraphTraverser:
         return definitions
 
     @staticmethod
+    def _score_metric_relevance(
+        metric: "MetricDefinition",
+        concepts: List["BusinessConcept"],
+        question: str,
+    ) -> float:
+        """Score metric relevance against extracted concepts and question."""
+        scores = []
+        metric_words = set(metric.name.lower().replace('_', ' ').split())
+        label_words = set((metric.label or '').lower().replace('_', ' ').split())
+        desc_words = set((metric.description or '').lower().split())
+
+        for concept in concepts:
+            concept_words = set(concept.concept.lower().split())
+            name_overlap = len(concept_words & metric_words) / max(len(concept_words), 1)
+            label_overlap = len(concept_words & label_words) / max(len(concept_words), 1)
+            scores.append(max(name_overlap, label_overlap))
+
+        # Description match is weaker signal — use only if name/label didn't match
+        if not any(s >= 0.3 for s in scores):
+            question_words = set(question.lower().split())
+            stop_words = {'what', 'is', 'our', 'the', 'by', 'a', 'an', 'of', 'in', 'to', 'for', 'how', 'many', 'much'}
+            question_words -= stop_words
+            if desc_words and question_words:
+                desc_overlap = len(question_words & desc_words) / max(len(question_words), 1)
+                scores.append(desc_overlap * 0.5)
+
+        return max(scores) if scores else 0.0
+
+    @staticmethod
     def _assemble_sql_snippet(
         measures: List[MeasureInfo],
         metric_type: Optional[str],
@@ -1042,6 +1083,52 @@ class GraphTraverser:
             ))
 
         return saved_queries
+
+    @staticmethod
+    def _filter_relevant_columns(
+        table: "TableRecommendation",
+        concepts: List["BusinessConcept"],
+        referenced_col_ids: set,
+    ) -> List["ColumnInfo"]:
+        """Filter table columns to only those relevant to the question."""
+        concept_words: set = set()
+        has_metric = False
+        for c in concepts:
+            concept_words.update(c.concept.lower().split())
+            for syn in getattr(c, 'synonyms', []) or []:
+                concept_words.update(syn.lower().split())
+            if c.type == 'metric':
+                has_metric = True
+
+        relevant = []
+        for col in table.columns:
+            keep = False
+            role = getattr(col, 'role', None)
+            # Always keep keys and temporal (needed for joins/filtering)
+            if role in ('key', 'temporal'):
+                keep = True
+            # Keep columns explicitly referenced in semantic mappings
+            elif getattr(col, 'canonical_id', '') in referenced_col_ids:
+                keep = True
+            # Keep columns whose name matches a concept word
+            elif any(w in col.name.lower() for w in concept_words if len(w) > 2):
+                keep = True
+            # Keep measures for metric concepts
+            elif role == 'measure' and has_metric:
+                keep = True
+
+            if keep:
+                relevant.append(col)
+
+        # Ensure minimum 3 columns per table
+        if len(relevant) < 3:
+            for col in table.columns:
+                if col not in relevant:
+                    relevant.append(col)
+                if len(relevant) >= 3:
+                    break
+
+        return relevant
 
     async def _classify_columns(
         self,
@@ -2032,6 +2119,12 @@ class GraphTraverser:
         if not join_paths:
             fk_joins = await self._discover_fk_joins(tables)
             join_paths.extend(fk_joins)
+
+        # Limit to top-N by confidence (default 10)
+        max_join_paths = getattr(self._config, 'max_join_paths', 10)
+        if len(join_paths) > max_join_paths:
+            join_paths.sort(key=lambda jp: jp.path_confidence, reverse=True)
+            join_paths = join_paths[:max_join_paths]
 
         return join_paths
 

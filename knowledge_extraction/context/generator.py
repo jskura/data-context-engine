@@ -246,6 +246,21 @@ class ContextGenerator:
                 user_context=user_context,
             )
 
+        # Step 5.8: Bridge unresolved concepts (embedding + join verification)
+        # Check only against top-10 tables (some tables from merge may get cut by max_tables later)
+        bridge_tables = await self._bridge_unresolved_concepts(
+            concepts, traversal_result,
+        )
+        if bridge_tables:
+            # Insert bridge tables at high priority so they survive max_tables cut
+            for bt in bridge_tables:
+                bt.relevance_score = max(bt.relevance_score, 0.85)  # ensure they rank high
+            traversal_result.recommended_tables.extend(bridge_tables)
+            # Re-sort so bridge tables are near the top
+            traversal_result.recommended_tables.sort(
+                key=lambda t: t.relevance_score, reverse=True
+            )
+
         # Step 6.5: Apply role-based personalization
         if (
             self._role_scorer
@@ -322,7 +337,8 @@ class ContextGenerator:
             source_counts = {ds.value: 0 for ds in DiscoverySource}
             for t in context.recommended_tables:
                 src = getattr(t, "discovery_source", DiscoverySource.KEYWORD)
-                source_counts[src.value] += 1
+                src_val = src.value if hasattr(src, 'value') else str(src)
+                source_counts[src_val] = source_counts.get(src_val, 0) + 1
             context.metadata["discovery_source_counts"] = source_counts
 
         # Cache result
@@ -330,6 +346,163 @@ class ContextGenerator:
             self._cache[cache_key] = context
 
         return context
+
+    async def _bridge_unresolved_concepts(
+        self,
+        concepts: list,
+        traversal_result,
+    ) -> list:
+        """
+        Bridge discovery: for concepts with no tables, find dimension tables
+        via column-name search + join path verification to existing tables.
+        """
+        from .models import TableRecommendation, ColumnInfo
+
+        # Find unresolved concepts — concepts whose model_references
+        # don't appear in the TOP tables (the ones that will survive max_tables cut)
+        top_tables = sorted(
+            traversal_result.recommended_tables,
+            key=lambda t: t.relevance_score, reverse=True,
+        )[:10]  # Check against top-10 only
+        top_table_ids = {t.canonical_id for t in top_tables}
+        resolved_concepts: set = set()
+        for m in traversal_result.semantic_mappings:
+            if any(ref in top_table_ids for ref in (m.model_references or [])):
+                resolved_concepts.add(m.concept.concept)
+
+        unresolved = [c for c in concepts if c.concept not in resolved_concepts]
+        import logging
+        logger = logging.getLogger(__name__)
+        logger.info(f"Bridge discovery: resolved={list(resolved_concepts)}, unresolved={[c.concept for c in unresolved]}, table_count={len(top_table_ids)}")
+        if not unresolved:
+            return []
+
+        storage = self._traverser._storage
+        current_table_ids = {t.canonical_id for t in traversal_result.recommended_tables}
+        bridge_tables = []
+
+        for concept in unresolved:
+            # Search for columns matching the concept name
+            try:
+                col_results = storage.query(
+                    """
+                    MATCH (c:Entity)
+                    WHERE c.type = 'column'
+                      AND toLower(c.name) CONTAINS toLower($concept_name)
+                    RETURN c.id AS col_id, c.name AS col_name
+                    LIMIT 20
+                    """,
+                    {"concept_name": concept.concept},
+                )
+            except Exception:
+                continue
+
+            if not col_results:
+                continue
+
+            col_ids = [r["col_id"] for r in col_results if r.get("col_id")]
+            if not col_ids:
+                continue
+
+            # Find parent tables of those columns
+            try:
+                parent_results = storage.query(
+                    """
+                    MATCH (t:Entity)-[r]-(c:Entity)
+                    WHERE c.id IN $col_ids
+                      AND (type(r) CONTAINS 'HAS_COLUMN' OR type(r) CONTAINS 'CONTAINS')
+                      AND t.type IN ['table', 'view', 'dbt_model', 'dbt_source', 'dataform_table']
+                      AND NOT t.id IN $existing_ids
+                    RETURN DISTINCT t.id AS table_id, t.name AS table_name,
+                           t.description AS description,
+                           t.source_system AS source_system,
+                           collect(DISTINCT c.name) AS matched_columns
+                    LIMIT 5
+                    """,
+                    {"col_ids": col_ids, "existing_ids": list(current_table_ids)},
+                )
+            except Exception:
+                continue
+
+            # Verify join path to existing tables
+            for pr in parent_results:
+                table_id = pr.get("table_id")
+                if not table_id or table_id in current_table_ids:
+                    continue
+
+                try:
+                    join_results = storage.query(
+                        """
+                        MATCH (t1:Entity)-[r]-(t2:Entity)
+                        WHERE t1.id = $candidate_id
+                          AND t2.id IN $existing_ids
+                          AND (type(r) CONTAINS 'JOINED_ON'
+                               OR type(r) CONTAINS 'QUERIED_TOGETHER'
+                               OR type(r) CONTAINS 'SAME_AS')
+                        RETURN t2.id AS joined_table LIMIT 1
+                        """,
+                        {"candidate_id": table_id, "existing_ids": list(current_table_ids)},
+                    )
+                except Exception:
+                    continue
+
+                if not join_results:
+                    continue
+
+                joined_via = join_results[0].get("joined_table", "").split(".")[-1]
+                matched_cols = pr.get("matched_columns", [])
+
+                # Fetch columns for this table
+                try:
+                    col_data = storage.query(
+                        """
+                        MATCH (t:Entity)-[r]-(c:Entity)
+                        WHERE t.id = $table_id
+                          AND (type(r) CONTAINS 'HAS_COLUMN' OR type(r) CONTAINS 'CONTAINS')
+                          AND c.type = 'column'
+                        RETURN c.id AS id, c.name AS name,
+                               c.data_type AS data_type, c.description AS description
+                        LIMIT 50
+                        """,
+                        {"table_id": table_id},
+                    )
+                except Exception:
+                    col_data = []
+
+                columns = [
+                    ColumnInfo(
+                        canonical_id=c.get("id", ""),
+                        name=c.get("name", ""),
+                        data_type=c.get("data_type", "STRING"),
+                        description=c.get("description"),
+                    )
+                    for c in col_data
+                ]
+
+                bridge_tables.append(TableRecommendation(
+                    canonical_id=table_id,
+                    name=pr.get("table_name", ""),
+                    description=pr.get("description"),
+                    relevance_score=0.75,
+                    relevance_reason=(
+                        f"Dimension table for '{concept.concept}' "
+                        f"(cols: {', '.join(matched_cols[:3])}; joins to {joined_via})"
+                    ),
+                    columns=columns,
+                    row_count=None,
+                    quality_score=None,
+                    usage_frequency=0,
+                    warnings=[],
+                    discovery_source="join_bridge",
+                ))
+                current_table_ids.add(table_id)
+
+                # Max 3 bridged tables per concept
+                if len([t for t in bridge_tables
+                        if concept.concept in (t.relevance_reason or '')]) >= 3:
+                    break
+
+        return bridge_tables
 
     async def _discover_via_embeddings(
         self,

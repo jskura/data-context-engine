@@ -2,12 +2,12 @@ import { useState, useCallback } from 'react';
 import { useRole } from '../hooks/useRole.ts';
 import StepPipeline from '../components/context/StepPipeline.tsx';
 import ContextOutput from '../components/context/ContextOutput.tsx';
-import ContextGraph from '../components/context/ContextGraph.tsx';
+import PackageBuilder from '../components/context/PackageBuilder.tsx';
 import RoleComparison from '../components/context/RoleComparison.tsx';
 import { generateContext } from '../api/deep.ts';
 import type { ContextGenerationResponse } from '../api/types.ts';
 
-type Tab = 'pipeline' | 'graph' | 'output' | 'compare';
+type Tab = 'pipeline' | 'builder' | 'output' | 'compare';
 
 type EmbeddingStrategy = 'semantic' | 'structural' | 'hybrid';
 
@@ -51,7 +51,7 @@ export default function Context() {
 
   const tabs: { key: Tab; label: string }[] = [
     { key: 'pipeline', label: 'Pipeline' },
-    { key: 'graph', label: 'Graph' },
+    { key: 'builder', label: 'Package Builder' },
     { key: 'output', label: 'Output' },
     { key: 'compare', label: 'Compare' },
   ];
@@ -162,8 +162,13 @@ export default function Context() {
         <StepPipeline contextPackage={result.context_package} />
       )}
 
-      {result && tab === 'graph' && (
-        <ContextGraph contextPackage={result.context_package} />
+      {result && tab === 'builder' && (
+        <div className="rounded-xl border border-[var(--border)] overflow-hidden" style={{ height: 'calc(100vh - 280px)', minHeight: '400px' }}>
+          <PackageBuilder
+            contextPackage={result.context_package}
+            tokenEstimate={result.token_estimate}
+          />
+        </div>
       )}
 
       {result && tab === 'output' && (

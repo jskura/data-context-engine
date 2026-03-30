@@ -151,7 +151,7 @@ class GlossaryTermMatch:
             "match_confidence": self.match_confidence,
             "sql_expression": self.sql_expression,
             "related_terms": self.related_terms,
-            "discovery_source": self.discovery_source.value,
+            "discovery_source": self.discovery_source.value if hasattr(self.discovery_source, 'value') else str(self.discovery_source),
         }
 
 
@@ -182,7 +182,7 @@ class SemanticMapping:
             "calculation_notes": self.calculation_notes,
             "confidence": self.confidence,
             "disambiguation": self.disambiguation,
-            "discovery_source": self.discovery_source.value,
+            "discovery_source": self.discovery_source.value if hasattr(self.discovery_source, 'value') else str(self.discovery_source),
         }
 
 
@@ -363,7 +363,7 @@ class TableRecommendation:
             "usage_frequency": self.usage_frequency,
             "recommended_filters": self.recommended_filters,
             "warnings": self.warnings,
-            "discovery_source": self.discovery_source.value,
+            "discovery_source": self.discovery_source.value if hasattr(self.discovery_source, 'value') else str(self.discovery_source),
         }
 
 

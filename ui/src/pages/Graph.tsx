@@ -39,6 +39,9 @@ export default function Graph() {
     searchParams.get('mode') === 'joins' ? 'joins' : 'full'
   );
 
+  const [graphRefreshKey, setGraphRefreshKey] = useState(0);
+  const [linkFeedback, setLinkFeedback] = useState<string | null>(null);
+
   // --- Cached data per mode ---
   const [fullElements, setFullElements] = useState<cytoscape.ElementDefinition[]>([]);
   const [joinsElements, setJoinsElements] = useState<cytoscape.ElementDefinition[] | null>(null);
@@ -241,7 +244,7 @@ export default function Graph() {
     return true;
   }, [mode, fullElements, joinsElements, entityTypes]);
 
-  // --- Initial data load ---
+  // --- Initial data load (re-runs on graphRefreshKey) ---
   useEffect(() => {
     getCytoscapeExport({ max_nodes: 200 })
       .then(exp => {
@@ -262,7 +265,7 @@ export default function Graph() {
       })
       .catch(err => setError(err.message))
       .finally(() => setLoading(false));
-  }, []);
+  }, [graphRefreshKey]);
 
   // --- Mode switch handler ---
   const handleModeChange = useCallback((newMode: 'full' | 'joins') => {
@@ -516,7 +519,13 @@ export default function Graph() {
       await addDefinitionLink(termId, glossaryLinkTarget.nodeId);
       setGlossaryLinkTarget(null);
       setGlossaryLinkQuery('');
-    } catch { /* ignore */ }
+      setLinkFeedback('Linked — reloading graph…');
+      setGraphRefreshKey(k => k + 1);
+      setTimeout(() => setLinkFeedback(null), 3000);
+    } catch {
+      setLinkFeedback('Link failed');
+      setTimeout(() => setLinkFeedback(null), 3000);
+    }
   }, [glossaryLinkTarget]);
 
   // --- Build filter config ---
@@ -695,6 +704,13 @@ export default function Graph() {
                 )}
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Link feedback toast */}
+        {linkFeedback && (
+          <div className="absolute bottom-16 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border)] shadow-lg text-xs text-[var(--text-primary)]">
+            {linkFeedback}
           </div>
         )}
 
