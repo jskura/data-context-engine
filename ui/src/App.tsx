@@ -20,6 +20,7 @@ import DemoNl2Metadata from './pages/DemoNl2Metadata.tsx';
 import MetadataWizard from './pages/MetadataWizard.tsx';
 import McpPlayground from './pages/McpPlayground.tsx';
 import Chat from './pages/Chat.tsx';
+import Admin from './pages/Admin.tsx';
 
 export default function App() {
   return (
@@ -46,6 +47,7 @@ export default function App() {
               <Route path="/demo/sql-assistant" element={<DemoSqlAssistant />} />
               <Route path="/demo/nl2metadata" element={<DemoNl2Metadata />} />
               <Route path="/wizard" element={<MetadataWizard />} />
+              <Route path="/admin" element={<Admin />} />
             </Route>
           </Routes>
           </WizardActivityProvider>

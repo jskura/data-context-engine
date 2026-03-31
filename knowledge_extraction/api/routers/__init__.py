@@ -53,6 +53,7 @@ from .eval import router as eval_router
 from .learning import router as learning_router
 from .wizard import router as wizard_router
 from .ontology import router as ontology_router
+from .admin import router as admin_router
 
 __all__ = [
     "entities_router",
@@ -82,4 +83,5 @@ __all__ = [
     "learning_router",
     "wizard_router",
     "ontology_router",
+    "admin_router",
 ]

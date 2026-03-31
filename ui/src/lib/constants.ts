@@ -48,4 +48,7 @@ export const NAV_ITEMS: NavGroup[] = [
     { path: '/demo/nl2metadata',   label: 'NL2 Metadata',  icon: 'Database',        shortcut: '', enabled: true },
     { path: '/wizard',             label: 'Wizard',         icon: 'Wand2',           shortcut: '', enabled: true },
   ]},
+  { group: 'System', items: [
+    { path: '/admin',  label: 'Admin',  icon: 'Settings', shortcut: '', enabled: true },
+  ]},
 ];

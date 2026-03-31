@@ -46,6 +46,7 @@ from .routers import (
     learning_router,
     wizard_router,
     ontology_router,
+    admin_router,
 )
 from ..utils.logging import get_logger, setup_logging as configure_logging
 
@@ -315,6 +316,7 @@ app.include_router(eval_router, prefix=API_V1_PREFIX)
 app.include_router(learning_router, prefix=API_V1_PREFIX)
 app.include_router(wizard_router, prefix=API_V1_PREFIX)
 app.include_router(ontology_router, prefix=API_V1_PREFIX)
+app.include_router(admin_router, prefix=API_V1_PREFIX)
 
 
 # ============================================================================

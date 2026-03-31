@@ -9,6 +9,7 @@ import {
   Wand2,
   Plug,
   BotMessageSquare,
+  Settings,
 } from 'lucide-react';
 import { NAV_ITEMS } from '../../lib/constants.ts';
 import RoleSelector from './RoleSelector.tsx';
@@ -21,6 +22,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ size?: number }>> = {
   Wand2,
   Plug,
   BotMessageSquare,
+  Settings,
 };
 
 export default function WorkspaceRail() {
