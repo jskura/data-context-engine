@@ -1,6 +1,6 @@
 import type { TableSuggestion } from '../api/types.ts';
-import type { TableListItem, ColumnInfo } from '../api/graphSchema.ts';
-import { fetchTableColumns, searchTables } from '../api/graphSchema.ts';
+import type { TableListItem } from '../api/graphSchema.ts';
+import { fetchTableColumns } from '../api/graphSchema.ts';
 
 export interface CachedColumn {
   name: string;
@@ -89,41 +89,33 @@ class SchemaCache {
   /**
    * Get columns for a table, fetching from API if not cached.
    * Returns cached columns immediately if available, otherwise fetches.
+   * The backend accepts table name, entity ID, or canonical ID as context.
    */
   async getColumnsAsync(tableName: string): Promise<CachedColumn[]> {
     const cached = this.getColumns(tableName);
     if (cached) return cached;
 
-    // Find entity_id for this table
-    let entityId = this.tables.get(tableName)?.entity_id;
+    // The /fast/columns/suggest endpoint accepts table names directly,
+    // so we can pass the name without needing to resolve entity_id first.
+    const contextId = this.tables.get(tableName)?.entity_id || tableName;
 
-    // If not in cache, search for it
-    if (!entityId) {
-      const results = await searchTables(tableName);
-      const match = results.find(
-        r => r.name.toLowerCase() === tableName.toLowerCase(),
-      );
-      if (match) {
-        entityId = match.id;
-        // Cache the table info
-        this.tables.set(tableName, {
-          name: tableName,
-          entity_id: entityId,
-          columns: [],
-          fetchedAt: Date.now(),
+    // Fetch columns from API
+    const columns = await fetchTableColumns(contextId);
+    if (columns.length === 0) return [];
+
+    // Deduplicate by column name (same column may appear from multiple source entities)
+    const seen = new Set<string>();
+    const cachedColumns: CachedColumn[] = [];
+    for (const c of columns) {
+      if (!seen.has(c.name)) {
+        seen.add(c.name);
+        cachedColumns.push({
+          name: c.name,
+          data_type: c.data_type,
+          description: c.description,
         });
       }
     }
-
-    if (!entityId) return [];
-
-    // Fetch columns from API
-    const columns = await fetchTableColumns(entityId);
-    const cachedColumns: CachedColumn[] = columns.map((c: ColumnInfo) => ({
-      name: c.name,
-      data_type: c.data_type,
-      description: c.description,
-    }));
 
     // Update cache
     const entry = this.tables.get(tableName);

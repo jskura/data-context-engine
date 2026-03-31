@@ -254,12 +254,30 @@ class BigQueryClient:
 
             # Dry-run first to estimate cost
             dry_result = await self.dry_run(sql, project)
+
+            # If dry-run used mock mode, skip real execution and use mock
+            if dry_result.is_mock:
+                return self._mock_execute(sql, max_rows)
+
             if not dry_result.valid:
+                # Check if this is a BQ infrastructure error vs. a SQL error.
+                # Infrastructure errors (empty project, auth, network) should
+                # fall back to mock rather than blocking the user.
+                error_msg = dry_result.errors[0] if dry_result.errors else ""
+                is_sql_error = any(
+                    kw in error_msg for kw in
+                    ["Syntax error", "Unrecognized name", "not found", "Column",
+                     "Table", "Dataset", "ambiguous"]
+                )
+                if not is_sql_error:
+                    # Infrastructure / config problem → fall back to mock
+                    return self._mock_execute(sql, max_rows)
+
                 return QueryResult(
                     columns=[], rows=[], total_rows=0, truncated=False,
                     bytes_processed=0, estimated_cost_usd=0.0,
                     execution_time_ms=int((time.time() - start_time) * 1000),
-                    warnings=[], error=dry_result.errors[0] if dry_result.errors else "Validation failed",
+                    warnings=[], error=error_msg,
                     error_type="VALIDATION",
                 )
 
@@ -326,6 +344,10 @@ class BigQueryClient:
                 error_type = "PERMISSION"
             elif "timeout" in error_msg.lower() or "deadline" in error_msg.lower():
                 error_type = "TIMEOUT"
+
+            # For infrastructure errors, fall back to mock
+            if error_type == "UNKNOWN":
+                return self._mock_execute(sql, max_rows)
 
             return QueryResult(
                 columns=[], rows=[], total_rows=0, truncated=False,

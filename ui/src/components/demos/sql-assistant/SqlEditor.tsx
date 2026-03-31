@@ -65,6 +65,8 @@ export default function SqlEditor({ value, onChange, placeholder, onExecute, exe
     if (!textarea) return;
 
     const pos = textarea.selectionStart;
+    // Use the textarea's live value (not React state) to avoid stale closures
+    const currentValue = textarea.value;
     setCursorPosition(pos);
 
     // Compute caret pixel coordinates for autocomplete positioning
@@ -81,9 +83,9 @@ export default function SqlEditor({ value, onChange, placeholder, onExecute, exe
     }
 
     // Determine if autocomplete should be visible
-    const mode = detectAutocompleteContext(value, pos);
+    const mode = detectAutocompleteContext(currentValue, pos);
     setAutocompleteVisible(mode.type !== 'none');
-  }, [value]);
+  }, []);
 
   const handleAcceptAutocomplete = useCallback((text: string) => {
     const textarea = textareaRef.current;
@@ -183,6 +185,7 @@ export default function SqlEditor({ value, onChange, placeholder, onExecute, exe
           value={value}
           onChange={e => onChange(e.target.value)}
           onScroll={handleScroll}
+          onInput={updateCursorInfo}
           onSelect={updateCursorInfo}
           onKeyUp={updateCursorInfo}
           onClick={updateCursorInfo}

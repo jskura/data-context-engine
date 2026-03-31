@@ -513,7 +513,7 @@ async def suggest_columns(
 
     query = f"""
     MATCH (t:Entity)-[]->(c:Entity)
-    WHERE t.canonical_id IN $table_ids
+    WHERE (t.id IN $table_ids OR t.canonical_id IN $table_ids OR t.name IN $table_ids)
       AND c.type = 'column'
       {filter_clause}
     RETURN c.id as id,
@@ -546,10 +546,10 @@ async def suggest_columns(
                 canonical_id=r.get("id", ""),
                 name=r.get("name", ""),
                 table_name=r.get("table_name", ""),
-                data_type=r.get("data_type", "STRING"),
+                data_type=r.get("data_type") or "STRING",
                 description=r.get("description"),
                 relevance_score=r.get("relevance", 0.7),
-                sample_values=r.get("sample_values", [])[:5],
+                sample_values=(r.get("sample_values") or [])[:5],
             )
             for r in results
         ],
