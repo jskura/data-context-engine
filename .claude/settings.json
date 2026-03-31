@@ -7,5 +7,37 @@
     "frontend-design@claude-plugins-official": true,
     "typescript-lsp@claude-plugins-official": true,
     "playwright@claude-plugins-official": true
+  },
+  "mcpServers": {
+    "kg-discovery": {
+      "command": "python3",
+      "args": ["-m", "knowledge_extraction.mcp.kg_discovery_server"],
+      "cwd": "/home/admin_jskuratowicz_altostrat_com/data-context-engine"
+    },
+    "kg-lineage": {
+      "command": "python3",
+      "args": ["-m", "knowledge_extraction.mcp.kg_lineage_server"],
+      "cwd": "/home/admin_jskuratowicz_altostrat_com/data-context-engine"
+    },
+    "kg-context": {
+      "command": "python3",
+      "args": ["-m", "knowledge_extraction.mcp.kg_context_server"],
+      "cwd": "/home/admin_jskuratowicz_altostrat_com/data-context-engine"
+    },
+    "kg-governance": {
+      "command": "python3",
+      "args": ["-m", "knowledge_extraction.mcp.kg_governance_server"],
+      "cwd": "/home/admin_jskuratowicz_altostrat_com/data-context-engine"
+    },
+    "kg-nl2sql": {
+      "command": "python3",
+      "args": ["-m", "knowledge_extraction.mcp.kg_nl2sql_server"],
+      "cwd": "/home/admin_jskuratowicz_altostrat_com/data-context-engine"
+    },
+    "kg-metadata": {
+      "command": "python3",
+      "args": ["-m", "knowledge_extraction.mcp.kg_metadata_server"],
+      "cwd": "/home/admin_jskuratowicz_altostrat_com/data-context-engine"
+    }
   }
 }

@@ -85,6 +85,22 @@ export const MCP_SERVERS: McpServer[] = [
     transport: 'stdio',
     tools: ['get_graph_health', 'query_tags', 'run_pattern_inspection', 'check_layer_health', 'submit_feedback', 'export_graph'],
   },
+  {
+    id: 'kg-nl2sql',
+    name: 'KG NL2SQL',
+    description: 'NL2SQL workflows: context generation, table/term catalogs, batch lookups, SQL intent reconstruction, query learning.',
+    toolCount: 10,
+    transport: 'stdio',
+    tools: ['generate_sql_context', 'resolve_business_term_nl2sql', 'batch_table_context', 'list_all_tables', 'list_all_terms', 'discover_joins_nl2sql', 'suggest_columns_nl2sql', 'reconstruct_intent', 'record_query', 'get_concept_resolutions_nl2sql'],
+  },
+  {
+    id: 'kg-metadata',
+    name: 'KG Metadata',
+    description: 'Metadata wizard and ontology management. Auto-generate descriptions, manage glossaries/terms, export in YAML/SKOS/Dataplex formats.',
+    toolCount: 11,
+    transport: 'stdio',
+    tools: ['generate_description', 'generate_descriptions_batch', 'poll_wizard_job', 'list_drafts', 'accept_all_drafts', 'publish_all_drafts', 'get_wizard_stats', 'manage_glossary', 'manage_term', 'export_glossary', 'list_exporters'],
+  },
 ];
 
 // ─── Tools ───────────────────────────────────────────────────────────
@@ -359,6 +375,225 @@ export const MCP_TOOLS: McpTool[] = [
       { name: 'max_nodes', type: 'number', description: 'Maximum nodes to export', default: 100 },
     ],
   },
+  // === kg-nl2sql ===
+  {
+    id: 'generate_sql_context',
+    name: 'generate_sql_context',
+    description: 'Generate a full context package for answering a natural language question with SQL. 7-step pipeline.',
+    server: 'kg-nl2sql',
+    params: [
+      { name: 'question', type: 'string', description: 'The natural language question', required: true },
+      { name: 'user_role', type: 'string', description: 'Personalization role', options: ['sales', 'marketing', 'finance', 'engineering', 'data', 'executive'] },
+      { name: 'max_tables', type: 'number', description: 'Maximum tables in context', default: 10 },
+      { name: 'extraction_strategy', type: 'string', description: 'Concept extraction strategy', options: ['regex', 'embedding', 'llm_hybrid'] },
+      { name: 'include_lineage', type: 'boolean', description: 'Include lineage information', default: true },
+      { name: 'include_examples', type: 'boolean', description: 'Include sample queries', default: true },
+      { name: 'components', type: 'string', description: 'JSON string for projected context' },
+    ],
+  },
+  {
+    id: 'resolve_business_term_nl2sql',
+    name: 'resolve_business_term',
+    description: 'Resolve a business term to its definition, SQL expression, and physical data assets.',
+    server: 'kg-nl2sql',
+    params: [
+      { name: 'term', type: 'string', description: 'The business term to resolve', required: true },
+      { name: 'user_role', type: 'string', description: 'Personalization role', options: ['sales', 'marketing', 'finance', 'engineering', 'data', 'executive'] },
+    ],
+  },
+  {
+    id: 'batch_table_context',
+    name: 'batch_table_context',
+    description: 'Get table search + joins + columns in a single call. Ideal for interactive SQL assistance.',
+    server: 'kg-nl2sql',
+    params: [
+      { name: 'table_name', type: 'string', description: 'Table name to search for', required: true },
+      { name: 'include_joins', type: 'boolean', description: 'Include join relationships', default: true },
+      { name: 'include_columns', type: 'boolean', description: 'Include column suggestions', default: true },
+      { name: 'limit_joins', type: 'number', description: 'Max join results', default: 5 },
+      { name: 'limit_columns', type: 'number', description: 'Max column results', default: 20 },
+    ],
+  },
+  {
+    id: 'list_all_tables',
+    name: 'list_all_tables',
+    description: 'List all tables, views, and dbt models in the knowledge graph.',
+    server: 'kg-nl2sql',
+    params: [],
+  },
+  {
+    id: 'list_all_terms',
+    name: 'list_all_terms',
+    description: 'List all business glossary terms with definitions and SQL expressions.',
+    server: 'kg-nl2sql',
+    params: [],
+  },
+  {
+    id: 'discover_joins_nl2sql',
+    name: 'discover_joins',
+    description: 'Discover join relationships between tables for SQL queries.',
+    server: 'kg-nl2sql',
+    params: [
+      { name: 'table_id', type: 'string', description: 'Single table entity ID' },
+      { name: 'tables', type: 'string', description: 'Comma-separated table IDs for multi-table joins' },
+      { name: 'limit', type: 'number', description: 'Maximum results', default: 10 },
+    ],
+  },
+  {
+    id: 'suggest_columns_nl2sql',
+    name: 'suggest_columns',
+    description: 'Suggest relevant columns for tables, ranked by key status and usage.',
+    server: 'kg-nl2sql',
+    params: [
+      { name: 'table_ids', type: 'string', description: 'Comma-separated table entity IDs', required: true },
+      { name: 'keyword', type: 'string', description: 'Keyword to filter columns' },
+      { name: 'limit', type: 'number', description: 'Maximum suggestions', default: 20 },
+    ],
+  },
+  {
+    id: 'reconstruct_intent',
+    name: 'reconstruct_intent',
+    description: 'Reconstruct natural language intent from a SQL query. Useful for audit logs and documentation.',
+    server: 'kg-nl2sql',
+    params: [
+      { name: 'sql', type: 'string', description: 'The SQL query to analyze', required: true },
+      { name: 'persist', type: 'boolean', description: 'Persist result as QueryRecord', default: false },
+    ],
+  },
+  {
+    id: 'record_query',
+    name: 'record_query',
+    description: 'Record a question→SQL pair for the learning loop.',
+    server: 'kg-nl2sql',
+    params: [
+      { name: 'question', type: 'string', description: 'The natural language question', required: true },
+      { name: 'sql', type: 'string', description: 'The generated SQL query', required: true },
+      { name: 'request_id', type: 'string', description: 'Pipeline request ID' },
+      { name: 'user_role', type: 'string', description: 'User role for learning' },
+    ],
+  },
+  {
+    id: 'get_concept_resolutions_nl2sql',
+    name: 'get_concept_resolutions',
+    description: 'Query learned concept-to-entity resolutions for disambiguation.',
+    server: 'kg-nl2sql',
+    params: [
+      { name: 'concept', type: 'string', description: 'The concept to look up', required: true },
+      { name: 'role', type: 'string', description: 'Filter by user role' },
+      { name: 'limit', type: 'number', description: 'Maximum resolutions', default: 10 },
+    ],
+  },
+  // === kg-metadata ===
+  {
+    id: 'generate_description',
+    name: 'generate_description',
+    description: 'Auto-generate descriptions for a table and its columns using graph context.',
+    server: 'kg-metadata',
+    params: [
+      { name: 'entity_id', type: 'string', description: 'Table/view/dbt_model entity ID', required: true },
+      { name: 'instructions', type: 'string', description: 'Extra instructions for the LLM' },
+      { name: 'model', type: 'string', description: 'LLM model override' },
+    ],
+  },
+  {
+    id: 'generate_descriptions_batch',
+    name: 'generate_descriptions_batch',
+    description: 'Batch description generation for multiple tables.',
+    server: 'kg-metadata',
+    params: [
+      { name: 'entity_ids', type: 'string', description: 'Comma-separated table entity IDs', required: true },
+      { name: 'instructions', type: 'string', description: 'Extra instructions for the LLM' },
+    ],
+  },
+  {
+    id: 'poll_wizard_job',
+    name: 'poll_wizard_job',
+    description: 'Poll a wizard generation job for status and results.',
+    server: 'kg-metadata',
+    params: [
+      { name: 'job_id', type: 'string', description: 'Job ID from generate_description', required: true },
+    ],
+  },
+  {
+    id: 'list_drafts',
+    name: 'list_drafts',
+    description: 'List generated description drafts with optional filtering.',
+    server: 'kg-metadata',
+    params: [
+      { name: 'status', type: 'string', description: 'Filter by status', options: ['pending', 'accepted', 'edited', 'rejected', 'published'] },
+      { name: 'entity_type', type: 'string', description: 'Filter by entity type', options: ['table', 'column', 'view', 'dbt_model'] },
+      { name: 'limit', type: 'number', description: 'Maximum drafts', default: 50 },
+    ],
+  },
+  {
+    id: 'accept_all_drafts',
+    name: 'accept_all_drafts',
+    description: 'Accept all pending description drafts.',
+    server: 'kg-metadata',
+    params: [],
+  },
+  {
+    id: 'publish_all_drafts',
+    name: 'publish_all_drafts',
+    description: 'Publish all accepted/edited drafts to BigQuery and/or Dataplex.',
+    server: 'kg-metadata',
+    params: [
+      { name: 'targets', type: 'string', description: 'Publish targets', default: 'both', options: ['bigquery', 'dataplex', 'both'] },
+      { name: 'dry_run', type: 'boolean', description: 'Simulate without changes', default: false },
+    ],
+  },
+  {
+    id: 'get_wizard_stats',
+    name: 'get_wizard_stats',
+    description: 'Get documentation coverage and generation statistics.',
+    server: 'kg-metadata',
+    params: [],
+  },
+  {
+    id: 'manage_glossary',
+    name: 'manage_glossary',
+    description: 'Create, list, get, or delete ontology glossaries.',
+    server: 'kg-metadata',
+    params: [
+      { name: 'action', type: 'string', description: 'Action to perform', required: true, options: ['create', 'list', 'get', 'delete'] },
+      { name: 'glossary_id', type: 'string', description: 'Glossary ID (for get/delete, optional for create)' },
+      { name: 'display_name', type: 'string', description: 'Display name (for create)' },
+      { name: 'description', type: 'string', description: 'Description (for create)' },
+    ],
+  },
+  {
+    id: 'manage_term',
+    name: 'manage_term',
+    description: 'Create, list, get, or delete glossary terms.',
+    server: 'kg-metadata',
+    params: [
+      { name: 'action', type: 'string', description: 'Action to perform', required: true, options: ['create', 'list', 'get', 'delete'] },
+      { name: 'glossary_id', type: 'string', description: 'Glossary ID (for create/list)' },
+      { name: 'term_id', type: 'string', description: 'Term ID (for get/delete)' },
+      { name: 'display_name', type: 'string', description: 'Display name (for create)' },
+      { name: 'description', type: 'string', description: 'Term description (for create)' },
+      { name: 'abbreviation', type: 'string', description: 'Common abbreviation (for create)' },
+      { name: 'category_id', type: 'string', description: 'Category ID (for create)' },
+    ],
+  },
+  {
+    id: 'export_glossary',
+    name: 'export_glossary',
+    description: 'Export a glossary in YAML, SKOS, or Dataplex format.',
+    server: 'kg-metadata',
+    params: [
+      { name: 'glossary_id', type: 'string', description: 'Glossary ID to export', required: true },
+      { name: 'format', type: 'string', description: 'Export format', default: 'yaml', options: ['yaml', 'skos', 'dataplex'] },
+      { name: 'options', type: 'string', description: 'Format-specific options as JSON' },
+    ],
+  },
+  {
+    id: 'list_exporters',
+    name: 'list_exporters',
+    description: 'List available glossary export formats and capabilities.',
+    server: 'kg-metadata',
+    params: [],
+  },
 ];
 
 // ─── Resources ───────────────────────────────────────────────────────
@@ -503,14 +738,16 @@ export const MCP_RESOURCES: McpResource[] = [
     category: 'Config',
     dynamic: false,
     staticData: {
-      tools: 23,
+      tools: 44,
       resources: 12,
-      prompts: 6,
-      servers: ['kg-discovery', 'kg-lineage', 'kg-context', 'kg-governance'],
+      prompts: 8,
+      servers: ['kg-discovery', 'kg-lineage', 'kg-context', 'kg-governance', 'kg-nl2sql', 'kg-metadata'],
       features: [
         'entity_search', 'graph_traversal', 'lineage_tracing', 'impact_analysis',
         'context_assembly', 'glossary_browsing', 'tag_management', 'pattern_inspection',
         'health_monitoring', 'feedback_submission', 'path_finding', 'duplicate_detection',
+        'nl2sql_context', 'sql_intent_reconstruction', 'query_learning',
+        'description_generation', 'ontology_management', 'glossary_export',
       ],
     },
   },
@@ -606,6 +843,39 @@ export const MCP_PROMPTS: McpPrompt[] = [
       'For top results, call resolve_business_term(term) to see definitions and physical mappings',
       'Call browse_glossary(action="list_glossaries") to see available glossary domains',
       'Present: found terms with definitions, SQL expressions, mapped tables/columns, related terms',
+    ],
+  },
+  {
+    id: 'nl2sql_workflow',
+    name: 'NL2SQL Workflow',
+    description: 'End-to-end workflow: resolve terms, generate context, suggest SQL approach.',
+    params: [
+      { name: 'question', description: 'The natural language question' },
+      { name: 'user_role', description: 'Personalization role', default: 'data' },
+    ],
+    steps: [
+      'Call generate_sql_context(question, user_role) for full context assembly',
+      'Review context_package for tables, columns, joins, and sample queries',
+      'For ambiguous terms, call resolve_business_term(term, user_role) to disambiguate',
+      'Call discover_joins(tables=[relevant_table_ids]) for optimal join paths',
+      'Call suggest_columns(table_ids) for the most relevant columns',
+      'Present: recommended tables, columns, join strategy, business rules, and SQL approach',
+    ],
+  },
+  {
+    id: 'auto_document_tables',
+    name: 'Auto-Document Tables',
+    description: 'Auto-generate and publish metadata descriptions for undocumented tables.',
+    params: [
+      { name: 'entity_ids', description: 'Comma-separated table IDs (or leave empty for coverage check)' },
+    ],
+    steps: [
+      'Call get_wizard_stats() to see current documentation coverage',
+      'Call generate_descriptions_batch(entity_ids) to start batch generation',
+      'Poll poll_wizard_job(job_id) until complete',
+      'Call list_drafts(status="pending") to review generated descriptions',
+      'Call accept_all_drafts() to accept reviewed descriptions',
+      'Call publish_all_drafts(dry_run=true) to preview, then publish_all_drafts() to publish',
     ],
   },
 ];
@@ -918,6 +1188,176 @@ export async function executeToolApi(
         entity_ids: params.entity_ids,
         max_nodes: params.max_nodes,
       });
+      break;
+
+    // --- kg-nl2sql ---
+    case 'generate_sql_context': {
+      const payload: Record<string, unknown> = {
+        question: params.question,
+        user_role: params.user_role,
+        max_tables: params.max_tables,
+        extraction_strategy: params.extraction_strategy,
+        include_lineage: params.include_lineage,
+        include_examples: params.include_examples,
+      };
+      if (typeof params.components === 'string' && params.components) {
+        try { payload.components = JSON.parse(params.components as string); } catch { /* ignore */ }
+      }
+      data = await post('/deep/context/generate', payload, { timeout: 30000 });
+      break;
+    }
+
+    case 'resolve_business_term_nl2sql':
+      data = await get('/fast/terms/resolve', { term: params.term, role: params.user_role });
+      break;
+
+    case 'batch_table_context':
+      data = await post('/fast/batch', {
+        table_name: params.table_name,
+        include_joins: params.include_joins,
+        include_columns: params.include_columns,
+        limit_joins: params.limit_joins,
+        limit_columns: params.limit_columns,
+      });
+      break;
+
+    case 'list_all_tables':
+      data = await get('/fast/tables/list');
+      break;
+
+    case 'list_all_terms':
+      data = await get('/fast/terms/list');
+      break;
+
+    case 'discover_joins_nl2sql':
+      if (params.table_id) {
+        data = await get(`/fast/tables/${params.table_id}/joins`, { limit: params.limit });
+      } else if (params.tables) {
+        const tl = typeof params.tables === 'string'
+          ? (params.tables as string).split(',').map(s => s.trim())
+          : params.tables;
+        data = await post('/paths/recommend', { table_ids: tl, limit: params.limit });
+      } else {
+        throw new Error('Either table_id or tables must be provided');
+      }
+      break;
+
+    case 'suggest_columns_nl2sql':
+      data = await get('/fast/columns/suggest', {
+        table_ids: params.table_ids,
+        keyword: params.keyword,
+        limit: params.limit,
+      });
+      break;
+
+    case 'reconstruct_intent':
+      data = await post('/learning/reconstruct', { sql: params.sql, persist: params.persist });
+      break;
+
+    case 'record_query':
+      data = await post('/learning/query-records', {
+        question: params.question,
+        sql: params.sql,
+        request_id: params.request_id,
+        user_role: params.user_role,
+      });
+      break;
+
+    case 'get_concept_resolutions_nl2sql':
+      data = await get('/learning/resolutions', {
+        concept: params.concept,
+        role: params.role,
+        limit: params.limit,
+      });
+      break;
+
+    // --- kg-metadata ---
+    case 'generate_description':
+      data = await post('/wizard/generate', {
+        entity_id: params.entity_id,
+        instructions: params.instructions,
+        model: params.model,
+      });
+      break;
+
+    case 'generate_descriptions_batch': {
+      const ids = typeof params.entity_ids === 'string'
+        ? (params.entity_ids as string).split(',').map(s => s.trim())
+        : params.entity_ids;
+      data = await post('/wizard/generate/batch', { entity_ids: ids, instructions: params.instructions });
+      break;
+    }
+
+    case 'poll_wizard_job':
+      data = await get(`/wizard/jobs/${params.job_id}`);
+      break;
+
+    case 'list_drafts':
+      data = await get('/wizard/drafts', { status: params.status, entity_type: params.entity_type, limit: params.limit });
+      break;
+
+    case 'accept_all_drafts':
+      data = await post('/wizard/drafts/accept-all');
+      break;
+
+    case 'publish_all_drafts':
+      data = await post('/wizard/publish-all', undefined, { timeout: 30000 });
+      break;
+
+    case 'get_wizard_stats':
+      data = await get('/wizard/stats');
+      break;
+
+    case 'manage_glossary':
+      switch (params.action) {
+        case 'list':
+          data = await get('/ontology/glossaries');
+          break;
+        case 'get':
+          data = await get(`/ontology/glossaries/${params.glossary_id}`);
+          break;
+        case 'create':
+          data = await post('/ontology/glossaries', {
+            id: params.glossary_id,
+            display_name: params.display_name,
+            description: params.description,
+          });
+          break;
+        default:
+          throw new Error(`Unsupported action '${params.action}' in UI executor`);
+      }
+      break;
+
+    case 'manage_term':
+      switch (params.action) {
+        case 'list':
+          data = await get(`/ontology/glossaries/${params.glossary_id}/terms`);
+          break;
+        case 'get':
+          data = await get(`/ontology/terms/${params.term_id}`);
+          break;
+        case 'create':
+          data = await post(`/ontology/glossaries/${params.glossary_id}/terms`, {
+            id: params.term_id,
+            display_name: params.display_name,
+            description: params.description,
+            abbreviation: params.abbreviation,
+            category_id: params.category_id,
+          });
+          break;
+        default:
+          throw new Error(`Unsupported action '${params.action}' in UI executor`);
+      }
+      break;
+
+    case 'export_glossary':
+      data = await post(`/ontology/glossaries/${params.glossary_id}/export`, {
+        format: params.format || 'yaml',
+      });
+      break;
+
+    case 'list_exporters':
+      data = await get('/ontology/exporters');
       break;
 
     default:
