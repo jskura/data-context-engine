@@ -55,7 +55,7 @@ class ContextEvalRunner:
     async def health_check(self) -> bool:
         """Verify Graph API is reachable."""
         try:
-            response = await self._client.get("/health")
+            response = await self._client.get("/health/")
             return response.status_code == 200
         except Exception as e:
             logger.error("Graph API health check failed: %s", e)

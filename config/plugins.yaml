@@ -9,7 +9,7 @@ storage:
   type: neo4j
   uri: ${NEO4J_URI:-bolt://localhost:7687}
   user: ${NEO4J_USER:-neo4j}
-  password: ${NEO4J_PASSWORD}
+  password: ${NEO4J_PASSWORD:-knowledge_graph_password}
   database: ${NEO4J_DATABASE:-neo4j}
   encrypted: false
   pool_size: 10
@@ -359,7 +359,7 @@ plugins:
 #    max_workers: 5
 #
 # 2. Use environment variables for all sensitive data:
-#    password: ${NEO4J_PASSWORD}
+#    password: ${NEO4J_PASSWORD:-knowledge_graph_password}
 #    project_id: ${GCP_PROJECT_ID}
 #
 # 3. Set appropriate batch sizes based on your data volume:
