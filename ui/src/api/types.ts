@@ -1105,7 +1105,7 @@ export interface ReasoningEvent {
 // Evaluation & Benchmarking Types (Phase 23.3)
 // =====================================================
 
-export type EvalType = 'nl2sql' | 'graph_traversal' | 'context_assembly';
+export type EvalType = 'nl2sql' | 'graph_traversal' | 'context_assembly' | 'nl2metadata';
 
 export type EvalRunStatus = 'pass' | 'fail' | 'warning';
 

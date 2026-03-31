@@ -26,6 +26,7 @@ const EVAL_TYPE_OPTIONS: { value: EvalType | 'all'; label: string; color: string
   { value: 'nl2sql', label: 'NL2SQL', color: '#3B82F6' },
   { value: 'graph_traversal', label: 'Graph Traversal', color: '#10B981' },
   { value: 'context_assembly', label: 'Context Assembly', color: '#8B5CF6' },
+  { value: 'nl2metadata', label: 'NL2Metadata', color: '#F59E0B' },
 ];
 
 function formatRelativeTime(iso: string): string {

@@ -82,6 +82,7 @@ const DISPLAY_NAMES: Record<string, string> = {
   nl2sql: 'NL2SQL',
   graph_traversal: 'Graph Traversal',
   context_assembly: 'Context Assembly',
+  nl2metadata: 'NL2Metadata',
 };
 
 function deriveRunStatus(successRate: number | null): EvalRunStatus | null {

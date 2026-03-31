@@ -1,0 +1,693 @@
+# NL2Metadata Evaluation Questions
+# =================================
+# 35 questions spanning 11 intent categories and 3 difficulty levels.
+# Grounded in the modern_saas_analytics dbt project (50 models, 4 source systems).
+#
+# Categories:
+#   1. Schema Discovery (NLM-01 to NLM-05)  — Find tables/entities by topic
+#   2. Lineage Query (NLM-06 to NLM-09)     — Upstream/downstream data flow
+#   3. Relationship Query (NLM-10 to NLM-13) — Joins and connections
+#   4. Comparison (NLM-14 to NLM-16)        — Side-by-side entity comparison
+#   5. Path Finding (NLM-17 to NLM-19)      — Connection paths between entities
+#   6. Impact Analysis (NLM-20 to NLM-22)   — Downstream dependency analysis
+#   7. Definition Lookup (NLM-23 to NLM-26) — Glossary term definitions
+#   8. Graph Stats (NLM-27 to NLM-28)       — Aggregate statistics
+#   9. Negation (NLM-29 to NLM-30)          — Filtering by absence
+#  10. Column Context (NLM-31 to NLM-33)    — Column-level details
+#  11. Owner Lookup (NLM-34 to NLM-35)      — Ownership attribution
+
+questions:
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 1: Schema Discovery
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: "NLM-01"
+    text: "What tables contain customer data?"
+    category: schema_discovery
+    difficulty: easy
+    expected_intent: schema_discovery
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "dim_customers"
+      - "fct_customer_health"
+    acceptable_entity_names:
+      - "stg_stripe__customers"
+      - "stg_sfdc__accounts"
+      - "fct_customer_orders"
+    unexpected_entity_names: []
+    expected_min_entities: 2
+    expected_confidence_min: 0.6
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [customer, stripe]
+
+  - id: "NLM-02"
+    text: "Show me all revenue-related tables"
+    category: schema_discovery
+    difficulty: easy
+    expected_intent: schema_discovery
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "fct_revenue"
+      - "fct_net_revenue"
+      - "fct_revenue_recognition"
+    acceptable_entity_names:
+      - "fct_mrr"
+      - "fct_revenue_churn"
+    unexpected_entity_names: []
+    expected_min_entities: 2
+    expected_confidence_min: 0.6
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [revenue, finance]
+
+  - id: "NLM-03"
+    text: "What Stripe source tables do we have?"
+    category: schema_discovery
+    difficulty: easy
+    expected_intent: schema_discovery
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "stg_stripe__customers"
+      - "stg_stripe__invoices"
+      - "stg_stripe__subscriptions"
+      - "stg_stripe__charges"
+    acceptable_entity_names: []
+    unexpected_entity_names: []
+    expected_min_entities: 3
+    expected_confidence_min: 0.7
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [stripe, billing]
+
+  - id: "NLM-04"
+    text: "Find tables related to churn analysis"
+    category: schema_discovery
+    difficulty: medium
+    expected_intent: schema_discovery
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "fct_churn"
+      - "fct_revenue_churn"
+    acceptable_entity_names:
+      - "fct_customer_health"
+      - "int_customer__mrr_history"
+    unexpected_entity_names: []
+    expected_min_entities: 1
+    expected_confidence_min: 0.5
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [churn, customer_success]
+
+  - id: "NLM-05"
+    text: "Which tables come from Zendesk?"
+    category: schema_discovery
+    difficulty: easy
+    expected_intent: schema_discovery
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "stg_zendesk__tickets"
+      - "fct_tickets"
+    acceptable_entity_names:
+      - "stg_zendesk__ticket_comments"
+    unexpected_entity_names: []
+    expected_min_entities: 1
+    expected_confidence_min: 0.6
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [zendesk, support]
+
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 2: Lineage Query
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: "NLM-06"
+    text: "Where does fct_revenue come from?"
+    category: lineage_query
+    difficulty: medium
+    expected_intent: lineage_query
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "fct_revenue"
+    acceptable_entity_names:
+      - "stg_stripe__invoices"
+      - "stg_stripe__charges"
+      - "int_revenue__pivoted"
+    unexpected_entity_names: []
+    expected_min_entities: 1
+    expected_has_lineage: true
+    expected_confidence_min: 0.5
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [lineage, revenue]
+
+  - id: "NLM-07"
+    text: "How does dim_customers get populated?"
+    category: lineage_query
+    difficulty: medium
+    expected_intent: lineage_query
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "dim_customers"
+    acceptable_entity_names:
+      - "stg_stripe__customers"
+      - "stg_sfdc__accounts"
+      - "stg_sfdc__contacts"
+    unexpected_entity_names: []
+    expected_min_entities: 1
+    expected_has_lineage: true
+    expected_confidence_min: 0.5
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [lineage, customer]
+
+  - id: "NLM-08"
+    text: "What feeds into fct_mrr?"
+    category: lineage_query
+    difficulty: medium
+    expected_intent: lineage_query
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "fct_mrr"
+    acceptable_entity_names:
+      - "stg_stripe__subscriptions"
+      - "int_customer__mrr_history"
+    unexpected_entity_names: []
+    expected_min_entities: 1
+    expected_has_lineage: true
+    expected_confidence_min: 0.5
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [lineage, mrr]
+
+  - id: "NLM-09"
+    text: "What are the downstream consumers of stg_stripe__customers?"
+    category: lineage_query
+    difficulty: hard
+    expected_intent: lineage_query
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "stg_stripe__customers"
+    acceptable_entity_names:
+      - "dim_customers"
+      - "fct_customer_health"
+    unexpected_entity_names: []
+    expected_min_entities: 1
+    expected_has_lineage: true
+    expected_confidence_min: 0.4
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [lineage, stripe, downstream]
+
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 3: Relationship Query
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: "NLM-10"
+    text: "What tables join to dim_customers?"
+    category: relationship_query
+    difficulty: medium
+    expected_intent: relationship_query
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "dim_customers"
+    acceptable_entity_names:
+      - "fct_customer_health"
+      - "fct_customer_orders"
+      - "fct_mrr"
+    unexpected_entity_names: []
+    expected_min_entities: 2
+    expected_confidence_min: 0.5
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [relationships, customer]
+
+  - id: "NLM-11"
+    text: "What references fct_orders?"
+    category: relationship_query
+    difficulty: medium
+    expected_intent: relationship_query
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "fct_orders"
+    acceptable_entity_names:
+      - "fct_customer_orders"
+    unexpected_entity_names: []
+    expected_min_entities: 1
+    expected_confidence_min: 0.5
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [relationships, orders]
+
+  - id: "NLM-12"
+    text: "Show all relationships for fct_mrr"
+    category: relationship_query
+    difficulty: medium
+    expected_intent: relationship_query
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "fct_mrr"
+    acceptable_entity_names:
+      - "int_customer__mrr_history"
+      - "dim_customers"
+    unexpected_entity_names: []
+    expected_min_entities: 1
+    expected_confidence_min: 0.5
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [relationships, mrr]
+
+  - id: "NLM-13"
+    text: "What is connected to dim_accounts?"
+    category: relationship_query
+    difficulty: easy
+    expected_intent: relationship_query
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "dim_accounts"
+    acceptable_entity_names:
+      - "stg_sfdc__accounts"
+      - "fct_customer_health"
+    unexpected_entity_names: []
+    expected_min_entities: 1
+    expected_confidence_min: 0.5
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [relationships, crm]
+
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 4: Comparison
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: "NLM-14"
+    text: "What's the difference between fct_mrr and fct_revenue?"
+    category: comparison
+    difficulty: hard
+    expected_intent: comparison
+    expected_response_type: comparison
+    expected_entity_names:
+      - "fct_mrr"
+      - "fct_revenue"
+    acceptable_entity_names: []
+    unexpected_entity_names: []
+    expected_min_entities: 2
+    expected_confidence_min: 0.5
+    expected_confidence_max: 1.0
+    latency_sla_ms: 20000
+    tags: [comparison, revenue, mrr]
+
+  - id: "NLM-15"
+    text: "Compare dim_customers and dim_accounts"
+    category: comparison
+    difficulty: medium
+    expected_intent: comparison
+    expected_response_type: comparison
+    expected_entity_names:
+      - "dim_customers"
+      - "dim_accounts"
+    acceptable_entity_names: []
+    unexpected_entity_names: []
+    expected_min_entities: 2
+    expected_confidence_min: 0.5
+    expected_confidence_max: 1.0
+    latency_sla_ms: 20000
+    tags: [comparison, customer, crm]
+
+  - id: "NLM-16"
+    text: "How do fct_churn and fct_revenue_churn differ?"
+    category: comparison
+    difficulty: hard
+    expected_intent: comparison
+    expected_response_type: comparison
+    expected_entity_names:
+      - "fct_churn"
+      - "fct_revenue_churn"
+    acceptable_entity_names: []
+    unexpected_entity_names: []
+    expected_min_entities: 2
+    expected_confidence_min: 0.4
+    expected_confidence_max: 1.0
+    latency_sla_ms: 20000
+    tags: [comparison, churn]
+
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 5: Path Finding
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: "NLM-17"
+    text: "How do orders and customers connect?"
+    category: path_finding
+    difficulty: medium
+    expected_intent: path_finding
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "fct_orders"
+      - "dim_customers"
+    acceptable_entity_names:
+      - "fct_customer_orders"
+    unexpected_entity_names: []
+    expected_min_entities: 2
+    expected_has_path: true
+    expected_confidence_min: 0.4
+    expected_confidence_max: 1.0
+    latency_sla_ms: 20000
+    tags: [paths, customer, orders]
+
+  - id: "NLM-18"
+    text: "Find the path between Stripe invoices and revenue"
+    category: path_finding
+    difficulty: hard
+    expected_intent: path_finding
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "stg_stripe__invoices"
+      - "fct_revenue"
+    acceptable_entity_names: []
+    unexpected_entity_names: []
+    expected_min_entities: 2
+    expected_has_path: true
+    expected_confidence_min: 0.3
+    expected_confidence_max: 1.0
+    latency_sla_ms: 20000
+    tags: [paths, stripe, revenue]
+
+  - id: "NLM-19"
+    text: "How are Zendesk tickets connected to customer data?"
+    category: path_finding
+    difficulty: hard
+    expected_intent: path_finding
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "stg_zendesk__tickets"
+    acceptable_entity_names:
+      - "fct_tickets"
+      - "dim_customers"
+      - "fct_customer_health"
+    unexpected_entity_names: []
+    expected_min_entities: 1
+    expected_has_path: true
+    expected_confidence_min: 0.3
+    expected_confidence_max: 1.0
+    latency_sla_ms: 20000
+    tags: [paths, zendesk, customer]
+
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 6: Impact Analysis
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: "NLM-20"
+    text: "What breaks if I change stg_stripe__customers?"
+    category: impact_analysis
+    difficulty: hard
+    expected_intent: impact_analysis
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "stg_stripe__customers"
+    acceptable_entity_names:
+      - "dim_customers"
+      - "fct_customer_health"
+      - "fct_customer_orders"
+    unexpected_entity_names: []
+    expected_min_entities: 2
+    expected_confidence_min: 0.4
+    expected_confidence_max: 1.0
+    latency_sla_ms: 20000
+    tags: [impact, stripe, customer]
+
+  - id: "NLM-21"
+    text: "What depends on dim_customers?"
+    category: impact_analysis
+    difficulty: medium
+    expected_intent: impact_analysis
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "dim_customers"
+    acceptable_entity_names:
+      - "fct_customer_health"
+      - "fct_customer_orders"
+      - "fct_mrr"
+    unexpected_entity_names: []
+    expected_min_entities: 1
+    expected_confidence_min: 0.4
+    expected_confidence_max: 1.0
+    latency_sla_ms: 20000
+    tags: [impact, customer]
+
+  - id: "NLM-22"
+    text: "What is the blast radius of modifying stg_sfdc__accounts?"
+    category: impact_analysis
+    difficulty: hard
+    expected_intent: impact_analysis
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "stg_sfdc__accounts"
+    acceptable_entity_names:
+      - "dim_accounts"
+    unexpected_entity_names: []
+    expected_min_entities: 1
+    expected_confidence_min: 0.3
+    expected_confidence_max: 1.0
+    latency_sla_ms: 20000
+    tags: [impact, crm]
+
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 7: Definition Lookup
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: "NLM-23"
+    text: "What does MRR mean?"
+    category: definition_lookup
+    difficulty: easy
+    expected_intent: definition_lookup
+    expected_response_type: graph_result
+    expected_entity_names: []
+    acceptable_entity_names:
+      - "fct_mrr"
+    unexpected_entity_names: []
+    expected_min_entities: 0
+    expected_has_definition: true
+    expected_definition_contains: ["monthly", "recurring", "revenue"]
+    expected_confidence_min: 0.6
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [definition, mrr, finance]
+
+  - id: "NLM-24"
+    text: "Define 'churn' in the context of our data"
+    category: definition_lookup
+    difficulty: medium
+    expected_intent: definition_lookup
+    expected_response_type: graph_result
+    expected_entity_names: []
+    acceptable_entity_names:
+      - "fct_churn"
+      - "fct_revenue_churn"
+    unexpected_entity_names: []
+    expected_min_entities: 0
+    expected_has_definition: true
+    expected_definition_contains: ["churn"]
+    expected_confidence_min: 0.5
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [definition, churn]
+
+  - id: "NLM-25"
+    text: "What does 'revenue' mean in this project?"
+    category: definition_lookup
+    difficulty: medium
+    expected_intent: definition_lookup
+    expected_response_type: graph_result
+    expected_entity_names: []
+    acceptable_entity_names:
+      - "fct_revenue"
+      - "fct_net_revenue"
+      - "fct_revenue_recognition"
+    unexpected_entity_names: []
+    expected_min_entities: 0
+    expected_has_definition: true
+    expected_definition_contains: ["revenue"]
+    expected_confidence_min: 0.5
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [definition, revenue, finance]
+
+  - id: "NLM-26"
+    text: "What is a 'customer' vs an 'account'?"
+    category: definition_lookup
+    difficulty: hard
+    expected_intent: definition_lookup
+    expected_response_type: graph_result
+    expected_entity_names: []
+    acceptable_entity_names:
+      - "dim_customers"
+      - "dim_accounts"
+    unexpected_entity_names: []
+    expected_min_entities: 0
+    expected_has_definition: true
+    expected_definition_contains: ["customer", "account"]
+    expected_confidence_min: 0.4
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [definition, customer, crm]
+
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 8: Graph Stats
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: "NLM-27"
+    text: "How many tables do we have in the knowledge graph?"
+    category: graph_stats
+    difficulty: easy
+    expected_intent: graph_stats
+    expected_response_type: stats
+    expected_entity_names: []
+    acceptable_entity_names: []
+    unexpected_entity_names: []
+    expected_min_entities: 0
+    expected_has_stats: true
+    expected_confidence_min: 0.8
+    expected_confidence_max: 1.0
+    latency_sla_ms: 10000
+    tags: [stats]
+
+  - id: "NLM-28"
+    text: "Give me an overview of the data model"
+    category: graph_stats
+    difficulty: easy
+    expected_intent: graph_stats
+    expected_response_type: stats
+    expected_entity_names: []
+    acceptable_entity_names: []
+    unexpected_entity_names: []
+    expected_min_entities: 0
+    expected_has_stats: true
+    expected_confidence_min: 0.7
+    expected_confidence_max: 1.0
+    latency_sla_ms: 10000
+    tags: [stats, overview]
+
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 9: Negation
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: "NLM-29"
+    text: "Which tables have no description?"
+    category: negation
+    difficulty: medium
+    expected_intent: negation
+    expected_response_type: graph_result
+    expected_entity_names: []
+    acceptable_entity_names: []
+    unexpected_entity_names: []
+    expected_min_entities: 0
+    expected_confidence_min: 0.4
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [negation, documentation]
+
+  - id: "NLM-30"
+    text: "Show me tables without any tags"
+    category: negation
+    difficulty: medium
+    expected_intent: negation
+    expected_response_type: graph_result
+    expected_entity_names: []
+    acceptable_entity_names: []
+    unexpected_entity_names: []
+    expected_min_entities: 0
+    expected_confidence_min: 0.4
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [negation, tags]
+
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 10: Column Context
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: "NLM-31"
+    text: "Tell me about the customer_id column"
+    category: column_context
+    difficulty: medium
+    expected_intent: column_context
+    expected_response_type: graph_result
+    expected_entity_names: []
+    acceptable_entity_names:
+      - "dim_customers"
+      - "fct_customer_health"
+      - "fct_customer_orders"
+    unexpected_entity_names: []
+    expected_min_entities: 0
+    expected_confidence_min: 0.4
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [column, customer]
+
+  - id: "NLM-32"
+    text: "What tables have an mrr_amount column?"
+    category: column_context
+    difficulty: medium
+    expected_intent: column_context
+    expected_response_type: graph_result
+    expected_entity_names: []
+    acceptable_entity_names:
+      - "fct_mrr"
+      - "int_customer__mrr_history"
+    unexpected_entity_names: []
+    expected_min_entities: 0
+    expected_confidence_min: 0.4
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [column, mrr]
+
+  - id: "NLM-33"
+    text: "Show me details for the revenue_amount column in fct_revenue"
+    category: column_context
+    difficulty: easy
+    expected_intent: column_context
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "fct_revenue"
+    acceptable_entity_names: []
+    unexpected_entity_names: []
+    expected_min_entities: 0
+    expected_confidence_min: 0.5
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [column, revenue]
+
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 11: Owner Lookup
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: "NLM-34"
+    text: "Who owns dim_customers?"
+    category: owner_lookup
+    difficulty: easy
+    expected_intent: owner_lookup
+    expected_response_type: graph_result
+    expected_entity_names:
+      - "dim_customers"
+    acceptable_entity_names: []
+    unexpected_entity_names: []
+    expected_min_entities: 1
+    expected_confidence_min: 0.4
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [owner, customer]
+
+  - id: "NLM-35"
+    text: "Who is responsible for the revenue tables?"
+    category: owner_lookup
+    difficulty: medium
+    expected_intent: owner_lookup
+    expected_response_type: graph_result
+    expected_entity_names: []
+    acceptable_entity_names:
+      - "fct_revenue"
+      - "fct_net_revenue"
+    unexpected_entity_names: []
+    expected_min_entities: 0
+    expected_confidence_min: 0.3
+    expected_confidence_max: 1.0
+    latency_sla_ms: 15000
+    tags: [owner, revenue]
