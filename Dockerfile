@@ -33,6 +33,9 @@ COPY --from=builder /root/.local /home/appuser/.local
 COPY knowledge_extraction/ ./knowledge_extraction/
 COPY config/ ./config/
 
+# dbt fixture data (used by admin pipeline for dbt extraction)
+COPY tests/fixtures/dbt/ ./tests/fixtures/dbt/
+
 # Set environment variables
 ENV PATH=/home/appuser/.local/bin:$PATH
 ENV PYTHONPATH=/app

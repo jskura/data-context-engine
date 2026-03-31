@@ -146,11 +146,11 @@ def _run_step(job: PipelineJob, config_path: str):
         elif step == PipelineStep.EMBEDDINGS:
             _step_embeddings(job)
         elif step == PipelineStep.EXTRACT_BIGQUERY:
-            _step_extract(job, config_path, "BigQueryExtractor")
+            _step_extract_bigquery(job)
         elif step == PipelineStep.EXTRACT_DBT:
-            _step_extract(job, config_path, "DbtExtractor")
+            _step_extract_dbt(job)
         elif step == PipelineStep.EXTRACT_DATAPLEX:
-            _step_extract(job, config_path, "DataplexCatalogExtractor")
+            _step_extract_dataplex(job)
         elif step == PipelineStep.ENRICH_VOCABULARY:
             _step_enrich_vocabulary(job)
         elif step == PipelineStep.FULL_PIPELINE:
@@ -171,16 +171,178 @@ def _run_step(job: PipelineJob, config_path: str):
             job.duration_seconds = round((end - start).total_seconds(), 1)
 
 
-def _step_extract(job: PipelineJob, config_path: str, plugin_name: str):
-    """Run a specific extractor plugin."""
-    import subprocess
-    result = subprocess.run(
-        ["knowledge-extract", "-c", config_path, "run", "--plugin", plugin_name],
-        capture_output=True, text=True, timeout=600, env=_get_subprocess_env(),
+def _get_gcp_project_id() -> str:
+    """Resolve GCP project ID from environment."""
+    return (
+        os.environ.get("GCP_PROJECT_ID")
+        or os.environ.get("GOOGLE_CLOUD_PROJECT")
+        or ""
     )
-    job.output.extend(result.stdout.strip().split("\n") if result.stdout.strip() else [])
-    if result.returncode != 0:
-        raise RuntimeError(f"Extraction failed: {result.stderr[-500:] if result.stderr else 'unknown error'}")
+
+
+def _get_dbt_fixture_dir() -> str:
+    """Resolve dbt fixture directory path."""
+    from pathlib import Path
+    # Check env var first, then fall back to fixture dir
+    dbt_dir = os.environ.get("DBT_PROJECT_DIR", "")
+    if dbt_dir and Path(dbt_dir).exists():
+        return dbt_dir
+    # Default fixture dir (works in both dev and Docker)
+    candidates = [
+        Path("tests/fixtures/dbt/modern_saas_analytics"),
+        Path("/app/tests/fixtures/dbt/modern_saas_analytics"),
+    ]
+    for c in candidates:
+        if c.exists():
+            return str(c)
+    raise RuntimeError(
+        "dbt project directory not found. Set DBT_PROJECT_DIR env var "
+        "or ensure tests/fixtures/dbt/modern_saas_analytics exists."
+    )
+
+
+def _step_extract_bigquery(job: PipelineJob):
+    """Extract BigQuery metadata in-process."""
+    from knowledge_extraction.plugins.bigquery_extractor import (
+        BigQueryExtractor, BigQueryExtractorConfig,
+        AuthenticationMethod as BQAuthMethod,
+    )
+
+    project_id = _get_gcp_project_id()
+    if not project_id:
+        raise RuntimeError("GCP_PROJECT_ID / GOOGLE_CLOUD_PROJECT not set")
+
+    job.output.append(f"Extracting BigQuery metadata from project {project_id}...")
+    config = BigQueryExtractorConfig(
+        project_id=project_id,
+        auth_method=BQAuthMethod.ADC,
+        datasets=["salesforce", "stripe", "segment", "zendesk",
+                  "staging", "intermediate", "analytics"],
+        extract_column_metadata=True,
+        detect_pii=True,
+    )
+    extractor = BigQueryExtractor(config)
+    extractor.validate_config()
+
+    adapter = _get_neo4j_adapter()
+    try:
+        entities, rels = [], []
+        for result in extractor.extract():
+            entities.extend(result.entities)
+            rels.extend(result.relationships)
+
+        job.output.append(f"Extracted {len(entities)} entities, {len(rels)} relationships")
+
+        if entities:
+            adapter.batch_create_nodes(entities)
+        if rels:
+            adapter.batch_create_relationships(rels)
+
+        job.output.append(f"Stored {len(entities)} entities, {len(rels)} relationships")
+    finally:
+        adapter.close()
+
+
+def _step_extract_dbt(job: PipelineJob):
+    """Extract dbt metadata in-process."""
+    from knowledge_extraction.plugins.dbt_extractor import (
+        DbtExtractor, DbtExtractorConfig,
+    )
+    from knowledge_extraction.core.models import EntityType
+
+    dbt_dir = _get_dbt_fixture_dir()
+    job.output.append(f"Extracting dbt metadata from {dbt_dir}...")
+
+    config = DbtExtractorConfig(
+        project_dir=dbt_dir,
+        extract_column_lineage=True,
+        extract_test_results=False,
+        extract_semantic_layer=True,
+    )
+    extractor = DbtExtractor(config)
+    extractor.validate_config()
+
+    adapter = _get_neo4j_adapter()
+    try:
+        entities, rels = [], []
+        for result in extractor.extract():
+            entities.extend(result.entities)
+            rels.extend(result.relationships)
+
+        # Filter out macros to keep graph manageable
+        macro_ids = {e.id for e in entities if e.type == EntityType.DBT_MACRO}
+        entities = [e for e in entities if e.type != EntityType.DBT_MACRO]
+        rels = [r for r in rels
+                if r.source_id not in macro_ids and r.target_id not in macro_ids]
+
+        job.output.append(f"Extracted {len(entities)} entities, {len(rels)} relationships")
+
+        # Clear existing dbt data before reload
+        result = adapter.query(
+            "MATCH (n:Entity) WHERE n.source_plugin = 'DbtExtractor' "
+            "DETACH DELETE n RETURN count(n) AS deleted"
+        )
+        deleted = result[0]["deleted"] if result else 0
+        job.output.append(f"Cleared {deleted} old dbt entities")
+
+        if entities:
+            adapter.batch_create_nodes(entities)
+        if rels:
+            adapter.batch_create_relationships(rels)
+
+        job.output.append(f"Stored {len(entities)} entities, {len(rels)} relationships")
+    finally:
+        adapter.close()
+
+
+def _step_extract_dataplex(job: PipelineJob):
+    """Extract Dataplex catalog metadata in-process."""
+    from knowledge_extraction.plugins.dataplex_catalog_extractor import (
+        DataplexCatalogExtractor, DataplexCatalogExtractorConfig,
+        AuthenticationMethod,
+    )
+
+    project_id = _get_gcp_project_id()
+    if not project_id:
+        raise RuntimeError("GCP_PROJECT_ID / GOOGLE_CLOUD_PROJECT not set")
+
+    job.output.append(f"Extracting Dataplex catalog from project {project_id}...")
+    config = DataplexCatalogExtractorConfig(
+        project_id=project_id,
+        locations=["us-central1"],
+        auth_method=AuthenticationMethod.ADC,
+        extract_aspects=True,
+        extract_schema=True,
+        enable_cross_references=True,
+    )
+    extractor = DataplexCatalogExtractor(config)
+    extractor.validate_config()
+
+    adapter = _get_neo4j_adapter()
+    try:
+        entities, rels = [], []
+        for result in extractor.extract():
+            entities.extend(result.entities)
+            rels.extend(result.relationships)
+
+        job.output.append(f"Extracted {len(entities)} entities, {len(rels)} relationships")
+
+        # Clear existing dataplex data before reload
+        result = adapter.query(
+            "MATCH (n:Entity) WHERE n.source_plugin = 'DataplexCatalogExtractor' "
+            "DETACH DELETE n RETURN count(n) AS deleted"
+        )
+        deleted = result[0]["deleted"] if result else 0
+        job.output.append(f"Cleared {deleted} old Dataplex entities")
+
+        if entities:
+            adapter.batch_create_nodes(entities)
+        if rels:
+            adapter.batch_create_relationships(rels)
+
+        job.output.append(f"Stored {len(entities)} entities, {len(rels)} relationships")
+    finally:
+        adapter.close()
 
 
 def _step_resolve(job: PipelineJob, config_path: str):
