@@ -258,7 +258,7 @@ max_reverse_children_per_sm: int = 15
 
 `_query_tables_by_concepts` (`traversal.py:~1239`) queries:
 ```cypher
-WHERE t.type IN ['table', 'view', 'dataset']
+WHERE t.type IN ['table', 'view']
   AND any(name IN $names WHERE
       toLower(t.name) CONTAINS name
       OR any(tag IN t.tags WHERE toLower(tag) CONTAINS name)
@@ -271,7 +271,7 @@ Column names are never searched.
 
 ```cypher
 MATCH (t:Entity)-[r_col]->(c:Entity)
-WHERE t.type IN ['table', 'view', 'dataset']
+WHERE t.type IN ['table', 'view']
   AND type(r_col) CONTAINS 'HAS_COLUMN'
   AND c.type = 'column'
   AND NOT t.id IN $already_discovered_ids

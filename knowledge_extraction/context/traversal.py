@@ -1579,7 +1579,7 @@ class GraphTraverser:
         MATCH (l:Entity)-[r]->(t:Entity)
         WHERE l.id IN $entity_ids
           AND (type(r) CONTAINS 'MATERIALIZES_TO' OR type(r) CONTAINS 'WRITES_TO' OR type(r) CONTAINS 'REFERENCES')
-          AND t.type IN ['table', 'view', 'dataset']
+          AND t.type IN ['table', 'view']
         OPTIONAL MATCH (t)-[r_col]->(c:Entity)
         WHERE type(r_col) CONTAINS 'HAS_COLUMN'
           AND c.type = 'column'
@@ -1605,7 +1605,7 @@ class GraphTraverser:
         MATCH (t:Entity)-[r]->(l:Entity)
         WHERE l.id IN $entity_ids
           AND type(r) CONTAINS 'SAME_AS'
-          AND t.type IN ['table', 'view', 'dataset']
+          AND t.type IN ['table', 'view']
         OPTIONAL MATCH (t)-[r_col]->(c:Entity)
         WHERE type(r_col) CONTAINS 'HAS_COLUMN'
           AND c.type = 'column'
@@ -1644,7 +1644,7 @@ class GraphTraverser:
         """Query tables directly matching concept names with relevance scoring."""
         query = """
         MATCH (t:Entity)
-        WHERE t.type IN ['table', 'view', 'dataset']
+        WHERE t.type IN ['table', 'view']
           AND any(name IN $names WHERE
               toLower(t.name) CONTAINS name
               OR any(tag IN t.tags WHERE toLower(tag) CONTAINS name)
@@ -1772,7 +1772,7 @@ class GraphTraverser:
 
         query = """
         MATCH (t:Entity)-[r_col]->(c:Entity)
-        WHERE t.type IN ['table', 'view', 'dataset']
+        WHERE t.type IN ['table', 'view']
           AND type(r_col) CONTAINS 'HAS_COLUMN'
           AND c.type = 'column'
           AND NOT t.id IN $already_discovered_ids
@@ -1854,7 +1854,7 @@ class GraphTraverser:
         MATCH (g:Entity)-[r]->(t:Entity)
         WHERE g.id IN $term_ids
           AND type(r) CONTAINS 'DEFINES'
-          AND t.type IN ['table', 'view', 'dataset']
+          AND t.type IN ['table', 'view']
         OPTIONAL MATCH (t)-[r_col]->(c:Entity)
         WHERE type(r_col) CONTAINS 'HAS_COLUMN'
           AND c.type = 'column'
@@ -2462,10 +2462,10 @@ class GraphTraverser:
         # Query for foreign key relationships
         query = """
         MATCH (t1:Entity)-[r1]->(c1:Entity)-[r2]->(c2:Entity)<-[r3]-(t2:Entity)
-        WHERE t1.type IN ['table', 'view', 'dataset']
+        WHERE t1.type IN ['table', 'view']
           AND c1.type = 'column'
           AND c2.type = 'column'
-          AND t2.type IN ['table', 'view', 'dataset']
+          AND t2.type IN ['table', 'view']
           AND type(r1) CONTAINS 'HAS_COLUMN'
           AND type(r2) CONTAINS 'REFERENCES'
           AND type(r3) CONTAINS 'HAS_COLUMN'

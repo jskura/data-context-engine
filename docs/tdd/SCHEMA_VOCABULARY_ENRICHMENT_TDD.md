@@ -669,7 +669,7 @@ Expand the Cypher WHERE clause to search `search_aliases`:
 **Current** (line 1558-1563):
 ```cypher
 MATCH (t:Entity)
-WHERE t.type IN ['table', 'view', 'dataset']
+WHERE t.type IN ['table', 'view']
   AND any(name IN $names WHERE
       toLower(t.name) CONTAINS name
       OR any(tag IN t.tags WHERE toLower(tag) CONTAINS name)
@@ -679,7 +679,7 @@ WHERE t.type IN ['table', 'view', 'dataset']
 **After:**
 ```cypher
 MATCH (t:Entity)
-WHERE t.type IN ['table', 'view', 'dataset']
+WHERE t.type IN ['table', 'view']
   AND any(name IN $names WHERE
       toLower(t.name) CONTAINS name
       OR any(tag IN t.tags WHERE toLower(tag) CONTAINS name)

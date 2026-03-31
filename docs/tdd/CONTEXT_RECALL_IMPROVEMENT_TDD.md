@@ -323,7 +323,7 @@ if not filtered_terms:
 
 ```cypher
 MATCH (t:Entity)-[r_col]->(c:Entity)
-WHERE t.type IN ['table', 'view', 'dataset']
+WHERE t.type IN ['table', 'view']
   AND type(r_col) CONTAINS 'HAS_COLUMN'
   AND c.type = 'column'
   AND NOT t.id IN $already_discovered_ids
