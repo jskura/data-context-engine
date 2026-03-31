@@ -64,6 +64,20 @@ interface TooltipData {
   degree: number;
 }
 
+/** Parse a canonical ID into source system badge and display path.
+ *  e.g. "bigquery:project.dataset.table" → { system: "bigquery", path: "project.dataset.table" }
+ *  Falls back to sourceSystem node data if no prefix delimiter found. */
+function parseCanonicalId(canonicalId: string, sourceSystem: string): { system: string; path: string } {
+  const colonIdx = canonicalId.indexOf(':');
+  if (colonIdx > 0 && colonIdx < canonicalId.length - 1) {
+    return {
+      system: canonicalId.slice(0, colonIdx),
+      path: canonicalId.slice(colonIdx + 1),
+    };
+  }
+  return { system: sourceSystem, path: canonicalId };
+}
+
 interface EdgeTooltipData {
   x: number;
   y: number;
@@ -752,16 +766,18 @@ export default function GraphCanvas({
       />
 
       {/* Node hover tooltip */}
-      {tooltip && (
+      {tooltip && (() => {
+        const parsed = parseCanonicalId(tooltip.canonicalId, tooltip.sourceSystem);
+        return (
         <div
           className="absolute z-30 pointer-events-none"
           style={{
-            left: Math.min(tooltip.x + 14, (containerRef.current?.offsetWidth ?? 400) - 320),
+            left: Math.min(tooltip.x + 14, (containerRef.current?.offsetWidth ?? 400) - 440),
             top: Math.max(tooltip.y - 12, 8),
           }}
         >
-          <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-lg shadow-xl px-3 py-2.5 min-w-[180px] max-w-[360px] backdrop-blur-sm">
-            <div className="flex items-center gap-1.5 mb-1">
+          <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-lg shadow-xl px-3 py-2.5 min-w-[200px] max-w-[440px] backdrop-blur-sm">
+            <div className="flex items-center gap-1.5 mb-1 flex-wrap">
               <span
                 className="w-2 h-2 rounded-full shrink-0"
                 style={{ backgroundColor: LAYER_COLORS[tooltip.layer] || '#7E8A9A' }}
@@ -772,27 +788,28 @@ export default function GraphCanvas({
               >
                 {LAYER_LABELS[tooltip.layer] || tooltip.layer}
               </span>
-              {tooltip.sourceSystem && (
-                <span className="text-[9px] font-medium uppercase tracking-wide px-1.5 py-0.5 rounded bg-[var(--bg-card)] text-[var(--text-muted)] border border-[var(--border)]">
-                  {tooltip.sourceSystem}
+              {parsed.system && (
+                <span className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[var(--border)]">
+                  {parsed.system}
                 </span>
               )}
               <span className="text-[10px] text-[var(--text-muted)] ml-auto">
                 {tooltip.entityType}
               </span>
             </div>
-            <div className="text-[12px] font-semibold text-[var(--text-primary)] mt-1 break-words">
+            <div className="text-[13px] font-semibold text-[var(--text-primary)] mt-1.5 break-words leading-snug">
               {tooltip.label}
             </div>
-            <div className="text-[10px] font-mono text-[var(--text-muted)] mt-1 break-all leading-relaxed">
-              {tooltip.canonicalId}
+            <div className="text-[11px] font-mono text-[var(--text-muted)] mt-1 break-words leading-relaxed" style={{ overflowWrap: 'anywhere' }}>
+              {parsed.path}
             </div>
-            <div className="text-[10px] text-[var(--text-muted)] mt-1">
+            <div className="text-[10px] text-[var(--text-muted)] mt-1.5">
               {tooltip.degree} connection{tooltip.degree !== 1 ? 's' : ''}
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Edge hover tooltip (joins mode) */}
       {edgeTooltip && (

@@ -165,16 +165,33 @@ This creates a smooth fade when clicking nodes instead of an abrupt state change
 
 ### Design
 
-A lightweight HTML overlay (not a Cytoscape label) positioned near the cursor:
+A lightweight HTML overlay (not a Cytoscape label) positioned near the cursor.
+The tooltip is designed to show the **full FQN** (fully qualified name) of every entity,
+regardless of length. Long canonical IDs are formatted for readability.
+
+#### FQN formatting rules (issue #33)
+
+1. **Parse canonical ID** into segments: `source_system:project.dataset.table` → structured display
+2. **Source system on its own line** as a styled badge (e.g., `BIGQUERY`, `DBT`, `DATAPLEX`)
+3. **Full entity path** displayed below the label in monospace, word-wrapped (not truncated)
+4. **Increased max-width** from 360px → 440px to accommodate long FQNs
+5. **Font adjustments**: canonical ID at 11px (up from 10px), `overflow-wrap: break-word` instead of `break-all`
 
 ```
- ┌──────────────────────────────────┐
- │  Physical                        │  ← layer badge, colored dot
- │  stg_billing_invoices            │  ← label (may be full or truncated)
- │  dbt:stg_billing_invoices        │  ← canonical ID (monospace, muted)
- │  12 connections                  │  ← degree count
- └──────────────────────────────────┘
+ ┌────────────────────────────────────────┐
+ │  ● Physical      BIGQUERY   table     │  ← layer dot + source system badge + entity type
+ │                                        │
+ │  stg_billing_invoices                  │  ← display label (12px, semibold)
+ │                                        │
+ │  project.dataset.stg_billing_invoices  │  ← full FQN path (11px mono, wrapped)
+ │  12 connections                        │  ← degree count
+ └────────────────────────────────────────┘
 ```
+
+When the canonical ID contains a source prefix (e.g., `bigquery:project.dataset.table`),
+the prefix is extracted and shown as the source system badge in the header row. The
+remaining path is displayed in the FQN section. If no prefix delimiter is found, the
+full canonical ID is shown as-is.
 
 ### Implementation
 
@@ -183,6 +200,8 @@ A lightweight HTML overlay (not a Cytoscape label) positioned near the cursor:
 - `pointer-events: none` to avoid interfering with graph interaction
 - Shows on `cy.on('mouseover', 'node')`, hides on `mouseout` and `viewport` (zoom/pan)
 - Uses CSS variables for theme-aware styling (regular HTML, not Cytoscape)
+- **FQN parsing**: `formatCanonicalId(id, sourceSystem)` helper splits on first `:` delimiter, returns `{ system, path }`
+- **Source system badge**: Always shown in header row — derived from `source_system` node data or parsed from canonical ID prefix
 
 ### Data available in tooltip
 
@@ -193,7 +212,7 @@ A lightweight HTML overlay (not a Cytoscape label) positioned near the cursor:
 | Layer | Computed via `entityTypeToLayer()` | Yes |
 | Canonical ID | `node.id()` | Yes |
 | Degree | `node.degree()` | Yes (computed by Cytoscape) |
-| Source system | `node.data('source_system')` | Sometimes |
+| Source system | `node.data('source_system')` or parsed from canonical ID prefix | Yes (fallback to prefix) |
 
 ---
 
