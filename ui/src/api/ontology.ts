@@ -225,6 +225,19 @@ export async function getSyncStatusCounts(glossaryId: string): Promise<Record<st
 }
 
 
+// --- Import ---
+
+export async function importGlossary(graphGlossaryId: string): Promise<{
+  glossary: OntologyGlossary;
+  categories_imported: number;
+  terms_imported: number;
+}> {
+  const { data } = await client.post('/ontology/glossaries/import', {
+    graph_glossary_id: graphGlossaryId,
+  });
+  return data;
+}
+
 // --- Utility ---
 
 export function slugify(text: string): string {

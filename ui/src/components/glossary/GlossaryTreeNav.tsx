@@ -1,10 +1,15 @@
 import { useState, useEffect, useCallback } from 'react';
-import { ChevronDown, ChevronRight, BookOpen, FolderOpen, Search, Plus, Tag, MoveRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, BookOpen, FolderOpen, Search, Plus, Tag, MoveRight, Download } from 'lucide-react';
 import { getGlossaries, getGlossaryCategories, getGlossaryTerms } from '../../api/glossary.ts';
-import { listGlossaries, listCategories, listTerms } from '../../api/ontology.ts';
+import { listGlossaries, listCategories, listTerms, importGlossary } from '../../api/ontology.ts';
 import SyncStatusBadge from './SyncStatusBadge.tsx';
 import type { Entity } from '../../api/types.ts';
 import type { OntologyGlossary, OntologyCategory, OntologyTerm } from '../../api/types.ts';
+
+/** Extract a friendly display name from a graph entity, preferring display_name over the raw FQN. */
+function entityDisplayName(e: Entity): string {
+  return (e.properties?.display_name as string) || e.name.split('/').pop() || e.name;
+}
 
 export type SelectedItem =
   | { type: 'glossary'; id: string; glossaryId: string; source: 'graph' | 'ontology' }
@@ -44,6 +49,19 @@ export default function GlossaryTreeNav({
   const [ontologyNodes, setOntologyNodes] = useState<OntologyGlossaryNode[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const [importing, setImporting] = useState<string | null>(null);
+
+  const handleImport = async (glossaryId: string) => {
+    setImporting(glossaryId);
+    try {
+      await importGlossary(glossaryId);
+      loadAll();
+    } catch {
+      // ignore — user will see no change
+    } finally {
+      setImporting(null);
+    }
+  };
 
   const loadAll = useCallback(() => {
     setLoading(true);
@@ -114,7 +132,7 @@ export default function GlossaryTreeNav({
 
   const filteredGraphTerms = (terms: Entity[]) =>
     searchQuery.trim()
-      ? terms.filter(t => t.name.toLowerCase().includes(searchQuery.toLowerCase()))
+      ? terms.filter(t => entityDisplayName(t).toLowerCase().includes(searchQuery.toLowerCase()))
       : terms;
 
   const filteredOntologyTerms = (terms: OntologyTerm[]) =>
@@ -179,13 +197,21 @@ export default function GlossaryTreeNav({
                   className="truncate"
                   onClick={e => { e.stopPropagation(); onSelect({ type: 'glossary', id: g.glossary.canonical_id, glossaryId: g.glossary.canonical_id, source: 'graph' }); }}
                 >
-                  {g.glossary.name}
+                  {entityDisplayName(g.glossary)}
                 </span>
                 {g.glossary.properties?.term_count != null && (
                   <span className="ml-auto text-[var(--text-muted)]">{String(g.glossary.properties.term_count)}</span>
                 )}
               </button>
-              {/* No create buttons — graph glossaries are read-only */}
+              <button
+                onClick={() => handleImport(g.glossary.canonical_id)}
+                disabled={importing === g.glossary.canonical_id}
+                className="hidden group-hover:flex items-center gap-1 mr-1 px-1.5 py-0.5 rounded text-[10px] text-blue-400 hover:bg-blue-500/10"
+                title="Import into editor"
+              >
+                <Download size={10} />
+                {importing === g.glossary.canonical_id ? 'Importing…' : 'Import'}
+              </button>
             </div>
 
             {g.loading && (
@@ -203,7 +229,7 @@ export default function GlossaryTreeNav({
                     }`}
                   >
                     <FolderOpen size={11} className="text-[var(--text-muted)] shrink-0" />
-                    <span className="truncate">{cat.name}</span>
+                    <span className="truncate">{entityDisplayName(cat)}</span>
                   </button>
                 ))}
                 {filteredGraphTerms(g.terms).map(term => (
@@ -215,7 +241,7 @@ export default function GlossaryTreeNav({
                     }`}
                   >
                     <Tag size={10} className="text-[var(--text-muted)] shrink-0" />
-                    <span className="truncate">{term.name}</span>
+                    <span className="truncate">{entityDisplayName(term)}</span>
                   </button>
                 ))}
                 {searchQuery && filteredGraphTerms(g.terms).length === 0 && g.terms.length > 0 && (

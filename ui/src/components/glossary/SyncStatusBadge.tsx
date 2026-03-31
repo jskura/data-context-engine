@@ -1,23 +1,22 @@
-const SYNC_STATUS_COLORS: Record<string, string> = {
-  synced: '#22C55E',     // green
-  modified: '#F59E0B',   // amber
-  approved: '#3B82F6',   // blue
-  pending: '#94A3B8',    // gray
-  failed: '#EF4444',     // red
-};
-
 interface SyncStatusBadgeProps {
-  status: string | null | undefined;
+  status?: string | null;
 }
+
+const statusConfig: Record<string, { color: string; title: string }> = {
+  synced:   { color: 'bg-green-500',  title: 'Synced to Dataplex' },
+  modified: { color: 'bg-amber-400',  title: 'Modified — not yet synced' },
+  approved: { color: 'bg-blue-400',   title: 'Approved — ready to sync' },
+  pending:  { color: 'bg-slate-400',  title: 'Pending review' },
+  failed:   { color: 'bg-red-500',    title: 'Sync failed' },
+};
 
 export default function SyncStatusBadge({ status }: SyncStatusBadgeProps) {
   if (!status) return null;
-  const color = SYNC_STATUS_COLORS[status] || '#94A3B8';
+  const cfg = statusConfig[status] ?? { color: 'bg-slate-400', title: status };
   return (
     <span
-      className="w-2 h-2 rounded-full shrink-0 ml-auto"
-      style={{ backgroundColor: color }}
-      title={`Sync: ${status}`}
+      className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${cfg.color}`}
+      title={cfg.title}
     />
   );
 }

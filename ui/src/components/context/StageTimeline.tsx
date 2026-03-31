@@ -39,11 +39,10 @@ export default function StageTimeline({ stages, currentStep, onJump, onToggleDet
           return (
             <button
               key={stage.id}
-              onClick={() => !isFuture && onJump(i)}
-              disabled={isFuture}
-              className={`w-full flex items-center gap-2 px-3 py-1.5 text-left transition-all duration-200 relative
+              onClick={() => onJump(i)}
+              className={`w-full flex items-center gap-2 px-3 py-1.5 text-left transition-all duration-200 relative cursor-pointer
                 ${isCurrent ? 'bg-[var(--bg-card)]' : 'hover:bg-[var(--bg-card)]/50'}
-                ${isFuture ? 'opacity-30 cursor-default' : 'cursor-pointer'}
+                ${isFuture ? 'opacity-40' : ''}
               `}
             >
               {/* Vertical connector line */}

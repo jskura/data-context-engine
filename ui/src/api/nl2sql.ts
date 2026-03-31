@@ -1,4 +1,4 @@
-import client from './client.ts';
+import client, { createApiClient } from './client.ts';
 import type {
   ParseResponse,
   TraverseResponse,
@@ -7,6 +7,10 @@ import type {
   ValidateResponse,
   Clarification,
 } from './types.ts';
+
+// LLM-backed endpoints (generate, validate) can take 30-60s — use a dedicated
+// client with a longer timeout so the browser doesn't abort before Gemini responds.
+const slowClient = createApiClient(90000);
 
 export async function parsQuestion(
   question: string,
@@ -89,7 +93,7 @@ export async function generateSql(
   context: NL2SQLContextResponse,
   role?: string,
 ): Promise<GenerateResponse> {
-  const { data } = await client.post('/nl2sql/generate', {
+  const { data } = await slowClient.post('/nl2sql/generate', {
     request_id: requestId,
     question,
     context_package: context.context_package,
@@ -101,7 +105,7 @@ export async function validateSql(
   requestId: string,
   sql: string,
 ): Promise<ValidateResponse> {
-  const { data } = await client.post('/nl2sql/validate', {
+  const { data } = await slowClient.post('/nl2sql/validate', {
     request_id: requestId,
     sql,
   });

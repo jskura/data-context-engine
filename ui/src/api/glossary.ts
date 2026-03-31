@@ -6,8 +6,13 @@ export async function getGlossaries(params: { offset?: number; limit?: number } 
   return data;
 }
 
+export async function getGlossaryCategories(glossaryId: string, params: { include_nested?: boolean; offset?: number; limit?: number } = {}): Promise<PaginatedEntities> {
+  const { data } = await client.get(`/glossary/glossaries/${encodeURIComponent(glossaryId)}/categories`, { params: { include_nested: true, offset: 0, limit: 200, ...params } });
+  return data;
+}
+
 export async function getGlossaryTerms(glossaryId: string, params: { category_id?: string; offset?: number; limit?: number } = {}): Promise<PaginatedEntities> {
-  const { data } = await client.get(`/glossary/glossaries/${encodeURIComponent(glossaryId)}/terms`, { params: { offset: 0, limit: 100, ...params } });
+  const { data } = await client.get(`/glossary/glossaries/${encodeURIComponent(glossaryId)}/terms`, { params: { offset: 0, limit: 200, ...params } });
   return data;
 }
 

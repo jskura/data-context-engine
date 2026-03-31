@@ -21,12 +21,16 @@ export async function recommendPaths(params: {
   optimization_goal?: 'shortest' | 'quality' | 'performance';
   max_hops_per_pair?: number;
   max_recommendations?: number;
+  relationship_types?: string[];
+  entity_types?: string[];
 }): Promise<RecommendPathsResponse> {
   const { data } = await client.post('/paths/recommend', {
     tables: params.tables,
     optimization_goal: params.optimization_goal ?? 'shortest',
     max_hops_per_pair: params.max_hops_per_pair ?? 5,
     max_recommendations: params.max_recommendations ?? 5,
+    ...(params.relationship_types ? { relationship_types: params.relationship_types } : {}),
+    ...(params.entity_types ? { entity_types: params.entity_types } : {}),
   });
   return data;
 }

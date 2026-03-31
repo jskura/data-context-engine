@@ -204,7 +204,7 @@ export default function Glossary() {
               <div className="p-6 space-y-4">
                 <div className="flex items-start justify-between">
                   <div>
-                    <h2 className="text-xl font-bold text-[var(--text-primary)]">{graphTermDetail.name}</h2>
+                    <h2 className="text-xl font-bold text-[var(--text-primary)]">{(graphTermDetail.properties?.display_name as string) || graphTermDetail.name.split('/').pop() || graphTermDetail.name}</h2>
                     <div className="text-xs text-[var(--text-muted)] mt-1 font-mono truncate max-w-lg">{graphTermDetail.canonical_id}</div>
                   </div>
                   <span className="text-[10px] px-2 py-0.5 rounded bg-[var(--bg-card)] text-[var(--text-muted)] border border-[var(--border)] shrink-0">read-only</span>
@@ -233,8 +233,8 @@ export default function Glossary() {
 
             {selectedItem?.source === 'graph' && selectedItem.type === 'category' && (
               <div className="p-6">
-                <h2 className="text-xl font-bold text-[var(--text-primary)]">{selectedItem.id.split('/').pop()}</h2>
-                <div className="text-xs text-[var(--text-muted)] mt-1 font-mono">{selectedItem.id}</div>
+                <h2 className="text-xl font-bold text-[var(--text-primary)]">{selectedItem.id.split('/').pop() || selectedItem.id}</h2>
+                <div className="text-xs text-[var(--text-muted)] mt-1 font-mono truncate">{selectedItem.id}</div>
               </div>
             )}
 

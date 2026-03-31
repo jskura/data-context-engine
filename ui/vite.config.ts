@@ -16,6 +16,11 @@ export default defineConfig({
         target: 'http://localhost:8001',
         changeOrigin: true,
       },
+      '/ca-api': {
+        target: 'http://localhost:8002',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/ca-api/, ''),
+      },
       '/api': {
         target: 'http://localhost:8000',
         changeOrigin: true,

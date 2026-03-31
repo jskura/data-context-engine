@@ -107,8 +107,8 @@ export default function PackageBuilder({ contextPackage, tokenEstimate }: Packag
   }, [currentStep]);
 
   const handleJump = useCallback((step: number) => {
-    if (step <= currentStep) setCurrentStep(step);
-  }, [currentStep]);
+    if (step >= 0 && step < stages.length) setCurrentStep(step);
+  }, [stages.length]);
 
   // Keyboard navigation
   useEffect(() => {

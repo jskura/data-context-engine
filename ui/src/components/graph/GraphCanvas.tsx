@@ -308,7 +308,7 @@ export default function GraphCanvas({
           'font-size': '9px',
           color: labelColor,
           'text-margin-y': 4,
-          'text-max-width': '70px',
+          'text-max-width': '140px',
           'text-wrap': 'ellipsis',
           'text-outline-width': 2,
           'text-outline-color': labelOutlineColor,
@@ -756,11 +756,11 @@ export default function GraphCanvas({
         <div
           className="absolute z-30 pointer-events-none"
           style={{
-            left: Math.min(tooltip.x + 14, (containerRef.current?.offsetWidth ?? 400) - 220),
+            left: Math.min(tooltip.x + 14, (containerRef.current?.offsetWidth ?? 400) - 320),
             top: Math.max(tooltip.y - 12, 8),
           }}
         >
-          <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-lg shadow-xl px-3 py-2.5 min-w-[160px] max-w-[260px] backdrop-blur-sm">
+          <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-lg shadow-xl px-3 py-2.5 min-w-[180px] max-w-[360px] backdrop-blur-sm">
             <div className="flex items-center gap-1.5 mb-1">
               <span
                 className="w-2 h-2 rounded-full shrink-0"
@@ -772,11 +772,19 @@ export default function GraphCanvas({
               >
                 {LAYER_LABELS[tooltip.layer] || tooltip.layer}
               </span>
+              {tooltip.sourceSystem && (
+                <span className="text-[9px] font-medium uppercase tracking-wide px-1.5 py-0.5 rounded bg-[var(--bg-card)] text-[var(--text-muted)] border border-[var(--border)]">
+                  {tooltip.sourceSystem}
+                </span>
+              )}
               <span className="text-[10px] text-[var(--text-muted)] ml-auto">
                 {tooltip.entityType}
               </span>
             </div>
-            <div className="text-[11px] font-mono text-[var(--text-secondary)] truncate" title={tooltip.canonicalId}>
+            <div className="text-[12px] font-semibold text-[var(--text-primary)] mt-1 break-words">
+              {tooltip.label}
+            </div>
+            <div className="text-[10px] font-mono text-[var(--text-muted)] mt-1 break-all leading-relaxed">
               {tooltip.canonicalId}
             </div>
             <div className="text-[10px] text-[var(--text-muted)] mt-1">
