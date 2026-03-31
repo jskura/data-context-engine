@@ -61,12 +61,31 @@ class JoinFinderService:
             return []
 
         suggestions = []
+        seen_conditions = set()
 
-        # Check each pair of tables
-        for i, table1 in enumerate(tables):
-            for table2 in tables[i + 1 :]:
+        # Deduplicate tables by name (SQL parser may find the same table multiple times)
+        unique_tables = []
+        seen_table_names = set()
+        for t in tables:
+            name_lower = t.name.lower()
+            if name_lower not in seen_table_names:
+                seen_table_names.add(name_lower)
+                unique_tables.append(t)
+
+        # Check each pair of unique tables (skip self-joins)
+        for i, table1 in enumerate(unique_tables):
+            for table2 in unique_tables[i + 1 :]:
                 joins = await self._find_joins_between(table1, table2)
-                suggestions.extend(joins)
+                for j in joins:
+                    # Deduplicate by normalized join condition
+                    key = (
+                        j.from_table.lower(),
+                        j.to_table.lower(),
+                        (j.join_condition or "").lower(),
+                    )
+                    if key not in seen_conditions:
+                        seen_conditions.add(key)
+                        suggestions.append(j)
 
         # Sort by confidence descending
         suggestions.sort(key=lambda x: x.confidence, reverse=True)
@@ -267,6 +286,7 @@ class JoinFinderService:
         Returns list of (col1_name, col2_name, confidence) tuples.
         """
         potential_keys = []
+        seen_pairs = set()
 
         col1_names = {c.get("name", "").lower(): c for c in columns1}
         col2_names = {c.get("name", "").lower(): c for c in columns2}
@@ -275,25 +295,29 @@ class JoinFinderService:
         for name1, col1 in col1_names.items():
             if name1 in col2_names:
                 col2 = col2_names[name1]
-                # Higher confidence if types match
                 type_match = col1.get("type") == col2.get("type")
-                # Higher confidence for ID columns
                 is_id = "id" in name1.lower()
                 confidence = 60 + (15 if type_match else 0) + (10 if is_id else 0)
+                pair = (name1, name1)
+                seen_pairs.add(pair)
                 potential_keys.append((col1.get("name"), col2.get("name"), confidence))
 
         # Pattern 2: Table name prefix pattern (e.g., orders.id = order_items.order_id)
         for name1, col1 in col1_names.items():
             for name2, col2 in col2_names.items():
-                # Check if one is "id" and the other is "tablename_id"
+                pair = (name1, name2)
+                if pair in seen_pairs:
+                    continue
                 if name1 == "id" and name2.endswith("_id"):
+                    seen_pairs.add(pair)
                     potential_keys.append((col1.get("name"), col2.get("name"), 70))
                 elif name2 == "id" and name1.endswith("_id"):
+                    seen_pairs.add(pair)
                     potential_keys.append((col1.get("name"), col2.get("name"), 70))
 
         # Sort by confidence and return top matches
         potential_keys.sort(key=lambda x: x[2], reverse=True)
-        return potential_keys[:3]  # Return top 3 matches
+        return potential_keys[:3]
 
     def _build_suggestion(
         self,

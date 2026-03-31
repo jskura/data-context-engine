@@ -158,9 +158,14 @@ class TableScorerService:
     ) -> List[Dict[str, Any]]:
         """Return mock candidates when graph client is unavailable."""
         candidates = []
+        seen_names = set()
 
-        # Create candidates from detected tables
+        # Create candidates from detected tables, deduplicated by name
         for table in sql_analysis.detected_tables:
+            name_lower = table.name.lower()
+            if name_lower in seen_names:
+                continue
+            seen_names.add(name_lower)
             candidates.append({
                 "table_id": f"mock:{table.name}",
                 "table_name": table.name,
