@@ -69,7 +69,7 @@ class FeedbackIngestor:
 
         try:
             resp = await client.post(
-                f"{self.nl2sql_url}/feedback", json=payload
+                f"{self.nl2sql_url}/nl2sql/feedback", json=payload
             )
             return resp.status_code == 200
         except Exception as e:
