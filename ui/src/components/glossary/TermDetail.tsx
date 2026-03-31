@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Pencil, Trash2, X, Plus } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Pencil, Trash2, X, Plus, Network } from 'lucide-react';
 import { getTerm, updateTerm, deleteTerm, getSynonyms, getRelatedTerms, addSynonym, removeSynonym, addRelatedTerm, removeRelatedTerm, addDefinitionLink, removeDefinitionLink, getDefinitionLinks } from '../../api/ontology.ts';
 import type { OntologyTerm } from '../../api/types.ts';
+import { useEntityDetail } from '../../hooks/useEntityDetail.ts';
 import RelationshipPicker from './RelationshipPicker.tsx';
 import AssetLinker from './AssetLinker.tsx';
 import ConfirmDialog from './ConfirmDialog.tsx';
@@ -11,9 +13,12 @@ interface TermDetailProps {
   glossaryId: string;
   onDeleted?: () => void;
   onUpdated?: () => void;
+  onTermClick?: (termId: string) => void;
 }
 
-export default function TermDetail({ termId, glossaryId, onDeleted, onUpdated }: TermDetailProps) {
+export default function TermDetail({ termId, glossaryId, onDeleted, onUpdated, onTermClick }: TermDetailProps) {
+  const navigate = useNavigate();
+  const { open: openEntityDetail } = useEntityDetail();
   const [term, setTerm] = useState<OntologyTerm | null>(null);
   const [synonyms, setSynonyms] = useState<OntologyTerm[]>([]);
   const [related, setRelated] = useState<OntologyTerm[]>([]);
@@ -270,7 +275,13 @@ export default function TermDetail({ termId, glossaryId, onDeleted, onUpdated }:
         <div className="flex flex-wrap gap-1.5">
           {synonyms.map(s => (
             <span key={s.id} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--border)] text-xs text-[var(--text-secondary)]">
-              {s.display_name}
+              <button
+                onClick={() => onTermClick?.(s.id)}
+                className="hover:text-blue-400 hover:underline"
+                title={`Go to ${s.display_name}`}
+              >
+                {s.display_name}
+              </button>
               <button onClick={() => handleRemoveSynonym(s.id)} className="text-[var(--text-muted)] hover:text-red-400">
                 <X size={10} />
               </button>
@@ -304,7 +315,13 @@ export default function TermDetail({ termId, glossaryId, onDeleted, onUpdated }:
         <div className="space-y-1">
           {related.map(r => (
             <div key={r.id} className="flex items-center justify-between group">
-              <span className="text-sm text-[var(--text-secondary)]">{r.display_name}</span>
+              <button
+                onClick={() => onTermClick?.(r.id)}
+                className="text-sm text-[var(--text-secondary)] hover:text-blue-400 hover:underline text-left"
+                title={`Go to ${r.display_name}`}
+              >
+                {r.display_name}
+              </button>
               <button onClick={() => handleRemoveRelated(r.id)}
                 className="hidden group-hover:block p-0.5 text-[var(--text-muted)] hover:text-red-400">
                 <X size={12} />
@@ -338,14 +355,29 @@ export default function TermDetail({ termId, glossaryId, onDeleted, onUpdated }:
         <div className="space-y-1">
           {definitions.map(d => (
             <div key={d.target_id} className="flex items-center justify-between group">
-              <span className="text-sm text-blue-500">
+              <button
+                onClick={() => openEntityDetail(d.target_id)}
+                className="text-sm text-blue-500 hover:text-blue-400 hover:underline text-left"
+                title="View details"
+              >
                 {String(d.properties?.target_name || d.target_id)}
                 <span className="text-xs text-[var(--text-muted)] ml-1">({String(d.properties?.target_type || 'asset')})</span>
-              </span>
-              <button onClick={() => handleRemoveAsset(d.target_id)}
-                className="hidden group-hover:block p-0.5 text-[var(--text-muted)] hover:text-red-400">
-                <X size={12} />
               </button>
+              <div className="hidden group-hover:flex items-center gap-1">
+                <button
+                  onClick={() => navigate('/graph?entity=' + encodeURIComponent(d.target_id))}
+                  className="p-0.5 text-[var(--text-muted)] hover:text-blue-400"
+                  title="Show in Graph"
+                >
+                  <Network size={12} />
+                </button>
+                <button onClick={() => handleRemoveAsset(d.target_id)}
+                  className="p-0.5 text-[var(--text-muted)] hover:text-red-400"
+                  title="Remove link"
+                >
+                  <X size={12} />
+                </button>
+              </div>
             </div>
           ))}
           {definitions.length === 0 && !showAssetLinker && (

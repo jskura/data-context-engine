@@ -245,6 +245,7 @@ export default function Glossary() {
                 glossaryId={selectedItem.glossaryId}
                 onDeleted={() => { setSelectedItem(null); triggerRefresh(); }}
                 onUpdated={triggerRefresh}
+                onTermClick={(id) => handleSelect({ type: 'term', id, glossaryId: selectedItem.glossaryId, source: 'ontology' })}
               />
             )}
 
