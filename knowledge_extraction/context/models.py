@@ -72,6 +72,7 @@ class DiscoverySource(str, Enum):
     """How an entity was discovered during context assembly."""
     KEYWORD = "keyword"
     EMBEDDING = "embedding"
+    CONCEPT_EMBEDDING = "concept_embedding"
     HYBRID = "hybrid"
     REVERSE_TRAVERSAL = "reverse_traversal"
     COLUMN_SEARCH = "column_search"
@@ -348,9 +349,13 @@ class TableRecommendation:
     recommended_filters: List[str] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
     discovery_source: DiscoverySource = DiscoverySource.KEYWORD
+    discovery_sources: List[DiscoverySource] = field(default_factory=list)
+    concept_coverage: List[str] = field(default_factory=list)
+    rerank_score: Optional[float] = None
+    rerank_breakdown: Optional[Dict[str, float]] = None
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        result = {
             "canonical_id": self.canonical_id,
             "name": self.name,
             "description": self.description,
@@ -365,6 +370,18 @@ class TableRecommendation:
             "warnings": self.warnings,
             "discovery_source": self.discovery_source.value if hasattr(self.discovery_source, 'value') else str(self.discovery_source),
         }
+        if self.discovery_sources:
+            result["discovery_sources"] = [
+                ds.value if hasattr(ds, 'value') else str(ds)
+                for ds in self.discovery_sources
+            ]
+        if self.concept_coverage:
+            result["concept_coverage"] = self.concept_coverage
+        if self.rerank_score is not None:
+            result["rerank_score"] = self.rerank_score
+        if self.rerank_breakdown:
+            result["rerank_breakdown"] = self.rerank_breakdown
+        return result
 
 
 @dataclass

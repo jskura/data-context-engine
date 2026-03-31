@@ -31,6 +31,7 @@ from ..layers import LayerClassifier
 from ..personalization import RoleScorer, RoleType
 
 from .models import (
+    BusinessConcept,
     ContextPackage,
     ContextGenerateRequest,
     ContextGenerateResponse,
@@ -50,6 +51,17 @@ from .packaging import ContextPackager, PackagingConfig, PromptFormatter
 
 
 @dataclass
+class RerankConfig:
+    """Configuration for Step 6.8 result reranking."""
+    enabled: bool = True
+    weight_base_score: float = 0.40
+    weight_semantic_mapping: float = 0.25
+    weight_multi_source: float = 0.15
+    weight_concept_coverage: float = 0.10
+    weight_join_connectivity: float = 0.10
+
+
+@dataclass
 class ContextGeneratorConfig:
     """Configuration for the context generator."""
 
@@ -58,6 +70,9 @@ class ContextGeneratorConfig:
 
     # Packaging settings
     packaging_config: PackagingConfig = field(default_factory=PackagingConfig)
+
+    # Reranking settings
+    rerank_config: RerankConfig = field(default_factory=RerankConfig)
 
     # Enable caching
     enable_caching: bool = True
@@ -226,7 +241,29 @@ class ContextGenerator:
             concepts = extraction_result
             intents = self._concept_extractor.detect_intents(question)
 
-        # Steps 2-6: Traverse the graph (with parallel embedding discovery)
+        # Determine which extraction strategy was used
+        strategy_used = extraction_strategy or "regex"
+        if hasattr(extraction_result, 'extraction_strategy'):
+            strategy_used = extraction_result.extraction_strategy
+        elif hasattr(extraction_result, 'metadata') and isinstance(extraction_result.metadata, dict):
+            strategy_used = extraction_result.metadata.get("strategy", strategy_used)
+
+        # Step 1.5: Concept-driven embedding search (TWO-PASS: runs BEFORE traversal)
+        # Discovered glossary terms enrich the concept list for Steps 2-6.
+        # Skipped when Step 1 already used embedding-based extraction.
+        concept_embedding_result = None
+        if (
+            self._embedding_engine
+            and self._config.enable_embedding_discovery
+        ):
+            concept_embedding_result = await self._discover_concepts_via_embeddings(
+                concepts, strategy_used,
+            )
+            # Enrich concepts with discovered glossary terms
+            if concept_embedding_result and concept_embedding_result.glossary_matches:
+                concepts = self._enrich_concepts(concepts, concept_embedding_result)
+
+        # Steps 2-6 + Step 3A: graph traversal + raw question embedding (parallel)
         if (
             self._embedding_engine
             and self._config.enable_embedding_discovery
@@ -235,11 +272,22 @@ class ContextGenerator:
                 self._traverser.traverse(concepts=concepts, user_context=user_context),
                 self._discover_via_embeddings(question),
             )
+            # Merge Step 3A results
             if embedding_result and embedding_result.raw_matches:
                 embedding_result.table_matches = await self._hydrate_embedding_tables(
                     embedding_result.table_matches
                 )
                 traversal_result = self._merge_results(traversal_result, embedding_result)
+            # Merge Step 1.5 table results (glossary terms already enriched concepts)
+            if concept_embedding_result and concept_embedding_result.table_matches:
+                concept_embedding_result.table_matches = (
+                    await self._hydrate_embedding_tables(
+                        concept_embedding_result.table_matches
+                    )
+                )
+                traversal_result = self._merge_results(
+                    traversal_result, concept_embedding_result
+                )
         else:
             traversal_result = await self._traverser.traverse(
                 concepts=concepts,
@@ -305,6 +353,11 @@ class ContextGenerator:
                 self._populate_role_filters(
                     traversal_result.recommended_tables, role
                 )
+
+        # Step 6.8: Rerank results across all discovery sources
+        self._rerank_results(
+            traversal_result, concepts,
+        )
 
         # Find similar example queries
         table_ids = [t.canonical_id for t in traversal_result.recommended_tables]
@@ -570,6 +623,190 @@ class ContextGenerator:
 
         return result
 
+    async def _discover_concepts_via_embeddings(
+        self,
+        concepts: List[BusinessConcept],
+        extraction_strategy: str = "regex",
+    ) -> EmbeddingDiscoveryResult:
+        """
+        Step 1.5: Concept-driven semantic search (two-pass design).
+
+        Uses the processed concepts from Step 1 — normalized names, expanded
+        abbreviations, and domain synonyms — as embedding search queries.
+
+        Runs BEFORE graph traversal so discovered glossary terms can enrich
+        the concept list that feeds Steps 2-6.
+
+        Skipped when Step 1 used 'embedding' or 'llm_hybrid' strategy
+        (those already do per-concept embedding search).
+        """
+        result = EmbeddingDiscoveryResult(
+            min_similarity_used=self._config.embedding_min_similarity,
+        )
+
+        # Strategy coordination: skip if Step 1 already used embeddings
+        if extraction_strategy in ("embedding", "llm_hybrid"):
+            logger.info("Step 1.5 skipped: extraction strategy '%s' already used embeddings", extraction_strategy)
+            return result
+
+        if not concepts:
+            return result
+
+        try:
+            embedding_mode = None
+            try:
+                from ..embeddings.models import EmbeddingMode
+                mode_map = {
+                    "structural": EmbeddingMode.STRUCTURAL,
+                    "semantic": EmbeddingMode.SEMANTIC,
+                    "hybrid": EmbeddingMode.HYBRID,
+                }
+                embedding_mode = mode_map.get(self._config.embedding_mode)
+            except ImportError:
+                pass
+
+            # Build search phrases from processed concepts
+            search_phrases = self._build_concept_search_phrases(concepts)
+            per_phrase_limit = max(5, self._config.embedding_max_results // max(len(search_phrases), 1))
+
+            # Run all phrase searches in parallel
+            search_tasks = [
+                self._embedding_engine.find_similar_by_text(
+                    query_text=phrase,
+                    mode=embedding_mode,
+                    min_similarity=self._config.embedding_min_similarity,
+                    limit=per_phrase_limit,
+                )
+                for phrase in search_phrases
+            ]
+            search_results = await asyncio.gather(*search_tasks, return_exceptions=True)
+
+            seen_entity_ids: set = set()
+            total_search_time = 0.0
+
+            for phrase, search_result in zip(search_phrases, search_results):
+                if isinstance(search_result, Exception):
+                    logger.debug("Concept embedding search failed for '%s': %s", phrase, search_result)
+                    continue
+
+                total_search_time += search_result.search_time_ms
+
+                for match in search_result.matches:
+                    if match.entity_id in seen_entity_ids:
+                        continue
+                    seen_entity_ids.add(match.entity_id)
+
+                    raw = match.to_dict()
+                    raw["concept_search_phrase"] = phrase
+                    result.raw_matches.append(raw)
+
+                    entity_type = (match.entity_type or "").lower()
+
+                    if entity_type in ("glossary_term", "glossaryterm"):
+                        result.glossary_matches.append(GlossaryTermMatch(
+                            term_id=match.entity_id,
+                            term_name=match.name,
+                            definition=match.properties.get("definition", ""),
+                            match_type=MatchType.RELATED,
+                            match_confidence=match.similarity_score,
+                            sql_expression=match.properties.get("sql_expression"),
+                            discovery_source=DiscoverySource.CONCEPT_EMBEDDING,
+                        ))
+                    elif entity_type in ("table", "view", "dbt_model", "catalog_entry"):
+                        result.table_matches.append(TableRecommendation(
+                            canonical_id=match.entity_id,
+                            name=match.name,
+                            description=match.properties.get("description"),
+                            relevance_score=match.similarity_score,
+                            relevance_reason=(
+                                f"Concept semantic match for '{phrase}' "
+                                f"({match.similarity_score:.2f})"
+                            ),
+                            columns=[],
+                            discovery_source=DiscoverySource.CONCEPT_EMBEDDING,
+                        ))
+
+            result.search_time_ms = total_search_time
+            result.total_candidates = len(seen_entity_ids)
+
+        except Exception as e:
+            logger.warning(
+                "Concept embedding discovery failed (graceful degradation): %s", e
+            )
+
+        return result
+
+    @staticmethod
+    def _enrich_concepts(
+        concepts: List[BusinessConcept],
+        embedding_result: EmbeddingDiscoveryResult,
+    ) -> List[BusinessConcept]:
+        """
+        Enrich concept list with glossary terms discovered by embedding search.
+
+        Creates new BusinessConcept objects from embedding-discovered glossary
+        terms and appends them to the list. The graph traversal (Steps 2-6)
+        can then walk from these terms through the full 4-layer path.
+
+        Caps at 3 new concepts to avoid flooding the traversal.
+        """
+        from .models import ConceptType
+
+        existing_names = {c.concept.lower() for c in concepts}
+        enriched = list(concepts)  # copy
+        added = 0
+
+        for glossary_match in embedding_result.glossary_matches:
+            term_name = glossary_match.term_name.lower()
+            if term_name in existing_names:
+                continue
+            if added >= 3:
+                break
+
+            enriched.append(BusinessConcept(
+                concept=term_name,
+                original_text=glossary_match.term_name,
+                position=-1,  # not from question text
+                type=ConceptType.ENTITY,
+                confidence=glossary_match.match_confidence,
+                extraction_source="concept_embedding",
+                matched_entity_id=glossary_match.term_id,
+            ))
+            existing_names.add(term_name)
+            added += 1
+
+        return enriched
+
+    @staticmethod
+    def _build_concept_search_phrases(
+        concepts: List[BusinessConcept],
+    ) -> List[str]:
+        """
+        Build search phrases from processed concepts.
+
+        Uses the normalized concept name directly (no type-context suffixes —
+        empirically unhelpful for text-embedding-005). Adds one meaningfully
+        different synonym per concept as a bonus phrase.
+        """
+        phrases: List[str] = []
+        seen: set = set()
+
+        for concept in concepts:
+            concept_name = concept.concept
+            if concept_name in seen:
+                continue
+            seen.add(concept_name)
+            phrases.append(concept_name)
+
+            # Add one extra synonym if meaningfully different
+            for syn in concept.synonyms:
+                if syn != concept_name and syn not in seen and len(syn) > 3:
+                    seen.add(syn)
+                    phrases.append(syn)
+                    break
+
+        return phrases[:6]
+
     async def _hydrate_embedding_tables(
         self,
         tables: List[TableRecommendation],
@@ -622,6 +859,186 @@ class ContextGenerator:
 
         return tables
 
+    def _rerank_results(
+        self,
+        traversal_result: Any,
+        concepts: List[BusinessConcept],
+    ) -> None:
+        """
+        Step 6.8: Unified 5-component weighted reranking.
+
+        Produces a composite score from:
+        1. Normalized base score (global min/max)
+        2. Semantic mapping strength (graph structural signal)
+        3. Multi-source agreement (discovery path count)
+        4. Concept coverage (via semantic mappings, not text matching)
+        5. Join connectivity (join path participation)
+
+        Weights are configurable via RerankConfig for eval-driven tuning.
+        """
+        rc = self._config.rerank_config
+        if not rc.enabled:
+            return
+
+        tables = traversal_result.recommended_tables
+        if not tables:
+            return
+
+        # --- Pre-compute lookup structures ---
+
+        # Semantic mapping index: table_id -> set of concept names
+        mapping_table_ids: Dict[str, set] = {}  # table_id -> concept names
+        mapping_col_to_table: Dict[str, str] = {}  # col_id -> table_id
+        for t in tables:
+            for col in t.columns:
+                mapping_col_to_table[col.canonical_id] = t.canonical_id
+
+        for m in traversal_result.semantic_mappings:
+            concept_name = m.concept.concept
+            for ref in (m.model_references or []):
+                mapping_table_ids.setdefault(ref, set()).add(concept_name)
+            for col_ref in (m.column_references or []):
+                parent_tid = mapping_col_to_table.get(col_ref)
+                if parent_tid:
+                    mapping_table_ids.setdefault(parent_tid, set()).add(concept_name)
+
+        # Source tracking
+        table_source_map: Dict[str, set] = {}
+        for t in tables:
+            tid = t.canonical_id
+            table_source_map.setdefault(tid, set())
+            src = t.discovery_source.value if hasattr(t.discovery_source, 'value') else str(t.discovery_source)
+            table_source_map[tid].add(src)
+            for ds in t.discovery_sources:
+                ds_val = ds.value if hasattr(ds, 'value') else str(ds)
+                table_source_map[tid].add(ds_val)
+
+        # Join connectivity
+        connected_table_ids: Dict[str, int] = {}
+        for jp in traversal_result.join_paths:
+            for tid in jp.tables:
+                connected_table_ids[tid] = connected_table_ids.get(tid, 0) + 1
+
+        # Global score normalization bounds
+        all_scores = [t.relevance_score for t in tables]
+        global_min = min(all_scores)
+        global_max = max(all_scores)
+        score_spread = global_max - global_min
+
+        n_tables = len(tables)
+
+        for t in tables:
+            # --- Component 1: Normalized base score ---
+            if score_spread > 0:
+                comp_base = (t.relevance_score - global_min) / score_spread
+            else:
+                comp_base = 0.5
+
+            # --- Component 2: Semantic mapping strength ---
+            mapped_concepts = mapping_table_ids.get(t.canonical_id, set())
+            has_direct_col_refs = any(
+                t.canonical_id in (m.model_references or [])
+                or any(
+                    mapping_col_to_table.get(cr) == t.canonical_id
+                    for cr in (m.column_references or [])
+                )
+                for m in traversal_result.semantic_mappings
+                if m.column_references
+            )
+            has_model_refs = bool(mapped_concepts)
+
+            if has_direct_col_refs:
+                comp_semantic = 1.0
+            elif has_model_refs:
+                comp_semantic = 0.8
+            else:
+                # Check if any columns match glossary term names
+                glossary_names = {g.term_name.lower() for g in traversal_result.glossary_matches}
+                col_names = {col.name.lower() for col in t.columns}
+                if glossary_names & col_names:
+                    comp_semantic = 0.6
+                else:
+                    src = t.discovery_source.value if hasattr(t.discovery_source, 'value') else str(t.discovery_source)
+                    if src == "join_bridge":
+                        comp_semantic = 0.4
+                    elif src in ("embedding", "concept_embedding"):
+                        comp_semantic = 0.3
+                    else:
+                        comp_semantic = 0.2
+
+            # --- Component 3: Multi-source agreement ---
+            sources = table_source_map.get(t.canonical_id, set())
+            t.discovery_sources = [
+                DiscoverySource(s) for s in sources
+                if s in DiscoverySource._value2member_map_
+            ]
+            n_sources = len(sources)
+            if n_sources >= 4:
+                comp_multi = 1.0
+            elif n_sources == 3:
+                comp_multi = 0.8
+            elif n_sources == 2:
+                comp_multi = 0.6
+            else:
+                comp_multi = 0.3
+
+            # --- Component 4: Concept coverage (via semantic mappings) ---
+            # Use structural mappings first, fall back to column-name matching
+            # for unmapped concepts only
+            covered_concepts: set = set(mapped_concepts)
+
+            # Fallback: column-name matching for concepts with no mapping
+            unmapped_concepts = [c for c in concepts if c.concept not in covered_concepts]
+            if unmapped_concepts:
+                col_names_lower = [col.name.lower() for col in t.columns]
+                t_text = f"{t.name} {t.description or ''}".lower()
+                for c in unmapped_concepts:
+                    c_lower = c.concept.lower()
+                    if c_lower in t_text or any(c_lower in cn for cn in col_names_lower):
+                        covered_concepts.add(c.concept)
+                    elif any(
+                        any(syn.lower() in cn for cn in col_names_lower)
+                        for syn in c.synonyms if len(syn) > 3
+                    ):
+                        covered_concepts.add(c.concept)
+
+            t.concept_coverage = sorted(covered_concepts)
+            comp_coverage = len(covered_concepts) / len(concepts) if concepts else 0.0
+
+            # --- Component 5: Join connectivity ---
+            join_count = connected_table_ids.get(t.canonical_id, 0)
+            if join_count >= 3:
+                comp_join = 1.0
+            elif join_count == 2:
+                comp_join = 0.7
+            elif join_count == 1:
+                comp_join = 0.4
+            elif n_tables <= 1:
+                comp_join = 0.5  # single table, N/A
+            else:
+                comp_join = 0.1
+
+            # --- Composite score ---
+            composite = (
+                rc.weight_base_score * comp_base
+                + rc.weight_semantic_mapping * comp_semantic
+                + rc.weight_multi_source * comp_multi
+                + rc.weight_concept_coverage * comp_coverage
+                + rc.weight_join_connectivity * comp_join
+            )
+
+            t.rerank_score = round(composite, 4)
+            t.rerank_breakdown = {
+                "normalized_base": round(comp_base, 4),
+                "semantic_mapping": round(comp_semantic, 4),
+                "multi_source": round(comp_multi, 4),
+                "concept_coverage": round(comp_coverage, 4),
+                "join_connectivity": round(comp_join, 4),
+            }
+            t.relevance_score = composite
+
+        tables.sort(key=lambda t: t.relevance_score, reverse=True)
+
     @staticmethod
     def _merge_results(
         traversal_result: Any,
@@ -650,13 +1067,19 @@ class ContextGenerator:
         existing_table_ids = {t.canonical_id for t in traversal_result.recommended_tables}
         for emb_table in embedding_result.table_matches:
             if emb_table.canonical_id in existing_table_ids:
-                # Mark existing as hybrid
+                # Track that multiple sources found this table
                 for existing in traversal_result.recommended_tables:
                     if existing.canonical_id == emb_table.canonical_id:
                         existing.discovery_source = DiscoverySource.HYBRID
                         existing.relevance_score = min(1.0, existing.relevance_score * 1.1)
+                        # Record all contributing sources for reranking
+                        if not existing.discovery_sources:
+                            existing.discovery_sources = [DiscoverySource.KEYWORD]
+                        if emb_table.discovery_source not in existing.discovery_sources:
+                            existing.discovery_sources.append(emb_table.discovery_source)
                         break
             else:
+                emb_table.discovery_sources = [emb_table.discovery_source]
                 traversal_result.recommended_tables.append(emb_table)
 
         # Re-sort tables by relevance
