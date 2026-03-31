@@ -420,7 +420,7 @@ async def submit_clarification(
                 user_id=response.user_id,
                 term=response.concept,
                 resolved_to=response.selected_value,
-                user_role=response.user_role if hasattr(response, "user_role") else None,
+                user_role=response.user_role,
             )
 
             # Learn synonym if term != resolved_to (democratic learning)
@@ -453,6 +453,7 @@ async def submit_clarification(
         question=response.original_question,
         session_id=response.session_id,
         user_id=response.user_id,
+        user_role=response.user_role,
         clarifications=clarifications
     )
 

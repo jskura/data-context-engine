@@ -93,7 +93,8 @@ async def run_pipeline(
     parse_request = ParseRequest(
         question=request.question,
         session_id=request.session_id,
-        user_id=request.user_id
+        user_id=request.user_id,
+        user_role=request.user_role,
     )
     parse_result = await parse_question(parse_request)
 
@@ -141,9 +142,9 @@ async def run_pipeline(
     # subgraph extraction, and packaging.
     graph_client = get_graph_api_client()
 
-    # Extract user role from preferences for personalization
-    user_role = None
-    if request.preferences and isinstance(request.preferences, dict):
+    # Extract user role — prefer top-level field, fall back to preferences.role
+    user_role = request.user_role
+    if not user_role and request.preferences and isinstance(request.preferences, dict):
         user_role = request.preferences.get("role")
 
     try:

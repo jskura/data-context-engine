@@ -62,6 +62,7 @@ class ClarificationResponse(BaseModel):
     selected_value: str = Field(..., description="The option value user selected")
     session_id: Optional[str] = Field(None, description="Session ID")
     user_id: Optional[str] = Field(None, description="User ID")
+    user_role: Optional[str] = Field(None, description="User role for context (e.g., FINANCE, SALES)")
     previous_clarifications: Optional[List[Clarification]] = Field(
         default=None,
         description="Previous clarifications from this session"
@@ -73,7 +74,8 @@ class ClarificationResponse(BaseModel):
                 "original_question": "What are our top customers by revenue?",
                 "concept": "revenue",
                 "selected_value": "net_revenue",
-                "session_id": "sess_123"
+                "session_id": "sess_123",
+                "user_role": "FINANCE"
             }
         }
 
@@ -235,6 +237,7 @@ class PipelineRequest(BaseModel):
     question: str = Field(..., min_length=3, max_length=2000)
     session_id: Optional[str] = Field(None)
     user_id: Optional[str] = Field(None)
+    user_role: Optional[str] = Field(None, description="User role for context (e.g., FINANCE, SALES)")
     validate_sql: bool = Field(default=True, description="Run BigQuery dry-run validation")
     include_trace: bool = Field(default=True, description="Include full LLM trace in response")
     preferences: Optional[Dict[str, Any]] = Field(None, description="User preferences and context")
