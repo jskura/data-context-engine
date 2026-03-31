@@ -169,8 +169,16 @@ class EvalStorageAdapter:
         eval_type: EvalType,
         report: EvalReport,
         git_info: dict | None = None,
+        extra_properties: dict | None = None,
     ) -> str:
         """Store an evaluation run summary as an :EvalRun node.
+
+        Args:
+            eval_type: The type of evaluation.
+            report: The evaluation report (EvalReport or compatible).
+            git_info: Git metadata (auto-collected if None).
+            extra_properties: Additional properties to store on the node
+                (e.g., context-assembly-specific metrics like composite_score).
 
         Returns:
             The generated run_id string.
@@ -207,6 +215,9 @@ class EvalStorageAdapter:
             "avg_latency_ms": summary.get("avg_latency_ms", 0),
         }
 
+        if extra_properties:
+            properties.update(extra_properties)
+
         query = """
         CREATE (r:EvalRun $props)
         RETURN r.run_id AS run_id
@@ -221,9 +232,15 @@ class EvalStorageAdapter:
             return record["run_id"]
 
     def store_results(
-        self, run_id: str, results: list[EvalRunResult]
+        self, run_id: str, results: list[EvalRunResult] | list[dict]
     ) -> int:
         """Store evaluation results as :EvalResult nodes linked to the run.
+
+        Args:
+            run_id: The run_id to link results to.
+            results: Either a list of EvalRunResult objects or pre-built dicts.
+                Using dicts allows callers (e.g., context eval) to store
+                domain-specific fields without converting to EvalRunResult.
 
         Returns:
             Number of results stored.
@@ -233,29 +250,32 @@ class EvalStorageAdapter:
 
         result_dicts = []
         for r in results:
-            result_dicts.append({
-                "question_id": r.question_id,
-                "question_text": r.question_text,
-                "category": r.category.value if hasattr(r.category, 'value') else str(r.category),
-                "role": r.role.value if hasattr(r.role, 'value') else str(r.role),
-                "eval_type": r.eval_type.value if hasattr(r.eval_type, 'value') else str(r.eval_type),
-                "pipeline_status": r.pipeline_status,
-                "confidence": r.confidence,
-                "total_time_ms": r.total_time_ms,
-                "concepts_extracted": r.concepts_extracted,
-                "ambiguities_detected": r.ambiguities_detected,
-                "clarification_question": r.clarification_question,
-                "tables_selected": r.tables_selected,
-                "join_paths_found": r.join_paths_found,
-                "validation_pass": r.validation_pass,
-                "validation_errors": r.validation_errors,
-                "table_match": r.table_match,
-                "disambiguation_correct": r.disambiguation_correct,
-                "error_message": r.error_message,
-                "request_id": r.request_id,
-                "sql": r.sql,
-                "explanation": r.explanation,
-            })
+            if isinstance(r, dict):
+                result_dicts.append(r)
+            else:
+                result_dicts.append({
+                    "question_id": r.question_id,
+                    "question_text": r.question_text,
+                    "category": r.category.value if hasattr(r.category, 'value') else str(r.category),
+                    "role": r.role.value if hasattr(r.role, 'value') else str(r.role),
+                    "eval_type": r.eval_type.value if hasattr(r.eval_type, 'value') else str(r.eval_type),
+                    "pipeline_status": r.pipeline_status,
+                    "confidence": r.confidence,
+                    "total_time_ms": r.total_time_ms,
+                    "concepts_extracted": r.concepts_extracted,
+                    "ambiguities_detected": r.ambiguities_detected,
+                    "clarification_question": r.clarification_question,
+                    "tables_selected": r.tables_selected,
+                    "join_paths_found": r.join_paths_found,
+                    "validation_pass": r.validation_pass,
+                    "validation_errors": r.validation_errors,
+                    "table_match": r.table_match,
+                    "disambiguation_correct": r.disambiguation_correct,
+                    "error_message": r.error_message,
+                    "request_id": r.request_id,
+                    "sql": r.sql,
+                    "explanation": r.explanation,
+                })
 
         query = """
         MATCH (run:EvalRun {run_id: $run_id})

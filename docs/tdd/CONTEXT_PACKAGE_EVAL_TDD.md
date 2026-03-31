@@ -3,7 +3,7 @@
 **Component**: Context Package Eval Framework
 **Author**: Knowledge Extraction Team
 **Date**: 2026-02-12
-**Status**: Design Phase
+**Status**: Implemented (updated 2026-03-31 — Neo4j persistence)
 **Priority**: HIGH
 **Version**: 1.0
 **Effort**: 30-40 hours
@@ -84,8 +84,52 @@ CLI (scripts/context_eval.py)
    │ Feedback     │  │ Reporter     │  │ Score Tracker    │
    │ Ingestor     │  │ (JSON + MD)  │  │ (history/delta)  │
    │ → Graph API  │  │              │  │                  │
-   └──────────────┘  └──────────────┘  └──────────────────┘
+   └──────────────┘  └──────┬───────┘  └──────────────────┘
+                            │
+                            ▼
+                 ┌──────────────────────┐
+                 │ EvalStorageAdapter   │
+                 │ (Neo4j persistence)  │
+                 │                      │
+                 │ :EvalRun node        │
+                 │   + context-specific │
+                 │     metrics          │
+                 │ :EvalResult nodes    │
+                 │   linked via         │
+                 │   [:HAS_RESULT]      │
+                 └──────────┬───────────┘
+                            │
+                            ▼
+                 ┌──────────────────────┐
+                 │ Benchmarks UI        │
+                 │ GET /eval/runs       │
+                 │ GET /eval/trends     │
+                 │ GET /eval/baselines  │
+                 └──────────────────────┘
 ```
+
+### 2.4 Neo4j Persistence (added 2026-03-31)
+
+Context eval results are now persisted to the Neo4j `eval` database via `EvalStorageAdapter`, making them visible in the Benchmarks UI alongside NL2SQL and graph traversal evals.
+
+**Storage mapping** (`scripts/context_eval.py` → Neo4j):
+
+| Context Eval Field | `:EvalRun` Property | Notes |
+|----|----|----|
+| `summary.success_rate` | `success_rate` | Direct mapping |
+| `summary.error_rate` | `error_rate` | Direct mapping |
+| `summary.mean_confidence` | `avg_confidence` | Renamed for consistency |
+| `summary.mean_latency_ms` | `avg_latency_ms` | Renamed for consistency |
+| `summary.mean_table_f1` | `table_match_rate` + `mean_table_f1` | Both generic and specific |
+| `summary.mean_composite_score` | `mean_composite_score` | Extra property |
+| `summary.mean_concept_f1` | `mean_concept_f1` | Extra property |
+| `summary.mean_column_f1` | `mean_column_f1` | Extra property |
+| `summary.mean_join_coverage` | `mean_join_coverage` | Extra property |
+
+**CLI commands**:
+- `context_eval.py run` — Runs eval + writes files + persists to Neo4j (use `--no-neo4j` to skip)
+- `context_eval.py upload *.json` — Bulk-uploads existing JSON report files to Neo4j
+- `context_eval.py compare-strategies` — Persists each strategy run to Neo4j
 
 ### 2.3 Endpoint Integration
 

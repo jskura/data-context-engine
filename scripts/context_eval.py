@@ -12,6 +12,7 @@ Usage:
     python scripts/context_eval.py scores
     python scripts/context_eval.py diff reports/a.json reports/b.json
     python scripts/context_eval.py compare-strategies
+    python scripts/context_eval.py upload reports/context_eval/context_eval_*.json
 """
 
 from __future__ import annotations
@@ -29,15 +30,106 @@ from knowledge_extraction.eval.context.feedback import ContextFeedbackIngestor
 from knowledge_extraction.eval.context.models import (
     ContextEvalCategory,
     ContextEvalReport,
+    ContextEvalResult,
     Difficulty,
 )
 from knowledge_extraction.eval.context.questions import ContextQuestionLoader
 from knowledge_extraction.eval.context.reporter import ContextReportGenerator
 from knowledge_extraction.eval.context.runner import ContextEvalRunner
 from knowledge_extraction.eval.context.tracker import ContextScoreTracker
-from knowledge_extraction.eval.models import PersonaRole
+from knowledge_extraction.eval.models import EvalType, PersonaRole
+from knowledge_extraction.eval.storage import EvalStorageAdapter
 
 logger = logging.getLogger("context_eval")
+
+
+# ---------------------------------------------------------------------------
+# Neo4j persistence helpers
+# ---------------------------------------------------------------------------
+
+
+def _context_result_to_dict(r: ContextEvalResult) -> dict:
+    """Convert a ContextEvalResult to a flat dict for Neo4j storage."""
+    d = r.deterministic
+    return {
+        "question_id": r.question_id,
+        "question_text": r.question_text,
+        "category": r.category.value if hasattr(r.category, "value") else str(r.category),
+        "role": r.role.value if hasattr(r.role, "value") else str(r.role),
+        "eval_type": EvalType.CONTEXT_ASSEMBLY.value,
+        "pipeline_status": r.pipeline_status,
+        "confidence": r.confidence,
+        "total_time_ms": r.processing_time_ms,
+        "concepts_extracted": r.concepts_extracted,
+        "tables_selected": r.tables_selected,
+        "join_paths_found": r.join_paths_found,
+        "error_message": r.error_message,
+        "composite_score": r.composite_score,
+        "table_f1": d.table_selection.f1,
+        "concept_f1": d.concept_extraction.f1,
+        "column_f1": d.column_relevance.f1,
+        "join_coverage": d.join_coverage,
+        "semantic_coverage": d.semantic_coverage,
+        "disambiguation_correct": d.disambiguation_correct,
+        "latency_pass": d.latency_pass,
+        "table_match": d.table_selection.f1 > 0,
+        "validation_pass": r.pipeline_status == "SUCCESS",
+    }
+
+
+def _context_extra_properties(summary: dict) -> dict:
+    """Extract context-assembly-specific properties for the EvalRun node."""
+    return {
+        "mean_composite_score": summary.get("mean_composite_score", 0),
+        "mean_table_f1": summary.get("mean_table_f1", 0),
+        "mean_concept_f1": summary.get("mean_concept_f1", 0),
+        "mean_column_f1": summary.get("mean_column_f1", 0),
+        "mean_join_coverage": summary.get("mean_join_coverage", 0),
+        "mean_semantic_coverage": summary.get("mean_semantic_coverage", 0),
+        "disambiguation_accuracy": summary.get("disambiguation_accuracy"),
+    }
+
+
+def _persist_to_neo4j(report: ContextEvalReport) -> str | None:
+    """Persist a ContextEvalReport to Neo4j. Returns run_id or None on failure."""
+    try:
+        with EvalStorageAdapter() as storage:
+            # Map context-specific summary keys to the generic EvalRun fields
+            summary = report.summary
+            mapped_summary = {
+                **report.summary,
+                "avg_confidence": summary.get("mean_confidence", 0),
+                "avg_latency_ms": summary.get("mean_latency_ms", 0),
+                "table_match_rate": summary.get("mean_table_f1", 0),
+                "validation_pass_rate": summary.get("success_rate", 0),
+            }
+
+            # Temporarily swap summary for store_run
+            original_summary = report.summary
+            report.summary = mapped_summary
+
+            run_id = storage.store_run(
+                eval_type=EvalType.CONTEXT_ASSEMBLY,
+                report=report,
+                extra_properties=_context_extra_properties(original_summary),
+            )
+
+            report.summary = original_summary
+
+            result_dicts = [_context_result_to_dict(r) for r in report.results]
+            count = storage.store_results(run_id, result_dicts)
+
+            logger.info("Persisted to Neo4j: run=%s, results=%d", run_id, count)
+            return run_id
+    except Exception as e:
+        logger.warning("Neo4j persistence failed (results still saved to files): %s", e)
+        return None
+
+
+def _load_report_from_json(json_path: Path) -> ContextEvalReport:
+    """Load a ContextEvalReport from a JSON file."""
+    data = json.loads(json_path.read_text())
+    return ContextEvalReport(**data)
 
 
 # ---------------------------------------------------------------------------
@@ -119,6 +211,7 @@ def cli():
 @click.option("--skip-llm-judge", is_flag=True, help="Skip LLM-as-judge evaluation")
 @click.option("--skip-e2e", is_flag=True, help="Skip E2E feasibility test")
 @click.option("--skip-feedback", is_flag=True, help="Skip feedback submission")
+@click.option("--no-neo4j", is_flag=True, help="Skip Neo4j persistence (file reports only)")
 @click.option("--verbose", "-v", is_flag=True, help="Verbose logging")
 def run(
     category,
@@ -134,6 +227,7 @@ def run(
     skip_llm_judge,
     skip_e2e,
     skip_feedback,
+    no_neo4j,
     verbose,
 ):
     """Run the context package evaluation loop."""
@@ -156,6 +250,7 @@ def run(
             skip_llm_judge=skip_llm_judge,
             skip_e2e=skip_e2e,
             skip_feedback=skip_feedback,
+            no_neo4j=no_neo4j,
         )
     )
 
@@ -219,12 +314,18 @@ async def _run_eval(**kwargs):
     )
     report = await evaluator.evaluate_all(results, questions)
 
-    # 7. Generate reports
+    # 7. Generate reports (files)
     reporter = ContextReportGenerator(output_dir=kwargs["output_dir"])
     json_path, md_path = reporter.generate(report)
     logger.info("Reports written: %s, %s", json_path, md_path)
 
-    # 8. Submit feedback
+    # 8. Persist to Neo4j
+    if not kwargs["no_neo4j"]:
+        run_id = _persist_to_neo4j(report)
+        if run_id:
+            click.echo(f"  Neo4j run:        {run_id}")
+
+    # 9. Submit feedback
     if not kwargs["skip_feedback"]:
         ingestor = ContextFeedbackIngestor(
             graph_api_base_url=kwargs["graph_url"],
@@ -232,7 +333,7 @@ async def _run_eval(**kwargs):
         submitted = await ingestor.submit_all(report.results, batch_id)
         logger.info("Feedback submitted for %d results", submitted)
 
-    # 9. Print summary
+    # 10. Print summary
     s = report.summary
     click.echo(f"\n{'=' * 60}")
     click.echo(f"Context Eval Complete: {s.get('total_runs', 0)} runs")
@@ -244,6 +345,47 @@ async def _run_eval(**kwargs):
     if not kwargs["skip_llm_judge"] and "llm_judge" in s:
         click.echo(f"  LLM Utility:      {s['llm_judge'].get('overall_utility', 0):.1f}/5")
     click.echo(f"{'=' * 60}")
+
+
+# ---------------------------------------------------------------------------
+# upload command
+# ---------------------------------------------------------------------------
+
+
+@cli.command()
+@click.argument("json_files", nargs=-1, type=click.Path(exists=True))
+@click.option("--verbose", "-v", is_flag=True, help="Verbose logging")
+def upload(json_files, verbose):
+    """Upload existing JSON report files to Neo4j.
+
+    Usage:
+        python scripts/context_eval.py upload reports/context_eval/*.json
+    """
+    logging.basicConfig(
+        level=logging.DEBUG if verbose else logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
+
+    if not json_files:
+        click.echo("No JSON files specified. Usage: context_eval.py upload reports/context_eval/*.json")
+        sys.exit(1)
+
+    uploaded = 0
+    for path_str in json_files:
+        path = Path(path_str)
+        click.echo(f"Uploading {path.name}...")
+        try:
+            report = _load_report_from_json(path)
+            run_id = _persist_to_neo4j(report)
+            if run_id:
+                click.echo(f"  → {run_id} ({len(report.results)} results)")
+                uploaded += 1
+            else:
+                click.echo(f"  → FAILED (see logs)")
+        except Exception as e:
+            click.echo(f"  → ERROR: {e}")
+
+    click.echo(f"\nUploaded {uploaded}/{len(json_files)} reports to Neo4j")
 
 
 # ---------------------------------------------------------------------------
@@ -369,8 +511,9 @@ def diff(report_a, report_b):
 )
 @click.option("--skip-llm-judge", is_flag=True, help="Skip LLM-as-judge evaluation")
 @click.option("--skip-e2e", is_flag=True, help="Skip E2E feasibility test")
+@click.option("--no-neo4j", is_flag=True, help="Skip Neo4j persistence")
 @click.option("--verbose", "-v", is_flag=True, help="Verbose logging")
-def compare_strategies(graph_url, output_dir, skip_llm_judge, skip_e2e, verbose):
+def compare_strategies(graph_url, output_dir, skip_llm_judge, skip_e2e, no_neo4j, verbose):
     """Run all 3 extraction strategies and compare results."""
     logging.basicConfig(
         level=logging.DEBUG if verbose else logging.INFO,
@@ -382,6 +525,7 @@ def compare_strategies(graph_url, output_dir, skip_llm_judge, skip_e2e, verbose)
             output_dir=output_dir,
             skip_llm_judge=skip_llm_judge,
             skip_e2e=skip_e2e,
+            no_neo4j=no_neo4j,
         )
     )
 
@@ -429,6 +573,10 @@ async def _compare_strategies(**kwargs):
         reporter = ContextReportGenerator(output_dir=kwargs["output_dir"])
         reporter.generate(report)
         strategy_reports[strategy] = report
+
+        # Persist each strategy run to Neo4j
+        if not kwargs["no_neo4j"]:
+            _persist_to_neo4j(report)
 
     # Print comparison table
     click.echo(f"\n{'=' * 75}")

@@ -823,23 +823,29 @@ Next day -> Benchmarks page shows new data points in trend chart
 - 30+ fixed test cases + auto-generated SAME_AS tests
 - Results appear in Benchmarks UI when Graph Traversal type selected
 
-### Phase 23.6: Backend — Context Assembly Evaluation
+### Phase 23.6: Backend — Context Assembly Evaluation ✅
 
-**Scope**: Build context assembly evaluation runner and evaluator.
+**Status**: Complete (2026-03-31)
 
-**Files to create**:
-- `knowledge_extraction/eval/context_assembly/` — New package
-- `knowledge_extraction/eval/context_assembly/runner.py` — `ContextAssemblyRunner`
-- `knowledge_extraction/eval/context_assembly/evaluator.py` — `ContextAssemblyEvaluator`
-- `knowledge_extraction/eval/context_assembly/models.py` — `ContextAssemblyResult`
-- `eval/questions/context_expected.yaml` — Expected tables/terms per question
-- Tests in `tests/unit/eval/test_context_assembly_*.py`
+**Scope**: Build context assembly evaluation runner and evaluator with Neo4j persistence.
 
-**Acceptance criteria**:
-- `python3 scripts/eval_loop.py run --type context_assembly` runs against live Graph API
-- Reports include table coverage, term resolution accuracy, role sensitivity, token stats
-- Reuses `BUSINESS_QUESTIONS.md` question set
-- Results appear in Benchmarks UI when Context Assembly type selected
+**Files created**:
+- `knowledge_extraction/eval/context/` — Context eval package (evaluator, runner, models, reporter, questions, tracker, feedback)
+- `scripts/context_eval.py` — Standalone CLI with `run`, `upload`, `history`, `scores`, `diff`, `compare-strategies` commands
+
+**Neo4j persistence** (added 2026-03-31):
+- `context_eval.py run` now persists results to Neo4j `eval` database via `EvalStorageAdapter` (in addition to JSON/Markdown files)
+- `context_eval.py upload reports/context_eval/*.json` — bulk-upload existing JSON reports to Neo4j
+- `--no-neo4j` flag to skip persistence (file reports only)
+- Context-assembly-specific metrics stored as extra properties on `:EvalRun` nodes: `mean_composite_score`, `mean_table_f1`, `mean_concept_f1`, `mean_column_f1`, `mean_join_coverage`, `mean_semantic_coverage`, `disambiguation_accuracy`
+- Individual `:EvalResult` nodes include `composite_score`, `table_f1`, `concept_f1`, `column_f1`, `join_coverage`, `semantic_coverage`
+
+**Acceptance criteria** (all met):
+- `python3 scripts/context_eval.py run` runs against live Graph API ✅
+- Reports include table coverage, term resolution accuracy, role sensitivity, token stats ✅
+- Reuses 40-question YAML question set (`knowledge_extraction/eval/context/questions/`) ✅
+- Results appear in Benchmarks UI when Context Assembly type selected ✅
+- Results persisted to both Neo4j `eval` database and JSON files ✅
 
 ---
 

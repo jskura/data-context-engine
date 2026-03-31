@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Architecture Principle:** Modularity and pluggability are paramount. Every knowledge source is a plugin, allowing the system to grow incrementally without modifying core components.
 
-**Current Status:** Core platform (Phases 1-19) ✅ | Graph intelligence (Phase 21) ✅ | Graph Explorer UI (Phase 22.1-22.6) ✅ | Chrome Plugin V1 ✅ | Graph viz redesign ✅ | Cross-system pathfinding ✅ | Dual-mode graph + on-graph pathfinding ✅ | Security fixes (Phase 18) -- next priority.
+**Current Status:** Core platform (Phases 1-19) ✅ | Graph intelligence (Phase 21) ✅ | Graph Explorer UI (Phase 22.1-22.6) ✅ | Chrome Plugin V1 ✅ | Graph viz redesign ✅ | Cross-system pathfinding ✅ | Dual-mode graph + on-graph pathfinding ✅.
 - **200+ production files** in `knowledge_extraction/`, **81 files** in `ui/src/`, **77 files** in `nl2sql_service/`, **33 files** in `chrome-plugin/`, **2,300+ tests**
 - 6 extraction plugins (BigQuery, dbt, Dataform, Dataplex x3) -- all production quality
 - 18 REST API routers, Neo4j storage, entity resolution, relationship discovery, traversal algorithms
@@ -29,7 +29,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Context projection complete:** Component-selectable context projection for CA Service and NL2SQL consumers
 - **Dual-mode graph visualization complete:** Full Graph / Join Paths toggle, frequency-driven edge opacity, on-graph pathfinding
 - **Ontology Editor UI complete:** Full CRUD for glossaries/categories/terms, relationship management, Dataplex sync panel, export modal, graph context menu linking
-- **Next priority:** Phase 18 -- Security Fixes (see `docs/REMEDIATION_PLAN.md`)
 - **Codebase audit:** See `docs/AUDIT.md` for full assessment (2026-02-06)
 
 ### Strategic Guardrail (2026-02-06)
@@ -90,10 +89,9 @@ A standalone React application in `ui/` with 10 pages, 38+ components, 17 API se
 
 ### Primary Development Priorities
 
-1. **Security Fixes (Phase 18)** - 6 CRITICAL vulnerabilities in extractors (path traversal, SQL injection)
-2. **Chrome Plugin editor detection** - Content script may not detect BQ SQL Studio editor on all versions
-3. **UI verification & polish** - E2E testing of all 9 pages against live Graph API
-4. **Graph densification** - Run `scripts/daily_intelligence.sh` to grow relationships
+1. **Chrome Plugin editor detection** - Content script may not detect BQ SQL Studio editor on all versions
+2. **UI verification & polish** - E2E testing of all 9 pages against live Graph API
+3. **Graph densification** - Run `scripts/daily_intelligence.sh` to grow relationships
 
 ## Architecture Quick Reference
 
@@ -320,10 +318,6 @@ Plugin interface: `KnowledgeExtractorPlugin` in `knowledge_extraction/core/plugi
 - Automation: `scripts/daily_intelligence.sh` orchestrates the full pipeline
 - See `docs/IMPLEMENTATION_PLAN.md` for full details
 
-### Next Priority: Phase 18 -- Security Fixes
-- 6 CRITICAL vulnerabilities in extractors (path traversal, SQL injection)
-- See `docs/REMEDIATION_PLAN.md`
-
 ### Completed: Phase 22 -- Graph Explorer UI + Context Assembly (2026-02-08 → 2026-03-10)
 - 22.1: ✅ Core Shell + Overview + Explore (WorkspaceRail, CommandPalette, RoleSelector, charts)
 - 22.2: ✅ Graph Explorer + Lineage + Glossary (GraphCanvas shared Cytoscape.js component, 5 layouts)
@@ -456,7 +450,9 @@ Evaluation framework for measuring graph traversal and context assembly quality:
 - **`knowledge_extraction/eval/`** -- Base evaluator, graph traversal evaluator, context assembly evaluator, question sets (YAML), storage, reporter, score tracker
 - **API**: `knowledge_extraction/api/routers/eval.py` -- eval endpoints for triggering runs and viewing results
 - **UI**: `ui/src/pages/Benchmarks.tsx` + 11 components in `ui/src/components/benchmarks/` (KPICard, QuestionsTable, RunCompare, DiffTable, RegressionAlerts, RoleHeatmap, ScoreTrendChart, etc.)
-- **Scripts**: `scripts/eval_loop.py` -- automated evaluation loop with score tracking and history CLI
+- **Scripts**: `scripts/eval_loop.py` -- NL2SQL eval loop; `scripts/context_eval.py` -- context assembly eval CLI
+- **Neo4j persistence**: All eval types (NL2SQL, graph traversal, context assembly) persist to `eval` database via `EvalStorageAdapter`. Context eval stores extra properties: `mean_composite_score`, `mean_table_f1`, `mean_concept_f1`, `mean_column_f1`, `mean_join_coverage`, `mean_semantic_coverage`
+- **Context eval CLI**: `python3 scripts/context_eval.py run` (auto-persists to Neo4j), `upload *.json` (bulk-import existing reports), `--no-neo4j` flag to skip persistence
 - **Docs**: `docs/design/BENCHMARKING_PRD.md`, `docs/design/CONTEXT_PACKAGE_EVAL_PRD.md`, `docs/tdd/CONTEXT_PACKAGE_EVAL_TDD.md`
 
 ## The Revised Goal
