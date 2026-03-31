@@ -159,7 +159,7 @@ else
         --region="$REGION" \
         --project="$PROJECT_ID" \
         --network="$NETWORK" \
-        --range="10.8.0.0/28" \
+        --range="10.10.0.0/28" \
         --min-instances=2 \
         --max-instances=3 \
         --machine-type=e2-micro

@@ -15,9 +15,10 @@
 name: Deploy Dev
 
 on:
-  push:
-    branches: [main]
-  workflow_dispatch:  # allow manual trigger
+  workflow_dispatch:  # manual only — CI/CD moved to Cloud Build
+  # push trigger disabled: using Cloud Build triggers instead
+  # push:
+  #   branches: [main]
 
 concurrency:
   group: deploy-dev

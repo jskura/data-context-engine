@@ -13,6 +13,10 @@ COPY --from=builder /root/.local /home/appuser/.local
 COPY knowledge_extraction/ ./knowledge_extraction/
 COPY nl2sql_service/ ./nl2sql_service/
 COPY config/ ./config/
+# NL2SQL parse router imports confidence scoring fixtures at module level
+COPY tests/__init__.py ./tests/__init__.py
+COPY tests/fixtures/__init__.py ./tests/fixtures/__init__.py
+COPY tests/fixtures/confidence_scoring/ ./tests/fixtures/confidence_scoring/
 
 ENV PATH=/home/appuser/.local/bin:$PATH
 ENV PYTHONPATH=/app

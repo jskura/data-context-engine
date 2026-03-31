@@ -1,0 +1,16 @@
+# Cloud Build ignore — keep source lean
+.git
+node_modules/
+ui/node_modules/
+chrome-plugin/node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+test-results/
+ui/test-results/
+*.png
+*.jpg
+*.jpeg
+.claude/
+.playwright-mcp/
+scripts/wt/

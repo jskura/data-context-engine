@@ -1,0 +1,240 @@
+# Cloud Build CI/CD Pipeline
+#
+# Builds all 4 services and deploys them to Cloud Run.
+# Triggered automatically on push to main via Cloud Build trigger.
+#
+# Required substitutions (set in trigger or via --substitutions):
+#   _REGION:    Cloud Run region (default: us-central1)
+#   _NEO4J_VM:  Neo4j VM name (default: neo4j-graph-db)
+#   _ZONE:      GCE zone for Neo4j VM (default: us-central1-a)
+
+substitutions:
+  _REGION: us-central1
+  _NEO4J_VM: neo4j-graph-db
+  _ZONE: us-central1-a
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: E2_HIGHCPU_8
+
+steps:
+  # =========================================================================
+  # Build all 4 images in parallel
+  # =========================================================================
+  - id: build-graph-api
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/data-context-engine/graph-api:${SHORT_SHA}
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/data-context-engine/graph-api:latest
+      - -f
+      - Dockerfile
+      - .
+    waitFor: ['-']
+
+  - id: build-nl2sql
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/data-context-engine/nl2sql:${SHORT_SHA}
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/data-context-engine/nl2sql:latest
+      - -f
+      - Dockerfile.nl2sql
+      - .
+    waitFor: ['-']
+
+  - id: build-ca-service
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/data-context-engine/ca-service:${SHORT_SHA}
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/data-context-engine/ca-service:latest
+      - -f
+      - Dockerfile.ca
+      - .
+    waitFor: ['-']
+
+  - id: build-ui
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/data-context-engine/ui:${SHORT_SHA}
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/data-context-engine/ui:latest
+      - -f
+      - Dockerfile.ui
+      - .
+    waitFor: ['-']
+
+  # =========================================================================
+  # Push all images in parallel
+  # =========================================================================
+  - id: push-graph-api
+    name: gcr.io/cloud-builders/docker
+    args: ['push', '--all-tags', '${_REGION}-docker.pkg.dev/${PROJECT_ID}/data-context-engine/graph-api']
+    waitFor: ['build-graph-api']
+
+  - id: push-nl2sql
+    name: gcr.io/cloud-builders/docker
+    args: ['push', '--all-tags', '${_REGION}-docker.pkg.dev/${PROJECT_ID}/data-context-engine/nl2sql']
+    waitFor: ['build-nl2sql']
+
+  - id: push-ca-service
+    name: gcr.io/cloud-builders/docker
+    args: ['push', '--all-tags', '${_REGION}-docker.pkg.dev/${PROJECT_ID}/data-context-engine/ca-service']
+    waitFor: ['build-ca-service']
+
+  - id: push-ui
+    name: gcr.io/cloud-builders/docker
+    args: ['push', '--all-tags', '${_REGION}-docker.pkg.dev/${PROJECT_ID}/data-context-engine/ui']
+    waitFor: ['build-ui']
+
+  # =========================================================================
+  # Resolve Neo4j internal IP
+  # =========================================================================
+  - id: resolve-neo4j-ip
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        NEO4J_IP=$(gcloud compute instances describe ${_NEO4J_VM} \
+          --zone=${_ZONE} --format="value(networkInterfaces[0].networkIP)")
+        echo "bolt://$${NEO4J_IP}:7687" > /workspace/neo4j_uri.txt
+        echo "Resolved Neo4j IP: $${NEO4J_IP}"
+    waitFor: ['-']
+
+  # =========================================================================
+  # Deploy Graph API first (others depend on its URL)
+  # =========================================================================
+  - id: deploy-graph-api
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        NEO4J_URI=$(cat /workspace/neo4j_uri.txt)
+        gcloud run deploy graph-api \
+          --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/data-context-engine/graph-api:${SHORT_SHA} \
+          --region=${_REGION} \
+          --platform=managed \
+          --no-allow-unauthenticated \
+          --service-account=cloud-run-graph-api@${PROJECT_ID}.iam.gserviceaccount.com \
+          --vpc-connector=projects/${PROJECT_ID}/locations/${_REGION}/connectors/graph-vpc-connector \
+          --set-env-vars="API_NEO4J_URI=$${NEO4J_URI}" \
+          --set-env-vars="API_NEO4J_USERNAME=neo4j" \
+          --set-env-vars="API_NEO4J_DATABASE=neo4j" \
+          --set-env-vars="API_NEO4J_ENCRYPTED=false" \
+          --set-env-vars="API_ENVIRONMENT=production" \
+          --set-env-vars="GOOGLE_CLOUD_PROJECT=${PROJECT_ID}" \
+          --set-secrets="API_NEO4J_PASSWORD=neo4j-password:latest" \
+          --memory=1Gi --cpu=1 \
+          --min-instances=0 --max-instances=5 \
+          --timeout=60 --port=8000 \
+          --quiet
+        # Save the URL for dependent services
+        gcloud run services describe graph-api --region=${_REGION} \
+          --format="value(status.url)" > /workspace/graph_api_url.txt
+    waitFor: ['push-graph-api', 'resolve-neo4j-ip']
+
+  # =========================================================================
+  # Deploy NL2SQL + CA in parallel (both need Graph API URL)
+  # =========================================================================
+  - id: deploy-nl2sql
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        NEO4J_URI=$(cat /workspace/neo4j_uri.txt)
+        API_URL=$(cat /workspace/graph_api_url.txt)
+        gcloud run deploy nl2sql \
+          --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/data-context-engine/nl2sql:${SHORT_SHA} \
+          --region=${_REGION} \
+          --platform=managed \
+          --no-allow-unauthenticated \
+          --service-account=cloud-run-graph-api@${PROJECT_ID}.iam.gserviceaccount.com \
+          --vpc-connector=projects/${PROJECT_ID}/locations/${_REGION}/connectors/graph-vpc-connector \
+          --set-env-vars="GRAPH_API_URL=$${API_URL}" \
+          --set-env-vars="NEO4J_URI=$${NEO4J_URI}" \
+          --set-env-vars="NEO4J_USER=neo4j" \
+          --set-env-vars="NEO4J_DATABASE=neo4j" \
+          --set-env-vars="GOOGLE_CLOUD_PROJECT=${PROJECT_ID}" \
+          --set-secrets="NEO4J_PASSWORD=neo4j-password:latest" \
+          --memory=1Gi --cpu=1 \
+          --min-instances=0 --max-instances=3 \
+          --timeout=120 --port=8001 \
+          --quiet
+    waitFor: ['push-nl2sql', 'deploy-graph-api']
+
+  - id: deploy-ca-service
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        API_URL=$(cat /workspace/graph_api_url.txt)
+        gcloud run deploy ca-service \
+          --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/data-context-engine/ca-service:${SHORT_SHA} \
+          --region=${_REGION} \
+          --platform=managed \
+          --no-allow-unauthenticated \
+          --service-account=cloud-run-graph-api@${PROJECT_ID}.iam.gserviceaccount.com \
+          --set-env-vars="GRAPH_API_URL=$${API_URL}" \
+          --set-env-vars="GOOGLE_CLOUD_PROJECT=${PROJECT_ID}" \
+          --memory=512Mi --cpu=1 \
+          --min-instances=0 --max-instances=3 \
+          --timeout=60 --port=8002 \
+          --quiet
+    waitFor: ['push-ca-service', 'deploy-graph-api']
+
+  # =========================================================================
+  # Deploy UI last (needs all backend URLs for nginx proxy config)
+  # =========================================================================
+  - id: deploy-ui
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        gcloud run deploy ui \
+          --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/data-context-engine/ui:${SHORT_SHA} \
+          --region=${_REGION} \
+          --platform=managed \
+          --no-allow-unauthenticated \
+          --service-account=cloud-run-graph-api@${PROJECT_ID}.iam.gserviceaccount.com \
+          --memory=256Mi --cpu=1 \
+          --min-instances=0 --max-instances=3 \
+          --timeout=30 --port=80 \
+          --quiet
+    waitFor: ['push-ui', 'deploy-nl2sql', 'deploy-ca-service']
+
+  # =========================================================================
+  # Update CORS origins with the deployed UI URL
+  # =========================================================================
+  - id: update-cors
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        UI_URL=$(gcloud run services describe ui --region=${_REGION} --format="value(status.url)")
+        gcloud run services update graph-api --region=${_REGION} \
+          --update-env-vars="API_CORS_ORIGINS=$${UI_URL}" --quiet
+        gcloud run services update nl2sql --region=${_REGION} \
+          --update-env-vars="NL2SQL_CORS_ORIGINS=$${UI_URL}" --quiet
+        gcloud run services update ca-service --region=${_REGION} \
+          --update-env-vars="CA_CORS_ORIGINS=$${UI_URL}" --quiet
+        echo "=== Deployment Complete ==="
+        echo "Graph API: $(cat /workspace/graph_api_url.txt)"
+        echo "UI:        $${UI_URL}"
+    waitFor: ['deploy-ui']
+
+timeout: 1800s  # 30 min max
