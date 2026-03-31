@@ -85,6 +85,8 @@ class OntologyValidator:
 
     # Structure limits
     MAX_CATEGORY_NESTING = 3
+    MAX_CATEGORIES_PER_GLOSSARY = 200
+    MAX_TERMS_PER_GLOSSARY = 5000
 
     def validate_glossary(
         self,

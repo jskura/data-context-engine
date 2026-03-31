@@ -6,9 +6,18 @@ with sensible defaults for development.
 """
 
 import os
-from typing import List, Optional
+from typing import List, Optional, Union
 from pydantic_settings import BaseSettings
-from pydantic import Field
+from pydantic import Field, field_validator
+
+
+def _parse_list(v) -> List[str]:
+    """Parse comma-separated string or list into List[str]."""
+    if isinstance(v, str):
+        return [s.strip() for s in v.split(',') if s.strip()]
+    if isinstance(v, list):
+        return v
+    return []
 
 
 class APIConfig(BaseSettings):
@@ -52,8 +61,9 @@ class APIConfig(BaseSettings):
         description="API version"
     )
 
-    # CORS settings
-    cors_origins: List[str] = Field(
+    # CORS settings — use Union[str, List[str]] so pydantic-settings
+    # doesn't try to JSON-parse a plain comma-separated env var
+    cors_origins: Union[str, List[str]] = Field(
         default=["http://localhost:5173", "http://localhost:3000"],
         description="Allowed CORS origins (comma-separated in env). Set API_CORS_ORIGINS for production."
     )
@@ -61,14 +71,19 @@ class APIConfig(BaseSettings):
         default=True,
         description="Allow credentials in CORS requests"
     )
-    cors_methods: List[str] = Field(
+    cors_methods: Union[str, List[str]] = Field(
         default=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         description="Allowed HTTP methods for CORS"
     )
-    cors_headers: List[str] = Field(
+    cors_headers: Union[str, List[str]] = Field(
         default=["Content-Type", "Authorization", "X-Request-ID", "X-User-Role"],
         description="Allowed headers for CORS"
     )
+
+    @field_validator('cors_origins', 'cors_methods', 'cors_headers', mode='before')
+    @classmethod
+    def parse_comma_separated(cls, v):
+        return _parse_list(v)
 
     # Environment
     environment: str = Field(
@@ -120,20 +135,20 @@ class APIConfig(BaseSettings):
         description="Logging level (DEBUG, INFO, WARNING, ERROR, CRITICAL)"
     )
 
+    @field_validator('cors_origins', 'cors_methods', 'cors_headers', mode='before')
+    @classmethod
+    def parse_comma_separated(cls, v):
+        """Accept comma-separated strings or JSON arrays for list fields."""
+        if isinstance(v, str):
+            return [s.strip() for s in v.split(',') if s.strip()]
+        return v
+
     class Config:
         env_prefix = "API_"
         env_file = ".env"
         env_file_encoding = "utf-8"
         case_sensitive = False
         extra = "ignore"  # Ignore extra env vars not defined in the model
-
-        @classmethod
-        def parse_env_var(cls, field_name: str, raw_val: str) -> any:
-            """Parse environment variable values."""
-            # Parse comma-separated lists for certain fields
-            if field_name in ['cors_origins', 'cors_methods', 'cors_headers']:
-                return [v.strip() for v in raw_val.split(',') if v.strip()]
-            return raw_val
 
 
 # Global config instance

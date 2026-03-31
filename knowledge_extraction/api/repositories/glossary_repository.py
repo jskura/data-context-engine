@@ -72,7 +72,7 @@ class GlossaryRepository:
             Tuple of (glossaries, total_count)
         """
         # Build WHERE clause
-        where_clauses = ["n.entity_type = 'glossary'"]
+        where_clauses = ["n.entity_type = 'glossary'", "NOT n:OntologyGlossary"]
         params: Dict[str, Any] = {"offset": offset, "limit": limit}
 
         if name_contains:

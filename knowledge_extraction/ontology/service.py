@@ -68,6 +68,28 @@ class OntologyEditorService:
         self._validator = validator or get_validator()
         self._logger = get_logger(__name__)
 
+    @staticmethod
+    def _apply_sync_transition(current_status: Optional[str], updates: Dict[str, Any]) -> None:
+        """Mark entity as modified if it was previously synced."""
+        if current_status == "synced":
+            updates["sync_status"] = "modified"
+
+    # =========================================================================
+    # Shadow Import
+    # =========================================================================
+
+    def import_from_graph(self, graph_glossary_id: str) -> Tuple[OntologyGlossary, int, int]:
+        """Import a Dataplex-extracted glossary as an editable shadow.
+
+        Args:
+            graph_glossary_id: canonical_id of the graph glossary entity.
+
+        Returns:
+            Tuple of (glossary, categories_imported, terms_imported).
+        """
+        self._logger.info(f"Importing graph glossary: {graph_glossary_id}")
+        return self._repository.import_glossary_from_graph(graph_glossary_id)
+
     # =========================================================================
     # Glossary Operations
     # =========================================================================
@@ -399,6 +421,8 @@ class OntologyEditorService:
         if errors:
             raise OntologyValidationError(errors=[e.to_dict() for e in errors])
 
+        self._apply_sync_transition(current.sync_status, updates)
+
         self._logger.info(f"Updating category: {category_id}")
         return self._repository.update_category(category_id, updates, expected_version)
 
@@ -601,6 +625,8 @@ class OntologyEditorService:
         if errors:
             raise OntologyValidationError(errors=[e.to_dict() for e in errors])
 
+        self._apply_sync_transition(current.sync_status, updates)
+
         self._logger.info(f"Updating term: {term_id}")
         return self._repository.update_term(term_id, updates, expected_version)
 
@@ -751,9 +777,10 @@ class OntologyEditorService:
         """
         self.get_term(term_id)
 
-        existing_definitions = self._repository.get_definition_links(term_id)
+        existing_defs = self._repository.get_definition_links(term_id)
+        existing_ids = [d["target_id"] for d in existing_defs]
         errors = self._validator.validate_definition_link(
-            term_id, asset_id, existing_definitions
+            term_id, asset_id, existing_ids
         )
         if errors:
             raise OntologyValidationError(errors=[e.to_dict() for e in errors])
@@ -775,15 +802,15 @@ class OntologyEditorService:
         self._logger.info(f"Removing definition: {term_id} -> {asset_id}")
         return self._repository.remove_definition_link(term_id, asset_id)
 
-    def get_definition_links(self, term_id: str) -> List[str]:
+    def get_definition_links(self, term_id: str) -> List[Dict[str, Any]]:
         """
-        Get all asset IDs that a term defines.
+        Get all assets that a term defines, with display info.
 
         Args:
             term_id: Term ID.
 
         Returns:
-            List of asset canonical IDs.
+            List of definition relationship dicts.
         """
         return self._repository.get_definition_links(term_id)
 

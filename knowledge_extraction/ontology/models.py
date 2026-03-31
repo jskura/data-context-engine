@@ -205,9 +205,14 @@ class OntologyCategory:
     # Contacts (for governance)
     contacts: List[Dict[str, str]] = field(default_factory=list)
 
+    # Sync state (populated by Dataplex sync, None if never synced)
+    sync_status: Optional[str] = None
+    last_synced_at: Optional[datetime] = None
+    dataplex_entry_name: Optional[str] = None
+
     def to_dict(self) -> Dict[str, Any]:
         """Convert category to dictionary for storage."""
-        return {
+        d = {
             "id": self.id,
             "glossary_id": self.glossary_id,
             "display_name": self.display_name,
@@ -220,6 +225,13 @@ class OntologyCategory:
             "version": self.version,
             "contacts": self.contacts,
         }
+        if self.sync_status is not None:
+            d["sync_status"] = self.sync_status
+        if self.last_synced_at is not None:
+            d["last_synced_at"] = self.last_synced_at.isoformat()
+        if self.dataplex_entry_name is not None:
+            d["dataplex_entry_name"] = self.dataplex_entry_name
+        return d
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "OntologyCategory":
@@ -231,6 +243,10 @@ class OntologyCategory:
         updated_at = data.get("updated_at")
         if isinstance(updated_at, str):
             updated_at = datetime.fromisoformat(updated_at)
+
+        last_synced_at = data.get("last_synced_at")
+        if isinstance(last_synced_at, str):
+            last_synced_at = datetime.fromisoformat(last_synced_at)
 
         return cls(
             id=data["id"],
@@ -244,6 +260,9 @@ class OntologyCategory:
             updated_at=updated_at or datetime.utcnow(),
             version=data.get("version", 1),
             contacts=data.get("contacts", []),
+            sync_status=data.get("sync_status"),
+            last_synced_at=last_synced_at,
+            dataplex_entry_name=data.get("dataplex_entry_name"),
         )
 
     def __repr__(self) -> str:
@@ -300,9 +319,15 @@ class OntologyTerm:
     # Contacts
     contacts: List[Dict[str, str]] = field(default_factory=list)
 
+    # Sync state (populated by Dataplex sync, None if never synced)
+    sync_status: Optional[str] = None
+    last_synced_at: Optional[datetime] = None
+    sync_error: Optional[str] = None
+    dataplex_entry_name: Optional[str] = None
+
     def to_dict(self) -> Dict[str, Any]:
         """Convert term to dictionary for storage."""
-        return {
+        d = {
             "id": self.id,
             "glossary_id": self.glossary_id,
             "display_name": self.display_name,
@@ -316,6 +341,15 @@ class OntologyTerm:
             "source_type": self.source_type.value if isinstance(self.source_type, OntologySourceType) else self.source_type,
             "contacts": self.contacts,
         }
+        if self.sync_status is not None:
+            d["sync_status"] = self.sync_status
+        if self.last_synced_at is not None:
+            d["last_synced_at"] = self.last_synced_at.isoformat()
+        if self.sync_error is not None:
+            d["sync_error"] = self.sync_error
+        if self.dataplex_entry_name is not None:
+            d["dataplex_entry_name"] = self.dataplex_entry_name
+        return d
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "OntologyTerm":
@@ -332,6 +366,10 @@ class OntologyTerm:
         if isinstance(updated_at, str):
             updated_at = datetime.fromisoformat(updated_at)
 
+        last_synced_at = data.get("last_synced_at")
+        if isinstance(last_synced_at, str):
+            last_synced_at = datetime.fromisoformat(last_synced_at)
+
         return cls(
             id=data["id"],
             glossary_id=data["glossary_id"],
@@ -345,6 +383,10 @@ class OntologyTerm:
             version=data.get("version", 1),
             source_type=source_type,
             contacts=data.get("contacts", []),
+            sync_status=data.get("sync_status"),
+            last_synced_at=last_synced_at,
+            sync_error=data.get("sync_error"),
+            dataplex_entry_name=data.get("dataplex_entry_name"),
         )
 
     def __repr__(self) -> str:

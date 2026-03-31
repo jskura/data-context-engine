@@ -626,6 +626,7 @@ class Neo4jAdapter(GraphStorageAdapter):
                             session, query, {"relationships": rel_data}
                         )
 
+                        batch_created = 0
                         for record in result:
                             identifiers.append(
                                 RelationshipIdentifier(
@@ -634,9 +635,16 @@ class Neo4jAdapter(GraphStorageAdapter):
                                     type=rel_type,
                                 )
                             )
+                            batch_created += 1
 
-                        # Update statistics
-                        self.statistics.relationships_created += len(rels)
+                        # Update statistics (only count actually created)
+                        self.statistics.relationships_created += batch_created
+                        skipped = len(rels) - batch_created
+                        if skipped > 0:
+                            self._logger.debug(
+                                f"Skipped {skipped} {rel_type} relationships "
+                                f"(endpoint nodes not found)"
+                            )
 
             # Update total execution time
             self.statistics.total_execution_time += time.time() - start_time
@@ -721,6 +729,22 @@ class Neo4jAdapter(GraphStorageAdapter):
         Raises:
             StorageException: If query execution fails
         """
+        return self.query(query, params)
+
+    def execute_read(
+        self,
+        query: str,
+        params: Optional[Dict[str, Any]] = None,
+    ) -> List[Dict[str, Any]]:
+        """Execute a read-only Cypher query. Alias for query()."""
+        return self.query(query, params)
+
+    def execute_write(
+        self,
+        query: str,
+        params: Optional[Dict[str, Any]] = None,
+    ) -> List[Dict[str, Any]]:
+        """Execute a write Cypher query. Alias for query()."""
         return self.query(query, params)
 
     def begin_transaction(

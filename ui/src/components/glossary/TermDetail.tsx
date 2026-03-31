@@ -1,8 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Pencil, Trash2, X, Plus } from 'lucide-react';
-import { getTerm, updateTerm, deleteTerm, getSynonyms, getRelatedTerms, addSynonym, removeSynonym, addRelatedTerm, removeRelatedTerm, addDefinitionLink, removeDefinitionLink } from '../../api/ontology.ts';
-import { getTermDefinitions } from '../../api/glossary.ts';
-import type { DefinitionRelationship } from '../../api/glossary.ts';
+import { getTerm, updateTerm, deleteTerm, getSynonyms, getRelatedTerms, addSynonym, removeSynonym, addRelatedTerm, removeRelatedTerm, addDefinitionLink, removeDefinitionLink, getDefinitionLinks } from '../../api/ontology.ts';
 import type { OntologyTerm } from '../../api/types.ts';
 import RelationshipPicker from './RelationshipPicker.tsx';
 import AssetLinker from './AssetLinker.tsx';
@@ -19,7 +17,7 @@ export default function TermDetail({ termId, glossaryId, onDeleted, onUpdated }:
   const [term, setTerm] = useState<OntologyTerm | null>(null);
   const [synonyms, setSynonyms] = useState<OntologyTerm[]>([]);
   const [related, setRelated] = useState<OntologyTerm[]>([]);
-  const [definitions, setDefinitions] = useState<DefinitionRelationship[]>([]);
+  const [definitions, setDefinitions] = useState<Array<{ target_id: string; properties: Record<string, unknown> }>>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ display_name: '', description: '', abbreviation: '', overview: '' });
@@ -37,7 +35,7 @@ export default function TermDetail({ termId, glossaryId, onDeleted, onUpdated }:
       getTerm(termId),
       getSynonyms(termId),
       getRelatedTerms(termId),
-      getTermDefinitions(termId),
+      getDefinitionLinks(termId),
     ]).then(([termR, synR, relR, defR]) => {
       if (termR.status === 'fulfilled') {
         setTerm(termR.value);
@@ -140,7 +138,7 @@ export default function TermDetail({ termId, glossaryId, onDeleted, onUpdated }:
   const handleAddAsset = async (assetId: string) => {
     try {
       await addDefinitionLink(termId, assetId);
-      const defs = await getTermDefinitions(termId);
+      const defs = await getDefinitionLinks(termId);
       setDefinitions(defs);
     } catch { /* ignore */ }
   };

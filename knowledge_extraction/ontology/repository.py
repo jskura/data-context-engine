@@ -137,7 +137,7 @@ class OntologyRepository:
         Returns:
             Tuple of (glossaries, total_count).
         """
-        where_clauses = ["g.entity_type = 'glossary'"]
+        where_clauses = ["g.entity_type = 'glossary'", "g:OntologyGlossary"]
         params: Dict[str, Any] = {"offset": offset, "limit": limit}
 
         if name_contains:
@@ -978,7 +978,7 @@ class OntologyRepository:
         """
         query = """
             MATCH (t:Entity {entity_type: 'glossary_term', id: $term_id})
-            MATCH (a:Entity {canonical_id: $asset_id})
+            MATCH (a:Entity {id: $asset_id})
             MERGE (t)-[r:DEFINES]->(a)
             ON CREATE SET r.created_at = $created_at
             RETURN r
@@ -1009,7 +1009,7 @@ class OntologyRepository:
         query = """
             MATCH (t:Entity {entity_type: 'glossary_term', id: $term_id})
                   -[r:DEFINES]->
-                  (a:Entity {canonical_id: $asset_id})
+                  (a:Entity {id: $asset_id})
             DELETE r
             RETURN count(r) as deleted
         """
@@ -1021,26 +1021,131 @@ class OntologyRepository:
 
         return results[0]["deleted"] > 0 if results else False
 
-    def get_definition_links(self, term_id: str) -> List[str]:
+    def get_definition_links(self, term_id: str) -> List[Dict[str, Any]]:
         """
-        Get all asset IDs that a term defines.
+        Get all assets that a term defines, with display info.
 
         Args:
             term_id: Term ID.
 
         Returns:
-            List of asset canonical IDs.
+            List of dicts with target_id, target_name, target_type, relationship_type.
         """
         query = """
             MATCH (t:Entity {entity_type: 'glossary_term', id: $term_id})
-                  -[:DEFINES]->
+                  -[r:DEFINES]->
                   (a:Entity)
-            RETURN a.canonical_id as asset_id
+            RETURN t.id as source_id,
+                   a.id as target_id,
+                   a.name as target_name,
+                   a.entity_type as target_type,
+                   'DEFINES' as relationship_type,
+                   properties(r) as properties
+            ORDER BY a.name ASC
         """
 
         results = self._storage.execute_read(query, {"term_id": term_id})
 
-        return [r["asset_id"] for r in results if r.get("asset_id")]
+        return [
+            {
+                "source_id": r.get("source_id", term_id),
+                "target_id": r["target_id"],
+                "relationship_type": "DEFINES",
+                "confidence": None,
+                "properties": {
+                    "target_name": r.get("target_name", r["target_id"]),
+                    "target_type": r.get("target_type", "asset"),
+                    **(dict(r["properties"]) if r.get("properties") else {}),
+                },
+            }
+            for r in results
+            if r.get("target_id")
+        ]
+
+    # =========================================================================
+    # Sync Operations
+    # =========================================================================
+
+    def update_sync_status(
+        self,
+        entity_id: str,
+        entity_type: str,
+        sync_status: str,
+        dataplex_entry_name: Optional[str] = None,
+        sync_error: Optional[str] = None,
+    ):
+        """Update sync status fields on an entity.
+
+        Args:
+            entity_id: Entity ID.
+            entity_type: Entity type label ('glossary_term' or 'glossary_category').
+            sync_status: New sync status value.
+            dataplex_entry_name: Dataplex entry resource name (on success).
+            sync_error: Error message (on failure).
+        """
+        set_parts = [
+            "e.sync_status = $sync_status",
+            "e.last_synced_at = $now",
+        ]
+        params: Dict[str, Any] = {
+            "entity_id": entity_id,
+            "entity_type": entity_type,
+            "sync_status": sync_status,
+            "now": datetime.utcnow().isoformat(),
+        }
+
+        if dataplex_entry_name is not None:
+            set_parts.append("e.dataplex_entry_name = $dataplex_entry_name")
+            params["dataplex_entry_name"] = dataplex_entry_name
+
+        if sync_error is not None:
+            set_parts.append("e.sync_error = $sync_error")
+            params["sync_error"] = sync_error
+        else:
+            set_parts.append("e.sync_error = null")
+
+        set_clause = ", ".join(set_parts)
+
+        query = f"""
+            MATCH (e:Entity {{entity_type: $entity_type, id: $entity_id}})
+            SET {set_clause}
+            RETURN e
+        """
+
+        self._storage.execute_write(query, params)
+
+    def get_terms_by_sync_status(
+        self, glossary_id: str, sync_status: str
+    ) -> List[OntologyTerm]:
+        """Get all terms with a specific sync status."""
+        query = """
+            MATCH (t:Entity {entity_type: 'glossary_term', glossary_id: $glossary_id})
+            WHERE t.sync_status = $sync_status
+            RETURN t
+        """
+        results = self._storage.execute_read(
+            query, {"glossary_id": glossary_id, "sync_status": sync_status}
+        )
+        return [
+            self._node_to_term(dict(r["t"]))
+            for r in results
+            if r.get("t")
+        ]
+
+    def get_sync_runs(
+        self, glossary_id: str, limit: int = 10
+    ) -> List[Dict[str, Any]]:
+        """Get recent sync runs for a glossary."""
+        query = """
+            MATCH (r:SYNC_RUN {glossary_id: $glossary_id})
+            RETURN r
+            ORDER BY r.started_at DESC
+            LIMIT $limit
+        """
+        results = self._storage.execute_read(
+            query, {"glossary_id": glossary_id, "limit": limit}
+        )
+        return [dict(r["r"]) for r in results if r.get("r")]
 
     # =========================================================================
     # Bulk Operations
@@ -1131,6 +1236,196 @@ class OntologyRepository:
         return relationships
 
     # =========================================================================
+    # Shadow Import from Graph
+    # =========================================================================
+
+    def import_glossary_from_graph(
+        self, graph_glossary_id: str
+    ) -> Tuple[OntologyGlossary, int, int]:
+        """Import a Dataplex-extracted graph glossary as editable ontology nodes.
+
+        Creates OntologyGlossary/Category/Term nodes that shadow the graph
+        entities, with source_type='imported' and sync_status='synced'.
+
+        Args:
+            graph_glossary_id: canonical_id of the graph glossary entity.
+
+        Returns:
+            Tuple of (glossary, categories_imported, terms_imported).
+
+        Raises:
+            OntologyNotFoundError: If graph glossary not found.
+            OntologyDuplicateError: If already imported.
+        """
+        # 1. Load the graph glossary entity
+        graph_glossary = self._load_graph_entity(graph_glossary_id, "glossary")
+        if not graph_glossary:
+            raise OntologyNotFoundError("graph glossary", graph_glossary_id)
+
+        # Extract slug from the Dataplex resource name
+        # e.g. "projects/.../glossaries/saas-analytics-glossary" → "saas-analytics-glossary"
+        dataplex_name = graph_glossary.get("name", "")
+        slug = dataplex_name.rstrip("/").split("/")[-1] if dataplex_name else graph_glossary_id.split(":")[-1].split("/")[-1]
+
+        # Check not already imported
+        glossary_canonical = self._make_glossary_canonical_id(slug)
+        existing = self.get_glossary(glossary_canonical)
+        if existing:
+            raise OntologyDuplicateError("glossary", slug)
+
+        now = datetime.utcnow()
+
+        # 2. Create OntologyGlossary node
+        glossary = OntologyGlossary(
+            id=slug,
+            display_name=graph_glossary.get("display_name") or slug,
+            description=graph_glossary.get("description"),
+            overview=graph_glossary.get("overview"),
+            source_type=OntologySourceType.IMPORTED,
+            created_at=now,
+            updated_at=now,
+        )
+        glossary_props = glossary.to_dict()
+        glossary_props["id"] = glossary_canonical
+        glossary_props["entity_type"] = "glossary"
+        glossary_props["canonical_id"] = glossary_canonical
+        glossary_props["sync_status"] = "synced"
+        glossary_props["dataplex_entry_name"] = dataplex_name
+        # Keep the short slug for lookups
+        glossary_props["glossary_slug"] = slug
+
+        self._storage.execute_write(
+            "CREATE (g:Entity:OntologyGlossary $props) RETURN g",
+            {"props": glossary_props},
+        )
+
+        # Update the model id to match what's stored
+        glossary.id = glossary_canonical
+
+        # Create SAME_AS link to graph entity
+        self._storage.execute_write(
+            """
+            MATCH (og:OntologyGlossary {id: $og_id})
+            MATCH (ge:Entity {id: $graph_id})
+            WHERE NOT ge:OntologyGlossary
+            CREATE (og)-[:SAME_AS {source: 'import'}]->(ge)
+            """,
+            {"og_id": glossary_canonical, "graph_id": graph_glossary_id},
+        )
+
+        # 3. Load and create categories
+        graph_categories = self._load_graph_children(graph_glossary_id, "glossary_category")
+        cat_count = 0
+        cat_slug_map: Dict[str, str] = {}  # graph canonical_id → editor slug
+        for gcat in graph_categories:
+            cat_name = gcat.get("name", "")
+            cat_slug = cat_name.rstrip("/").split("/")[-1] if cat_name else gcat["id"].split(":")[-1].split("/")[-1]
+            cat_slug_map[gcat["id"]] = cat_slug
+
+            cat_canonical = self._make_category_canonical_id(slug, cat_slug)
+            cat = OntologyCategory(
+                id=cat_canonical,
+                glossary_id=glossary_canonical,
+                display_name=gcat.get("display_name") or cat_slug,
+                description=gcat.get("description"),
+                overview=gcat.get("overview"),
+                created_at=now,
+                updated_at=now,
+            )
+            cat_props = cat.to_dict()
+            cat_props["entity_type"] = "glossary_category"
+            cat_props["canonical_id"] = cat_canonical
+            cat_props["sync_status"] = "synced"
+            cat_props["dataplex_entry_name"] = cat_name
+
+            self._storage.execute_write(
+                "CREATE (c:Entity:OntologyCategory $props) RETURN c",
+                {"props": cat_props},
+            )
+            cat_count += 1
+
+        # 4. Load and create terms
+        graph_terms = self._load_graph_children(graph_glossary_id, "glossary_term")
+        term_count = 0
+        for gterm in graph_terms:
+            term_name = gterm.get("name", "")
+            term_slug = term_name.rstrip("/").split("/")[-1] if term_name else gterm["id"].split(":")[-1].split("/")[-1]
+
+            # Resolve parent category to editor canonical_id
+            # Graph terms store parent_category as full Dataplex path:
+            # "projects/.../glossaries/.../categories/{cat_slug}"
+            parent_cat_path = gterm.get("parent_category") or ""
+            parent_cat_slug_from_path = parent_cat_path.rstrip("/").split("/")[-1] if "/categories/" in parent_cat_path else None
+            category_canonical = self._make_category_canonical_id(slug, parent_cat_slug_from_path) if parent_cat_slug_from_path else None
+
+            term_canonical = self._make_term_canonical_id(slug, term_slug)
+            term = OntologyTerm(
+                id=term_canonical,
+                glossary_id=glossary_canonical,
+                display_name=gterm.get("display_name") or term_slug,
+                description=gterm.get("description"),
+                overview=gterm.get("overview"),
+                abbreviation=gterm.get("abbreviation"),
+                category_id=category_canonical,
+                created_at=now,
+                updated_at=now,
+            )
+            term_props = term.to_dict()
+            term_props["entity_type"] = "glossary_term"
+            term_props["canonical_id"] = term_canonical
+            term_props["sync_status"] = "synced"
+            term_props["dataplex_entry_name"] = term_name
+
+            self._storage.execute_write(
+                "CREATE (t:Entity:OntologyTerm $props) RETURN t",
+                {"props": term_props},
+            )
+            term_count += 1
+
+        self._logger.info(
+            "Imported glossary %s: %d categories, %d terms",
+            slug, cat_count, term_count,
+        )
+        return glossary, cat_count, term_count
+
+    def _load_graph_entity(self, entity_id: str, entity_type: str) -> Optional[Dict[str, Any]]:
+        """Load a graph entity by id, returning its properties as a flat dict."""
+        query = """
+            MATCH (e:Entity {id: $entity_id, entity_type: $entity_type})
+            WHERE NOT e:OntologyGlossary AND NOT e:OntologyCategory AND NOT e:OntologyTerm
+            RETURN e
+        """
+        results = self._storage.execute_read(query, {"entity_id": entity_id, "entity_type": entity_type})
+        if not results or not results[0].get("e"):
+            return None
+        return dict(results[0]["e"])
+
+    def _load_graph_children(self, glossary_id: str, entity_type: str) -> List[Dict[str, Any]]:
+        """Load child entities of a graph glossary (categories or terms)."""
+        query = """
+            MATCH (e:Entity {entity_type: $entity_type})
+            WHERE NOT e:OntologyCategory AND NOT e:OntologyTerm
+            AND (e.glossary_id = $glossary_id
+                 OR e.parent_glossary CONTAINS $glossary_suffix)
+            RETURN e
+        """
+        # Extract the short glossary name for matching parent_glossary paths
+        suffix = glossary_id.split(":")[-1].split("/")[-1]
+        results = self._storage.execute_read(
+            query, {"entity_type": entity_type, "glossary_id": glossary_id, "glossary_suffix": suffix}
+        )
+        return [dict(r["e"]) for r in results if r.get("e")]
+
+    def is_glossary_imported(self, graph_glossary_id: str) -> bool:
+        """Check if a graph glossary has already been imported."""
+        query = """
+            MATCH (og:OntologyGlossary)-[:SAME_AS]->(ge:Entity {id: $graph_id})
+            RETURN og.id as id LIMIT 1
+        """
+        results = self._storage.execute_read(query, {"graph_id": graph_glossary_id})
+        return len(results) > 0
+
+    # =========================================================================
     # Helper Methods
     # =========================================================================
 
@@ -1140,11 +1435,11 @@ class OntologyRepository:
 
     def _make_category_canonical_id(self, glossary_id: str, category_id: str) -> str:
         """Create canonical ID for a category."""
-        return f"ontology:category:{glossary_id}/{category_id}"
+        return f"ontology:category:{glossary_id}--{category_id}"
 
     def _make_term_canonical_id(self, glossary_id: str, term_id: str) -> str:
         """Create canonical ID for a term."""
-        return f"ontology:term:{glossary_id}/{term_id}"
+        return f"ontology:term:{glossary_id}--{term_id}"
 
     def _node_to_glossary(self, node: Dict[str, Any]) -> OntologyGlossary:
         """Convert Neo4j node to OntologyGlossary."""

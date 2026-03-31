@@ -187,6 +187,8 @@ class RelationshipType(str, Enum):
     # Example: bigquery:project.dataset.table HAS_USAGE_STATS usage:project.dataset.table
     QUERIED_TOGETHER = "QUERIED_TOGETHER"  # Table ↔ Table (co-occurrence in queries)
     # Example: customers QUERIED_TOGETHER orders (frequently in same queries)
+    JOINED_ON = "JOINED_ON"  # Column → Column (observed join condition from query history)
+    # Example: customers.id JOINED_ON orders.customer_id (seen 480 times in queries)
 
     # Usage-based: Implicit lineage from usage patterns (Phase 2.4)
     USAGE_CORRELATION = "USAGE_CORRELATION"  # Table ↔ Table (discovered from query patterns)

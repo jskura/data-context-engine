@@ -167,6 +167,17 @@ export async function getRelatedTerms(termId: string): Promise<Paginated<Ontolog
   return data;
 }
 
+export async function getDefinitionLinks(termId: string): Promise<Array<{
+  source_id: string;
+  target_id: string;
+  relationship_type: string;
+  confidence: number | null;
+  properties: Record<string, unknown>;
+}>> {
+  const { data } = await client.get(`/ontology/terms/${enc(termId)}/definitions`);
+  return data;
+}
+
 export async function addDefinitionLink(termId: string, assetId: string): Promise<void> {
   await client.post(`/ontology/terms/${enc(termId)}/definitions`, { asset_id: assetId });
 }

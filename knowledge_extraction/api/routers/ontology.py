@@ -113,6 +113,33 @@ def get_ontology_service() -> OntologyEditorService:
 # =============================================================================
 
 @router.post(
+    "/glossaries/import",
+    response_model=dict,
+    status_code=201,
+    summary="Import a Dataplex glossary as an editable shadow",
+)
+def import_glossary(
+    request: dict,
+    service: OntologyEditorService = Depends(get_ontology_service),
+):
+    """Import a graph glossary (Dataplex-extracted) into the ontology editor."""
+    graph_id = request.get("graph_glossary_id")
+    if not graph_id:
+        raise HTTPException(status_code=400, detail="graph_glossary_id is required")
+    try:
+        glossary, cat_count, term_count = service.import_from_graph(graph_id)
+        return {
+            "glossary": _glossary_to_response(glossary).model_dump(),
+            "categories_imported": cat_count,
+            "terms_imported": term_count,
+        }
+    except OntologyNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except OntologyDuplicateError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+
+@router.post(
     "/glossaries",
     response_model=GlossaryResponse,
     status_code=201,
@@ -621,6 +648,18 @@ def get_related_terms(
         )
     except OntologyNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.get(
+    "/terms/{term_id}/definitions",
+    summary="List definition links",
+)
+def list_definition_links(
+    term_id: str = Path(..., description="Term ID"),
+    service: OntologyEditorService = Depends(get_ontology_service),
+):
+    """Get all assets that this term defines."""
+    return service.get_definition_links(unquote(term_id))
 
 
 @router.post(
