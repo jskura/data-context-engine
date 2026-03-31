@@ -82,6 +82,27 @@ class SystemConfig(BaseModel):
 _jobs: Dict[str, PipelineJob] = {}
 
 
+def _get_subprocess_env() -> Dict[str, str]:
+    """Build environment for subprocess calls.
+
+    Maps API config values (API_NEO4J_* prefix) to the env var names
+    that config/plugins.yaml expects (NEO4J_*, GCP_PROJECT_ID).
+    """
+    from ..config import config
+
+    env = os.environ.copy()
+    env["NEO4J_URI"] = config.neo4j_uri
+    env["NEO4J_USER"] = config.neo4j_username
+    env["NEO4J_PASSWORD"] = config.neo4j_password
+    env["NEO4J_DATABASE"] = config.neo4j_database
+    env["GCP_PROJECT_ID"] = (
+        os.environ.get("GOOGLE_CLOUD_PROJECT")
+        or os.environ.get("GCP_PROJECT_ID")
+        or ""
+    )
+    return env
+
+
 def _get_neo4j_adapter():
     """Get a Neo4j adapter using current API config."""
     from knowledge_extraction.core.storage_adapter import StorageConfig
@@ -155,7 +176,7 @@ def _step_extract(job: PipelineJob, config_path: str, plugin_name: str):
     import subprocess
     result = subprocess.run(
         ["knowledge-extract", "-c", config_path, "run", "--plugin", plugin_name],
-        capture_output=True, text=True, timeout=600,
+        capture_output=True, text=True, timeout=600, env=_get_subprocess_env(),
     )
     job.output.extend(result.stdout.strip().split("\n") if result.stdout.strip() else [])
     if result.returncode != 0:
@@ -167,7 +188,7 @@ def _step_resolve(job: PipelineJob, config_path: str):
     import subprocess
     result = subprocess.run(
         ["knowledge-extract", "-c", config_path, "resolve", "--rule", "all"],
-        capture_output=True, text=True, timeout=300,
+        capture_output=True, text=True, timeout=300, env=_get_subprocess_env(),
     )
     job.output.extend(result.stdout.strip().split("\n") if result.stdout.strip() else [])
     if result.returncode != 0:
@@ -191,7 +212,7 @@ def _step_discover(job: PipelineJob, config_path: str):
     import subprocess
     result = subprocess.run(
         ["knowledge-extract", "-c", config_path, "discover", "--strategy", "co_occurrence"],
-        capture_output=True, text=True, timeout=300,
+        capture_output=True, text=True, timeout=300, env=_get_subprocess_env(),
     )
     job.output.extend(result.stdout.strip().split("\n") if result.stdout.strip() else [])
     if result.returncode != 0:
@@ -203,7 +224,7 @@ def _step_enrich_tags(job: PipelineJob, config_path: str):
     import subprocess
     result = subprocess.run(
         ["knowledge-extract", "-c", config_path, "enrich", "--strategy", "tags"],
-        capture_output=True, text=True, timeout=300,
+        capture_output=True, text=True, timeout=300, env=_get_subprocess_env(),
     )
     job.output.extend(result.stdout.strip().split("\n") if result.stdout.strip() else [])
     if result.returncode != 0:
@@ -238,7 +259,7 @@ def _step_health_snapshot(job: PipelineJob, config_path: str):
     import subprocess
     result = subprocess.run(
         ["knowledge-extract", "-c", config_path, "snapshot"],
-        capture_output=True, text=True, timeout=120,
+        capture_output=True, text=True, timeout=120, env=_get_subprocess_env(),
     )
     job.output.extend(result.stdout.strip().split("\n") if result.stdout.strip() else [])
     if result.returncode != 0:
