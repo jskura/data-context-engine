@@ -290,6 +290,54 @@ class TableCoOccurrence(BaseModel):
         return self.join_count / self.co_occurrence_count
 
 
+class JoinPathStats(BaseModel):
+    """
+    Aggregated statistics for a specific column-to-column join path.
+
+    Represents an observed join condition between two columns,
+    discovered from query history analysis.
+    """
+    model_config = ConfigDict(json_schema_extra={
+        "example": {
+            "source_column_fqn": "project.dataset.customers.id",
+            "target_column_fqn": "project.dataset.orders.customer_id",
+            "frequency": 480,
+            "join_types": {"INNER": 400, "LEFT": 80},
+            "confidence": 0.92
+        }
+    })
+
+    # Column identifiers (stored in canonical order: source < target)
+    source_column_fqn: str = Field(description="Source column fully qualified name (project.dataset.table.column)")
+    target_column_fqn: str = Field(description="Target column fully qualified name")
+
+    # Usage metrics
+    frequency: int = Field(default=0, ge=0, description="Total queries using this join")
+    join_types: Dict[str, int] = Field(
+        default_factory=dict,
+        description="Join type counts, e.g. {'INNER': 400, 'LEFT': 80}"
+    )
+
+    # Temporal window
+    first_seen: datetime = Field(description="First query using this join")
+    last_seen: datetime = Field(description="Most recent query using this join")
+
+    # Statistical confidence
+    confidence: float = Field(
+        default=0.0,
+        ge=0,
+        le=1,
+        description="Confidence score based on frequency relative to table query counts"
+    )
+
+    @property
+    def primary_join_type(self) -> str:
+        """Most commonly observed join type."""
+        if not self.join_types:
+            return "INNER"
+        return max(self.join_types, key=self.join_types.get)
+
+
 class UsageExtractionConfig(BaseModel):
     """
     Configuration for usage statistics extraction.
@@ -368,6 +416,17 @@ class UsageExtractionConfig(BaseModel):
         default=10,
         ge=1,
         description="Minimum co-occurrences for relationship"
+    )
+
+    # Join path options
+    create_join_path_relationships: bool = Field(
+        default=True,
+        description="Create JOINED_ON relationships between columns"
+    )
+    min_join_frequency: int = Field(
+        default=3,
+        ge=1,
+        description="Minimum times a join must be observed to create a relationship"
     )
 
     # Performance options

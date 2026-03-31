@@ -1,0 +1,74 @@
+version: 2
+
+models:
+  - name: int_ticket__metrics
+    description: >
+      Ticket metrics with SLA calculations. Enriches each ticket with response time
+      estimates, SLA targets based on priority, and SLA compliance flags. One row per
+      ticket. First response time is simulated (would come from ticket events in production).
+      Used for fct_tickets and rpt_support_metrics.
+    columns:
+      - name: ticket_id
+        description: Unique ticket identifier (primary key).
+      - name: requester_user_id
+        description: Zendesk user ID of the customer who submitted the ticket.
+      - name: assignee_user_id
+        description: Zendesk user ID of the support agent assigned to the ticket.
+      - name: ticket_subject
+        description: Short summary of the support issue.
+      - name: ticket_status
+        description: "Current ticket status: new, open, pending, solved, closed."
+      - name: ticket_priority
+        description: "Ticket priority level: low, normal, high, urgent."
+      - name: ticket_type
+        description: "Ticket classification: question, incident, problem, task."
+      - name: is_open
+        description: Whether the ticket is still open (new, open, or pending status).
+      - name: is_resolved
+        description: Whether the ticket is resolved (solved or closed status).
+      - name: is_high_priority
+        description: Whether the ticket priority is high or urgent.
+      - name: ticket_created_at
+        description: Timestamp when the ticket was submitted.
+      - name: ticket_updated_at
+        description: Timestamp of the most recent ticket update.
+      - name: ticket_solved_at
+        description: Timestamp when the ticket was solved (null if unresolved).
+      - name: ticket_closed_at
+        description: Timestamp when the ticket was closed.
+      - name: resolution_time_hours
+        description: Hours from ticket creation to resolution.
+      - name: first_response_time_hours
+        description: "Simulated first response time in hours based on priority: urgent=1.5h, high=4h, normal=8h, low=24h."
+      - name: sla_response_target_hours
+        description: "SLA target for first response based on priority: urgent=2h, high=8h, normal=24h, low=48h."
+      - name: sla_resolution_target_hours
+        description: "SLA target for resolution based on priority: urgent=8h, high=24h, normal=72h, low=120h."
+      - name: met_response_sla
+        description: Whether the first response time met the SLA target.
+      - name: met_resolution_sla
+        description: Whether the resolution time met the SLA target.
+
+  - name: int_csat__scores
+    description: >
+      CSAT score aggregations at multiple grains. Joins satisfaction ratings with ticket
+      context and aggregates by agent/month, ticket type/month, and overall/month.
+      Multiple rows per aggregation level. Used for support quality trending and
+      agent performance comparison.
+    columns:
+      - name: agent_user_id
+        description: Zendesk agent ID (populated for agent_month aggregation, null for others).
+      - name: ticket_type
+        description: Ticket type (populated for ticket_type_month aggregation, null for others).
+      - name: period_start
+        description: First day of the month for this aggregation period.
+      - name: aggregation_level
+        description: "Grain of this row: agent_month, ticket_type_month, or overall_month."
+      - name: total_ratings
+        description: Total number of CSAT responses in this period and grain.
+      - name: satisfied_count
+        description: Number of 'good' ratings in this period and grain.
+      - name: csat_score
+        description: CSAT score as a decimal (satisfied_count / total_ratings). 1.0 = 100% satisfaction.
+      - name: avg_resolution_hours
+        description: Average ticket resolution time in hours for rated tickets in this period.

@@ -131,9 +131,9 @@ class Neo4jEmbeddingAdapter:
                     results[entity_id] = emb
             return results
 
-        # Create graph projection
+        # Create full-graph projection; filter output to requested entity_ids
         projection_name = f"embedding_proj_{int(time.time())}"
-        await self._create_projection(projection_name, entity_ids)
+        await self._create_projection(projection_name)
 
         try:
             if algorithm == "node2vec":
@@ -143,49 +143,28 @@ class Neo4jEmbeddingAdapter:
             else:
                 embeddings = await self._run_fastrp(projection_name)
 
-            return embeddings
+            # Filter to only the requested entities
+            entity_id_set = set(entity_ids)
+            return {k: v for k, v in embeddings.items() if k in entity_id_set}
 
         finally:
-            # Clean up projection
             await self._drop_projection(projection_name)
 
-    async def _create_projection(
-        self,
-        projection_name: str,
-        entity_ids: Optional[List[str]] = None,
-    ) -> None:
-        """Create a graph projection for embedding generation."""
-        # Build node filter
-        node_filter = ""
-        if entity_ids:
-            node_filter = f"WHERE n.id IN {entity_ids!r}"
+    async def _create_projection(self, projection_name: str) -> None:
+        """Create a full-graph GDS projection for embedding generation.
 
-        # Build label filter
-        labels = self._config.node_labels
-        if labels:
-            label_str = "|".join(labels)
-        else:
-            label_str = "*"
-
-        # Build relationship filter
-        rels = self._config.relationship_types
-        if rels:
-            rel_str = "|".join(rels)
-        else:
-            rel_str = "*"
-
-        query = f"""
-        CALL gds.graph.project.cypher(
-            '{projection_name}',
-            'MATCH (n:{label_str}) {node_filter} RETURN id(n) AS id',
-            'MATCH (n)-[r:{rel_str}]->(m) RETURN id(n) AS source, id(m) AS target'
-        )
+        Always projects all Entity nodes and relationships. When only a subset
+        of entities is needed, callers filter the algorithm output by entity ID
+        rather than projecting a subgraph — GDS Cypher projections don't support
+        the variable-length relationship patterns required for neighbor expansion.
+        """
+        query = """
+        CALL gds.graph.project($proj_name, 'Entity', '*')
         YIELD graphName, nodeCount, relationshipCount
         RETURN graphName, nodeCount, relationshipCount
         """
-
         try:
-            self._storage.query(query, {})
+            self._storage.query(query, {"proj_name": projection_name})
         except Exception as e:
             logger.error(f"Failed to create projection: {e}")
             raise
@@ -194,8 +173,8 @@ class Neo4jEmbeddingAdapter:
         """Drop a graph projection."""
         try:
             self._storage.query(
-                f"CALL gds.graph.drop('{projection_name}')",
-                {}
+                "CALL gds.graph.drop($name) YIELD graphName",
+                {"name": projection_name},
             )
         except Exception as e:
             logger.warning(f"Failed to drop projection {projection_name}: {e}")
@@ -205,74 +184,72 @@ class Neo4jEmbeddingAdapter:
         projection_name: str,
     ) -> Dict[str, EmbeddingVector]:
         """Run Node2Vec algorithm on projection."""
-        query = f"""
-        CALL gds.node2vec.stream('{projection_name}', {{
-            embeddingDimension: $dimension,
-            walkLength: $walk_length,
-            walksPerNode: $walks_per_node,
-            returnFactor: $p_return,
-            inOutFactor: $q_in_out
-        }})
-        YIELD nodeId, embedding
-        WITH gds.util.asNode(nodeId) AS node, embedding
-        RETURN node.id AS entity_id, embedding
-        """
+        results = self._storage.query(
+            """
+            CALL gds.node2vec.stream($proj, {
+                embeddingDimension: $dimension,
+                walkLength: $walk_length,
+                walksPerNode: $walks_per_node,
+                returnFactor: $p_return,
+                inOutFactor: $q_in_out
+            })
+            YIELD nodeId, embedding
+            WITH gds.util.asNode(nodeId) AS node, embedding
+            RETURN node.id AS entity_id, embedding
+            """,
+            {
+                "proj": projection_name,
+                "dimension": self._config.dimension,
+                "walk_length": self._config.walk_length,
+                "walks_per_node": self._config.walks_per_node,
+                "p_return": self._config.p_return,
+                "q_in_out": self._config.q_in_out,
+            },
+        )
 
-        results = self._storage.query(query, {
-            "dimension": self._config.dimension,
-            "walk_length": self._config.walk_length,
-            "walks_per_node": self._config.walks_per_node,
-            "p_return": self._config.p_return,
-            "q_in_out": self._config.q_in_out,
-        })
-
-        embeddings = {}
-        for r in results:
-            entity_id = r.get("entity_id")
-            embedding = r.get("embedding", [])
-            if entity_id and embedding:
-                embeddings[entity_id] = EmbeddingVector(
-                    vector=embedding,
-                    dimension=len(embedding),
-                    source=EmbeddingSource.NEO4J,
-                    model_name="node2vec",
-                )
-
-        return embeddings
+        return {
+            r["entity_id"]: EmbeddingVector(
+                vector=r["embedding"],
+                dimension=len(r["embedding"]),
+                source=EmbeddingSource.NEO4J,
+                model_name="node2vec",
+            )
+            for r in results
+            if r.get("entity_id") and r.get("embedding")
+        }
 
     async def _run_fastrp(
         self,
         projection_name: str,
     ) -> Dict[str, EmbeddingVector]:
         """Run FastRP algorithm on projection."""
-        query = f"""
-        CALL gds.fastRP.stream('{projection_name}', {{
-            embeddingDimension: $dimension,
-            iterationWeights: $iteration_weights
-        }})
-        YIELD nodeId, embedding
-        WITH gds.util.asNode(nodeId) AS node, embedding
-        RETURN node.id AS entity_id, embedding
-        """
+        results = self._storage.query(
+            """
+            CALL gds.fastRP.stream($proj, {
+                embeddingDimension: $dimension,
+                iterationWeights: $iteration_weights
+            })
+            YIELD nodeId, embedding
+            WITH gds.util.asNode(nodeId) AS node, embedding
+            RETURN node.id AS entity_id, embedding
+            """,
+            {
+                "proj": projection_name,
+                "dimension": self._config.dimension,
+                "iteration_weights": self._config.iteration_weights,
+            },
+        )
 
-        results = self._storage.query(query, {
-            "dimension": self._config.dimension,
-            "iteration_weights": self._config.iteration_weights,
-        })
-
-        embeddings = {}
-        for r in results:
-            entity_id = r.get("entity_id")
-            embedding = r.get("embedding", [])
-            if entity_id and embedding:
-                embeddings[entity_id] = EmbeddingVector(
-                    vector=embedding,
-                    dimension=len(embedding),
-                    source=EmbeddingSource.NEO4J,
-                    model_name="fastRP",
-                )
-
-        return embeddings
+        return {
+            r["entity_id"]: EmbeddingVector(
+                vector=r["embedding"],
+                dimension=len(r["embedding"]),
+                source=EmbeddingSource.NEO4J,
+                model_name="fastRP",
+            )
+            for r in results
+            if r.get("entity_id") and r.get("embedding")
+        }
 
     async def _generate_node2vec_embedding(
         self,
@@ -476,6 +453,92 @@ class Neo4jEmbeddingAdapter:
                 ))
 
         matches.sort(key=lambda m: m.similarity_score, reverse=True)
+        return matches[:limit]
+
+    VECTOR_INDEX_NAME = "semantic_embedding_index"
+
+    async def ensure_vector_index(self) -> bool:
+        """Create the semantic vector index if it doesn't exist. Returns True if available."""
+        try:
+            existing = self._storage.query(
+                "SHOW INDEXES WHERE name = $name",
+                {"name": self.VECTOR_INDEX_NAME},
+            )
+            if existing and existing[0].get("state") == "ONLINE":
+                return True
+
+            # Create via procedure API (works in Neo4j 5.x Community)
+            self._storage.query(
+                "CALL db.index.vector.createNodeIndex($name, 'Entity', 'semantic_embedding', 768, 'cosine')",
+                {"name": self.VECTOR_INDEX_NAME},
+            )
+            logger.info(f"Created vector index '{self.VECTOR_INDEX_NAME}'")
+            return True
+        except Exception as e:
+            logger.warning(f"Could not create vector index: {e}")
+            return False
+
+    async def find_similar_by_vector_index(
+        self,
+        query_vector: List[float],
+        limit: int = 10,
+        min_similarity: float = 0.3,
+        entity_types: Optional[List[str]] = None,
+        exclude_entity_id: Optional[str] = None,
+    ) -> List[SimilarityMatch]:
+        """
+        Find similar entities using the Neo4j vector index (ANN search).
+
+        Replaces the O(n) in-memory cosine loop with a single indexed query.
+        Requires the semantic_embedding_index to exist (see ensure_vector_index).
+
+        Args:
+            query_vector: 768-dim Gemini embedding to search with
+            limit: Number of candidates to retrieve from the index
+            min_similarity: Filter threshold applied after retrieval
+            entity_types: Optional whitelist of entity_type values
+            exclude_entity_id: Exclude this entity from results (self-match)
+
+        Returns:
+            List of SimilarityMatch sorted by score descending
+        """
+        # Over-fetch so filtering doesn't starve results
+        fetch_limit = limit * 3 if (entity_types or exclude_entity_id) else limit
+
+        results = self._storage.query(
+            """
+            CALL db.index.vector.queryNodes($index, $limit, $vector)
+            YIELD node, score
+            RETURN node.id        AS entity_id,
+                   node.entity_type AS entity_type,
+                   node.name        AS name,
+                   score
+            """,
+            {
+                "index": self.VECTOR_INDEX_NAME,
+                "limit": fetch_limit,
+                "vector": query_vector,
+            },
+        )
+
+        matches: List[SimilarityMatch] = []
+        for row in results:
+            if row.get("score", 0) < min_similarity:
+                continue
+            if exclude_entity_id and row.get("entity_id") == exclude_entity_id:
+                continue
+            if entity_types and row.get("entity_type") not in entity_types:
+                continue
+            matches.append(SimilarityMatch(
+                entity_id=row["entity_id"],
+                entity_type=row.get("entity_type", ""),
+                name=row.get("name", ""),
+                similarity_score=row["score"],
+                semantic_score=row["score"],
+                match_source=EmbeddingSource.NEO4J,
+                properties={},
+            ))
+
         return matches[:limit]
 
     def _cosine_similarity(self, vec1: List[float], vec2: List[float]) -> float:

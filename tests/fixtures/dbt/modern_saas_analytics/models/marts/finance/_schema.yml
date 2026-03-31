@@ -1,0 +1,205 @@
+version: 2
+
+models:
+  - name: fct_arr
+    description: >
+      Annual Recurring Revenue (ARR) fact table. One row per customer per month. ARR = MRR * 12.
+      Primary metric for Sales team performance and investor reporting. Includes ARR movement
+      classification (New, Expansion, Contraction, Churn, Flat). Demonstrates "revenue"
+      ambiguity: Sales asks "revenue" → defaults to ARR. See also fct_mrr, fct_revenue,
+      fct_net_revenue, fct_revenue_recognition for other revenue interpretations.
+    columns:
+      - name: arr_key
+        description: Surrogate key for the ARR record (hash of customer_id + month_date).
+      - name: customer_id
+        description: Customer identifier.
+      - name: month_date
+        description: First day of the month.
+      - name: customer_key
+        description: Foreign key to dim_customers (point-in-time join).
+      - name: segment
+        description: Customer segment at this point in time.
+      - name: plan_tier
+        description: Plan tier at this point in time.
+      - name: arr_value
+        description: Annual recurring revenue (MRR * 12) in USD. Primary metric of this table.
+      - name: mrr_amount
+        description: Monthly recurring revenue in USD.
+      - name: subscription_count
+        description: Number of active subscriptions.
+      - name: movement_type
+        description: "ARR movement classification: New, Expansion, Contraction, Churn, Flat."
+      - name: arr_change
+        description: Change in ARR from the previous month.
+      - name: arr_change_bucket
+        description: "Bucketed ARR change magnitude: $0-$99, $100-$499, $500-$999, $1000+."
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.
+
+  - name: fct_mrr
+    description: >
+      Monthly Recurring Revenue (MRR) fact table. One row per customer per month. MRR is
+      the normalized monthly subscription value. Key SaaS financial health metric.
+      Demonstrates "revenue" ambiguity: when Sales asks "monthly revenue", defaults to MRR.
+      See also fct_arr, fct_revenue, fct_net_revenue, fct_revenue_recognition.
+    columns:
+      - name: mrr_key
+        description: Surrogate key for the MRR record (hash of customer_id + month_date).
+      - name: customer_id
+        description: Customer identifier.
+      - name: month_date
+        description: First day of the month.
+      - name: customer_key
+        description: Foreign key to dim_customers (point-in-time join).
+      - name: segment
+        description: Customer segment at this point in time.
+      - name: plan_tier
+        description: Plan tier at this point in time.
+      - name: mrr_amount
+        description: Monthly recurring revenue in USD. Primary metric of this table.
+      - name: subscription_count
+        description: Number of active subscriptions during this month.
+      - name: has_active_subscription
+        description: Whether the customer had at least one active subscription (1 or 0).
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.
+
+  - name: fct_net_revenue
+    description: >
+      Net Revenue fact table at daily grain. Net revenue = gross revenue minus refunds,
+      discounts, and credits. One row per customer per day with revenue. More accurate
+      for financial analysis than gross revenue. Demonstrates "revenue" ambiguity:
+      net revenue is what Finance uses for P&L analysis.
+    columns:
+      - name: net_revenue_key
+        description: Surrogate key for the net revenue record (hash of customer_id + revenue_date).
+      - name: customer_id
+        description: Customer identifier.
+      - name: revenue_date
+        description: Date the revenue was received.
+      - name: subscription_id
+        description: Related Stripe subscription.
+      - name: customer_key
+        description: Foreign key to dim_customers (current record).
+      - name: segment
+        description: Current customer segment.
+      - name: plan_tier
+        description: Current plan tier.
+      - name: net_amount
+        description: Net revenue after refunds in USD. Primary metric of this table.
+      - name: gross_amount
+        description: Gross revenue before refunds in USD.
+      - name: refund_amount
+        description: Total refund amount in USD.
+      - name: total_adjustments
+        description: Total adjustments (gross_amount - net_amount).
+      - name: invoice_count
+        description: Number of invoices paid on this day.
+      - name: refund_count
+        description: Number of refunded charges on this day.
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.
+
+  - name: fct_revenue
+    description: >
+      Gross Revenue fact table at daily grain. Gross revenue = invoice amount before any
+      deductions. One row per customer per day with revenue. Demonstrates "revenue"
+      ambiguity: Product team asks "revenue" → defaults to gross (top-line impact).
+      See also fct_net_revenue, fct_mrr, fct_arr, fct_revenue_recognition.
+    columns:
+      - name: revenue_key
+        description: Surrogate key for the revenue record (hash of customer_id + revenue_date).
+      - name: customer_id
+        description: Customer identifier.
+      - name: revenue_date
+        description: Date the revenue was received.
+      - name: subscription_id
+        description: Related Stripe subscription.
+      - name: customer_key
+        description: Foreign key to dim_customers (current record).
+      - name: segment
+        description: Current customer segment.
+      - name: plan_tier
+        description: Current plan tier.
+      - name: gross_amount
+        description: Gross revenue in USD. Primary metric of this table.
+      - name: invoice_count
+        description: Number of invoices paid on this day.
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.
+
+  - name: fct_revenue_recognition
+    description: >
+      Recognized Revenue fact table (GAAP/IFRS compliant). Revenue recognized per accounting
+      standards for financial reporting. One row per customer per month. For annual contracts,
+      revenue is deferred and recognized monthly. Demonstrates "revenue" ambiguity: Finance
+      team asks "revenue" for compliance reporting → defaults to recognized revenue.
+    columns:
+      - name: recognition_key
+        description: Surrogate key (hash of customer_id + month_date).
+      - name: customer_id
+        description: Customer identifier.
+      - name: month_date
+        description: Month of revenue recognition.
+      - name: customer_key
+        description: Foreign key to dim_customers (point-in-time join).
+      - name: segment
+        description: Customer segment at this point in time.
+      - name: plan_tier
+        description: Plan tier at this point in time.
+      - name: recognized_amount
+        description: GAAP-compliant recognized revenue for this month in USD. Primary metric.
+      - name: billing_amount
+        description: Billing amount (MRR) for comparison with recognized amount.
+      - name: deferred_amount
+        description: Revenue deferred to future periods (for annual contracts, = MRR * 11).
+      - name: recognition_vs_billing_variance
+        description: Difference between recognized and billed amounts (positive = recognized more).
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.
+
+  - name: rpt_revenue_waterfall
+    description: >
+      Revenue Waterfall report showing month-over-month ARR changes decomposed by movement
+      type. One row per month. Classic SaaS waterfall analysis:
+      Starting ARR + New + Expansion - Contraction - Churn = Ending ARR.
+      Includes growth rates, churn rates, and customer counts by movement type.
+    columns:
+      - name: month_date
+        description: First day of the month.
+      - name: beginning_arr
+        description: ARR at the start of the month (prior month's ending ARR).
+      - name: new_arr
+        description: ARR from new customers acquired during the month.
+      - name: expansion_arr
+        description: ARR gained from existing customers who expanded.
+      - name: contraction_arr
+        description: ARR lost from existing customers who downgraded.
+      - name: churn_arr
+        description: ARR lost from customers who churned completely.
+      - name: ending_arr
+        description: ARR at the end of the month.
+      - name: gross_new_arr
+        description: Total new ARR (new_arr + expansion_arr).
+      - name: gross_churn_arr
+        description: Total lost ARR (contraction_arr + churn_arr).
+      - name: net_new_arr
+        description: Net change in ARR (new + expansion - contraction - churn).
+      - name: growth_rate
+        description: Net new ARR as a fraction of beginning ARR.
+      - name: churn_rate
+        description: Total lost ARR as a fraction of beginning ARR.
+      - name: new_customers
+        description: Count of new customers acquired.
+      - name: expansion_customers
+        description: Count of customers with expansion events.
+      - name: contraction_customers
+        description: Count of customers with contraction events.
+      - name: churned_customers
+        description: Count of customers who churned.
+      - name: flat_customers
+        description: Count of customers with no ARR change.
+      - name: total_customers
+        description: Total customers across all movement types.
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.

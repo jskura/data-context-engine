@@ -1,0 +1,72 @@
+version: 2
+
+models:
+  - name: stg_segment__identifies
+    description: >
+      Staging model for Segment identify events. Captures user identification moments
+      when anonymous visitors are linked to known user IDs. One row per identify event.
+      Filters to events with a valid user_id. Key source for cross-system identity resolution.
+    columns:
+      - name: event_id
+        description: Unique Segment event identifier (primary key). Renamed from source `id`.
+      - name: user_id
+        description: Authenticated user identifier assigned after identification.
+      - name: anonymous_id
+        description: Anonymous visitor ID assigned by Segment before the user was identified. Used to stitch pre-login activity.
+      - name: user_email
+        description: Email address captured during the identify call. Used for cross-system matching with Salesforce and Stripe. Renamed from source `email`.
+      - name: traits
+        description: JSON object containing user properties set during identification (e.g. company, plan, role).
+      - name: event_timestamp
+        description: Client-side timestamp when the identify event was triggered. Renamed from source `timestamp`.
+      - name: event_received_at
+        description: Server-side timestamp when Segment received the identify event. Renamed from source `received_at`.
+      - name: _stg_loaded_at
+        description: Audit timestamp indicating when this row was loaded by the staging model.
+
+  - name: stg_segment__tracks
+    description: >
+      Staging model for Segment track events (user actions and feature usage). Captures
+      every user interaction including task creation, API calls, and report views.
+      One row per event. Categorized by feature area for adoption and engagement analysis.
+    columns:
+      - name: event_id
+        description: Unique Segment event identifier (primary key). Renamed from source `id`.
+      - name: user_id
+        description: Authenticated user identifier (null for anonymous sessions).
+      - name: anonymous_id
+        description: Anonymous visitor ID assigned by Segment before user identification.
+      - name: event_name
+        description: Name of the tracked event (e.g. task_created, feature_used, api_call_made). Renamed from source `event`.
+      - name: properties
+        description: JSON object containing event-specific properties (e.g. project_id, feature_name).
+      - name: feature_category
+        description: "Derived feature category based on event name pattern: API Usage, Reporting, Time Tracking, Core Features, or Other."
+      - name: event_timestamp
+        description: Client-side timestamp when the track event was triggered. Renamed from source `timestamp`.
+      - name: event_received_at
+        description: Server-side timestamp when Segment received the track event. Renamed from source `received_at`.
+      - name: _stg_loaded_at
+        description: Audit timestamp indicating when this row was loaded by the staging model.
+
+  - name: stg_segment__pages
+    # INTENTIONALLY UNDOCUMENTED - Wizard showcase target
+
+  - name: stg_segment__users
+    description: >
+      Staging model for Segment user profiles. Denormalized from identify events into
+      a single current-state profile per user. One row per user. Contains the latest
+      traits and timestamps. Used for dim_users and product engagement analysis.
+    columns:
+      - name: user_id
+        description: Unique user identifier (primary key). Renamed from source `id`.
+      - name: user_email
+        description: User email address from the latest identify call. Renamed from source `email`. Used for cross-system matching.
+      - name: traits
+        description: JSON object containing the latest user properties (e.g. company, role, plan).
+      - name: user_first_seen_at
+        description: Timestamp when this user was first seen by Segment. Renamed from source `created_at`.
+      - name: user_last_updated_at
+        description: Timestamp of the most recent profile update from Segment. Renamed from source `updated_at`.
+      - name: _stg_loaded_at
+        description: Audit timestamp indicating when this row was loaded by the staging model.

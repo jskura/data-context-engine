@@ -1,0 +1,96 @@
+version: 2
+
+models:
+  - name: stg_zendesk__tickets
+    description: >
+      Staging model for Zendesk support tickets. Cleans and standardizes support
+      request data including status, priority, and resolution timestamps. One row
+      per ticket. Calculates basic resolution time. Used for SLA tracking and
+      support quality metrics.
+    columns:
+      - name: ticket_id
+        description: Unique Zendesk ticket identifier (primary key). Renamed from source `id`.
+      - name: requester_user_id
+        description: Foreign key to stg_zendesk__users. The customer who submitted the ticket. Renamed from source `requester_id`.
+      - name: assignee_user_id
+        description: Foreign key to stg_zendesk__users. The support agent assigned to this ticket. Renamed from source `assignee_id`.
+      - name: ticket_subject
+        description: Short summary of the support issue. Renamed from source `subject`.
+      - name: ticket_description
+        description: Full description of the support request. Renamed from source `description`.
+      - name: ticket_status
+        description: "Current ticket status: new, open, pending, solved, closed. Renamed from source `status`."
+      - name: ticket_priority
+        description: "Ticket priority level: low, normal, high, urgent. Renamed from source `priority`."
+      - name: ticket_type
+        description: "Ticket classification: question, incident, problem, task. Renamed from source `type`."
+      - name: is_open
+        description: "Derived boolean: true when ticket_status is new, open, or pending."
+      - name: is_resolved
+        description: "Derived boolean: true when ticket_status is solved or closed."
+      - name: is_high_priority
+        description: "Derived boolean: true when ticket_priority is high or urgent."
+      - name: ticket_created_at
+        description: Timestamp when the ticket was submitted. Renamed from source `created_at`.
+      - name: ticket_updated_at
+        description: Timestamp of the most recent update to the ticket. Renamed from source `updated_at`.
+      - name: ticket_solved_at
+        description: Timestamp when the ticket was marked as solved (null if unresolved). Renamed from source `solved_at`.
+      - name: ticket_closed_at
+        description: Timestamp when the ticket was closed after requester confirmation. Renamed from source `closed_at`.
+      - name: resolution_time_hours
+        description: Hours between ticket creation and resolution. Calculated as TIMESTAMP_DIFF(solved_at, created_at, HOUR). Null for unresolved tickets.
+      - name: _stg_loaded_at
+        description: Audit timestamp indicating when this row was loaded by the staging model.
+
+  - name: stg_zendesk__users
+    description: >
+      Staging model for Zendesk users. Covers both customer requesters and support agents.
+      One row per Zendesk user. Includes derived flags to distinguish agents from customers.
+      Used for support ticket analysis and agent performance metrics.
+    columns:
+      - name: zendesk_user_id
+        description: Unique Zendesk user identifier (primary key). Renamed from source `id`.
+      - name: user_email
+        description: User email address used for Zendesk login and ticket notifications. Renamed from source `email`.
+      - name: user_name
+        description: Display name of the Zendesk user. Renamed from source `name`.
+      - name: user_role
+        description: "Zendesk role: end-user (customer), agent, or admin. Renamed from source `role`."
+      - name: is_support_agent
+        description: "Derived boolean: true when user_role is agent or admin."
+      - name: is_customer
+        description: "Derived boolean: true when user_role is end-user."
+      - name: user_created_at
+        description: Timestamp when the Zendesk user account was created. Renamed from source `created_at`.
+      - name: user_updated_at
+        description: Timestamp of the most recent update to the user profile. Renamed from source `updated_at`.
+      - name: _stg_loaded_at
+        description: Audit timestamp indicating when this row was loaded by the staging model.
+
+  - name: stg_zendesk__satisfaction
+    description: >
+      Staging model for Zendesk CSAT satisfaction ratings. Links survey responses to
+      tickets and agents. One row per satisfaction rating. Filters to rated surveys only.
+      Includes numeric conversion for aggregation. Used for support quality metrics.
+    columns:
+      - name: rating_id
+        description: Unique satisfaction rating identifier (primary key). Renamed from source `id`.
+      - name: ticket_id
+        description: Foreign key to stg_zendesk__tickets. The ticket this rating is about.
+      - name: agent_user_id
+        description: Foreign key to stg_zendesk__users. The support agent who handled the ticket. Renamed from source `assignee_id`.
+      - name: customer_user_id
+        description: Foreign key to stg_zendesk__users. The customer who submitted the rating. Renamed from source `requester_id`.
+      - name: csat_score
+        description: "Customer satisfaction rating: 'good' or 'bad'. Renamed from source `score`."
+      - name: feedback_comment
+        description: Optional free-text feedback from the customer. Renamed from source `comment`.
+      - name: csat_numeric
+        description: "Numeric conversion of CSAT score for aggregation: 1 for 'good', 0 for 'bad'."
+      - name: is_satisfied
+        description: "Derived boolean: true when csat_score is 'good'."
+      - name: rating_created_at
+        description: Timestamp when the satisfaction rating was submitted. Renamed from source `created_at`.
+      - name: _stg_loaded_at
+        description: Audit timestamp indicating when this row was loaded by the staging model.

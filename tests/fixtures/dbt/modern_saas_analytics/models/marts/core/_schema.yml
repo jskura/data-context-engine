@@ -1,0 +1,210 @@
+version: 2
+
+models:
+  - name: dim_accounts
+    description: >
+      Account dimension representing organizations/companies from Salesforce. One row per
+      account. Enriched with aggregated opportunity metrics (total deals, win rate, revenue).
+      Note: "Account" = Organization in Salesforce, distinct from "Customer" (Stripe billing)
+      and "User" (Segment product user). Join to dim_customers via email or external mappings.
+    columns:
+      - name: account_id
+        description: Unique Salesforce account identifier (primary key).
+      - name: account_name
+        description: Company or organization name.
+      - name: industry
+        description: Industry classification of the account.
+      - name: annual_revenue
+        description: Estimated annual revenue of the organization in USD.
+      - name: employee_count
+        description: Number of employees at the organization.
+      - name: account_segment
+        description: "Segment classification based on employee count: SMB, Mid-Market, Enterprise."
+      - name: total_opportunities
+        description: Total number of sales opportunities associated with this account.
+      - name: won_opportunities
+        description: Number of opportunities marked as won for this account.
+      - name: total_won_amount
+        description: Total dollar amount of won opportunities.
+      - name: latest_won_date
+        description: Date of the most recent won opportunity.
+      - name: has_won_deals
+        description: Whether the account has any won opportunities.
+      - name: recent_win_last_6mo
+        description: Whether the account has a won opportunity in the last 6 months.
+      - name: account_created_at
+        description: Date the account was created in Salesforce.
+      - name: account_updated_at
+        description: Timestamp of the most recent account modification.
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.
+
+  - name: dim_customers
+    description: >
+      Customer dimension with Type 2 Slowly Changing Dimension (SCD) tracking. One row per
+      customer per valid time period. Tracks historical changes to segment, plan tier, and
+      spend tier. For point-in-time analysis, join on date BETWEEN valid_from AND valid_to.
+      For current state, filter on is_current = TRUE. "Customer" = Stripe billing entity.
+    columns:
+      - name: customer_key
+        description: Surrogate key for the SCD record (hash of customer_id + valid_from). Use for joins to fact tables.
+      - name: customer_id
+        description: Natural key - Stripe customer identifier.
+      - name: customer_name
+        description: Customer display name from Stripe billing account.
+      - name: customer_email
+        description: Customer billing email address.
+      - name: segment
+        description: "Customer segment based on MRR: SMB, Mid-Market, Enterprise. Tracked historically via SCD."
+      - name: plan_tier
+        description: "Subscription plan tier: Free, Basic, Pro, Enterprise. Tracked historically via SCD."
+      - name: monthly_spend_tier
+        description: "Bucketed monthly spend: $0, $1-$99, $100-$499, $500-$999, $1000+. Tracked historically."
+      - name: mrr_amount
+        description: Monthly recurring revenue at the time of this record.
+      - name: is_active
+        description: Whether the customer had an active subscription during this record's validity period.
+      - name: has_churned
+        description: Whether the customer had no active subscriptions during this period.
+      - name: valid_from
+        description: Start of the validity period for this SCD record.
+      - name: valid_to
+        description: End of the validity period (NULL = current record).
+      - name: is_current
+        description: Whether this is the most recent (current) record for the customer.
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.
+
+  - name: dim_dates
+    description: >
+      Standard date dimension for time-based analysis. One row per calendar day from 2023
+      to 2027. Includes calendar components (year, month, quarter), fiscal periods (fiscal
+      year starts Feb 1), formatted date strings, and relative date flags (is_today,
+      is_current_month). Join to fact tables on date columns for time intelligence.
+    columns:
+      - name: date_key
+        description: Calendar date (primary key). Equivalent to the date_day from the date spine.
+      - name: year
+        description: Calendar year (e.g. 2025).
+      - name: month
+        description: Calendar month number (1-12).
+      - name: day
+        description: Day of the month (1-31).
+      - name: day_of_week
+        description: Day of the week (1=Sunday, 7=Saturday).
+      - name: day_of_year
+        description: Day of the year (1-366).
+      - name: week_of_year
+        description: ISO week number of the year.
+      - name: quarter
+        description: Calendar quarter (1-4).
+      - name: date_iso
+        description: Date formatted as ISO 8601 (YYYY-MM-DD).
+      - name: date_full
+        description: Date formatted as full text (e.g. February 18, 2026).
+      - name: year_month
+        description: Year and month formatted as YYYY-MM.
+      - name: year_quarter
+        description: Year and quarter formatted as YYYY-Q#.
+      - name: week_start_date
+        description: First day of the week containing this date.
+      - name: month_start_date
+        description: First day of the month containing this date.
+      - name: quarter_start_date
+        description: First day of the quarter containing this date.
+      - name: year_start_date
+        description: First day of the year containing this date (January 1).
+      - name: fiscal_year
+        description: Fiscal year (fiscal year starts February 1, so Jan 2026 = FY2025).
+      - name: fiscal_quarter
+        description: Fiscal quarter (1-4, starting from February).
+      - name: day_name
+        description: Full name of the day of the week (e.g. Monday, Tuesday).
+      - name: month_name
+        description: Full name of the month (e.g. January, February).
+      - name: is_weekend
+        description: Whether this date falls on Saturday or Sunday.
+      - name: is_weekday
+        description: Whether this date falls on Monday through Friday.
+      - name: is_today
+        description: Whether this date is today (dynamic, evaluated at query time).
+      - name: is_yesterday
+        description: Whether this date is yesterday (dynamic).
+      - name: is_current_month
+        description: Whether this date is in the current calendar month (dynamic).
+      - name: is_current_year
+        description: Whether this date is in the current calendar year (dynamic).
+      - name: days_from_today
+        description: Number of days from today to this date (positive = past, negative = future).
+      - name: days_until
+        description: Number of days from this date to today (positive = future, negative = past).
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.
+
+  - name: dim_plans
+    # INTENTIONALLY UNDOCUMENTED - Wizard showcase target
+
+  - name: dim_products
+    description: >
+      Product/SKU dimension derived from subscription plan IDs. One row per distinct product.
+      Classifies products by type (Core Plan vs Add-on), tier (Basic/Pro/Enterprise), and
+      pricing. Since there is no dedicated products source table, products are inferred
+      from subscription plan_id patterns.
+    columns:
+      - name: product_id
+        description: Unique product identifier derived from Stripe plan_id (primary key).
+      - name: product_name
+        description: Product display name (same as plan_id in current implementation).
+      - name: product_type
+        description: "Product classification: Core Plan (subscription tiers) or Add-on (extra features)."
+      - name: product_tier
+        description: "Plan tier: Basic, Pro, Enterprise, or null for add-ons."
+      - name: base_price
+        description: Base price in USD for this product.
+      - name: billing_frequency
+        description: "Billing frequency: Monthly or Annual."
+      - name: is_active
+        description: Whether the product is currently available (always TRUE in current implementation).
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.
+
+  - name: dim_users
+    description: >
+      User dimension for product analytics. One row per individual user who has logged
+      into the product. Combines Segment user profiles with activity metrics from
+      int_user__activity_daily. Distinct from dim_customers (billing) and dim_accounts
+      (organizations). Used for DAU/MAU analysis and user engagement reporting.
+    columns:
+      - name: user_id
+        description: Unique user identifier from Segment (primary key).
+      - name: user_email
+        description: User email address.
+      - name: first_active_date
+        description: First date the user had any product activity.
+      - name: last_active_date
+        description: Most recent date the user had any product activity.
+      - name: total_active_days
+        description: Total number of distinct days the user was active.
+      - name: lifetime_events
+        description: Total number of events (tracks + page views) across the user's lifetime.
+      - name: is_active_30d
+        description: Whether the user had activity in the last 30 days.
+      - name: is_active_90d
+        description: Whether the user had activity in the last 90 days.
+      - name: user_lifetime_days
+        description: Number of days between user creation and last activity (or creation if no activity).
+      - name: user_created_at
+        description: Timestamp when the user was first seen by Segment.
+      - name: user_last_updated_at
+        description: Timestamp of the most recent Segment profile update.
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.
+
+  - name: metricflow_time_spine
+    description: >
+      MetricFlow time spine table required by dbt Semantic Layer. Generates a continuous
+      daily date series from 2020-01-01 to 2027-12-31. One row per day. Used internally
+      by MetricFlow for time-series metric calculations and fill operations.
+    columns:
+      - name: ds
+        description: Calendar date (primary key). Standard MetricFlow time spine column name.

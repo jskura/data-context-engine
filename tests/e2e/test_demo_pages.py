@@ -72,10 +72,10 @@ class TestDemoPageFiles:
         index_path = BROWSER_DIR / "index.html"
         assert index_path.exists(), f"index.html not found at {index_path}"
 
-    def test_demo_nl2sql_html_exists(self):
-        """NL2SQL demo page should exist."""
-        path = BROWSER_DIR / "demo-nl2sql.html"
-        assert path.exists(), f"demo-nl2sql.html not found at {path}"
+    def test_demo_nl2sql_v2_html_exists(self):
+        """NL2SQL v2 demo page should exist."""
+        path = BROWSER_DIR / "demo-nl2sql-v2.html"
+        assert path.exists(), f"demo-nl2sql-v2.html not found at {path}"
 
     def test_demo_similarity_html_exists(self):
         """Similarity demo page should exist."""
@@ -96,7 +96,7 @@ class TestDemoPageFiles:
         """All HTML files should have basic structure."""
         html_files = [
             "index.html",
-            "demo-nl2sql.html",
+            "demo-nl2sql-v2.html",
             "demo-similarity.html",
             "demo-layers.html"
         ]
@@ -115,7 +115,7 @@ class TestDemoPageFiles:
         """Demo pages should include Alpine.js."""
         html_files = [
             "index.html",
-            "demo-nl2sql.html",
+            "demo-nl2sql-v2.html",
             "demo-similarity.html",
             "demo-layers.html"
         ]
@@ -131,7 +131,7 @@ class TestDemoPageFiles:
         """Demo pages should include Tailwind CSS."""
         html_files = [
             "index.html",
-            "demo-nl2sql.html",
+            "demo-nl2sql-v2.html",
             "demo-similarity.html",
             "demo-layers.html"
         ]
@@ -157,9 +157,9 @@ class TestDemoServer:
         assert response.status_code == 200
         assert "text/html" in response.headers.get("Content-Type", "")
 
-    def test_demo_server_serves_nl2sql_demo(self):
-        """Demo server should serve NL2SQL demo page."""
-        response = requests.get(f"{DEMO_BASE_URL}/demo-nl2sql.html")
+    def test_demo_server_serves_nl2sql_v2_demo(self):
+        """Demo server should serve NL2SQL v2 demo page."""
+        response = requests.get(f"{DEMO_BASE_URL}/demo-nl2sql-v2.html")
         assert response.status_code == 200
 
     def test_demo_server_serves_similarity_demo(self):

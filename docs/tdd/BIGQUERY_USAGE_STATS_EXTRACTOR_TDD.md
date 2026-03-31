@@ -1383,6 +1383,211 @@ tests/
 
 ---
 
-**Document Status**: Ready for Implementation
+## 11. Enhancement: JOINED_ON Relationship Materialization
+
+**Status**: Ready for Implementation
+**Added**: 2026-03-04
+**Depends on**: All Phase 1-4 above (completed)
+
+### 11.1 Problem Statement
+
+The query parser already extracts join column pairs `(table1, col1, table2, col2)` from SQL ASTs, but this data is only used to increment a `join_count` counter on `QUERIED_TOGETHER` edges. The actual join conditions — which specific columns are used to join which tables — are discarded.
+
+This means:
+- `common_join_columns` on `TableCoOccurrence` is always empty (initialized but never populated)
+- There are no column-to-column join relationships in the graph
+- The pathfinder cannot recommend **proven join paths** based on real query history
+- Context assembly has no way to distinguish "these tables appear together" from "these tables are joined on customer_id"
+
+### 11.2 Requirements
+
+| ID | Requirement | Priority | Level |
+|----|-------------|----------|-------|
+| FR11 | Materialize `JOINED_ON` relationships between column entities from parsed SQL join conditions | P1 | Level 2 |
+| FR12 | Populate `common_join_columns` on `TableCoOccurrence` / `QUERIED_TOGETHER` edges | P1 | Level 1 |
+| FR13 | Capture join type (INNER/LEFT/RIGHT/FULL/CROSS) from sqlglot AST | P2 | Level 2 |
+| FR14 | Aggregate join frequency per column pair across all queries | P1 | Level 2 |
+| FR15 | Resolve table aliases to FQNs before storing join paths | P1 | Both |
+
+### 11.3 Target Graph Shape
+
+```
+Before (current):
+  table:customers  --[QUERIED_TOGETHER {join_count: 480}]--> table:orders
+
+After (enhanced):
+  table:customers  --[QUERIED_TOGETHER {join_count: 480, common_join_columns: [...]}]--> table:orders
+  column:customers.id  --[JOINED_ON {frequency: 480, join_types: ["INNER","LEFT"], confidence: 0.92}]--> column:orders.customer_id
+```
+
+### 11.4 Data Model Changes
+
+#### 11.4.1 New: `JoinInfo` (enriched parser output)
+
+```python
+@dataclass
+class JoinInfo:
+    """Enriched join information from SQL parsing."""
+    left_table: str       # Table name or alias
+    left_column: str      # Column name
+    right_table: str      # Table name or alias
+    right_column: str     # Column name
+    join_type: str        # INNER, LEFT, RIGHT, FULL, CROSS
+```
+
+Replaces the bare `Tuple[str, str, str, str]` in `ParsedQuery.columns_joined`.
+
+#### 11.4.2 New: `JoinPathStats` model
+
+```python
+class JoinPathStats(BaseModel):
+    """Aggregated statistics for a specific column-to-column join path."""
+    source_column_fqn: str    # project.dataset.table.column
+    target_column_fqn: str    # project.dataset.table.column
+    frequency: int            # Total queries using this join
+    join_types: Dict[str, int]  # {"INNER": 400, "LEFT": 80}
+    first_seen: datetime
+    last_seen: datetime
+    confidence: float         # frequency / max(source_table_queries, target_table_queries)
+```
+
+#### 11.4.3 New: `JOINED_ON` relationship type
+
+Added to `RelationshipType` enum in `core/models.py`:
+
+```python
+JOINED_ON = "JOINED_ON"  # Column → Column (observed join condition from query history)
+# Example: customers.id JOINED_ON orders.customer_id
+```
+
+Properties stored on the edge:
+- `frequency` (int): Number of queries using this join
+- `join_types` (str, JSON): `{"INNER": 400, "LEFT": 80}`
+- `confidence` (float): Normalized score 0-1
+- `first_seen` / `last_seen` (str, ISO): Temporal window
+- `discovery_source` (str): `"query_history"`
+
+### 11.5 Component Changes
+
+#### 11.5.1 `query_parser.py`
+
+- `_extract_join_columns()` returns `List[JoinInfo]` instead of `List[Tuple[str, str, str, str]]`
+- New: Extract join type from sqlglot `Join` node via `join.kind` or `join.side`
+- `ParsedQuery.columns_joined` type changes to `List[JoinInfo]`
+- Backward-compatible: `JoinInfo` is iterable as `(table, col, table, col)` via `__iter__`
+
+#### 11.5.2 `aggregator.py`
+
+- `_init_co_occurrence()`: `join_columns` becomes `defaultdict(lambda: {"count": 0, "join_types": defaultdict(int)})` keyed by `(resolved_col1_fqn, resolved_col2_fqn)`
+- `process_query_log()`: After parsing joins, resolve aliases to FQNs and accumulate into `join_columns`
+- `get_co_occurrences()`: Populate `common_join_columns` from aggregated data (top-N by frequency)
+- New: `get_join_paths()` → `Iterator[JoinPathStats]` yields all column pairs above minimum threshold
+
+#### 11.5.3 `extractor.py`
+
+- After yielding `QUERIED_TOGETHER` relationships, iterate `aggregator.get_join_paths()`
+- For each `JoinPathStats`, yield an `ExtractedRelationship` with type `JOINED_ON`
+- Source/target IDs reference column entities: `bigquery:{project}.{dataset}.{table}.{column}`
+
+#### 11.5.4 `models.py`
+
+- Add `JoinPathStats` model
+- Add `min_join_frequency: int = 3` to `UsageExtractionConfig`
+- Add `create_join_path_relationships: bool = True` to `UsageExtractionConfig`
+
+### 11.6 Architecture Diagram (Updated)
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                     BigQuery Usage Stats Extractor                           │
+│                                                                              │
+│  ┌──────────────────┐  ┌──────────────────┐  ┌──────────────────┐          │
+│  │ Query Log Reader │  │ Query Parser     │  │ Pattern Analyzer │          │
+│  │ (INFORMATION_    │──│ (sqlglot)        │──│ (co-occurrence)  │          │
+│  │  SCHEMA)         │  │ + join type      │  │ + join paths     │          │
+│  └────────┬─────────┘  └────────┬─────────┘  └────────┬─────────┘          │
+│           │                     │                     │                     │
+│           ▼                     ▼                     ▼                     │
+│  ┌──────────────────────────────────────────────────────────────┐          │
+│  │                    Stats Aggregator                           │          │
+│  │  - Table stats    - Column stats    - Co-occurrence stats    │          │
+│  │  - Join path accumulation (FQN-resolved column pairs)        │          │
+│  └──────────────────────────────────────────────────────────────┘          │
+│           │                                                                 │
+└───────────┼─────────────────────────────────────────────────────────────────┘
+            │
+            ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                          Entity/Relationship Output                          │
+│                                                                              │
+│  Entities:                           Relationships:                          │
+│  - TableUsageStats                   - QUERIED_TOGETHER (table↔table)       │
+│  - ColumnUsageStats                  - HAS_USAGE_STATS (table→stats)         │
+│                                      - JOINED_ON (column→column) ← NEW      │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 11.7 Test Plan
+
+| Test | Description | File |
+|------|-------------|------|
+| `test_extract_join_type_inner` | Parser extracts INNER join type from AST | `test_bigquery_usage.py` |
+| `test_extract_join_type_left` | Parser extracts LEFT join type | `test_bigquery_usage.py` |
+| `test_extract_join_type_default` | Missing join kind defaults to INNER | `test_bigquery_usage.py` |
+| `test_join_info_backward_compat` | JoinInfo unpacks as tuple | `test_bigquery_usage.py` |
+| `test_aggregator_accumulates_join_pairs` | Aggregator tracks resolved column pairs | `test_bigquery_usage.py` |
+| `test_aggregator_populates_common_join_columns` | get_co_occurrences includes join columns | `test_bigquery_usage.py` |
+| `test_aggregator_get_join_paths` | get_join_paths yields JoinPathStats above threshold | `test_bigquery_usage.py` |
+| `test_extractor_yields_joined_on` | Extractor yields JOINED_ON relationships | `test_bigquery_usage.py` |
+| `test_alias_resolution_in_joins` | Aliases resolved to FQN before accumulation | `test_bigquery_usage.py` |
+| `test_multi_query_join_aggregation` | Same join across N queries → frequency=N | `test_bigquery_usage.py` |
+
+### 11.8 Success Criteria
+
+| Metric | Target |
+|--------|--------|
+| Join type extraction accuracy | > 95% (sqlglot handles this) |
+| Alias-to-FQN resolution rate | > 85% (some aliases unresolvable) |
+| Join path deduplication | 100% (canonical ordering) |
+| No regression on existing tests | 0 failures |
+| `common_join_columns` populated | For all co-occurrence pairs with joins |
+
+### 11.9 Storage-Time Filtering
+
+JOINED_ON relationships are filtered at **storage time**, not extraction time. The extractor yields all discovered join paths regardless of whether the endpoint column nodes exist in the graph. The Neo4j storage adapter (`neo4j_adapter.py`) uses `MATCH` (not `MERGE`/`CREATE`) for both source and target nodes:
+
+```cypher
+UNWIND $relationships AS rel
+MATCH (source:Entity {id: rel.source_id})
+MATCH (target:Entity {id: rel.target_id})
+MERGE (source)-[r:`JOINED_ON`]->(target)
+SET r += rel.properties
+```
+
+If either column node doesn't exist, the `MATCH` produces no rows and the relationship is silently skipped. This means:
+- Extraction discovers all join paths from query history (complete picture)
+- Only relationships between columns already in the graph are materialized
+- As new columns are added to the graph, re-running extraction will create previously-skipped edges
+- The storage adapter logs skipped relationships at DEBUG level
+
+### 11.10 Implementation Sequence
+
+1. Add `JOINED_ON` to `RelationshipType` enum ✅
+2. Create `JoinInfo` dataclass and update parser to extract join type ✅
+3. Update `ParsedQuery.columns_joined` type (backward-compatible) ✅
+4. Add `JoinPathStats` model and config fields ✅
+5. Update `aggregator.py` to accumulate resolved join pairs ✅
+6. Add `get_join_paths()` to aggregator ✅
+7. Update `extractor.py` to yield `JOINED_ON` relationships ✅
+8. Populate `common_join_columns` on `QUERIED_TOGETHER` edges ✅
+9. Storage-time filtering via MATCH semantics (built-in) ✅
+10. Accurate statistics counting for skipped relationships ✅
+11. Write tests ✅ (47/47 passing)
+12. Verify existing tests still pass ✅
+
+---
+
+**Document Status**: Implemented ✅
 **Author**: Claude Code
 **Created**: 2026-01-11
+**Updated**: 2026-03-05 (Section 11 fully implemented: JOINED_ON Materialization + storage-time filtering)

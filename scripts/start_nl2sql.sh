@@ -88,7 +88,7 @@ cd "$PROJECT_DIR"
 if [[ "${1:-}" == "--bg" ]]; then
     mkdir -p "$LOG_DIR"
     log "Starting NL2SQL service in background..."
-    nohup python3 -m uvicorn nl2sql_service.main:app \
+    PYTHONUNBUFFERED=1 nohup python3 -m uvicorn nl2sql_service.main:app \
         --host "$HOST" --port "$PORT" --reload \
         > "$LOG_FILE" 2>&1 &
     echo $! > "$PID_FILE"

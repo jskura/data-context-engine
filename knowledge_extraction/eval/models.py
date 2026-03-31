@@ -11,6 +11,7 @@ class EvalType(str, Enum):
     NL2SQL = "nl2sql"
     GRAPH_TRAVERSAL = "graph_traversal"
     CONTEXT_ASSEMBLY = "context_assembly"
+    CONVERSATIONAL_ANALYTICS = "conversational_analytics"
     NL2METADATA = "nl2metadata"  # Deferred to future phase
 
 

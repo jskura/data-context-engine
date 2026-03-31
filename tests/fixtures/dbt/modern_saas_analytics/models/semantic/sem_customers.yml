@@ -141,6 +141,7 @@ semantic_models:
         type: time
         type_params:
           time_granularity: day
+        description: Date when the customer health score was calculated
         expr: scored_at
 
       - name: health_tier

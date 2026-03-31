@@ -6,11 +6,29 @@ about which tables and columns are used in various clauses (SELECT,
 WHERE, JOIN, GROUP BY, ORDER BY).
 """
 
-from typing import Set, Dict, List, Tuple, Optional
+from typing import Set, Dict, List, Tuple, Optional, Iterator
 from dataclasses import dataclass, field
 import logging
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class JoinInfo:
+    """Enriched join information from SQL parsing.
+
+    Backward-compatible: can be unpacked as (table1, col1, table2, col2).
+    """
+    left_table: str
+    left_column: str
+    right_table: str
+    right_column: str
+    join_type: str = "INNER"  # INNER, LEFT, RIGHT, FULL, CROSS
+
+    def __iter__(self) -> Iterator[str]:
+        """Allow tuple unpacking: t1, c1, t2, c2 = join_info."""
+        return iter((self.left_table, self.left_column,
+                     self.right_table, self.right_column))
 
 
 @dataclass
@@ -31,7 +49,7 @@ class ParsedQuery:
     tables: Set[str] = field(default_factory=set)
     columns_selected: Dict[str, Set[str]] = field(default_factory=dict)
     columns_filtered: Dict[str, Set[str]] = field(default_factory=dict)
-    columns_joined: List[Tuple[str, str, str, str]] = field(default_factory=list)
+    columns_joined: List[JoinInfo] = field(default_factory=list)
     columns_grouped: Dict[str, Set[str]] = field(default_factory=dict)
     columns_ordered: Dict[str, Set[str]] = field(default_factory=dict)
     is_valid: bool = True
@@ -202,15 +220,18 @@ class QueryParser:
 
         return columns
 
-    def _extract_join_columns(self, ast) -> List[Tuple[str, str, str, str]]:
-        """Extract column pairs used in JOIN conditions."""
+    def _extract_join_columns(self, ast) -> List[JoinInfo]:
+        """Extract column pairs and join type from JOIN conditions."""
         exp = self.sqlglot.exp
-        join_pairs: List[Tuple[str, str, str, str]] = []
+        join_pairs: List[JoinInfo] = []
 
         for join in ast.find_all(exp.Join):
             on_clause = join.args.get("on")
             if not on_clause:
                 continue
+
+            # Determine join type from AST node
+            join_type = self._get_join_type(join)
 
             # Find equality conditions in ON clause
             for eq in on_clause.find_all(exp.EQ):
@@ -219,14 +240,28 @@ class QueryParser:
 
                 # Check if both sides are column references
                 if isinstance(left, exp.Column) and isinstance(right, exp.Column):
-                    join_pairs.append((
-                        str(left.table) if left.table else "_unknown_",
-                        str(left.name),
-                        str(right.table) if right.table else "_unknown_",
-                        str(right.name)
+                    join_pairs.append(JoinInfo(
+                        left_table=str(left.table) if left.table else "_unknown_",
+                        left_column=str(left.name),
+                        right_table=str(right.table) if right.table else "_unknown_",
+                        right_column=str(right.name),
+                        join_type=join_type,
                     ))
 
         return join_pairs
+
+    @staticmethod
+    def _get_join_type(join_node) -> str:
+        """Extract join type string from a sqlglot Join node."""
+        # sqlglot stores join kind in args: side="LEFT"/"RIGHT"/"FULL", kind="CROSS"
+        side = join_node.args.get("side")
+        kind = join_node.args.get("kind")
+
+        if side:
+            return str(side).upper()
+        if kind:
+            return str(kind).upper()
+        return "INNER"
 
     def _extract_group_by_columns(self, ast) -> Dict[str, Set[str]]:
         """Extract columns used in GROUP BY clause."""

@@ -1,0 +1,805 @@
+#!/usr/bin/env bash
+#
+# wt - Git Worktree + tmux Session Manager (Interactive TUI)
+#
+# Interactive terminal UI for managing git worktrees with paired tmux sessions.
+# Each worktree gets its own tmux session for running separate Claude Code instances.
+#
+# Usage:
+#   wt              Open interactive dashboard (default)
+#   wt new ...      CLI: create worktree     (still works for scripting)
+#   wt ls           CLI: list worktrees
+#   wt attach ...   CLI: attach to session
+#   wt rm ...       CLI: remove worktree
+#   wt clean        CLI: remove all worktrees
+#
+# Requires: gum (charmbracelet.com/gum), git, tmux
+
+set -euo pipefail
+
+# --- Configuration -----------------------------------------------------------
+
+MAIN_REPO="$(git worktree list --porcelain 2>/dev/null | head -1 | sed 's/^worktree //')"
+if [[ -z "$MAIN_REPO" ]]; then
+    echo "Error: Not inside a git repository." >&2
+    exit 1
+fi
+
+WORKTREE_BASE="$(dirname "$MAIN_REPO")/worktrees"
+SESSION_PREFIX="wt"
+REPO_NAME="$(basename "$MAIN_REPO")"
+CLAUDE_CMD="claude --dangerously-skip-permissions"
+
+# --- Colors / Theme ----------------------------------------------------------
+
+export GUM_CHOOSE_CURSOR_FOREGROUND="212"
+export GUM_CHOOSE_SELECTED_FOREGROUND="212"
+export GUM_SPIN_SPINNER="dot"
+export GUM_SPIN_SPINNER_FOREGROUND="212"
+export GUM_CONFIRM_PROMPT_FOREGROUND="212"
+export GUM_INPUT_PROMPT_FOREGROUND="212"
+export GUM_INPUT_CURSOR_FOREGROUND="212"
+export GUM_FILTER_INDICATOR_FOREGROUND="212"
+export GUM_FILTER_MATCH_FOREGROUND="212"
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+MAGENTA='\033[0;35m'
+BOLD='\033[1m'
+DIM='\033[2m'
+RESET='\033[0m'
+
+# --- Helpers ------------------------------------------------------------------
+
+die() { echo -e "${RED}Error:${RESET} $*" >&2; exit 1; }
+
+has_gum() { command -v gum &>/dev/null; }
+
+session_name() {
+    local branch="$1"
+    # tmux session names cannot contain . or : and / is interpreted as
+    # session:window.pane separator, so use -- as delimiter instead
+    echo "${SESSION_PREFIX}--${branch//\//_}"
+}
+
+tmux_session_exists() {
+    tmux has-session -t "$(session_name "$1")" 2>/dev/null
+}
+
+worktree_path() {
+    local branch="$1"
+    echo "${WORKTREE_BASE}/${branch//\//_}"
+}
+
+get_tmux_status() {
+    local branch="$1"
+    local session
+    session="$(session_name "$branch")"
+
+    if tmux_session_exists "$branch"; then
+        local attached
+        attached=$(tmux list-sessions -F '#{session_name}:#{session_attached}' 2>/dev/null \
+            | grep "^${session}:" | cut -d: -f2)
+        if [[ "$attached" == "1" ]]; then
+            echo "attached"
+        else
+            echo "detached"
+        fi
+    else
+        echo "none"
+    fi
+}
+
+# Check if claude is running inside a tmux session's pane
+is_claude_running() {
+    local branch="$1"
+    local session
+    session="$(session_name "$branch")"
+    if ! tmux_session_exists "$branch"; then
+        echo "no"
+        return
+    fi
+    local pane_pid
+    pane_pid=$(tmux list-panes -t "$session" -F '#{pane_pid}' 2>/dev/null | head -1)
+    if [[ -n "$pane_pid" ]] && pgrep -P "$pane_pid" -f "claude" &>/dev/null; then
+        echo "yes"
+    else
+        echo "no"
+    fi
+}
+
+# Launch claude inside a tmux session (non-blocking, sends keys)
+launch_claude_in_session() {
+    local branch="$1"
+    local session
+    session="$(session_name "$branch")"
+
+    if ! tmux_session_exists "$branch"; then
+        gum style --foreground 196 --margin "0 2" "No tmux session for '$branch'"
+        return 1
+    fi
+
+    if [[ "$(is_claude_running "$branch")" == "yes" ]]; then
+        gum style --foreground 214 --margin "0 2" "Claude is already running in this session."
+        return 0
+    fi
+
+    tmux send-keys -t "$session" "$CLAUDE_CMD" Enter
+    gum style --foreground 82 --margin "0 2" "Launched Claude in $(gum style --foreground 81 "$branch")"
+}
+
+# Collect all worktree data into parallel arrays
+declare -a WT_BRANCHES=()
+declare -a WT_PATHS=()
+declare -a WT_STATUSES=()
+declare -a WT_IS_MAIN=()
+declare -a WT_CLAUDE=()
+
+refresh_worktrees() {
+    WT_BRANCHES=()
+    WT_PATHS=()
+    WT_STATUSES=()
+    WT_IS_MAIN=()
+    WT_CLAUDE=()
+
+    local current_path=""
+    while IFS= read -r line; do
+        if [[ "$line" =~ ^worktree\ (.+) ]]; then
+            current_path="${BASH_REMATCH[1]}"
+        elif [[ "$line" =~ ^branch\ refs/heads/(.+) ]]; then
+            local branch="${BASH_REMATCH[1]}"
+            WT_BRANCHES+=("$branch")
+            WT_PATHS+=("$current_path")
+            WT_STATUSES+=("$(get_tmux_status "$branch")")
+            WT_CLAUDE+=("$(is_claude_running "$branch")")
+            if [[ "$current_path" == "$MAIN_REPO" ]]; then
+                WT_IS_MAIN+=("yes")
+            else
+                WT_IS_MAIN+=("no")
+            fi
+        fi
+    done < <(git worktree list --porcelain)
+}
+
+# --- TUI Components ----------------------------------------------------------
+
+render_header() {
+    gum style \
+        --border rounded \
+        --border-foreground 212 \
+        --padding "0 2" \
+        --margin "1 0 0 0" \
+        --bold \
+        "$(gum style --foreground 212 ' wt')  $(gum style --foreground 252 'Worktree + tmux Manager')  $(gum style --foreground 240 "// $REPO_NAME")"
+}
+
+render_worktree_table() {
+    refresh_worktrees
+
+    if [[ ${#WT_BRANCHES[@]} -eq 0 ]]; then
+        gum style --foreground 240 --italic --margin "1 2" "No worktrees found."
+        return
+    fi
+
+    local lines=()
+    lines+=("$(printf "  %-24s %-12s %-10s %-8s %s" "BRANCH" "TMUX" "CLAUDE" "TYPE" "PATH")")
+    lines+=("$(gum style --foreground 240 "  $(printf '%.0s─' {1..80})")")
+
+    for i in "${!WT_BRANCHES[@]}"; do
+        local branch="${WT_BRANCHES[$i]}"
+        local path="${WT_PATHS[$i]}"
+        local status="${WT_STATUSES[$i]}"
+        local is_main="${WT_IS_MAIN[$i]}"
+        local claude="${WT_CLAUDE[$i]}"
+
+        local status_display
+        case "$status" in
+            attached) status_display="$(gum style --foreground 82 '● attached')" ;;
+            detached) status_display="$(gum style --foreground 214 '○ detached')" ;;
+            none)     status_display="$(gum style --foreground 240 '  no session')" ;;
+        esac
+
+        local claude_display
+        if [[ "$claude" == "yes" ]]; then
+            claude_display="$(gum style --foreground 212 --bold '⚡ running')"
+        elif [[ "$status" != "none" ]]; then
+            claude_display="$(gum style --foreground 240 '  idle')"
+        else
+            claude_display="$(gum style --foreground 240 '  -')"
+        fi
+
+        local type_display
+        if [[ "$is_main" == "yes" ]]; then
+            type_display="$(gum style --foreground 212 --bold 'main')"
+        else
+            type_display="$(gum style --foreground 117 'worktree')"
+        fi
+
+        # Shorten path for display
+        local short_path
+        short_path="$(echo "$path" | sed "s|$HOME|~|")"
+        if [[ ${#short_path} -gt 35 ]]; then
+            short_path="...${short_path: -32}"
+        fi
+
+        local branch_display
+        branch_display="$(gum style --foreground 81 "$branch")"
+
+        lines+=("$(printf "  %-35s %-23s %-21s %-21s %s" "$branch_display" "$status_display" "$claude_display" "$type_display" "$(gum style --foreground 240 "$short_path")")")
+    done
+
+    printf '%s\n' "${lines[@]}"
+}
+
+render_stats() {
+    local total=${#WT_BRANCHES[@]}
+    local active=0
+    local detached=0
+    local claude_count=0
+
+    for i in "${!WT_STATUSES[@]}"; do
+        case "${WT_STATUSES[$i]}" in
+            attached) active=$((active + 1)) ;;
+            detached) detached=$((detached + 1)) ;;
+        esac
+        if [[ "${WT_CLAUDE[$i]}" == "yes" ]]; then
+            claude_count=$((claude_count + 1))
+        fi
+    done
+
+    gum join --horizontal \
+        "$(gum style --foreground 240 --margin '0 2' "Worktrees: $(gum style --foreground 252 --bold "$total")")" \
+        "$(gum style --foreground 240 "Active: $(gum style --foreground 82 --bold "$active")")" \
+        "$(gum style --foreground 240 --margin '0 2' "Detached: $(gum style --foreground 214 --bold "$detached")")" \
+        "$(gum style --foreground 240 "Claude: $(gum style --foreground 212 --bold "$claude_count")")"
+}
+
+# --- Interactive Commands -----------------------------------------------------
+
+tui_new() {
+    echo ""
+    gum style --foreground 212 --bold --margin "0 1" "Create New Worktree"
+    echo ""
+
+    # Get branch name
+    local branch
+    branch=$(gum input \
+        --placeholder "feature/my-feature" \
+        --prompt "  Branch name: " \
+        --width 50 \
+        --char-limit 100) || return 0
+
+    [[ -z "$branch" ]] && return 0
+
+    # Choose base
+    local branches_list
+    branches_list=$(git branch --format='%(refname:short)' | head -20)
+    local current
+    current=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "main")
+
+    echo ""
+    local base
+    base=$(gum choose \
+        --header "  Base branch:" \
+        --cursor "  > " \
+        --selected "$current" \
+        $branches_list) || return 0
+
+    echo ""
+
+    # Confirm
+    local wt_path
+    wt_path="$(worktree_path "$branch")"
+
+    gum style --border rounded --border-foreground 240 --padding "0 2" --margin "0 1" \
+        "$(gum style --foreground 212 'New Worktree')" \
+        "" \
+        "  Branch:  $(gum style --foreground 81 "$branch")" \
+        "  Base:    $(gum style --foreground 117 "$base")" \
+        "  Path:    $(gum style --foreground 240 "$wt_path")" \
+        "  Session: $(gum style --foreground 117 "$(session_name "$branch")")"
+
+    echo ""
+    if ! gum confirm "  Create this worktree?" --affirmative "Yes, create" --negative "Cancel"; then
+        gum style --foreground 240 --italic --margin "0 2" "Cancelled."
+        return 0
+    fi
+
+    echo ""
+    # Do it
+    _do_new "$branch" "$base"
+}
+
+_setup_worktree() {
+    local wt_path="$1"
+
+    # All targets here are already in .gitignore so symlinks won't be committed.
+    # Symlinks point to the main repo so all worktrees share the same deps.
+    local linked=0
+
+    # node_modules (ui)
+    if [[ -d "$MAIN_REPO/ui/node_modules" ]] && [[ ! -e "$wt_path/ui/node_modules" ]]; then
+        ln -s "$MAIN_REPO/ui/node_modules" "$wt_path/ui/node_modules" 2>/dev/null && linked=$((linked + 1))
+    fi
+
+    # .env
+    if [[ -f "$MAIN_REPO/.env" ]] && [[ ! -e "$wt_path/.env" ]]; then
+        ln -s "$MAIN_REPO/.env" "$wt_path/.env" 2>/dev/null && linked=$((linked + 1))
+    fi
+
+    # .claude/settings.local.json
+    if [[ -f "$MAIN_REPO/.claude/settings.local.json" ]] && [[ ! -e "$wt_path/.claude/settings.local.json" ]]; then
+        mkdir -p "$wt_path/.claude"
+        ln -s "$MAIN_REPO/.claude/settings.local.json" "$wt_path/.claude/settings.local.json" 2>/dev/null && linked=$((linked + 1))
+    fi
+
+    # logs directory
+    if [[ -d "$MAIN_REPO/logs" ]] && [[ ! -e "$wt_path/logs" ]]; then
+        ln -s "$MAIN_REPO/logs" "$wt_path/logs" 2>/dev/null && linked=$((linked + 1))
+    fi
+
+    # venv (if it exists)
+    if [[ -d "$MAIN_REPO/venv" ]] && [[ ! -e "$wt_path/venv" ]]; then
+        ln -s "$MAIN_REPO/venv" "$wt_path/venv" 2>/dev/null && linked=$((linked + 1))
+    fi
+
+    if [[ $linked -gt 0 ]]; then
+        gum style --foreground 240 --margin "0 4" "Symlinked $linked gitignored resource(s) from main repo"
+    fi
+}
+
+_do_new() {
+    local branch="$1"
+    local base="$2"
+    local wt_path
+    wt_path="$(worktree_path "$branch")"
+    local session
+    session="$(session_name "$branch")"
+
+    if [[ -d "$wt_path" ]]; then
+        gum style --foreground 214 --margin "0 2" "Worktree already exists at $wt_path"
+        if tmux_session_exists "$branch"; then
+            gum style --foreground 82 --margin "0 2" "tmux session already running."
+            return 0
+        fi
+    else
+        mkdir -p "$WORKTREE_BASE"
+
+        gum spin --title "  Creating worktree..." -- sleep 0.3
+
+        if git show-ref --verify --quiet "refs/heads/${branch}" 2>/dev/null; then
+            git worktree add "$wt_path" "$branch" 2>&1 | while read -r line; do
+                gum style --foreground 240 --margin "0 4" "$line"
+            done
+        elif git show-ref --verify --quiet "refs/remotes/origin/${branch}" 2>/dev/null; then
+            git worktree add "$wt_path" "$branch" 2>&1 | while read -r line; do
+                gum style --foreground 240 --margin "0 4" "$line"
+            done
+        else
+            git worktree add -b "$branch" "$wt_path" "$base" 2>&1 | while read -r line; do
+                gum style --foreground 240 --margin "0 4" "$line"
+            done
+        fi
+    fi
+
+    # Symlink gitignored files from main repo so the worktree can run/test
+    _setup_worktree "$wt_path"
+
+    if ! tmux_session_exists "$branch"; then
+        tmux new-session -d -s "$session" -c "$wt_path"
+    fi
+
+    # Launch Claude in the background session
+    tmux send-keys -t "$session" "$CLAUDE_CMD" Enter
+
+    echo ""
+    gum style --border rounded --border-foreground 82 --padding "0 2" --margin "0 1" \
+        "$(gum style --foreground 82 --bold ' Worktree created!')" \
+        "" \
+        "  $(gum style --foreground 81 'Branch:')   $branch" \
+        "  $(gum style --foreground 81 'Session:')  $session" \
+        "  $(gum style --foreground 81 'Claude:')   $(gum style --foreground 212 --bold 'launched') $(gum style --foreground 240 '(--dangerously-skip-permissions)')"
+
+    echo ""
+    local next
+    next=$(gum choose \
+        --header "  $(gum style --foreground 212 'What next?')" \
+        --cursor "  > " \
+        "  Attach to this session" \
+        "  Keep in background (stay here)") || return 0
+
+    next="$(echo "$next" | sed 's/^[[:space:]]*//')"
+    if [[ "$next" == "Attach to this session" ]]; then
+        _do_attach "$branch"
+    else
+        gum style --foreground 240 --margin "0 2" "Claude is running in the background. Attach anytime with:"
+        gum style --foreground 252 --bold --margin "0 4" "wt attach $branch"
+    fi
+}
+
+tui_attach() {
+    refresh_worktrees
+
+    if [[ ${#WT_BRANCHES[@]} -eq 0 ]]; then
+        gum style --foreground 214 --margin "1 2" "No worktrees available."
+        return 0
+    fi
+
+    # Build selection list
+    local items=()
+    for i in "${!WT_BRANCHES[@]}"; do
+        local branch="${WT_BRANCHES[$i]}"
+        local status="${WT_STATUSES[$i]}"
+        local marker
+        case "$status" in
+            attached) marker="● " ;;
+            detached) marker="○ " ;;
+            none)     marker="  " ;;
+        esac
+        items+=("${marker}${branch}")
+    done
+
+    echo ""
+    local selected
+    selected=$(gum choose \
+        --header "  $(gum style --foreground 212 --bold 'Attach to Worktree')" \
+        --cursor "  > " \
+        "${items[@]}") || return 0
+
+    # Strip marker prefix
+    local branch
+    branch=$(echo "$selected" | sed 's/^[●○ ]*//')
+
+    _do_attach "$branch"
+}
+
+_do_attach() {
+    local branch="$1"
+    local session
+    session="$(session_name "$branch")"
+
+    if ! tmux_session_exists "$branch"; then
+        local wt_path
+        wt_path="$(worktree_path "$branch")"
+        if [[ -d "$wt_path" ]]; then
+            tmux new-session -d -s "$session" -c "$wt_path"
+        else
+            gum style --foreground 196 --margin "0 2" "No worktree found for '$branch'"
+            return 1
+        fi
+    fi
+
+    if [[ -n "${TMUX:-}" ]]; then
+        tmux switch-client -t "$session"
+    else
+        tmux attach-session -t "$session"
+    fi
+}
+
+tui_remove() {
+    refresh_worktrees
+
+    # Filter to only non-main worktrees
+    local items=()
+    local removable=()
+    for i in "${!WT_BRANCHES[@]}"; do
+        if [[ "${WT_IS_MAIN[$i]}" == "no" ]]; then
+            local branch="${WT_BRANCHES[$i]}"
+            local status="${WT_STATUSES[$i]}"
+            local marker
+            case "$status" in
+                attached) marker="● " ;;
+                detached) marker="○ " ;;
+                none)     marker="  " ;;
+            esac
+            items+=("${marker}${branch}")
+            removable+=("$branch")
+        fi
+    done
+
+    if [[ ${#items[@]} -eq 0 ]]; then
+        gum style --foreground 214 --margin "1 2" "No worktrees to remove (only main exists)."
+        return 0
+    fi
+
+    echo ""
+    local selected
+    selected=$(gum choose \
+        --header "  $(gum style --foreground 196 --bold 'Remove Worktree')  $(gum style --foreground 240 '(select one)')" \
+        --cursor "  > " \
+        "${items[@]}") || return 0
+
+    local branch
+    branch=$(echo "$selected" | sed 's/^[●○ ]*//')
+
+    local wt_path
+    wt_path="$(worktree_path "$branch")"
+
+    echo ""
+    gum style --border rounded --border-foreground 196 --padding "0 2" --margin "0 1" \
+        "$(gum style --foreground 196 --bold ' Remove Worktree')" \
+        "" \
+        "  Branch:  $(gum style --foreground 81 "$branch")" \
+        "  Path:    $(gum style --foreground 240 "$wt_path")" \
+        "  Session: $(gum style --foreground 240 "$(session_name "$branch")")"
+
+    echo ""
+    if ! gum confirm "  This will kill the tmux session and remove the worktree." --affirmative "Remove" --negative "Cancel"; then
+        gum style --foreground 240 --italic --margin "0 2" "Cancelled."
+        return 0
+    fi
+
+    echo ""
+    _do_remove "$branch"
+}
+
+_do_remove() {
+    local branch="$1"
+    local session
+    session="$(session_name "$branch")"
+    local wt_path
+    wt_path="$(worktree_path "$branch")"
+
+    if [[ "$branch" == "main" ]] || [[ "$branch" == "master" ]]; then
+        gum style --foreground 196 --margin "0 2" "Cannot remove main/master worktree."
+        return 1
+    fi
+
+    if tmux_session_exists "$branch"; then
+        gum spin --title "  Killing tmux session..." -- tmux kill-session -t "$session" 2>/dev/null || true
+    fi
+
+    if [[ -d "$wt_path" ]]; then
+        gum spin --title "  Removing worktree..." -- git worktree remove "$wt_path" --force 2>/dev/null || \
+            git worktree remove "$wt_path" --force 2>/dev/null || true
+    else
+        git worktree prune 2>/dev/null || true
+    fi
+
+    # Delete the local branch if it exists and isn't checked out elsewhere
+    if git show-ref --verify --quiet "refs/heads/${branch}" 2>/dev/null; then
+        git branch -d "$branch" 2>/dev/null && \
+            gum style --foreground 240 --margin "0 4" "Deleted local branch $branch" || \
+            gum style --foreground 214 --margin "0 4" "Branch $branch has unmerged changes, kept it (use git branch -D to force)"
+    fi
+
+    # Prune remote tracking refs for deleted remote branches
+    git fetch --prune 2>/dev/null || true
+
+    gum style --foreground 82 --bold --margin "0 2" "Removed $branch"
+}
+
+tui_clean() {
+    refresh_worktrees
+
+    local removable=()
+    for i in "${!WT_BRANCHES[@]}"; do
+        if [[ "${WT_IS_MAIN[$i]}" == "no" ]]; then
+            removable+=("${WT_BRANCHES[$i]}")
+        fi
+    done
+
+    if [[ ${#removable[@]} -eq 0 ]]; then
+        gum style --foreground 214 --margin "1 2" "No worktrees to clean (only main exists)."
+        return 0
+    fi
+
+    echo ""
+    gum style --foreground 196 --bold --margin "0 1" "Clean All Worktrees"
+    echo ""
+    for branch in "${removable[@]}"; do
+        gum style --foreground 240 --margin "0 3" "- $branch"
+    done
+    echo ""
+
+    if ! gum confirm "  Remove all ${#removable[@]} worktree(s) and their tmux sessions?" --affirmative "Remove all" --negative "Cancel"; then
+        gum style --foreground 240 --italic --margin "0 2" "Cancelled."
+        return 0
+    fi
+
+    echo ""
+    for branch in "${removable[@]}"; do
+        _do_remove "$branch"
+    done
+    echo ""
+    gum style --foreground 82 --bold --margin "0 2" "All worktrees cleaned."
+}
+
+tui_launch_claude() {
+    refresh_worktrees
+
+    # Filter to sessions that exist but don't have Claude running
+    local items=()
+    local launchable=()
+    for i in "${!WT_BRANCHES[@]}"; do
+        local branch="${WT_BRANCHES[$i]}"
+        local status="${WT_STATUSES[$i]}"
+        local claude="${WT_CLAUDE[$i]}"
+
+        if [[ "$status" == "none" ]]; then
+            continue
+        fi
+
+        local marker
+        if [[ "$claude" == "yes" ]]; then
+            marker="⚡ "
+        else
+            marker="  "
+        fi
+        items+=("${marker}${branch}")
+        launchable+=("$branch")
+    done
+
+    if [[ ${#items[@]} -eq 0 ]]; then
+        gum style --foreground 214 --margin "1 2" "No tmux sessions available. Create a worktree first."
+        return 0
+    fi
+
+    echo ""
+    local selected
+    selected=$(gum choose \
+        --header "  $(gum style --foreground 212 --bold 'Launch Claude')  $(gum style --foreground 240 '(⚡ = already running)')" \
+        --cursor "  > " \
+        "${items[@]}") || return 0
+
+    local branch
+    branch=$(echo "$selected" | sed 's/^[⚡ ]*//')
+
+    launch_claude_in_session "$branch"
+}
+
+# --- Dashboard (Main Loop) ---------------------------------------------------
+
+tui_dashboard() {
+    while true; do
+        clear
+        render_header
+        echo ""
+        render_worktree_table
+        echo ""
+        render_stats
+        echo ""
+
+        local action
+        action=$(gum choose \
+            --header "  $(gum style --foreground 212 'Actions')" \
+            --cursor "  > " \
+            --height 10 \
+            "  New worktree" \
+            "  Attach to session" \
+            "  Launch Claude in session" \
+            "  Remove worktree" \
+            "  Clean all" \
+            "  Refresh" \
+            "  Quit") || break
+
+        # Strip leading spaces
+        action="$(echo "$action" | sed 's/^[[:space:]]*//')"
+
+        case "$action" in
+            "New worktree")              tui_new ;;
+            "Attach to session")         tui_attach; break ;;
+            "Launch Claude in session")  tui_launch_claude ;;
+            "Remove worktree")           tui_remove ;;
+            "Clean all")                 tui_clean ;;
+            "Refresh")                   continue ;;
+            "Quit")                      break ;;
+            *)                           break ;;
+        esac
+
+        # Pause after action so user sees result (except refresh/quit/attach)
+        if [[ "$action" != "Refresh" ]]; then
+            echo ""
+            gum style --foreground 240 --italic --margin "0 2" "Press any key to return to dashboard..."
+            read -rsn1 || true
+        fi
+    done
+}
+
+# --- CLI Commands (preserved for scripting) -----------------------------------
+
+cli_new() {
+    local branch=""
+    local base="HEAD"
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --from) base="$2"; shift 2 ;;
+            -*) die "Unknown option: $1" ;;
+            *) branch="$1"; shift ;;
+        esac
+    done
+
+    [[ -z "$branch" ]] && die "Usage: wt new <branch> [--from <base>]"
+    _do_new "$branch" "$base"
+}
+
+cli_list() {
+    render_header
+    echo ""
+    render_worktree_table
+    echo ""
+    render_stats
+    echo ""
+}
+
+cli_attach() {
+    local branch="${1:-}"
+    [[ -z "$branch" ]] && die "Usage: wt attach <branch>"
+    _do_attach "$branch"
+}
+
+cli_rm() {
+    local branch="${1:-}"
+    [[ -z "$branch" ]] && die "Usage: wt rm <branch>"
+
+    local wt_path
+    wt_path="$(worktree_path "$branch")"
+    gum style --foreground 240 --margin "0 1" "Removing worktree: $(gum style --foreground 81 "$branch") at $(gum style --foreground 240 "$wt_path")"
+    echo ""
+
+    if gum confirm "  Proceed?" --affirmative "Remove" --negative "Cancel"; then
+        _do_remove "$branch"
+    fi
+}
+
+cli_clean() {
+    tui_clean
+}
+
+cli_help() {
+    cat <<'HELP'
+
+  wt - Git Worktree + tmux Session Manager
+
+  USAGE
+    wt                                 Open interactive dashboard
+    wt <command> [options]             Run a specific command
+
+  COMMANDS
+    (none)                             Interactive TUI dashboard
+    new <branch> [--from <base>]       Create a worktree and tmux session
+    ls, list                           List all worktrees (styled)
+    attach <branch>                    Attach to a worktree's tmux session
+    rm <branch>                        Remove a worktree and its session
+    clean                              Remove ALL non-main worktrees
+    help                               Show this help
+
+  WORKFLOW
+    # Open the dashboard
+    wt
+
+    # Or use CLI directly
+    wt new feature/auth --from main
+    wt attach feature/auth
+    claude                              # start Claude Code in the worktree
+
+  LAYOUT
+    Worktrees:      ../worktrees/<branch>/
+    tmux sessions:  wt--<branch>
+
+HELP
+}
+
+# --- Main ---------------------------------------------------------------------
+
+if ! has_gum; then
+    die "gum is required but not installed.\n  Install: https://github.com/charmbracelet/gum#installation\n  Or: curl -fsSL https://github.com/charmbracelet/gum/releases/download/v0.14.5/gum_0.14.5_Linux_x86_64.tar.gz | tar xz && mv gum_*/gum ~/.local/bin/"
+fi
+
+cmd="${1:-}"
+shift || true
+
+case "$cmd" in
+    "")               tui_dashboard ;;
+    new)              cli_new "$@" ;;
+    ls|list)          cli_list ;;
+    attach)           cli_attach "${1:-}" ;;
+    rm)               cli_rm "${1:-}" ;;
+    clean)            cli_clean ;;
+    help|-h|--help)   cli_help ;;
+    *)                die "Unknown command: ${cmd}. Run 'wt help' for usage." ;;
+esac

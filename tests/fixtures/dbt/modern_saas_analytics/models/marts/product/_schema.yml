@@ -1,0 +1,119 @@
+version: 2
+
+models:
+  - name: fct_adoption
+    description: >
+      Feature adoption funnel fact table. Tracks which users have adopted which product
+      features, when they first used each feature, and time-to-adoption. One row per user.
+      Demonstrates "adoption" ambiguity: this is FEATURE adoption (per-user), not product
+      adoption (overall) or plan adoption (upgrades to paid plans).
+    columns:
+      - name: user_id
+        description: Unique user identifier (primary key).
+      - name: user_email
+        description: User email address.
+      - name: user_created_at
+        description: Timestamp when the user was first seen.
+      - name: adopted_api_access
+        description: Whether the user has ever used API features.
+      - name: adopted_reporting
+        description: Whether the user has ever used reporting features.
+      - name: adopted_time_tracking
+        description: Whether the user has ever used time tracking features.
+      - name: adopted_task_management
+        description: Whether the user has ever created a task.
+      - name: adopted_project_management
+        description: Whether the user has ever created a project.
+      - name: api_access_first_used
+        description: Date the user first used an API feature (null if never adopted).
+      - name: reporting_first_used
+        description: Date the user first used a reporting feature.
+      - name: time_tracking_first_used
+        description: Date the user first used time tracking.
+      - name: task_mgmt_first_used
+        description: Date the user first created a task.
+      - name: project_mgmt_first_used
+        description: Date the user first created a project.
+      - name: days_to_api_adoption
+        description: Days from user creation to first API usage.
+      - name: days_to_reporting_adoption
+        description: Days from user creation to first reporting usage.
+      - name: days_to_time_tracking_adoption
+        description: Days from user creation to first time tracking usage.
+      - name: days_to_task_adoption
+        description: Days from user creation to first task creation.
+      - name: days_to_project_adoption
+        description: Days from user creation to first project creation.
+      - name: features_adopted_count
+        description: Total number of features adopted (0-5). Higher = more engaged user.
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.
+
+  - name: fct_feature_usage
+    description: >
+      Feature-level usage fact table at monthly grain. Tracks usage metrics for each
+      product feature including adoption rate and usage intensity. One row per feature
+      per month. Demonstrates "usage" ambiguity: this is FEATURE-specific usage,
+      while fct_usage tracks general event-level usage.
+    columns:
+      - name: feature_usage_key
+        description: Surrogate key (hash of feature_name + month_date).
+      - name: feature_name
+        description: Name of the product feature being tracked.
+      - name: month_date
+        description: First day of the month.
+      - name: users_using_feature
+        description: Count of distinct users who used this feature during the month.
+      - name: feature_usage_count
+        description: Total events for this feature during the month.
+      - name: total_active_users
+        description: Total active users in the month (denominator for adoption_rate).
+      - name: adoption_rate
+        description: Fraction of active users using this feature.
+      - name: avg_usage_per_user
+        description: Average events per user for this feature.
+      - name: feature_tier
+        description: "Feature tier classification: Premium, Advanced, Core, or Other."
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.
+
+  - name: fct_usage
+    description: >
+      Product usage events fact table at daily grain. Tracks general event-level product
+      usage per user per day. One row per user per day with activity. Demonstrates "usage"
+      ambiguity: could mean API calls, feature usage, sessions, or time spent.
+      This table covers general events. See fct_feature_usage for feature-specific usage.
+    columns:
+      - name: usage_key
+        description: Surrogate key (hash of user_id + activity_date).
+      - name: user_id
+        description: User identifier.
+      - name: activity_date
+        description: Date of the usage activity.
+      - name: user_email
+        description: User email address (from dim_users join).
+      - name: tasks_created
+        description: Number of tasks created on this day.
+      - name: projects_created
+        description: Number of projects created on this day.
+      - name: api_calls
+        description: Number of API-related events on this day.
+      - name: report_views
+        description: Number of report view events on this day.
+      - name: time_tracking_events
+        description: Number of time tracking events on this day.
+      - name: total_events
+        description: Total events across all categories.
+      - name: distinct_features_used
+        description: Count of distinct feature categories used.
+      - name: page_views
+        description: Total page views on this day.
+      - name: distinct_pages_viewed
+        description: Count of distinct pages viewed.
+      - name: engagement_score
+        description: Engagement score (total_events + page_views).
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.
+
+  - name: rpt_product_engagement
+    # INTENTIONALLY UNDOCUMENTED - Wizard showcase target

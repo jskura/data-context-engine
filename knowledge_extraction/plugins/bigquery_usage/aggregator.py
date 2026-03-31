@@ -15,9 +15,10 @@ from .models import (
     TableUsageStats,
     ColumnUsageStats,
     TableCoOccurrence,
+    JoinPathStats,
     UsageExtractionConfig,
 )
-from .query_parser import QueryParser, ParsedQuery, TableAliasResolver
+from .query_parser import QueryParser, ParsedQuery, TableAliasResolver, JoinInfo
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,7 @@ class StatsAggregator:
         self._table_stats: Dict[str, Dict[str, Any]] = defaultdict(self._init_table_stats)
         self._column_stats: Dict[str, Dict[str, int]] = defaultdict(self._init_column_stats)
         self._co_occurrence: Dict[tuple, Dict[str, Any]] = defaultdict(self._init_co_occurrence)
+        self._join_paths: Dict[tuple, Dict[str, Any]] = defaultdict(self._init_join_path)
 
         # Tracking
         self._query_count = 0
@@ -89,7 +91,17 @@ class StatsAggregator:
         return {
             "count": 0,
             "join_count": 0,
-            "join_columns": []
+            "join_columns": defaultdict(lambda: {"count": 0, "join_types": defaultdict(int)}),
+        }
+
+    @staticmethod
+    def _init_join_path() -> Dict[str, Any]:
+        """Initialize join path accumulator."""
+        return {
+            "frequency": 0,
+            "join_types": defaultdict(int),
+            "first_seen": None,
+            "last_seen": None,
         }
 
     def process_query_log(self, log_entry: Dict[str, Any]) -> None:
@@ -129,14 +141,15 @@ class StatsAggregator:
 
         # Parse query text for column usage if available and configured
         parsed: Optional[ParsedQuery] = None
+        aliases: Dict[str, str] = {}
         query_text = log_entry.get("query")
 
         if query_text and self.parser and self.config.parse_query_text:
             parsed = self.parser.parse(query_text)
-            if parsed.is_valid and self.config.extract_column_usage:
-                # Get alias mapping for this query
+            if parsed.is_valid:
                 aliases = self.alias_resolver.resolve_aliases(query_text)
-                self._update_column_stats(parsed, aliases, tables_in_query)
+                if self.config.extract_column_usage:
+                    self._update_column_stats(parsed, aliases, tables_in_query)
 
         # Update co-occurrence (any two tables in same query)
         if self.config.create_co_occurrence_relationships and len(tables_in_query) > 1:
@@ -148,8 +161,13 @@ class StatsAggregator:
 
                     # Check if they're joined (from parsed query)
                     if parsed and parsed.is_valid and parsed.columns_joined:
-                        # Mark as having a join relationship
                         self._co_occurrence[key]["join_count"] += 1
+
+        # Accumulate resolved join paths (column-to-column)
+        if parsed and parsed.is_valid and parsed.columns_joined:
+            self._accumulate_join_paths(
+                parsed.columns_joined, aliases, tables_in_query, creation_time
+            )
 
     def _update_table_stats(
         self,
@@ -213,6 +231,18 @@ class StatsAggregator:
             stats["queries_by_hour"][creation_time.hour] += 1
             stats["queries_by_dow"][creation_time.weekday()] += 1
 
+    @staticmethod
+    def _resolve_table_ref(
+        table_ref: str, aliases: Dict[str, str], known_tables: Set[str]
+    ) -> Optional[str]:
+        """Resolve a table reference (alias or short name) to its FQN."""
+        if table_ref in aliases:
+            return aliases[table_ref]
+        for fqn in known_tables:
+            if fqn.endswith(f".{table_ref}"):
+                return fqn
+        return None
+
     def _update_column_stats(
         self,
         parsed: ParsedQuery,
@@ -220,18 +250,7 @@ class StatsAggregator:
         known_tables: Set[str]
     ) -> None:
         """Update column statistics from parsed query."""
-
-        def resolve_table(table_ref: str) -> Optional[str]:
-            """Resolve table reference to FQN."""
-            # First check alias mapping
-            if table_ref in aliases:
-                return aliases[table_ref]
-            # Check if it's in known tables
-            for fqn in known_tables:
-                if fqn.endswith(f".{table_ref}"):
-                    return fqn
-            # Return None for unknown references
-            return None
+        resolve_table = lambda ref: self._resolve_table_ref(ref, aliases, known_tables)
 
         # SELECT columns
         for table_ref, columns in parsed.columns_selected.items():
@@ -273,6 +292,56 @@ class StatsAggregator:
                 for col in columns:
                     key = f"{resolved}.{col}"
                     self._column_stats[key]["order_by_count"] += 1
+
+    def _accumulate_join_paths(
+        self,
+        joins: list,
+        aliases: Dict[str, str],
+        known_tables: Set[str],
+        creation_time: Optional[datetime],
+    ) -> None:
+        """Accumulate resolved join column pairs into _join_paths and _co_occurrence."""
+
+        resolve_table = lambda ref: self._resolve_table_ref(ref, aliases, known_tables)
+
+        for join_info in joins:
+            t1, c1, t2, c2 = join_info
+            join_type = join_info.join_type if isinstance(join_info, JoinInfo) else "INNER"
+
+            resolved1 = resolve_table(t1)
+            resolved2 = resolve_table(t2)
+
+            if not resolved1 or not resolved2:
+                continue
+
+            col1_fqn = f"{resolved1}.{c1}"
+            col2_fqn = f"{resolved2}.{c2}"
+
+            # Canonical ordering for deduplication
+            if col1_fqn > col2_fqn:
+                col1_fqn, col2_fqn = col2_fqn, col1_fqn
+
+            # Update global join path stats
+            key = (col1_fqn, col2_fqn)
+            path = self._join_paths[key]
+            path["frequency"] += 1
+            path["join_types"][join_type] += 1
+            if creation_time:
+                if path["first_seen"] is None or creation_time < path["first_seen"]:
+                    path["first_seen"] = creation_time
+                if path["last_seen"] is None or creation_time > path["last_seen"]:
+                    path["last_seen"] = creation_time
+
+            # Also update co-occurrence join_columns for the table pair
+            table1 = resolved1
+            table2 = resolved2
+            if table1 > table2:
+                table1, table2 = table2, table1
+            co_key = (table1, table2)
+            if co_key in self._co_occurrence:
+                col_pair_key = (col1_fqn, col2_fqn)
+                self._co_occurrence[co_key]["join_columns"][col_pair_key]["count"] += 1
+                self._co_occurrence[co_key]["join_columns"][col_pair_key]["join_types"][join_type] += 1
 
     def get_table_stats(self) -> Iterator[TableUsageStats]:
         """
@@ -404,16 +473,72 @@ class StatsAggregator:
             else:
                 confidence = 0.0
 
+            # Build common_join_columns from accumulated data (top by frequency)
+            join_cols_data = stats.get("join_columns", {})
+            common_join_cols = []
+            if hasattr(join_cols_data, 'items'):
+                sorted_pairs = sorted(
+                    join_cols_data.items(),
+                    key=lambda x: x[1]["count"],
+                    reverse=True,
+                )
+                for (col1_fqn, col2_fqn), col_stats in sorted_pairs[:10]:
+                    common_join_cols.append({
+                        "source_column": col1_fqn,
+                        "target_column": col2_fqn,
+                        "count": str(col_stats["count"]),
+                        "join_types": str(dict(col_stats["join_types"])),
+                    })
+
             yield TableCoOccurrence(
                 table1_fqn=t1,
                 table2_fqn=t2,
                 co_occurrence_count=stats["count"],
                 join_count=stats["join_count"],
-                common_join_columns=stats.get("join_columns", []),
+                common_join_columns=common_join_cols,
                 confidence=min(confidence, 1.0),
                 window_start=window_start,
                 window_end=window_end
             )
+
+    def get_join_paths(self) -> Iterator[JoinPathStats]:
+        """
+        Generate JoinPathStats for column-to-column join paths.
+
+        Filters by minimum join frequency and calculates confidence scores.
+
+        Yields:
+            JoinPathStats for each qualified column pair
+        """
+        now = datetime.utcnow()
+        min_freq = self.config.min_join_frequency
+
+        for (col1_fqn, col2_fqn), stats in self._join_paths.items():
+            if stats["frequency"] < min_freq:
+                continue
+
+            # Confidence: frequency relative to queries on the less-queried parent table
+            table1_fqn = ".".join(col1_fqn.split(".")[:3])
+            table2_fqn = ".".join(col2_fqn.split(".")[:3])
+            t1_count = self._table_stats.get(table1_fqn, {}).get("query_count", 0)
+            t2_count = self._table_stats.get(table2_fqn, {}).get("query_count", 0)
+            max_queries = max(t1_count, t2_count, 1)
+            confidence = min(1.0, stats["frequency"] / max_queries)
+
+            yield JoinPathStats(
+                source_column_fqn=col1_fqn,
+                target_column_fqn=col2_fqn,
+                frequency=stats["frequency"],
+                join_types=dict(stats["join_types"]),
+                first_seen=stats["first_seen"] or now,
+                last_seen=stats["last_seen"] or now,
+                confidence=confidence,
+            )
+
+    @property
+    def join_path_count(self) -> int:
+        """Number of unique join paths seen."""
+        return len(self._join_paths)
 
     @property
     def query_count(self) -> int:
@@ -442,6 +567,7 @@ class StatsAggregator:
             "unique_tables": self.table_count,
             "unique_columns": self.column_count,
             "co_occurrence_pairs": self.co_occurrence_count,
+            "join_paths": self.join_path_count,
             "window_start": self._window_start.isoformat() if self._window_start else None,
             "window_end": self._window_end.isoformat() if self._window_end else None
         }

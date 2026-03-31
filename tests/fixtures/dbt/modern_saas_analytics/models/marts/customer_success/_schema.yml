@@ -1,0 +1,191 @@
+version: 2
+
+models:
+  - name: fct_churn
+    description: >
+      Logo churn events fact table. One row per customer churn event (when a customer's
+      ARR drops to $0). Tracks the churned ARR amount and classifies churn size.
+      Demonstrates "churn" ambiguity: this table tracks LOGO churn (customer count),
+      while fct_revenue_churn tracks REVENUE churn (dollar amount). Always clarify which
+      churn metric is being requested.
+    columns:
+      - name: churn_key
+        description: Surrogate key for the churn event (hash of customer_id + churn_date).
+      - name: customer_id
+        description: Identifier of the churned customer.
+      - name: churn_date
+        description: Month when the customer's ARR dropped to zero.
+      - name: customer_key
+        description: Foreign key to dim_customers at the time of churn (point-in-time join).
+      - name: segment_at_churn
+        description: Customer segment at the time of churn (SMB, Mid-Market, Enterprise).
+      - name: plan_at_churn
+        description: Subscription plan tier at the time of churn.
+      - name: churned_arr
+        description: Annual recurring revenue lost from this churn event, in USD.
+      - name: churn_size
+        description: "Churn magnitude classification: Small (<$1K), Medium ($1K-$5K), Large ($5K+)."
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.
+
+  - name: fct_customer_health
+    description: >
+      Customer health scores fact table. One row per customer (current state only).
+      Combines usage signals, engagement trends, and risk flags into a composite health
+      score (0-100) and risk category. Used for proactive churn prevention and customer
+      success prioritization. Note: "customer" = billing account, not individual user.
+    columns:
+      - name: customer_id
+        description: Unique customer identifier (primary key).
+      - name: customer_key
+        description: Foreign key to dim_customers (current record).
+      - name: customer_name
+        description: Customer display name.
+      - name: segment
+        description: Current customer segment.
+      - name: plan_tier
+        description: Current subscription plan tier.
+      - name: mrr_amount
+        description: Current monthly recurring revenue in USD.
+      - name: is_active
+        description: Whether the customer has an active subscription.
+      - name: usage_last_30d
+        description: Total engagement score over the last 30 days.
+      - name: usage_prev_30d
+        description: Total engagement score from 31-60 days ago.
+      - name: active_days_last_30d
+        description: Number of days with product activity in the last 30 days.
+      - name: last_activity_date
+        description: Most recent date of product activity.
+      - name: days_since_last_activity
+        description: Days since last product activity.
+      - name: usage_trend_pct
+        description: Period-over-period change in usage (negative = declining).
+      - name: inactive_2_weeks
+        description: Risk flag for inactivity exceeding 14 days.
+      - name: inactive_30_days
+        description: Risk flag for inactivity exceeding 30 days.
+      - name: low_engagement
+        description: Risk flag for fewer than 5 active days in last 30 days.
+      - name: usage_declining
+        description: Risk flag for usage declining more than 50% period-over-period.
+      - name: health_score
+        description: Composite health score from 0 (churned) to 100 (very healthy).
+      - name: risk_category
+        description: "Risk classification: Healthy, Moderate, At Risk, Critical, or Churned."
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.
+
+  - name: fct_expansion
+    # INTENTIONALLY UNDOCUMENTED - Wizard showcase target
+
+  - name: fct_revenue_churn
+    description: >
+      Revenue churn metrics at monthly grain. Aggregates ARR movements to calculate
+      gross revenue churn, contraction, expansion, and net revenue churn rates.
+      One row per month. Demonstrates "churn" ambiguity: this tracks REVENUE churn
+      (dollar amount), while fct_churn tracks LOGO churn (customer count). Also
+      calculates Net Dollar Retention (NDR), a key SaaS health metric.
+    columns:
+      - name: revenue_churn_key
+        description: Surrogate key for the monthly churn record (hash of month_date).
+      - name: month_date
+        description: First day of the month for this churn metrics record.
+      - name: beginning_arr
+        description: Total ARR at the start of the month (ending ARR of prior month).
+      - name: gross_revenue_churn
+        description: ARR lost from customers who churned completely during the month.
+      - name: contraction_arr
+        description: ARR lost from customers who downgraded but did not churn.
+      - name: expansion_arr
+        description: ARR gained from existing customers who expanded during the month.
+      - name: net_revenue_churn
+        description: Net ARR change from existing customers (churn + contraction - expansion). Positive = net loss.
+      - name: gross_revenue_churn_rate
+        description: Gross churn as a fraction of beginning ARR.
+      - name: total_revenue_churn_rate
+        description: Total churn + contraction as a fraction of beginning ARR.
+      - name: net_revenue_churn_rate
+        description: Net churn (after expansion offset) as a fraction of beginning ARR.
+      - name: beginning_customer_count
+        description: Number of customers at the start of the month.
+      - name: churned_customers
+        description: Number of customers who churned during the month.
+      - name: ending_customer_count
+        description: Number of customers at the end of the month.
+      - name: logo_churn_rate
+        description: Customer count churn rate (churned_customers / beginning_customer_count).
+      - name: net_dollar_retention
+        description: Net Dollar Retention rate. >1.0 means expansion exceeds churn. Key SaaS health metric.
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.
+
+  - name: rpt_customer_journey
+    description: >
+      Customer lifecycle report combining acquisition, revenue, health, expansion, and
+      churn data into a single comprehensive view. One row per customer (current state).
+      Provides end-to-end customer journey metrics from first revenue to current health
+      status. Used for customer success dashboards and lifecycle analysis.
+    columns:
+      - name: customer_id
+        description: Unique customer identifier (primary key).
+      - name: customer_key
+        description: Foreign key to dim_customers (current record).
+      - name: customer_name
+        description: Customer display name.
+      - name: customer_email
+        description: Customer email address.
+      - name: segment
+        description: Current customer segment.
+      - name: plan_tier
+        description: Current subscription plan tier.
+      - name: acquisition_date
+        description: Date of first revenue from this customer.
+      - name: last_revenue_date
+        description: Date of most recent revenue.
+      - name: churn_date
+        description: Date the customer churned (null if still active).
+      - name: customer_lifetime_days
+        description: Days from acquisition to churn (or today if active).
+      - name: customer_lifetime_months
+        description: Months from acquisition to churn (or today), rounded to one decimal.
+      - name: lifetime_gross_revenue
+        description: Total gross revenue from this customer across all time.
+      - name: lifetime_net_revenue
+        description: Total net revenue (after refunds) from this customer.
+      - name: current_mrr
+        description: Current monthly recurring revenue (0 if churned).
+      - name: current_arr
+        description: Current annualized recurring revenue (MRR * 12).
+      - name: ltv_actual
+        description: Actual lifetime value (same as lifetime_net_revenue).
+      - name: ltv_projected
+        description: Projected lifetime value including estimated next year revenue for active customers.
+      - name: cohort_month
+        description: Month of first revenue, used for cohort analysis.
+      - name: cohort_segment
+        description: Customer segment at the time of first revenue.
+      - name: months_with_revenue
+        description: Number of distinct months with revenue activity.
+      - name: is_active_90d
+        description: Whether the customer had revenue in the last 90 days.
+      - name: health_score
+        description: Current composite health score (0-100).
+      - name: risk_category
+        description: Current risk classification.
+      - name: days_since_last_activity
+        description: Days since last product activity.
+      - name: expansion_count
+        description: Number of expansion/upsell events for this customer.
+      - name: total_expansion_arr
+        description: Total ARR gained from expansions.
+      - name: last_expansion_date
+        description: Date of the most recent expansion event.
+      - name: is_currently_active
+        description: Whether the customer currently has an active subscription.
+      - name: has_churned
+        description: Whether the customer has churned (from customer spine).
+      - name: has_churned_flag
+        description: Whether the customer has a churn event record in fct_churn.
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.

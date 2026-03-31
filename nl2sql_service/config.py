@@ -110,7 +110,7 @@ def get_config() -> NL2SQLConfig:
             model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
             temperature=float(os.getenv("GEMINI_TEMPERATURE", "0.1")),
             max_output_tokens=int(os.getenv("GEMINI_MAX_TOKENS", "4096")),
-            project_id=os.getenv("GOOGLE_CLOUD_PROJECT", os.getenv("GCP_PROJECT", "jsk-dataplex-demo-380508")),
+            project_id=os.getenv("GOOGLE_CLOUD_PROJECT", os.getenv("GCP_PROJECT", os.getenv("GCP_PROJECT_ID", ""))),
             location=os.getenv("VERTEX_AI_LOCATION", "us-central1"),
         ),
 

@@ -422,8 +422,7 @@
                 </div>
                 <div class="border-t border-white/10 pt-4 mt-4">
                     <p class="text-xs text-gray-500 mb-3 uppercase tracking-wider">INTELLIGENCE</p>
-                    <a href="demo-nl2sql.html" class="block py-2 text-indigo-400 hover:text-indigo-300">NL2SQL Context v1</a>
-                    <a href="demo-nl2sql-v2.html" class="block py-2 text-purple-400 hover:text-purple-300">NL2SQL Context v2</a>
+                    <a href="demo-nl2sql-v2.html" class="block py-2 text-purple-400 hover:text-purple-300">NL2SQL Context</a>
                     <a href="demo-similarity.html" class="block py-2 text-pink-400 hover:text-pink-300">Entity Similarity</a>
                 </div>
                 <div class="border-t border-white/10 pt-4 mt-4">
@@ -491,7 +490,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
                         </svg>
                     </a>
-                    <a href="demo-nl2sql.html" class="px-8 py-4 glass rounded-xl font-semibold hover:bg-white/10 transition-all
+                    <a href="demo-nl2sql-v2.html" class="px-8 py-4 glass rounded-xl font-semibold hover:bg-white/10 transition-all
                                          flex items-center space-x-2 gradient-border">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
@@ -790,31 +789,6 @@
                     </div>
                 </a>
 
-                <!-- Walkthrough 3: SQL Assistant -->
-                <a href="demo-sql-assistant-walkthrough.html" class="walkthrough-card glass-strong rounded-2xl overflow-hidden group">
-                    <div class="walkthrough-card-content p-6 h-full flex flex-col">
-                        <div class="flex items-start justify-between mb-4">
-                            <div class="demo-card-icon w-16 h-16 rounded-xl bg-gradient-to-br from-teal-500/30 to-green-500/20 flex items-center justify-center">
-                                <svg class="w-8 h-8 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
-                                </svg>
-                            </div>
-                            <span class="px-2 py-1 rounded-full text-[10px] font-bold bg-teal-500/20 text-teal-400 border border-teal-500/30">10 STEPS</span>
-                        </div>
-                        <h3 class="text-xl font-bold mb-2 text-teal-400 group-hover:text-teal-300 transition-colors">SQL Assistant</h3>
-                        <p class="text-gray-400 text-sm mb-4 flex-1">Learn to use the SQL editor with smart suggestions, join paths, PII warnings, and disambiguation dialogs.</p>
-                        <div class="flex flex-wrap gap-2 mb-4">
-                            <span class="px-3 py-1 rounded-full text-xs bg-teal-500/15 text-teal-400 border border-teal-500/30">Editor Features</span>
-                            <span class="px-3 py-1 rounded-full text-xs bg-teal-500/15 text-teal-400 border border-teal-500/30">Warnings</span>
-                        </div>
-                        <div class="flex items-center justify-between pt-4 border-t border-white/10">
-                            <span class="text-xs text-gray-500">~5 min</span>
-                            <svg class="w-5 h-5 text-teal-400 group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
-                            </svg>
-                        </div>
-                    </div>
-                </a>
             </div>
 
             <!-- More Demos Section Header -->
@@ -825,28 +799,6 @@
 
             <!-- Demo Cards Grid -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6 gsap-reveal">
-                <!-- NL2SQL Demo Card -->
-                <a href="demo-nl2sql.html" class="demo-card glass-strong rounded-2xl p-6 block group">
-                    <div class="flex items-start space-x-4">
-                        <div class="demo-card-icon w-14 h-14 rounded-xl bg-gradient-to-br from-purple-500/30 to-pink-500/20 flex items-center justify-center flex-shrink-0">
-                            <svg class="w-7 h-7 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-                            </svg>
-                        </div>
-                        <div class="flex-1">
-                            <h3 class="text-lg font-bold mb-1 text-purple-400 group-hover:text-purple-300 transition-colors">NL2SQL Context Generation</h3>
-                            <p class="text-gray-400 text-sm mb-3">7-step graph traversal for SQL-ready context packages.</p>
-                            <div class="flex flex-wrap gap-2">
-                                <span class="px-2 py-0.5 rounded-full text-[10px] bg-purple-500/20 text-purple-300">Context Packages</span>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] bg-pink-500/20 text-pink-300">SQL Generation</span>
-                            </div>
-                        </div>
-                        <svg class="w-5 h-5 text-gray-500 group-hover:text-white group-hover:translate-x-1 transition-all mt-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
-                        </svg>
-                    </div>
-                </a>
-
                 <!-- Talk to My Data Demo Card -->
                 <a href="chat.html" class="demo-card glass-strong rounded-2xl p-6 block group">
                     <div class="flex items-start space-x-4">
@@ -861,28 +813,6 @@
                             <div class="flex flex-wrap gap-2">
                                 <span class="px-2 py-0.5 rounded-full text-[10px] bg-cyan-500/20 text-cyan-300">Natural Language</span>
                                 <span class="px-2 py-0.5 rounded-full text-[10px] bg-blue-500/20 text-blue-300">Streaming</span>
-                            </div>
-                        </div>
-                        <svg class="w-5 h-5 text-gray-500 group-hover:text-white group-hover:translate-x-1 transition-all mt-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
-                        </svg>
-                    </div>
-                </a>
-
-                <!-- SQL Assistant Demo Card -->
-                <a href="demo-sql-assistant.html" class="demo-card glass-strong rounded-2xl p-6 block group">
-                    <div class="flex items-start space-x-4">
-                        <div class="demo-card-icon w-14 h-14 rounded-xl bg-gradient-to-br from-emerald-500/30 to-green-500/20 flex items-center justify-center flex-shrink-0">
-                            <svg class="w-7 h-7 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/>
-                            </svg>
-                        </div>
-                        <div class="flex-1">
-                            <h3 class="text-lg font-bold mb-1 text-emerald-400 group-hover:text-emerald-300 transition-colors">SQL Query Assistant</h3>
-                            <p class="text-gray-400 text-sm mb-3">Schema-aware suggestions and join path recommendations.</p>
-                            <div class="flex flex-wrap gap-2">
-                                <span class="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/20 text-emerald-300">Autocomplete</span>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] bg-green-500/20 text-green-300">Join Paths</span>
                             </div>
                         </div>
                         <svg class="w-5 h-5 text-gray-500 group-hover:text-white group-hover:translate-x-1 transition-all mt-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1130,9 +1060,8 @@
                     <h4 class="font-semibold mb-4 text-gray-300">Interactive Demos</h4>
                     <ul class="space-y-2">
                         <li><a href="demo-walkthrough.html" class="text-indigo-400 hover:text-indigo-300 transition-colors">Walkthrough</a></li>
-                        <li><a href="demo-nl2sql.html" class="text-purple-400 hover:text-purple-300 transition-colors">NL2SQL Context</a></li>
+                        <li><a href="demo-nl2sql-v2.html" class="text-purple-400 hover:text-purple-300 transition-colors">NL2SQL Context</a></li>
                         <li><a href="chat.html" class="text-cyan-400 hover:text-cyan-300 transition-colors">Talk to My Data</a></li>
-                        <li><a href="demo-sql-assistant.html" class="text-amber-400 hover:text-amber-300 transition-colors">SQL Assistant</a></li>
                     </ul>
                 </div>
             </div>

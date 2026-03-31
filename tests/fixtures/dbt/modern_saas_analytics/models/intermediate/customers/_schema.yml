@@ -1,0 +1,128 @@
+version: 2
+
+models:
+  - name: int_customer__spine
+    description: >
+      Customer spine (master customer list with SCD tracking). Creates a Type 2
+      Slowly Changing Dimension foundation by combining Stripe customer data with
+      subscription status and MRR calculations. One row per customer per valid period.
+      Classifies customers by segment (SMB/Mid-Market/Enterprise), plan tier, and spend tier.
+    columns:
+      - name: customer_id
+        description: Unique customer identifier derived from Stripe customer ID (primary key).
+      - name: customer_name
+        description: Customer display name from Stripe billing account.
+      - name: customer_email
+        description: Customer email from Stripe billing account.
+      - name: segment
+        description: "Customer segment based on MRR: SMB (<$100), Mid-Market ($100-$999), Enterprise ($1000+)."
+      - name: plan_tier
+        description: "Subscription plan tier: Free (no active subs), Basic (<$50 MRR), Pro ($50-$199), Enterprise ($200+)."
+      - name: monthly_spend_tier
+        description: "Bucketed monthly spend: $0, $1-$99, $100-$499, $500-$999, $1000+."
+      - name: mrr_amount
+        description: Current monthly recurring revenue in USD for this customer.
+      - name: is_active
+        description: Whether the customer has at least one active subscription.
+      - name: has_churned
+        description: Whether the customer has no active subscriptions (inverse of is_active).
+      - name: valid_from
+        description: Start of the validity period for this customer record (Type 2 SCD). Set to customer_created_at.
+      - name: valid_to
+        description: End of the validity period for this customer record. NULL means this is the current record.
+      - name: is_current
+        description: Whether this is the current (latest) record for the customer. Always TRUE in current implementation.
+
+  - name: int_customer__daily_usage
+    description: >
+      Customer daily usage aggregations. Combines Segment track events and page views
+      into a single daily activity summary per customer. One row per customer per day.
+      Tracks feature-level usage counts and an overall engagement score. Foundation
+      for health signals and product adoption analysis.
+    columns:
+      - name: customer_id
+        description: Customer identifier derived from Segment user_id (primary key, part 1).
+      - name: activity_date
+        description: Calendar date of the activity (primary key, part 2).
+      - name: tasks_created
+        description: Number of task_created events on this day.
+      - name: projects_created
+        description: Number of project_created events on this day.
+      - name: api_calls
+        description: Number of API-related events on this day.
+      - name: report_views
+        description: Number of reporting-related events on this day.
+      - name: time_tracking_events
+        description: Number of time tracking events on this day.
+      - name: total_events
+        description: Total track events across all categories on this day.
+      - name: distinct_features_used
+        description: Count of distinct feature categories used on this day.
+      - name: page_views
+        description: Total page view events on this day.
+      - name: distinct_pages_viewed
+        description: Count of distinct page paths viewed on this day.
+      - name: engagement_score
+        description: Simple engagement score calculated as total_events + page_views.
+
+  - name: int_customer__health_signals
+    description: >
+      Customer health signals for churn risk assessment. Combines customer spine attributes
+      with usage trend analysis to produce health scores and risk categories. One row per
+      customer (current state). Compares last 30 days vs previous 30 days usage to detect
+      declining engagement. Powers the fct_customer_health mart.
+    columns:
+      - name: customer_id
+        description: Unique customer identifier (primary key).
+      - name: customer_name
+        description: Customer display name.
+      - name: segment
+        description: Customer segment (SMB, Mid-Market, Enterprise).
+      - name: plan_tier
+        description: Current subscription plan tier.
+      - name: mrr_amount
+        description: Current monthly recurring revenue in USD.
+      - name: is_active
+        description: Whether the customer has an active subscription.
+      - name: usage_last_30d
+        description: Total engagement score over the last 30 days.
+      - name: usage_prev_30d
+        description: Total engagement score from 31-60 days ago (comparison period).
+      - name: active_days_last_30d
+        description: Number of days with any activity in the last 30 days.
+      - name: last_activity_date
+        description: Most recent date the customer had any product activity.
+      - name: days_since_last_activity
+        description: Number of days since the customer last used the product.
+      - name: usage_trend_pct
+        description: Percentage change in usage between the two 30-day periods. Negative values indicate declining usage.
+      - name: inactive_2_weeks
+        description: Risk flag set when days_since_last_activity exceeds 14.
+      - name: inactive_30_days
+        description: Risk flag set when days_since_last_activity exceeds 30.
+      - name: low_engagement
+        description: Risk flag set when active_days_last_30d is below 5.
+      - name: usage_declining
+        description: Risk flag set when usage dropped by more than 50% period-over-period.
+      - name: health_score
+        description: "Composite health score from 0-100 based on activity recency and engagement level."
+      - name: risk_category
+        description: "Risk classification: Healthy, Moderate, At Risk, Critical, or Churned."
+
+  - name: int_customer__mrr_history
+    description: >
+      Customer MRR history at monthly grain. Expands subscription periods into a monthly
+      time series for each customer. One row per customer per month. Calculates MRR
+      based on plan_id pricing rules. Foundation for ARR calculations, cohort analysis,
+      and revenue waterfall reporting.
+    columns:
+      - name: customer_id
+        description: Unique customer identifier (primary key, part 1).
+      - name: month_date
+        description: First day of the month this MRR record represents (primary key, part 2).
+      - name: mrr_amount
+        description: Total monthly recurring revenue for this customer in this month, in USD.
+      - name: subscription_count
+        description: Number of distinct active subscriptions this customer had during this month.
+      - name: has_active_subscription
+        description: Whether the customer had at least one active subscription during this month (1 or 0).

@@ -1,0 +1,685 @@
+- generic [ref=e3]:
+  - navigation [ref=e4]:
+    - img "Logo" [ref=e6]
+    - generic [ref=e7]:
+      - generic [ref=e8]:
+        - generic [ref=e10]: Explore
+        - button "Overview (⌘1)" [ref=e11]:
+          - img [ref=e12]
+        - button "Explore (⌘2)" [ref=e17]:
+          - img [ref=e18]
+        - button "Graph (⌘3)" [ref=e21]:
+          - img [ref=e22]
+        - button "Lineage (⌘4)" [ref=e27]:
+          - img [ref=e28]
+        - button "Glossary (⌘5)" [ref=e32]:
+          - img [ref=e33]
+      - generic [ref=e35]:
+        - generic [ref=e38]: Intelligence
+        - button "Paths (⌘6)" [ref=e39]:
+          - img [ref=e40]
+        - button "Governance (⌘7)" [ref=e44]:
+          - img [ref=e45]
+        - button "Patterns (⌘8)" [ref=e47]:
+          - img [ref=e48]
+        - button "Health (⌘9)" [ref=e52]:
+          - img [ref=e53]
+        - button "MCP Playground (⌘)" [ref=e56]:
+          - img [ref=e57]
+      - generic [ref=e59]:
+        - generic [ref=e62]: Context
+        - button "Context (⌘0)" [ref=e63]:
+          - img [ref=e65]
+        - button "Benchmarks (⌘)" [ref=e73]:
+          - img [ref=e74]
+      - generic [ref=e76]:
+        - generic [ref=e79]: Demo Clients
+        - button "BQ Agent (⌘)" [ref=e80]:
+          - img [ref=e81]
+        - button "NL2SQL (⌘)" [ref=e84]:
+          - img [ref=e85]
+        - button "SQL Assistant (⌘)" [ref=e87]:
+          - img [ref=e88]
+        - button "NL2 Metadata (⌘)" [ref=e91]:
+          - img [ref=e92]
+        - button "Wizard (⌘)" [ref=e96]:
+          - img [ref=e97]
+    - generic [ref=e100]:
+      - button "Switch to light mode" [ref=e101]:
+        - img [ref=e102]
+      - 'button "Role: Sales" [ref=e109]':
+        - img [ref=e110]
+  - main [ref=e114]:
+    - generic [ref=e115]:
+      - heading "Context Assembly" [level=1] [ref=e116]
+      - generic [ref=e117]:
+        - textbox "Ask a question... e.g. What is our ARR by customer segment?" [ref=e118]: What is our total revenue by region?
+        - button "Generate" [ref=e119]
+      - generic [ref=e120]:
+        - generic [ref=e121] [cursor=pointer]:
+          - checkbox "Embedding Discovery" [checked] [ref=e122]
+          - generic [ref=e123]: Embedding Discovery
+        - generic [ref=e124]:
+          - generic [ref=e125]: "Strategy:"
+          - generic [ref=e126] [cursor=pointer]:
+            - radio "semantic" [checked] [ref=e127]
+            - generic [ref=e128]: semantic
+          - generic [ref=e129] [cursor=pointer]:
+            - radio "hybrid" [ref=e130]
+            - generic [ref=e131]: hybrid
+          - generic [ref=e132] [cursor=pointer]:
+            - radio "structural" [ref=e133]
+            - generic [ref=e134]: structural
+      - generic [ref=e135]:
+        - button "Pipeline" [ref=e136]
+        - button "Package Builder" [active] [ref=e137]
+        - button "Output" [ref=e138]
+        - button "Compare" [ref=e139]
+      - generic [ref=e216]:
+        - generic [ref=e217]:
+          - generic [ref=e218]:
+            - generic [ref=e219]: Pipeline
+            - button "Toggle detail panel" [ref=e220]:
+              - img [ref=e221]
+          - generic [ref=e224]:
+            - button "Concepts 2 nodes" [ref=e225] [cursor=pointer]:
+              - img [ref=e228]
+              - generic [ref=e230]:
+                - generic [ref=e231]: Concepts
+                - generic [ref=e232]: 2 nodes
+            - button "Terms 1 node" [ref=e395] [cursor=pointer]:
+              - img [ref=e237]
+              - generic [ref=e239]:
+                - generic [ref=e240]: Terms
+                - generic [ref=e396]: 1 node
+            - button "Semantic Search 20 nodes" [ref=e422] [cursor=pointer]:
+              - img [ref=e245]
+              - generic [ref=e248]:
+                - generic [ref=e249]: Semantic Search
+                - generic [ref=e423]: 20 nodes
+            - button "Metrics 9 nodes" [ref=e696] [cursor=pointer]:
+              - img [ref=e254]
+              - generic [ref=e255]:
+                - generic [ref=e256]: Metrics
+                - generic [ref=e697]: 9 nodes
+            - button "Business" [ref=e257] [cursor=pointer]:
+              - img [ref=e261]
+              - generic [ref=e265]: Business
+            - button "Semantic" [ref=e266] [cursor=pointer]:
+              - img [ref=e270]
+              - generic [ref=e273]: Semantic
+            - button "Logical" [ref=e274] [cursor=pointer]:
+              - img [ref=e278]
+              - generic [ref=e283]: Logical
+            - button "Physical 10 nodes" [ref=e815] [cursor=pointer]:
+              - img [ref=e288]
+              - generic [ref=e292]:
+                - generic [ref=e293]: Physical
+                - generic [ref=e816]: 10 nodes
+            - button "Joins" [disabled] [ref=e294]:
+              - img [ref=e298]
+              - generic [ref=e303]: Joins
+            - button "Finalization" [disabled] [ref=e304]:
+              - img [ref=e307]
+              - generic [ref=e312]: Finalization
+        - generic [ref=e313]:
+          - generic [ref=e314]:
+            - button "Prev" [ref=e315]:
+              - img [ref=e316]
+              - text: Prev
+            - generic [ref=e318]:
+              - text: Physical
+              - generic [ref=e319]: Step 8 / 10
+            - button "Next" [ref=e320]:
+              - text: Next
+              - img [ref=e321]
+          - generic [ref=e331]:
+            - generic [ref=e332]:
+              - generic [ref=e334]: "10"
+              - generic [ref=e335]: Tables
+            - generic [ref=e336]:
+              - generic [ref=e338]: "119"
+              - generic [ref=e339]: Columns
+            - generic [ref=e340]:
+              - generic [ref=e342]: "2"
+              - generic [ref=e343]: Concepts
+            - generic [ref=e344]:
+              - generic [ref=e346]: "0"
+              - generic [ref=e347]: Joins
+            - generic [ref=e348]:
+              - generic [ref=e350]: "9"
+              - generic [ref=e351]: Metrics
+            - generic [ref=e353]: ~18K
+            - generic [ref=e354]: tokens
+          - generic [ref=e356]:
+            - generic [ref=e357]: Token Budget
+            - generic [ref=e358]: ~18K / ~9K
+        - generic [ref=e361]:
+          - generic [ref=e362]:
+            - generic [ref=e363]: Package Contents
+            - generic [ref=e364]: 115 highlighted · 11 on graph
+          - generic [ref=e365]:
+            - generic [ref=e366]:
+              - button "Concepts(2)" [ref=e367] [cursor=pointer]:
+                - generic [ref=e368]:
+                  - text: Concepts
+                  - generic [ref=e369]: (2)
+                - img [ref=e370]
+              - generic [ref=e372]:
+                - button "revenue metric · 90%" [ref=e373] [cursor=pointer]:
+                  - generic [ref=e374]:
+                    - generic "revenue" [ref=e375]
+                    - generic "Not on graph" [ref=e377]:
+                      - img [ref=e378]
+                  - generic [ref=e380]:
+                    - generic [ref=e381]: metric
+                    - generic [ref=e382]: ·
+                    - generic [ref=e383]: 90%
+                - button "region dimension · 85%" [ref=e384] [cursor=pointer]:
+                  - generic [ref=e385]:
+                    - generic "region" [ref=e386]
+                    - generic "Not on graph" [ref=e388]:
+                      - img [ref=e389]
+                  - generic [ref=e391]:
+                    - generic [ref=e392]: dimension
+                    - generic [ref=e393]: ·
+                    - generic [ref=e394]: 85%
+            - generic [ref=e402]:
+              - button "Terms(1)" [ref=e403] [cursor=pointer]:
+                - generic [ref=e404]:
+                  - text: Terms
+                  - generic [ref=e405]: (1)
+                - img [ref=e406]
+              - button "Revenue glossary_term · 100% exact match" [ref=e409] [cursor=pointer]:
+                - generic [ref=e410]:
+                  - generic "Revenue" [ref=e411]
+                  - generic "On graph" [ref=e413]:
+                    - img [ref=e414]
+                - generic [ref=e417]:
+                  - generic [ref=e418]: glossary_term
+                  - generic [ref=e419]: ·
+                  - generic [ref=e420]: 100%
+                - generic "exact match" [ref=e421]
+            - generic [ref=e429]:
+              - button "Semantic Search(20)" [ref=e430] [cursor=pointer]:
+                - generic [ref=e431]:
+                  - text: Semantic Search
+                  - generic [ref=e432]: (20)
+                - img [ref=e433]
+              - generic [ref=e435]:
+                - 'button "annual_revenue embedding column · 82% similarity: 0.82" [ref=e436] [cursor=pointer]':
+                  - generic [ref=e437]:
+                    - generic "annual_revenue" [ref=e438]
+                    - generic [ref=e439]:
+                      - generic "Not on graph" [ref=e440]:
+                        - img [ref=e441]
+                      - generic [ref=e443]: embedding
+                  - generic [ref=e444]:
+                    - generic [ref=e445]: column
+                    - generic [ref=e446]: ·
+                    - generic [ref=e447]: 82%
+                  - 'generic "similarity: 0.82" [ref=e448]'
+                - 'button "gross_amount embedding column · 81% similarity: 0.81" [ref=e449] [cursor=pointer]':
+                  - generic [ref=e450]:
+                    - generic "gross_amount" [ref=e451]
+                    - generic [ref=e452]:
+                      - generic "Not on graph" [ref=e453]:
+                        - img [ref=e454]
+                      - generic [ref=e456]: embedding
+                  - generic [ref=e457]:
+                    - generic [ref=e458]: column
+                    - generic [ref=e459]: ·
+                    - generic [ref=e460]: 81%
+                  - 'generic "similarity: 0.81" [ref=e461]'
+                - 'button "net_amount embedding column · 81% similarity: 0.81" [ref=e462] [cursor=pointer]':
+                  - generic [ref=e463]:
+                    - generic "net_amount" [ref=e464]
+                    - generic [ref=e465]:
+                      - generic "Not on graph" [ref=e466]:
+                        - img [ref=e467]
+                      - generic [ref=e469]: embedding
+                  - generic [ref=e470]:
+                    - generic [ref=e471]: column
+                    - generic [ref=e472]: ·
+                    - generic [ref=e473]: 81%
+                  - 'generic "similarity: 0.81" [ref=e474]'
+                - 'button "annual_revenue embedding column · 81% similarity: 0.81" [ref=e475] [cursor=pointer]':
+                  - generic [ref=e476]:
+                    - generic "annual_revenue" [ref=e477]
+                    - generic [ref=e478]:
+                      - generic "Not on graph" [ref=e479]:
+                        - img [ref=e480]
+                      - generic [ref=e482]: embedding
+                  - generic [ref=e483]:
+                    - generic [ref=e484]: column
+                    - generic [ref=e485]: ·
+                    - generic [ref=e486]: 81%
+                  - 'generic "similarity: 0.81" [ref=e487]'
+                - 'button "mrr_amount embedding column · 81% similarity: 0.81" [ref=e488] [cursor=pointer]':
+                  - generic [ref=e489]:
+                    - generic "mrr_amount" [ref=e490]
+                    - generic [ref=e491]:
+                      - generic "Not on graph" [ref=e492]:
+                        - img [ref=e493]
+                      - generic [ref=e495]: embedding
+                  - generic [ref=e496]:
+                    - generic [ref=e497]: column
+                    - generic [ref=e498]: ·
+                    - generic [ref=e499]: 81%
+                  - 'generic "similarity: 0.81" [ref=e500]'
+                - 'button "lifetime_gross_revenue embedding column · 81% similarity: 0.81" [ref=e501] [cursor=pointer]':
+                  - generic [ref=e502]:
+                    - generic "lifetime_gross_revenue" [ref=e503]
+                    - generic [ref=e504]:
+                      - generic "Not on graph" [ref=e505]:
+                        - img [ref=e506]
+                      - generic [ref=e508]: embedding
+                  - generic [ref=e509]:
+                    - generic [ref=e510]: column
+                    - generic [ref=e511]: ·
+                    - generic [ref=e512]: 81%
+                  - 'generic "similarity: 0.81" [ref=e513]'
+                - 'button "mrr_amount embedding column · 81% similarity: 0.81" [ref=e514] [cursor=pointer]':
+                  - generic [ref=e515]:
+                    - generic "mrr_amount" [ref=e516]
+                    - generic [ref=e517]:
+                      - generic "Not on graph" [ref=e518]:
+                        - img [ref=e519]
+                      - generic [ref=e521]: embedding
+                  - generic [ref=e522]:
+                    - generic [ref=e523]: column
+                    - generic [ref=e524]: ·
+                    - generic [ref=e525]: 81%
+                  - 'generic "similarity: 0.81" [ref=e526]'
+                - 'button "arr_value embedding column · 81% similarity: 0.81" [ref=e527] [cursor=pointer]':
+                  - generic [ref=e528]:
+                    - generic "arr_value" [ref=e529]
+                    - generic [ref=e530]:
+                      - generic "Not on graph" [ref=e531]:
+                        - img [ref=e532]
+                      - generic [ref=e534]: embedding
+                  - generic [ref=e535]:
+                    - generic [ref=e536]: column
+                    - generic [ref=e537]: ·
+                    - generic [ref=e538]: 81%
+                  - 'generic "similarity: 0.81" [ref=e539]'
+                - 'button "annual_revenue embedding column · 81% similarity: 0.81" [ref=e540] [cursor=pointer]':
+                  - generic [ref=e541]:
+                    - generic "annual_revenue" [ref=e542]
+                    - generic [ref=e543]:
+                      - generic "Not on graph" [ref=e544]:
+                        - img [ref=e545]
+                      - generic [ref=e547]: embedding
+                  - generic [ref=e548]:
+                    - generic [ref=e549]: column
+                    - generic [ref=e550]: ·
+                    - generic [ref=e551]: 81%
+                  - 'generic "similarity: 0.81" [ref=e552]'
+                - 'button "annual_revenue embedding column · 81% similarity: 0.81" [ref=e553] [cursor=pointer]':
+                  - generic [ref=e554]:
+                    - generic "annual_revenue" [ref=e555]
+                    - generic [ref=e556]:
+                      - generic "Not on graph" [ref=e557]:
+                        - img [ref=e558]
+                      - generic [ref=e560]: embedding
+                  - generic [ref=e561]:
+                    - generic [ref=e562]: column
+                    - generic [ref=e563]: ·
+                    - generic [ref=e564]: 81%
+                  - 'generic "similarity: 0.81" [ref=e565]'
+                - 'button "segment embedding column · 81% similarity: 0.81" [ref=e566] [cursor=pointer]':
+                  - generic [ref=e567]:
+                    - generic "segment" [ref=e568]
+                    - generic [ref=e569]:
+                      - generic "Not on graph" [ref=e570]:
+                        - img [ref=e571]
+                      - generic [ref=e573]: embedding
+                  - generic [ref=e574]:
+                    - generic [ref=e575]: column
+                    - generic [ref=e576]: ·
+                    - generic [ref=e577]: 81%
+                  - 'generic "similarity: 0.81" [ref=e578]'
+                - 'button "mrr_amount embedding column · 81% similarity: 0.81" [ref=e579] [cursor=pointer]':
+                  - generic [ref=e580]:
+                    - generic "mrr_amount" [ref=e581]
+                    - generic [ref=e582]:
+                      - generic "Not on graph" [ref=e583]:
+                        - img [ref=e584]
+                      - generic [ref=e586]: embedding
+                  - generic [ref=e587]:
+                    - generic [ref=e588]: column
+                    - generic [ref=e589]: ·
+                    - generic [ref=e590]: 81%
+                  - 'generic "similarity: 0.81" [ref=e591]'
+                - 'button "mrr_amount embedding column · 81% similarity: 0.81" [ref=e592] [cursor=pointer]':
+                  - generic [ref=e593]:
+                    - generic "mrr_amount" [ref=e594]
+                    - generic [ref=e595]:
+                      - generic "Not on graph" [ref=e596]:
+                        - img [ref=e597]
+                      - generic [ref=e599]: embedding
+                  - generic [ref=e600]:
+                    - generic [ref=e601]: column
+                    - generic [ref=e602]: ·
+                    - generic [ref=e603]: 81%
+                  - 'generic "similarity: 0.81" [ref=e604]'
+                - 'button "recognized_amount embedding column · 81% similarity: 0.81" [ref=e605] [cursor=pointer]':
+                  - generic [ref=e606]:
+                    - generic "recognized_amount" [ref=e607]
+                    - generic [ref=e608]:
+                      - generic "Not on graph" [ref=e609]:
+                        - img [ref=e610]
+                      - generic [ref=e612]: embedding
+                  - generic [ref=e613]:
+                    - generic [ref=e614]: column
+                    - generic [ref=e615]: ·
+                    - generic [ref=e616]: 81%
+                  - 'generic "similarity: 0.81" [ref=e617]'
+                - 'button "gross_amount embedding column · 81% similarity: 0.81" [ref=e618] [cursor=pointer]':
+                  - generic [ref=e619]:
+                    - generic "gross_amount" [ref=e620]
+                    - generic [ref=e621]:
+                      - generic "Not on graph" [ref=e622]:
+                        - img [ref=e623]
+                      - generic [ref=e625]: embedding
+                  - generic [ref=e626]:
+                    - generic [ref=e627]: column
+                    - generic [ref=e628]: ·
+                    - generic [ref=e629]: 81%
+                  - 'generic "similarity: 0.81" [ref=e630]'
+                - 'button "gross_revenue embedding column · 80% similarity: 0.80" [ref=e631] [cursor=pointer]':
+                  - generic [ref=e632]:
+                    - generic "gross_revenue" [ref=e633]
+                    - generic [ref=e634]:
+                      - generic "Not on graph" [ref=e635]:
+                        - img [ref=e636]
+                      - generic [ref=e638]: embedding
+                  - generic [ref=e639]:
+                    - generic [ref=e640]: column
+                    - generic [ref=e641]: ·
+                    - generic [ref=e642]: 80%
+                  - 'generic "similarity: 0.80" [ref=e643]'
+                - 'button "lifetime_gross_revenue embedding column · 80% similarity: 0.80" [ref=e644] [cursor=pointer]':
+                  - generic [ref=e645]:
+                    - generic "lifetime_gross_revenue" [ref=e646]
+                    - generic [ref=e647]:
+                      - generic "Not on graph" [ref=e648]:
+                        - img [ref=e649]
+                      - generic [ref=e651]: embedding
+                  - generic [ref=e652]:
+                    - generic [ref=e653]: column
+                    - generic [ref=e654]: ·
+                    - generic [ref=e655]: 80%
+                  - 'generic "similarity: 0.80" [ref=e656]'
+                - 'button "annual_revenue embedding column · 80% similarity: 0.80" [ref=e657] [cursor=pointer]':
+                  - generic [ref=e658]:
+                    - generic "annual_revenue" [ref=e659]
+                    - generic [ref=e660]:
+                      - generic "Not on graph" [ref=e661]:
+                        - img [ref=e662]
+                      - generic [ref=e664]: embedding
+                  - generic [ref=e665]:
+                    - generic [ref=e666]: column
+                    - generic [ref=e667]: ·
+                    - generic [ref=e668]: 80%
+                  - 'generic "similarity: 0.80" [ref=e669]'
+                - 'button "months_with_revenue embedding column · 80% similarity: 0.80" [ref=e670] [cursor=pointer]':
+                  - generic [ref=e671]:
+                    - generic "months_with_revenue" [ref=e672]
+                    - generic [ref=e673]:
+                      - generic "Not on graph" [ref=e674]:
+                        - img [ref=e675]
+                      - generic [ref=e677]: embedding
+                  - generic [ref=e678]:
+                    - generic [ref=e679]: column
+                    - generic [ref=e680]: ·
+                    - generic [ref=e681]: 80%
+                  - 'generic "similarity: 0.80" [ref=e682]'
+                - 'button "segment embedding column · 80% similarity: 0.80" [ref=e683] [cursor=pointer]':
+                  - generic [ref=e684]:
+                    - generic "segment" [ref=e685]
+                    - generic [ref=e686]:
+                      - generic "Not on graph" [ref=e687]:
+                        - img [ref=e688]
+                      - generic [ref=e690]: embedding
+                  - generic [ref=e691]:
+                    - generic [ref=e692]: column
+                    - generic [ref=e693]: ·
+                    - generic [ref=e694]: 80%
+                  - 'generic "similarity: 0.80" [ref=e695]'
+            - generic [ref=e703]:
+              - button "Metrics(9)" [ref=e704] [cursor=pointer]:
+                - generic [ref=e705]:
+                  - text: Metrics
+                  - generic [ref=e706]: (9)
+                - img [ref=e707]
+              - generic [ref=e709]:
+                - button "ARPC (Average Revenue Per Customer) simple" [ref=e710] [cursor=pointer]:
+                  - generic [ref=e711]:
+                    - generic "ARPC (Average Revenue Per Customer)" [ref=e712]
+                    - generic "Not on graph" [ref=e714]:
+                      - img [ref=e715]
+                  - generic [ref=e718]: simple
+                - button "Gross Revenue Retention (GRR) simple (starting_mrr - contraction_mrr - churned_mrr) / NULLIF(starting_mrr, 0)" [ref=e719] [cursor=pointer]:
+                  - generic [ref=e720]:
+                    - generic "Gross Revenue Retention (GRR)" [ref=e721]
+                    - generic "Not on graph" [ref=e723]:
+                      - img [ref=e724]
+                  - generic [ref=e727]: simple
+                  - generic "(starting_mrr - contraction_mrr - churned_mrr) / NULLIF(starting_mrr, 0)" [ref=e728]
+                - button "Net Revenue Retention (NRR) simple (starting_mrr + expansion_mrr - contraction_mrr - churned_mrr) / NULLIF(starting_mrr, 0)" [ref=e729] [cursor=pointer]:
+                  - generic [ref=e730]:
+                    - generic "Net Revenue Retention (NRR)" [ref=e731]
+                    - generic "Not on graph" [ref=e733]:
+                      - img [ref=e734]
+                  - generic [ref=e737]: simple
+                  - generic "(starting_mrr + expansion_mrr - contraction_mrr - churned_mrr) / NULLIF(starting_mrr, 0)" [ref=e738]
+                - button "Revenue Churn Rate simple SUM(CASE WHEN mrr_type = 'churn' THEN ABS(mrr_amount) ELSE 0 END)" [ref=e739] [cursor=pointer]:
+                  - generic [ref=e740]:
+                    - generic "Revenue Churn Rate" [ref=e741]
+                    - generic "Not on graph" [ref=e743]:
+                      - img [ref=e744]
+                  - generic [ref=e747]: simple
+                  - generic "SUM(CASE WHEN mrr_type = 'churn' THEN ABS(mrr_amount) ELSE 0 END)" [ref=e748]
+                - button "Churned MRR simple SUM(CASE WHEN mrr_type = 'churn' THEN ABS(mrr_amount) ELSE 0 END)" [ref=e749] [cursor=pointer]:
+                  - generic [ref=e750]:
+                    - generic "Churned MRR" [ref=e751]
+                    - generic "Not on graph" [ref=e753]:
+                      - img [ref=e754]
+                  - generic [ref=e757]: simple
+                  - generic "SUM(CASE WHEN mrr_type = 'churn' THEN ABS(mrr_amount) ELSE 0 END)" [ref=e758]
+                - button "Expansion MRR simple SUM(CASE WHEN mrr_type = 'expansion' THEN mrr_amount ELSE 0 END)" [ref=e759] [cursor=pointer]:
+                  - generic [ref=e760]:
+                    - generic "Expansion MRR" [ref=e761]
+                    - generic "Not on graph" [ref=e763]:
+                      - img [ref=e764]
+                  - generic [ref=e767]: simple
+                  - generic "SUM(CASE WHEN mrr_type = 'expansion' THEN mrr_amount ELSE 0 END)" [ref=e768]
+                - button "New MRR simple SUM(CASE WHEN mrr_type = 'new' THEN mrr_amount ELSE 0 END)" [ref=e769] [cursor=pointer]:
+                  - generic [ref=e770]:
+                    - generic "New MRR" [ref=e771]
+                    - generic "Not on graph" [ref=e773]:
+                      - img [ref=e774]
+                  - generic [ref=e777]: simple
+                  - generic "SUM(CASE WHEN mrr_type = 'new' THEN mrr_amount ELSE 0 END)" [ref=e778]
+                - button "Total ARR simple SUM(arr_amount)" [ref=e779] [cursor=pointer]:
+                  - generic [ref=e780]:
+                    - generic "Total ARR" [ref=e781]
+                    - generic "Not on graph" [ref=e783]:
+                      - img [ref=e784]
+                  - generic [ref=e787]: simple
+                  - generic "SUM(arr_amount)" [ref=e788]
+                - button "Total MRR simple SUM(mrr_amount)" [ref=e789] [cursor=pointer]:
+                  - generic [ref=e790]:
+                    - generic "Total MRR" [ref=e791]
+                    - generic "Not on graph" [ref=e793]:
+                      - img [ref=e794]
+                  - generic [ref=e797]: simple
+                  - generic "SUM(mrr_amount)" [ref=e798]
+            - generic [ref=e822]:
+              - button "Physical(10)" [ref=e823] [cursor=pointer]:
+                - generic [ref=e824]:
+                  - text: Physical
+                  - generic [ref=e825]: (10)
+                - img [ref=e826]
+              - generic [ref=e828]:
+                - 'button "opportunities keyword table · 92% · 9 cols · ~1K tok Vocabulary match: ''revenue''" [ref=e829] [cursor=pointer]':
+                  - generic [ref=e830]:
+                    - generic "opportunities" [ref=e831]
+                    - generic [ref=e832]:
+                      - generic "On graph" [ref=e833]:
+                        - img [ref=e834]
+                      - generic [ref=e837]: keyword
+                  - generic [ref=e838]:
+                    - generic [ref=e839]: table
+                    - generic [ref=e840]: ·
+                    - generic [ref=e841]: 92%
+                    - generic [ref=e842]: ·
+                    - generic [ref=e843]: 9 cols
+                    - generic [ref=e844]: ·
+                    - generic [ref=e845]: ~1K tok
+                  - 'generic "Vocabulary match: ''revenue''" [ref=e846]'
+                - button "int_revenue__cohorts keyword table · 90% · 10 cols · ~1K tok Metric table for 'revenue'" [ref=e847] [cursor=pointer]:
+                  - generic [ref=e848]:
+                    - generic "int_revenue__cohorts" [ref=e849]
+                    - generic [ref=e850]:
+                      - generic "On graph" [ref=e851]:
+                        - img [ref=e852]
+                      - generic [ref=e855]: keyword
+                  - generic [ref=e856]:
+                    - generic [ref=e857]: table
+                    - generic [ref=e858]: ·
+                    - generic [ref=e859]: 90%
+                    - generic [ref=e860]: ·
+                    - generic [ref=e861]: 10 cols
+                    - generic [ref=e862]: ·
+                    - generic [ref=e863]: ~1K tok
+                  - generic "Metric table for 'revenue'" [ref=e864]
+                - button "int_revenue__daily keyword table · 90% · 8 cols · ~1K tok Metric table for 'revenue'" [ref=e865] [cursor=pointer]:
+                  - generic [ref=e866]:
+                    - generic "int_revenue__daily" [ref=e867]
+                    - generic [ref=e868]:
+                      - generic "On graph" [ref=e869]:
+                        - img [ref=e870]
+                      - generic [ref=e873]: keyword
+                  - generic [ref=e874]:
+                    - generic [ref=e875]: table
+                    - generic [ref=e876]: ·
+                    - generic [ref=e877]: 90%
+                    - generic [ref=e878]: ·
+                    - generic [ref=e879]: 8 cols
+                    - generic [ref=e880]: ·
+                    - generic [ref=e881]: ~1K tok
+                  - generic "Metric table for 'revenue'" [ref=e882]
+                - button "fct_revenue_churn keyword table · 90% · 16 cols · ~2K tok Metric table for 'revenue'" [ref=e883] [cursor=pointer]:
+                  - generic [ref=e884]:
+                    - generic "fct_revenue_churn" [ref=e885]
+                    - generic [ref=e886]:
+                      - generic "On graph" [ref=e887]:
+                        - img [ref=e888]
+                      - generic [ref=e891]: keyword
+                  - generic [ref=e892]:
+                    - generic [ref=e893]: table
+                    - generic [ref=e894]: ·
+                    - generic [ref=e895]: 90%
+                    - generic [ref=e896]: ·
+                    - generic [ref=e897]: 16 cols
+                    - generic [ref=e898]: ·
+                    - generic [ref=e899]: ~2K tok
+                  - generic "Metric table for 'revenue'" [ref=e900]
+                - button "fct_net_revenue keyword table · 90% · 14 cols · ~2K tok Metric table for 'revenue'" [ref=e901] [cursor=pointer]:
+                  - generic [ref=e902]:
+                    - generic "fct_net_revenue" [ref=e903]
+                    - generic [ref=e904]:
+                      - generic "On graph" [ref=e905]:
+                        - img [ref=e906]
+                      - generic [ref=e909]: keyword
+                  - generic [ref=e910]:
+                    - generic [ref=e911]: table
+                    - generic [ref=e912]: ·
+                    - generic [ref=e913]: 90%
+                    - generic [ref=e914]: ·
+                    - generic [ref=e915]: 14 cols
+                    - generic [ref=e916]: ·
+                    - generic [ref=e917]: ~2K tok
+                  - generic "Metric table for 'revenue'" [ref=e918]
+                - button "fct_revenue keyword table · 90% · 10 cols · ~1K tok Metric table for 'revenue'" [ref=e919] [cursor=pointer]:
+                  - generic [ref=e920]:
+                    - generic "fct_revenue" [ref=e921]
+                    - generic [ref=e922]:
+                      - generic "On graph" [ref=e923]:
+                        - img [ref=e924]
+                      - generic [ref=e927]: keyword
+                  - generic [ref=e928]:
+                    - generic [ref=e929]: table
+                    - generic [ref=e930]: ·
+                    - generic [ref=e931]: 90%
+                    - generic [ref=e932]: ·
+                    - generic [ref=e933]: 10 cols
+                    - generic [ref=e934]: ·
+                    - generic [ref=e935]: ~1K tok
+                  - generic "Metric table for 'revenue'" [ref=e936]
+                - button "fct_revenue_recognition keyword table · 90% · 11 cols · ~1K tok Metric table for 'revenue'" [ref=e937] [cursor=pointer]:
+                  - generic [ref=e938]:
+                    - generic "fct_revenue_recognition" [ref=e939]
+                    - generic [ref=e940]:
+                      - generic "On graph" [ref=e941]:
+                        - img [ref=e942]
+                      - generic [ref=e945]: keyword
+                  - generic [ref=e946]:
+                    - generic [ref=e947]: table
+                    - generic [ref=e948]: ·
+                    - generic [ref=e949]: 90%
+                    - generic [ref=e950]: ·
+                    - generic [ref=e951]: 11 cols
+                    - generic [ref=e952]: ·
+                    - generic [ref=e953]: ~1K tok
+                  - generic "Metric table for 'revenue'" [ref=e954]
+                - button "rpt_revenue_waterfall keyword table · 90% · 19 cols · ~2K tok Metric table for 'revenue'" [ref=e955] [cursor=pointer]:
+                  - generic [ref=e956]:
+                    - generic "rpt_revenue_waterfall" [ref=e957]
+                    - generic [ref=e958]:
+                      - generic "On graph" [ref=e959]:
+                        - img [ref=e960]
+                      - generic [ref=e963]: keyword
+                  - generic [ref=e964]:
+                    - generic [ref=e965]: table
+                    - generic [ref=e966]: ·
+                    - generic [ref=e967]: 90%
+                    - generic [ref=e968]: ·
+                    - generic [ref=e969]: 19 cols
+                    - generic [ref=e970]: ·
+                    - generic [ref=e971]: ~2K tok
+                  - generic "Metric table for 'revenue'" [ref=e972]
+                - 'button "dim_accounts column_search table · 88% · 15 cols · ~2K tok Column match: annual_revenue in dim_accounts" [ref=e973] [cursor=pointer]':
+                  - generic [ref=e974]:
+                    - generic "dim_accounts" [ref=e975]
+                    - generic [ref=e976]:
+                      - generic "On graph" [ref=e977]:
+                        - img [ref=e978]
+                      - generic [ref=e981]: column_search
+                  - generic [ref=e982]:
+                    - generic [ref=e983]: table
+                    - generic [ref=e984]: ·
+                    - generic [ref=e985]: 88%
+                    - generic [ref=e986]: ·
+                    - generic [ref=e987]: 15 cols
+                    - generic [ref=e988]: ·
+                    - generic [ref=e989]: ~2K tok
+                  - 'generic "Column match: annual_revenue in dim_accounts" [ref=e990]'
+                - 'button "accounts column_search table · 88% · 7 cols · ~1K tok Column match: annual_revenue in accounts" [ref=e991] [cursor=pointer]':
+                  - generic [ref=e992]:
+                    - generic "accounts" [ref=e993]
+                    - generic [ref=e994]:
+                      - generic "On graph" [ref=e995]:
+                        - img [ref=e996]
+                      - generic [ref=e999]: column_search
+                  - generic [ref=e1000]:
+                    - generic [ref=e1001]: table
+                    - generic [ref=e1002]: ·
+                    - generic [ref=e1003]: 88%
+                    - generic [ref=e1004]: ·
+                    - generic [ref=e1005]: 7 cols
+                    - generic [ref=e1006]: ·
+                    - generic [ref=e1007]: ~1K tok
+                  - 'generic "Column match: annual_revenue in accounts" [ref=e1008]'

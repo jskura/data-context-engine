@@ -1,0 +1,127 @@
+version: 2
+
+models:
+  - name: stg_stripe__customers
+    description: >
+      Staging model for Stripe customer records (billing entities). Cleans and standardizes
+      billing account data from Stripe. One row per Stripe customer. Note: a Stripe
+      "customer" is a billing account, which may differ from a Salesforce "account"
+      (organization) or a Segment "user" (product user).
+    columns:
+      - name: stripe_customer_id
+        description: Unique Stripe customer identifier (primary key). Renamed from source `id`.
+      - name: billing_email
+        description: Email address used for billing communications and invoices. Renamed from source `email`. Used for cross-system identity resolution.
+      - name: billing_name
+        description: Display name on the Stripe billing account. Renamed from source `name`.
+      - name: customer_description
+        description: Free-text notes or description attached to the Stripe customer record. Renamed from source `description`.
+      - name: is_delinquent
+        description: Whether the customer has overdue unpaid invoices. Renamed from source `delinquent`.
+      - name: customer_created_at
+        description: Timestamp when the Stripe customer record was created. Renamed from source `created`.
+      - name: customer_updated_at
+        description: Timestamp of the most recent update to the Stripe customer record. Renamed from source `updated`.
+      - name: _stg_loaded_at
+        description: Audit timestamp indicating when this row was loaded by the staging model.
+
+  - name: stg_stripe__subscriptions
+    description: >
+      Staging model for Stripe subscriptions. Tracks the lifecycle of customer subscriptions
+      including status changes, plan details, and billing periods. One row per subscription.
+      Core input for MRR/ARR calculations and churn analysis.
+    columns:
+      - name: subscription_id
+        description: Unique Stripe subscription identifier (primary key). Renamed from source `id`.
+      - name: stripe_customer_id
+        description: Foreign key to stg_stripe__customers. The billing account that owns this subscription. Renamed from source `customer_id`.
+      - name: plan_id
+        description: Identifier of the subscription plan (e.g. basic_monthly, pro_annual). Used for pricing and tier classification.
+      - name: subscription_status
+        description: "Current subscription status: active, canceled, past_due, trialing, unpaid. Renamed from source `status`."
+      - name: seat_count
+        description: Number of seats or licenses on the subscription. Renamed from source `quantity`.
+      - name: period_start_date
+        description: Start date of the current billing period. Renamed from source `current_period_start`.
+      - name: period_end_date
+        description: End date of the current billing period. Renamed from source `current_period_end`.
+      - name: will_cancel_at_period_end
+        description: Whether the subscription will automatically cancel at the end of the current billing period. Renamed from source `cancel_at_period_end`.
+      - name: subscription_canceled_at
+        description: Timestamp when the subscription was canceled (null if still active). Renamed from source `canceled_at`.
+      - name: is_active
+        description: "Derived boolean: true when subscription_status is 'active'."
+      - name: is_churned
+        description: "Derived boolean: true when subscription_status is 'canceled' or 'unpaid'."
+      - name: subscription_created_at
+        description: Timestamp when the subscription was first created in Stripe. Renamed from source `created`.
+      - name: subscription_updated_at
+        description: Timestamp of the most recent update to the subscription record. Renamed from source `updated`.
+      - name: _stg_loaded_at
+        description: Audit timestamp indicating when this row was loaded by the staging model.
+
+  - name: stg_stripe__invoices
+    description: >
+      Staging model for Stripe invoices. Tracks invoicing and payment collection for
+      subscriptions and one-time charges. One row per invoice. Amounts are converted
+      from cents to dollars. Core input for revenue calculations.
+    columns:
+      - name: invoice_id
+        description: Unique Stripe invoice identifier (primary key). Renamed from source `id`.
+      - name: stripe_customer_id
+        description: Foreign key to stg_stripe__customers. The billing account this invoice belongs to. Renamed from source `customer_id`.
+      - name: subscription_id
+        description: Foreign key to stg_stripe__subscriptions. The subscription this invoice covers (null for one-time invoices).
+      - name: invoice_amount_due
+        description: Total amount due on the invoice in USD (converted from cents). Renamed from source `amount_due`.
+      - name: invoice_amount_paid
+        description: Amount actually paid against the invoice in USD (converted from cents). Renamed from source `amount_paid`.
+      - name: invoice_amount_remaining
+        description: Outstanding balance still owed on the invoice in USD (converted from cents). Renamed from source `amount_remaining`.
+      - name: invoice_status
+        description: "Current invoice status: draft, open, paid, void, uncollectible. Renamed from source `status`."
+      - name: is_paid
+        description: "Derived boolean: true when invoice_status is 'paid'."
+      - name: is_bad_debt
+        description: "Derived boolean: true when invoice_status is 'void' or 'uncollectible'."
+      - name: invoice_date
+        description: Date the invoice was issued to the customer.
+      - name: due_date
+        description: Payment due date for the invoice.
+      - name: invoice_paid_at
+        description: Timestamp when the invoice was fully paid (null if unpaid). Renamed from source `paid_at`.
+      - name: invoice_created_at
+        description: Timestamp when the invoice was created in Stripe. Renamed from source `created`.
+      - name: invoice_updated_at
+        description: Timestamp of the most recent update to the invoice record. Renamed from source `updated`.
+      - name: _stg_loaded_at
+        description: Audit timestamp indicating when this row was loaded by the staging model.
+
+  - name: stg_stripe__charges
+    description: >
+      Staging model for Stripe charges (payment transactions). Tracks individual payment
+      attempts including successes, failures, and refunds. One row per charge. Amounts
+      are converted from cents to dollars. Joined with invoices for revenue reconciliation.
+    columns:
+      - name: charge_id
+        description: Unique Stripe charge identifier (primary key). Renamed from source `id`.
+      - name: stripe_customer_id
+        description: Foreign key to stg_stripe__customers. The billing account that was charged. Renamed from source `customer_id`.
+      - name: invoice_id
+        description: Foreign key to stg_stripe__invoices. The invoice this charge is associated with (null for standalone charges).
+      - name: charge_amount
+        description: Charge amount in USD (converted from cents). Renamed from source `amount`.
+      - name: currency
+        description: Three-letter ISO currency code (e.g. usd, eur).
+      - name: charge_status
+        description: "Raw Stripe charge status: succeeded, failed, pending, refunded. Renamed from source `status`."
+      - name: is_paid
+        description: Whether the charge was successfully collected. Renamed from source `paid`.
+      - name: is_refunded
+        description: Whether the charge was refunded. Renamed from source `refunded`.
+      - name: payment_outcome
+        description: "Derived human-readable status: Successful, Refunded, Failed, Pending, or Unknown."
+      - name: charge_created_at
+        description: Timestamp when the charge was created in Stripe. Renamed from source `created`.
+      - name: _stg_loaded_at
+        description: Audit timestamp indicating when this row was loaded by the staging model.

@@ -394,6 +394,23 @@ class ConfigLoader:
         return global_config
 
     @classmethod
+    def parse_sync_config(cls, config: Dict[str, Any]):
+        """Parse sync configuration from plugins.yaml.
+
+        Returns None if 'sync' section is not present (sync is optional).
+        """
+        sync_section = config.get("sync")
+        if not sync_section:
+            return None
+
+        dataplex_config = sync_section.get("dataplex")
+        if not dataplex_config:
+            return None
+
+        from knowledge_extraction.ontology.sync.models import SyncConfig
+        return SyncConfig.from_yaml_dict(dataplex_config)
+
+    @classmethod
     def parse_plugin_configs(cls, config: Dict[str, Any]) -> List[PluginConfigEntry]:
         """
         Parse plugin configuration entries.

@@ -189,6 +189,13 @@ log "Stage 3 complete ($(elapsed $STAGE_START))"
 stage "Load dbt + Dataplex Data"
 STAGE_START=$(date +%s)
 
+# Patch manifest.json with descriptions from _schema.yml and _sources.yml
+# (Since we don't run `dbt parse`, descriptions must be patched into the manifest)
+log "Patching manifest.json with YAML descriptions..."
+python3 scripts/update_manifest_descriptions.py \
+    2>&1 | tee -a "$LOG_FILE" \
+    || fail "Manifest patching failed"
+
 log "Running DbtExtractor + Dataplex glossary/catalog loader..."
 python3 scripts/load_dataplex_demo.py --skip-enrich \
     2>&1 | tee -a "$LOG_FILE" \

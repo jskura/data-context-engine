@@ -81,7 +81,7 @@ class GoogleClient(BaseLLMClient):
         api_key = api_key or os.environ.get("GOOGLE_API_KEY")
 
         # Try Vertex AI with ADC first (no API key needed)
-        project = os.environ.get("GOOGLE_CLOUD_PROJECT", os.environ.get("GCP_PROJECT", "jsk-dataplex-demo-380508"))
+        project = os.environ.get("GOOGLE_CLOUD_PROJECT", os.environ.get("GCP_PROJECT", os.environ.get("GCP_PROJECT_ID", "")))
         location = os.environ.get("GOOGLE_CLOUD_LOCATION", "us-central1")
 
         if api_key:

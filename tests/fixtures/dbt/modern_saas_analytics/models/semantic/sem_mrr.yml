@@ -157,6 +157,7 @@ semantic_models:
         type: time
         type_params:
           time_granularity: day
+        description: Calendar date for daily ARR snapshots and movement tracking
         expr: date_day
 
       - name: fiscal_quarter

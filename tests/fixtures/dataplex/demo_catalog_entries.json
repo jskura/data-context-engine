@@ -4,20 +4,60 @@
       "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.salesforce.accounts",
       "entry_type": "bigquery.table",
       "display_name": "accounts",
-      "description": "Salesforce account records representing companies and organizations in the CRM. Contains firmographic data, account status, and ownership information. Updated via Salesforce sync every 15 minutes.",
+      "description": "Salesforce account records representing companies and organizations in the CRM. Contains firmographic data (industry, employee count, annual revenue), account status, and ownership information. Primary source for organization-level segmentation and territory analysis. Updated via Salesforce API sync every 15 minutes. Cross-referenced with Stripe customers via email for billing-to-CRM entity resolution.",
       "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.salesforce.accounts",
       "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.salesforce.accounts",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
-            {"column": "account_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Salesforce Account ID (18-char)"},
-            {"column": "account_name", "dataType": "STRING", "mode": "REQUIRED", "description": "Company name"},
-            {"column": "industry", "dataType": "STRING", "mode": "NULLABLE", "description": "Industry classification"},
-            {"column": "annual_revenue", "dataType": "NUMERIC", "mode": "NULLABLE", "description": "Self-reported annual revenue"},
-            {"column": "employee_count", "dataType": "INT64", "mode": "NULLABLE", "description": "Number of employees"},
-            {"column": "owner_id", "dataType": "STRING", "mode": "NULLABLE", "description": "Salesforce User ID of account owner"},
-            {"column": "created_date", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Account creation date in Salesforce"},
-            {"column": "last_modified_date", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Last modification timestamp"}
+            {
+              "column": "account_id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Salesforce Account ID (18-character alphanumeric). Primary key for the accounts table. Used as the join key for cross-system entity resolution with Stripe customers via email matching."
+            },
+            {
+              "column": "account_name",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Company or organization name as recorded in Salesforce. Used for display and fuzzy matching across systems."
+            },
+            {
+              "column": "industry",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "Industry vertical classification (e.g. Technology, Healthcare, Finance). Source of truth for account segmentation and industry-level reporting."
+            },
+            {
+              "column": "annual_revenue",
+              "dataType": "NUMERIC",
+              "mode": "NULLABLE",
+              "description": "Self-reported annual revenue in USD. Used for account sizing and segment classification. May be stale for smaller accounts. Cross-referenced with Stripe billing data for validation."
+            },
+            {
+              "column": "employee_count",
+              "dataType": "INT64",
+              "mode": "NULLABLE",
+              "description": "Number of employees at the organization. Primary input for account segment classification (SMB <50, Mid-Market 50-499, Enterprise 500+)."
+            },
+            {
+              "column": "owner_id",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "Salesforce User ID of the account owner (sales rep). Used for territory-based reporting and commission attribution."
+            },
+            {
+              "column": "created_date",
+              "dataType": "TIMESTAMP",
+              "mode": "REQUIRED",
+              "description": "Account creation timestamp in Salesforce. Marks when the organization first entered the CRM pipeline. Synced from Salesforce every 15 minutes via API integration."
+            },
+            {
+              "column": "last_modified_date",
+              "dataType": "TIMESTAMP",
+              "mode": "REQUIRED",
+              "description": "Last modification timestamp. Updated on any field change. Used for incremental sync detection."
+            }
           ]
         },
         "data-quality": {
@@ -42,25 +82,60 @@
       "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.salesforce.contacts",
       "entry_type": "bigquery.table",
       "display_name": "contacts",
-      "description": "Individual contact records from Salesforce CRM. Contains names, email addresses, phone numbers, and account associations. PII-sensitive data.",
+      "description": "Individual contact records from Salesforce CRM. Contains names, email addresses, phone numbers, job titles, and account associations. PII-sensitive data subject to GDPR/CCPA. Email field is the primary key for cross-system identity resolution linking Salesforce contacts to Stripe billing accounts and Segment product users.",
       "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.salesforce.contacts",
       "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.salesforce.contacts",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
-            {"column": "contact_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Salesforce Contact ID"},
-            {"column": "account_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Parent Account ID"},
-            {"column": "first_name", "dataType": "STRING", "mode": "NULLABLE", "description": "Contact first name"},
-            {"column": "last_name", "dataType": "STRING", "mode": "REQUIRED", "description": "Contact last name"},
-            {"column": "email", "dataType": "STRING", "mode": "NULLABLE", "description": "Contact email address"},
-            {"column": "title", "dataType": "STRING", "mode": "NULLABLE", "description": "Job title"},
-            {"column": "created_date", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Record creation date"}
+            {
+              "column": "contact_id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Salesforce Contact ID (18-character). Primary key. Used for cross-system identity resolution by matching email address with Stripe and Segment records."
+            },
+            {
+              "column": "account_id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Parent Account ID linking this contact to their organization. Foreign key to salesforce.accounts. Multiple contacts can belong to one account."
+            },
+            {
+              "column": "first_name",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "Contact first name. PII field subject to GDPR/CCPA data subject requests."
+            },
+            {
+              "column": "last_name",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Contact last name. PII field. Combined with first_name for display purposes."
+            },
+            {
+              "column": "email",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "Contact email address. Critical for cross-system identity resolution \u2014 matched against Stripe billing email and Segment user email. PII field with highest resolution priority."
+            },
+            {
+              "column": "title",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "Job title or role of the contact (e.g. CTO, VP Engineering). Used for persona-based targeting and stakeholder mapping."
+            },
+            {
+              "column": "created_date",
+              "dataType": "TIMESTAMP",
+              "mode": "REQUIRED",
+              "description": "Record creation timestamp in Salesforce. Indicates when the contact first entered the CRM."
+            }
           ]
         },
         "data-quality": {
           "completeness_score": 0.85,
           "accuracy_score": 0.82,
-          "consistency_score": 0.90,
+          "consistency_score": 0.9,
           "timeliness_score": 0.95,
           "overall_score": 0.88,
           "total_rows": 120000,
@@ -79,19 +154,54 @@
       "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.salesforce.opportunities",
       "entry_type": "bigquery.table",
       "display_name": "opportunities",
-      "description": "Sales pipeline opportunities from Salesforce. Tracks deal stages, amounts, close dates, and win/loss outcomes. Core data source for revenue forecasting.",
+      "description": "Sales pipeline opportunities from Salesforce. Tracks deal stages, amounts, close dates, and win/loss outcomes. Core data source for revenue forecasting, pipeline velocity analysis, and sales performance reporting. Each opportunity is linked to an account and represents a potential or completed sale.",
       "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.salesforce.opportunities",
       "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.salesforce.opportunities",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
-            {"column": "opportunity_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Salesforce Opportunity ID"},
-            {"column": "account_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Parent Account ID"},
-            {"column": "opportunity_name", "dataType": "STRING", "mode": "REQUIRED", "description": "Opportunity name/title"},
-            {"column": "stage_name", "dataType": "STRING", "mode": "REQUIRED", "description": "Current pipeline stage"},
-            {"column": "amount", "dataType": "NUMERIC", "mode": "NULLABLE", "description": "Deal amount in USD"},
-            {"column": "close_date", "dataType": "DATE", "mode": "NULLABLE", "description": "Expected or actual close date"},
-            {"column": "is_won", "dataType": "BOOL", "mode": "NULLABLE", "description": "Whether the deal was won"}
+            {
+              "column": "opportunity_id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Salesforce Opportunity ID (18-character). Primary key for the pipeline."
+            },
+            {
+              "column": "account_id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Parent Account ID. Foreign key to salesforce.accounts. Links the deal to the organization."
+            },
+            {
+              "column": "opportunity_name",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Human-readable opportunity name/title (e.g. 'Acme Corp - Enterprise Annual'). Created by sales reps during deal creation."
+            },
+            {
+              "column": "stage_name",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Current sales pipeline stage (e.g. Prospecting, Qualification, Negotiation, Closed Won, Closed Lost). Drives pipeline velocity and forecast calculations."
+            },
+            {
+              "column": "amount",
+              "dataType": "NUMERIC",
+              "mode": "NULLABLE",
+              "description": "Deal amount in USD. May change as the deal progresses through stages. Used for pipeline value calculations and revenue forecasting."
+            },
+            {
+              "column": "close_date",
+              "dataType": "DATE",
+              "mode": "NULLABLE",
+              "description": "Expected or actual close date. For open deals, this is the forecasted close date. For closed deals, this is the actual close date."
+            },
+            {
+              "column": "is_won",
+              "dataType": "BOOL",
+              "mode": "NULLABLE",
+              "description": "Boolean flag indicating whether the deal was won (true), lost (false), or still open (null). Primary filter for win rate calculations."
+            }
           ]
         },
         "data-quality": {
@@ -116,18 +226,48 @@
       "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.salesforce.activities",
       "entry_type": "bigquery.table",
       "display_name": "activities",
-      "description": "Salesforce activity records (tasks, events, calls, emails). Tracks all customer interactions logged by the sales team.",
+      "description": "Salesforce activity records tracking all customer interactions logged by the sales team \u2014 calls, emails, meetings, and tasks. High-volume table (~500K records) used for engagement frequency analysis, sales cycle pattern detection, and contact-level touchpoint attribution.",
       "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.salesforce.activities",
       "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.salesforce.activities",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
-            {"column": "activity_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Activity ID"},
-            {"column": "account_id", "dataType": "STRING", "mode": "NULLABLE", "description": "Related Account ID"},
-            {"column": "contact_id", "dataType": "STRING", "mode": "NULLABLE", "description": "Related Contact ID"},
-            {"column": "activity_type", "dataType": "STRING", "mode": "REQUIRED", "description": "Type: Task, Event, Call, Email"},
-            {"column": "subject", "dataType": "STRING", "mode": "NULLABLE", "description": "Activity subject line"},
-            {"column": "activity_date", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "When the activity occurred"}
+            {
+              "column": "activity_id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Unique Salesforce activity identifier. Primary key for the activities table."
+            },
+            {
+              "column": "account_id",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "Related Account ID. Links the activity to the organization context. Nullable for activities not tied to a specific account."
+            },
+            {
+              "column": "contact_id",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "Related Contact ID. Links the activity to the specific person involved. Nullable for account-level activities."
+            },
+            {
+              "column": "activity_type",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Type of sales interaction: Task, Event, Call, Email. Used to measure sales team engagement patterns and preferred communication channels."
+            },
+            {
+              "column": "subject",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "Activity subject line or title. Free-text description entered by the sales rep. Used for activity categorization and NLP analysis."
+            },
+            {
+              "column": "activity_date",
+              "dataType": "TIMESTAMP",
+              "mode": "REQUIRED",
+              "description": "Timestamp when the activity occurred. Used for engagement frequency analysis and sales cycle tracking."
+            }
           ]
         },
         "data-quality": {
@@ -152,19 +292,54 @@
       "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.stripe.customers",
       "entry_type": "bigquery.table",
       "display_name": "customers",
-      "description": "Stripe customer objects synced via Fivetran. Contains billing details, subscription status, and payment method metadata. Primary source for customer lifecycle analysis.",
+      "description": "Stripe customer objects synced via Fivetran every 6 hours. Contains billing details, subscription status, and payment method metadata. Primary source for customer lifecycle analysis. Note: a Stripe 'customer' is a billing entity distinct from a Salesforce 'account' (organization) or Segment 'user' (product user). Cross-referenced via email for identity resolution.",
       "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.stripe.customers",
       "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.stripe.customers",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
-            {"column": "customer_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Stripe Customer ID (cus_xxx)"},
-            {"column": "email", "dataType": "STRING", "mode": "NULLABLE", "description": "Customer email"},
-            {"column": "name", "dataType": "STRING", "mode": "NULLABLE", "description": "Customer display name"},
-            {"column": "created", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Customer creation timestamp"},
-            {"column": "currency", "dataType": "STRING", "mode": "NULLABLE", "description": "Default currency (ISO 4217)"},
-            {"column": "delinquent", "dataType": "BOOL", "mode": "NULLABLE", "description": "Whether customer has unpaid invoices"},
-            {"column": "metadata", "dataType": "JSON", "mode": "NULLABLE", "description": "Custom metadata key-value pairs"}
+            {
+              "column": "customer_id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Stripe Customer ID (cus_xxx format). Primary key for billing entities. A Stripe customer maps to a billing account, which may differ from a Salesforce account or Segment user. Cross-referenced via email for identity resolution."
+            },
+            {
+              "column": "email",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "Customer billing email address. Used for invoice delivery and as the primary key for cross-system identity resolution with Salesforce contacts and Segment users. Synced from Stripe API via Fivetran every 6 hours."
+            },
+            {
+              "column": "name",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "Customer display name on the billing account. May be a person name or company name depending on how the account was created."
+            },
+            {
+              "column": "created",
+              "dataType": "TIMESTAMP",
+              "mode": "REQUIRED",
+              "description": "Stripe customer creation timestamp. Marks the start of the billing relationship. Synced from Stripe API via Fivetran connector every 6 hours."
+            },
+            {
+              "column": "currency",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "Default billing currency in ISO 4217 format (e.g. usd, eur, gbp). Set during customer creation and used as default for new subscriptions."
+            },
+            {
+              "column": "delinquent",
+              "dataType": "BOOL",
+              "mode": "NULLABLE",
+              "description": "Boolean flag set by Stripe when a customer has one or more overdue unpaid invoices. Key signal for collections workflow and churn risk assessment."
+            },
+            {
+              "column": "metadata",
+              "dataType": "JSON",
+              "mode": "NULLABLE",
+              "description": "Custom key-value pairs attached to the Stripe customer object. May contain internal references like salesforce_account_id or segment_user_id for manual cross-system linking."
+            }
           ]
         },
         "data-quality": {
@@ -189,20 +364,60 @@
       "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.stripe.subscriptions",
       "entry_type": "bigquery.table",
       "display_name": "subscriptions",
-      "description": "Stripe subscription objects. Tracks plan details, billing cycles, trial periods, and cancellation data. Core source for MRR/ARR calculations and churn analysis.",
+      "description": "Stripe subscription objects tracking the full lifecycle of recurring billing relationships. Contains plan details, billing cycles, trial periods, seat counts, and cancellation data. Core source for MRR/ARR calculations, churn analysis, and plan tier classification. One customer may have multiple concurrent subscriptions.",
       "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.stripe.subscriptions",
       "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.stripe.subscriptions",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
-            {"column": "subscription_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Stripe Subscription ID (sub_xxx)"},
-            {"column": "customer_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Stripe Customer ID"},
-            {"column": "plan_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Plan/Price ID"},
-            {"column": "status", "dataType": "STRING", "mode": "REQUIRED", "description": "Status: active, past_due, canceled, trialing"},
-            {"column": "current_period_start", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Current billing period start"},
-            {"column": "current_period_end", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Current billing period end"},
-            {"column": "canceled_at", "dataType": "TIMESTAMP", "mode": "NULLABLE", "description": "Cancellation timestamp"},
-            {"column": "created", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Subscription creation timestamp"}
+            {
+              "column": "subscription_id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Stripe Subscription ID (sub_xxx format). Primary key. A customer can have multiple concurrent subscriptions (e.g. base plan + add-ons)."
+            },
+            {
+              "column": "customer_id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Foreign key to stripe.customers. The billing account that owns this subscription. Multiple subscriptions can belong to one customer."
+            },
+            {
+              "column": "plan_id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Plan/Price ID referencing the Stripe price configuration. Encodes the plan tier and billing interval (e.g. basic_monthly, pro_annual). Key input for MRR/ARR pricing calculations."
+            },
+            {
+              "column": "status",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Subscription lifecycle status: active, past_due, canceled, trialing, incomplete, unpaid. Primary filter for determining active subscriber count and MRR calculations."
+            },
+            {
+              "column": "current_period_start",
+              "dataType": "TIMESTAMP",
+              "mode": "REQUIRED",
+              "description": "Start timestamp of the current billing period. Used with current_period_end to determine the billing cycle window."
+            },
+            {
+              "column": "current_period_end",
+              "dataType": "TIMESTAMP",
+              "mode": "REQUIRED",
+              "description": "End timestamp of the current billing period. The next invoice will be generated at this time unless the subscription is canceled."
+            },
+            {
+              "column": "canceled_at",
+              "dataType": "TIMESTAMP",
+              "mode": "NULLABLE",
+              "description": "Timestamp when the subscription was canceled. Null for active subscriptions. Used to calculate churn date and tenure at cancellation."
+            },
+            {
+              "column": "created",
+              "dataType": "TIMESTAMP",
+              "mode": "REQUIRED",
+              "description": "Subscription creation timestamp. Marks the start of the subscription lifecycle. Used as the basis for cohort assignment."
+            }
           ]
         },
         "data-quality": {
@@ -227,20 +442,60 @@
       "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.stripe.invoices",
       "entry_type": "bigquery.table",
       "display_name": "invoices",
-      "description": "Stripe invoice records. Contains line items, discounts, tax amounts, and payment status. Used for ARPU calculations and revenue reconciliation.",
+      "description": "Stripe invoice records documenting every billing event. Contains line items, discounts, tax amounts, payment status, and timing. Amounts stored in cents (divide by 100 for USD). Used for ARPU calculations, revenue reconciliation, and accounts receivable analysis. Joined with charges for payment verification.",
       "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.stripe.invoices",
       "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.stripe.invoices",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
-            {"column": "invoice_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Stripe Invoice ID (in_xxx)"},
-            {"column": "customer_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Stripe Customer ID"},
-            {"column": "subscription_id", "dataType": "STRING", "mode": "NULLABLE", "description": "Associated Subscription ID"},
-            {"column": "amount_due", "dataType": "INT64", "mode": "REQUIRED", "description": "Amount due in cents"},
-            {"column": "amount_paid", "dataType": "INT64", "mode": "REQUIRED", "description": "Amount paid in cents"},
-            {"column": "currency", "dataType": "STRING", "mode": "REQUIRED", "description": "Currency (ISO 4217)"},
-            {"column": "status", "dataType": "STRING", "mode": "REQUIRED", "description": "Status: draft, open, paid, void, uncollectible"},
-            {"column": "created", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Invoice creation timestamp"}
+            {
+              "column": "invoice_id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Stripe Invoice ID (in_xxx format). Primary key. One invoice may cover multiple subscription periods or one-time charges."
+            },
+            {
+              "column": "customer_id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Foreign key to stripe.customers. The billing account this invoice was sent to."
+            },
+            {
+              "column": "subscription_id",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "Foreign key to stripe.subscriptions. Null for one-time invoices not tied to a subscription."
+            },
+            {
+              "column": "amount_due",
+              "dataType": "INT64",
+              "mode": "REQUIRED",
+              "description": "Total amount due on the invoice in cents (divide by 100 for USD). Includes all line items, discounts, and taxes."
+            },
+            {
+              "column": "amount_paid",
+              "dataType": "INT64",
+              "mode": "REQUIRED",
+              "description": "Amount actually paid against the invoice in cents. May differ from amount_due if partially paid or if credits were applied."
+            },
+            {
+              "column": "currency",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Invoice currency in ISO 4217 format. Determines how amounts should be displayed and converted for multi-currency reporting."
+            },
+            {
+              "column": "status",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Invoice lifecycle status: draft (not yet finalized), open (awaiting payment), paid (fully paid), void (canceled), uncollectible (write-off). Key filter for revenue recognition."
+            },
+            {
+              "column": "created",
+              "dataType": "TIMESTAMP",
+              "mode": "REQUIRED",
+              "description": "Invoice creation timestamp. For subscription invoices, this is when the billing cycle generated the invoice."
+            }
           ]
         },
         "data-quality": {
@@ -265,19 +520,54 @@
       "name": "projects/jsk-dataplex-demo-380508/locations/us-central1/entryGroups/bigquery/entries/jsk-dataplex-demo-380508.stripe.charges",
       "entry_type": "bigquery.table",
       "display_name": "charges",
-      "description": "Stripe charge records representing individual payment transactions. Includes payment method, amount, fees, and outcome details. Primary source for revenue accounting.",
+      "description": "Stripe charge records representing individual payment transactions. Includes payment method, gross amount (in cents), processing fees, and outcome status. Primary source for revenue accounting and payment success rate analysis. One invoice may result in multiple charge attempts.",
       "fully_qualified_name": "bigquery:jsk-dataplex-demo-380508.stripe.charges",
       "bigquery_table_id": "bigquery:jsk-dataplex-demo-380508.stripe.charges",
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
-            {"column": "charge_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Stripe Charge ID (ch_xxx)"},
-            {"column": "customer_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Stripe Customer ID"},
-            {"column": "amount", "dataType": "INT64", "mode": "REQUIRED", "description": "Charge amount in cents"},
-            {"column": "currency", "dataType": "STRING", "mode": "REQUIRED", "description": "Currency (ISO 4217)"},
-            {"column": "status", "dataType": "STRING", "mode": "REQUIRED", "description": "Status: succeeded, pending, failed"},
-            {"column": "created", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Charge creation timestamp"},
-            {"column": "paid", "dataType": "BOOL", "mode": "REQUIRED", "description": "Whether the charge was paid"}
+            {
+              "column": "charge_id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Stripe Charge ID (ch_xxx format). Primary key for individual payment transactions. One invoice may have multiple charge attempts."
+            },
+            {
+              "column": "customer_id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Foreign key to stripe.customers. The billing account that was charged."
+            },
+            {
+              "column": "amount",
+              "dataType": "INT64",
+              "mode": "REQUIRED",
+              "description": "Charge amount in cents (divide by 100 for USD). This is the gross amount before Stripe processing fees."
+            },
+            {
+              "column": "currency",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Charge currency in ISO 4217 format."
+            },
+            {
+              "column": "status",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Charge outcome status: succeeded (payment captured), pending (awaiting confirmation), failed (payment declined). Only succeeded charges count toward revenue."
+            },
+            {
+              "column": "created",
+              "dataType": "TIMESTAMP",
+              "mode": "REQUIRED",
+              "description": "Charge creation timestamp. Represents when the payment attempt was initiated."
+            },
+            {
+              "column": "paid",
+              "dataType": "BOOL",
+              "mode": "REQUIRED",
+              "description": "Boolean indicating whether the charge was successfully paid. True means funds were captured. Primary filter for revenue calculations."
+            }
           ]
         },
         "data-quality": {
@@ -308,17 +598,47 @@
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
-            {"column": "id", "dataType": "STRING", "mode": "REQUIRED", "description": "Event ID"},
-            {"column": "user_id", "dataType": "STRING", "mode": "NULLABLE", "description": "Known user ID"},
-            {"column": "anonymous_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Anonymous visitor ID"},
-            {"column": "email", "dataType": "STRING", "mode": "NULLABLE", "description": "User email trait"},
-            {"column": "name", "dataType": "STRING", "mode": "NULLABLE", "description": "User name trait"},
-            {"column": "received_at", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "When Segment received the event"}
+            {
+              "column": "id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Unique event ID for this identify call. Assigned by Segment. Used for deduplication."
+            },
+            {
+              "column": "user_id",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "Known user ID assigned after authentication. Links anonymous pre-login activity to the identified user. Null before identification."
+            },
+            {
+              "column": "anonymous_id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Anonymous visitor ID assigned by Segment's analytics.js. Persists across sessions via cookie. Used to stitch pre-login page views and events to the eventual identified user."
+            },
+            {
+              "column": "email",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "User email trait captured during identification. Critical for cross-system identity resolution with Salesforce contacts and Stripe customers."
+            },
+            {
+              "column": "name",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "User name trait captured during identification. May be first name only or full name depending on client implementation."
+            },
+            {
+              "column": "received_at",
+              "dataType": "TIMESTAMP",
+              "mode": "REQUIRED",
+              "description": "Server-side timestamp when Segment received the identify event. Used as the canonical event timestamp for processing order."
+            }
           ]
         },
         "data-quality": {
           "completeness_score": 0.82,
-          "accuracy_score": 0.90,
+          "accuracy_score": 0.9,
           "consistency_score": 0.85,
           "timeliness_score": 0.98,
           "overall_score": 0.89,
@@ -344,12 +664,42 @@
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
-            {"column": "id", "dataType": "STRING", "mode": "REQUIRED", "description": "Event ID"},
-            {"column": "user_id", "dataType": "STRING", "mode": "NULLABLE", "description": "Known user ID"},
-            {"column": "anonymous_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Anonymous visitor ID"},
-            {"column": "event", "dataType": "STRING", "mode": "REQUIRED", "description": "Event name (e.g., 'Button Clicked')"},
-            {"column": "properties", "dataType": "JSON", "mode": "NULLABLE", "description": "Event properties JSON"},
-            {"column": "received_at", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "When Segment received the event"}
+            {
+              "column": "id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Unique event ID for this track call. Assigned by Segment. Used for deduplication and event lineage."
+            },
+            {
+              "column": "user_id",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "Authenticated user identifier. Null for anonymous users. Joined to segment.users for profile enrichment."
+            },
+            {
+              "column": "anonymous_id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Anonymous visitor ID from Segment analytics.js. Persists via cookie. Allows tracking user behavior before authentication."
+            },
+            {
+              "column": "event",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Event name describing the user action (e.g. 'task_created', 'feature_used', 'api_call_made', 'report_viewed'). Central dimension for product analytics, feature adoption tracking, and engagement scoring."
+            },
+            {
+              "column": "properties",
+              "dataType": "JSON",
+              "mode": "NULLABLE",
+              "description": "JSON object containing event-specific metadata. Structure varies by event type (e.g. {project_id, task_name} for task_created). Used for detailed event analysis."
+            },
+            {
+              "column": "received_at",
+              "dataType": "TIMESTAMP",
+              "mode": "REQUIRED",
+              "description": "Server-side timestamp when Segment received the track event. Used as canonical timestamp for event ordering and time-series analysis."
+            }
           ]
         },
         "data-quality": {
@@ -380,17 +730,52 @@
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
-            {"column": "id", "dataType": "STRING", "mode": "REQUIRED", "description": "Event ID"},
-            {"column": "user_id", "dataType": "STRING", "mode": "NULLABLE", "description": "Known user ID"},
-            {"column": "anonymous_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Anonymous visitor ID"},
-            {"column": "url", "dataType": "STRING", "mode": "REQUIRED", "description": "Page URL"},
-            {"column": "path", "dataType": "STRING", "mode": "NULLABLE", "description": "URL path component"},
-            {"column": "referrer", "dataType": "STRING", "mode": "NULLABLE", "description": "Referring URL"},
-            {"column": "received_at", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "When Segment received the event"}
+            {
+              "column": "id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Unique event ID for this page view. Assigned by Segment."
+            },
+            {
+              "column": "user_id",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "Authenticated user identifier. Null for anonymous visitors."
+            },
+            {
+              "column": "anonymous_id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Anonymous visitor ID for pre-login page view tracking."
+            },
+            {
+              "column": "url",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Full page URL including protocol, domain, path, and query parameters. Used for page-level traffic analysis."
+            },
+            {
+              "column": "path",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "URL path component (e.g. /dashboard, /projects/123). Used for page categorization (Dashboard, Projects, Tasks, Reports, Settings) and navigation flow analysis."
+            },
+            {
+              "column": "referrer",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "HTTP referrer URL indicating the previous page. Used for navigation flow analysis and attribution of entry points."
+            },
+            {
+              "column": "received_at",
+              "dataType": "TIMESTAMP",
+              "mode": "REQUIRED",
+              "description": "Server-side timestamp when Segment received the page view event."
+            }
           ]
         },
         "data-quality": {
-          "completeness_score": 0.90,
+          "completeness_score": 0.9,
           "accuracy_score": 0.95,
           "consistency_score": 0.88,
           "timeliness_score": 0.99,
@@ -417,15 +802,40 @@
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
-            {"column": "user_id", "dataType": "STRING", "mode": "REQUIRED", "description": "Known user ID"},
-            {"column": "email", "dataType": "STRING", "mode": "NULLABLE", "description": "User email"},
-            {"column": "name", "dataType": "STRING", "mode": "NULLABLE", "description": "User display name"},
-            {"column": "plan", "dataType": "STRING", "mode": "NULLABLE", "description": "Current subscription plan"},
-            {"column": "created_at", "dataType": "TIMESTAMP", "mode": "NULLABLE", "description": "User creation timestamp"}
+            {
+              "column": "user_id",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Primary key for the user profile. Assigned during the first identify call. Stable across sessions and devices."
+            },
+            {
+              "column": "email",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "User email address from the latest identify call. Used for cross-system identity resolution with Salesforce contacts and Stripe billing accounts."
+            },
+            {
+              "column": "name",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "User display name from the latest identify traits."
+            },
+            {
+              "column": "plan",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "Current subscription plan name from user traits. Updated during identify calls when plan changes. May lag behind Stripe subscription data."
+            },
+            {
+              "column": "created_at",
+              "dataType": "TIMESTAMP",
+              "mode": "NULLABLE",
+              "description": "Timestamp when this user profile was first created in Segment. Represents the user's first identification event."
+            }
           ]
         },
         "data-quality": {
-          "completeness_score": 0.80,
+          "completeness_score": 0.8,
           "accuracy_score": 0.88,
           "consistency_score": 0.83,
           "timeliness_score": 0.95,
@@ -452,14 +862,54 @@
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
-            {"column": "ticket_id", "dataType": "INT64", "mode": "REQUIRED", "description": "Zendesk Ticket ID"},
-            {"column": "requester_id", "dataType": "INT64", "mode": "REQUIRED", "description": "Requester user ID"},
-            {"column": "assignee_id", "dataType": "INT64", "mode": "NULLABLE", "description": "Assigned agent ID"},
-            {"column": "subject", "dataType": "STRING", "mode": "NULLABLE", "description": "Ticket subject"},
-            {"column": "priority", "dataType": "STRING", "mode": "NULLABLE", "description": "Priority: low, normal, high, urgent"},
-            {"column": "status", "dataType": "STRING", "mode": "REQUIRED", "description": "Status: new, open, pending, hold, solved, closed"},
-            {"column": "created_at", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Ticket creation timestamp"},
-            {"column": "updated_at", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Last update timestamp"}
+            {
+              "column": "ticket_id",
+              "dataType": "INT64",
+              "mode": "REQUIRED",
+              "description": "Zendesk Ticket ID (integer). Primary key for support tickets. Auto-incremented by Zendesk."
+            },
+            {
+              "column": "requester_id",
+              "dataType": "INT64",
+              "mode": "REQUIRED",
+              "description": "Foreign key to zendesk.users. The customer who submitted the support request. Used to link tickets to customer accounts for support analytics."
+            },
+            {
+              "column": "assignee_id",
+              "dataType": "INT64",
+              "mode": "NULLABLE",
+              "description": "Foreign key to zendesk.users. The support agent currently assigned to handle this ticket. Nullable for unassigned tickets."
+            },
+            {
+              "column": "subject",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "Ticket subject line entered by the requester. Brief summary of the support issue. Used for ticket categorization and NLP-based routing."
+            },
+            {
+              "column": "priority",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "Ticket priority level: low, normal, high, urgent. Determines SLA response and resolution targets. Set by agents or automation rules."
+            },
+            {
+              "column": "status",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Ticket lifecycle status: new (unassigned), open (assigned/in-progress), pending (awaiting requester), hold (paused), solved (resolved), closed (confirmed resolved). Drives SLA clock calculations."
+            },
+            {
+              "column": "created_at",
+              "dataType": "TIMESTAMP",
+              "mode": "REQUIRED",
+              "description": "Ticket creation timestamp. Marks when the support request was submitted. Start point for first-response-time (FRT) and resolution-time SLA calculations."
+            },
+            {
+              "column": "updated_at",
+              "dataType": "TIMESTAMP",
+              "mode": "REQUIRED",
+              "description": "Last update timestamp. Updated on any status change, comment, or field modification. Used for stale ticket detection."
+            }
           ]
         },
         "data-quality": {
@@ -490,12 +940,42 @@
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
-            {"column": "user_id", "dataType": "INT64", "mode": "REQUIRED", "description": "Zendesk User ID"},
-            {"column": "name", "dataType": "STRING", "mode": "REQUIRED", "description": "User display name"},
-            {"column": "email", "dataType": "STRING", "mode": "NULLABLE", "description": "User email address"},
-            {"column": "role", "dataType": "STRING", "mode": "REQUIRED", "description": "Role: end-user, agent, admin"},
-            {"column": "organization_id", "dataType": "INT64", "mode": "NULLABLE", "description": "Organization ID"},
-            {"column": "created_at", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "User creation timestamp"}
+            {
+              "column": "user_id",
+              "dataType": "INT64",
+              "mode": "REQUIRED",
+              "description": "Primary key for the user profile. Assigned during the first identify call. Stable across sessions and devices."
+            },
+            {
+              "column": "name",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "User display name from the latest identify traits."
+            },
+            {
+              "column": "email",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "User email address from the latest identify call. Used for cross-system identity resolution with Salesforce contacts and Stripe billing accounts."
+            },
+            {
+              "column": "role",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Role: end-user, agent, admin"
+            },
+            {
+              "column": "organization_id",
+              "dataType": "INT64",
+              "mode": "NULLABLE",
+              "description": "Organization ID"
+            },
+            {
+              "column": "created_at",
+              "dataType": "TIMESTAMP",
+              "mode": "REQUIRED",
+              "description": "Timestamp when this user profile was first created in Segment. Represents the user's first identification event."
+            }
           ]
         },
         "data-quality": {
@@ -526,13 +1006,48 @@
       "aspects": {
         "bigquery-table-schema": {
           "columns": [
-            {"column": "id", "dataType": "INT64", "mode": "REQUIRED", "description": "Rating ID"},
-            {"column": "ticket_id", "dataType": "INT64", "mode": "REQUIRED", "description": "Associated Ticket ID"},
-            {"column": "requester_id", "dataType": "INT64", "mode": "REQUIRED", "description": "Customer who rated"},
-            {"column": "assignee_id", "dataType": "INT64", "mode": "REQUIRED", "description": "Agent who was rated"},
-            {"column": "score", "dataType": "STRING", "mode": "REQUIRED", "description": "Rating: good, bad"},
-            {"column": "comment", "dataType": "STRING", "mode": "NULLABLE", "description": "Optional customer comment"},
-            {"column": "created_at", "dataType": "TIMESTAMP", "mode": "REQUIRED", "description": "Rating submission timestamp"}
+            {
+              "column": "id",
+              "dataType": "INT64",
+              "mode": "REQUIRED",
+              "description": "Rating ID"
+            },
+            {
+              "column": "ticket_id",
+              "dataType": "INT64",
+              "mode": "REQUIRED",
+              "description": "Associated Ticket ID"
+            },
+            {
+              "column": "requester_id",
+              "dataType": "INT64",
+              "mode": "REQUIRED",
+              "description": "Customer who rated"
+            },
+            {
+              "column": "assignee_id",
+              "dataType": "INT64",
+              "mode": "REQUIRED",
+              "description": "Agent who was rated"
+            },
+            {
+              "column": "score",
+              "dataType": "STRING",
+              "mode": "REQUIRED",
+              "description": "Rating: good, bad"
+            },
+            {
+              "column": "comment",
+              "dataType": "STRING",
+              "mode": "NULLABLE",
+              "description": "Optional customer comment"
+            },
+            {
+              "column": "created_at",
+              "dataType": "TIMESTAMP",
+              "mode": "REQUIRED",
+              "description": "Rating submission timestamp"
+            }
           ]
         },
         "data-quality": {

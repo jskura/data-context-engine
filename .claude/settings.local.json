@@ -94,7 +94,13 @@
       "Bash(echo \"Failed\" echo \"\" echo \"--- Term Synonyms ---\" curl -sL \"http://localhost:8000/api/v1/glossary/terms/$ENCODED/synonyms\")",
       "Bash(echo \"Failed\" echo \"\" echo \"--- Term Definitions ---\" curl -sL \"http://localhost:8000/api/v1/glossary/terms/$ENCODED/definitions\")",
       "Bash(echo \"Failed\" echo \"\" echo \"--- Term Related ---\" curl -sL \"http://localhost:8000/api/v1/glossary/terms/$ENCODED/related\")",
-      "Bash(# Test fast term resolution echo \"\"=== Fast Term Resolve: ''MRR'' ===\"\" curl -sL ''http://localhost:8000/api/v1/fast/terms/resolve?term=MRR'' | python3 -m json.tool)"
+      "Bash(# Test fast term resolution echo \"\"=== Fast Term Resolve: ''MRR'' ===\"\" curl -sL ''http://localhost:8000/api/v1/fast/terms/resolve?term=MRR'' | python3 -m json.tool)",
+      "Bash(./scripts/wt ls:*)",
+      "Bash(./scripts/wt help:*)",
+      "Bash(kill 3624783)",
+      "Bash(./scripts/start_api.sh --bg)",
+      "Bash(bq show --format=prettyjson jsk-dataplex-demo-380508:analytics.fct_revenue)",
+      "Bash(bq show --format=prettyjson jsk-dataplex-demo-380508:analytics.rpt_customer_journey)"
     ],
     "deny": [],
     "ask": []

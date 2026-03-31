@@ -1,0 +1,105 @@
+version: 2
+
+models:
+  - name: fct_tickets
+    description: >
+      Support tickets fact table. One row per ticket with full details, SLA metrics,
+      and compliance status. Demonstrates "ticket" ambiguity: this contains ALL tickets
+      regardless of status. Filter on is_open/is_resolved for specific views. Filter
+      on is_high_priority for urgent issues.
+    columns:
+      - name: ticket_id
+        description: Unique ticket identifier (primary key).
+      - name: requester_user_id
+        description: Zendesk user ID of the customer who submitted the ticket.
+      - name: assignee_user_id
+        description: Zendesk user ID of the assigned support agent.
+      - name: ticket_subject
+        description: Short summary of the support issue.
+      - name: ticket_status
+        description: "Current status: new, open, pending, solved, closed."
+      - name: ticket_priority
+        description: "Priority level: low, normal, high, urgent."
+      - name: ticket_type
+        description: "Classification: question, incident, problem, task."
+      - name: is_open
+        description: Whether the ticket is still open.
+      - name: is_resolved
+        description: Whether the ticket has been resolved.
+      - name: is_high_priority
+        description: Whether the ticket is high or urgent priority.
+      - name: ticket_created_at
+        description: Timestamp when the ticket was submitted.
+      - name: ticket_updated_at
+        description: Timestamp of the most recent ticket update.
+      - name: ticket_solved_at
+        description: Timestamp when the ticket was solved.
+      - name: ticket_closed_at
+        description: Timestamp when the ticket was closed.
+      - name: first_response_time_hours
+        description: Hours until first agent response.
+      - name: resolution_time_hours
+        description: Hours from creation to resolution.
+      - name: sla_response_target_hours
+        description: SLA target for first response based on priority.
+      - name: sla_resolution_target_hours
+        description: SLA target for resolution based on priority.
+      - name: met_response_sla
+        description: Whether the first response met the SLA target.
+      - name: met_resolution_sla
+        description: Whether the resolution met the SLA target.
+      - name: sla_compliance_status
+        description: "Overall SLA status: Met All SLAs, Met Response Only, Met Resolution Only, Missed All SLAs."
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.
+
+  - name: rpt_support_metrics
+    description: >
+      Support metrics dashboard report at monthly grain. Combines ticket volume, response
+      times, resolution times, SLA compliance, and CSAT scores into a single monthly
+      summary. Includes a composite support health score (0-100). Demonstrates "response
+      time" and "satisfaction" ambiguity: response time can mean first response, average
+      response, or resolution time; satisfaction can mean CSAT, NPS, or CES.
+    columns:
+      - name: month_date
+        description: First day of the month.
+      - name: total_tickets
+        description: Total tickets created during the month.
+      - name: open_tickets
+        description: Tickets still in open state at the end of the month.
+      - name: resolved_tickets
+        description: Tickets resolved during the month.
+      - name: high_priority_tickets
+        description: High or urgent priority tickets created.
+      - name: questions
+        description: Tickets classified as questions.
+      - name: incidents
+        description: Tickets classified as incidents.
+      - name: problems
+        description: Tickets classified as problems.
+      - name: avg_first_response_hours
+        description: Average hours to first response across all tickets.
+      - name: avg_first_response_high_priority_hours
+        description: Average hours to first response for high/urgent tickets.
+      - name: p95_first_response_hours
+        description: 95th percentile first response time in hours.
+      - name: avg_resolution_hours
+        description: Average hours to resolution across all resolved tickets.
+      - name: avg_resolution_high_priority_hours
+        description: Average hours to resolution for high/urgent tickets.
+      - name: p95_resolution_hours
+        description: 95th percentile resolution time in hours.
+      - name: response_sla_compliance_rate
+        description: Fraction of tickets that met the response SLA target.
+      - name: resolution_sla_compliance_rate
+        description: Fraction of resolved tickets that met the resolution SLA target.
+      - name: csat_responses
+        description: Number of CSAT survey responses received.
+      - name: csat_score
+        description: CSAT score as a decimal (fraction of 'good' ratings).
+      - name: satisfied_count
+        description: Number of 'good' CSAT ratings.
+      - name: support_health_score
+        description: "Composite support health score (0-100) weighting: SLA compliance 40%, CSAT 40%, response speed 20%."
+      - name: _loaded_at
+        description: Audit timestamp indicating when this row was loaded.

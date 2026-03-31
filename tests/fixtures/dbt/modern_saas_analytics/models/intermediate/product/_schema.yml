@@ -1,0 +1,78 @@
+version: 2
+
+models:
+  - name: int_feature__adoption
+    description: >
+      Feature adoption metrics at monthly granularity. Tracks how many users are using
+      each product feature and the overall adoption rate relative to total active users.
+      One row per feature per month. Features are defined by event name pattern matching.
+      Used for product roadmap decisions and feature-level engagement analysis.
+    columns:
+      - name: feature_name
+        description: "Name of the tracked feature: API Access, Reporting, Time Tracking, File Upload, Collaboration, or Project Management."
+      - name: month_date
+        description: First day of the month for this adoption record.
+      - name: users_using_feature
+        description: Count of distinct users who triggered events matching this feature's pattern during the month.
+      - name: feature_usage_count
+        description: Total number of events matching this feature's pattern during the month.
+      - name: total_active_users
+        description: Total distinct users with any track events during the month (denominator for adoption_rate).
+      - name: adoption_rate
+        description: Fraction of active users using this feature (users_using_feature / total_active_users).
+      - name: avg_usage_per_user
+        description: Average number of events per user for this feature (feature_usage_count / users_using_feature).
+
+  - name: int_session__facts
+    description: >
+      Session-level engagement facts. Groups user events into sessions using a 30-minute
+      inactivity timeout. One row per user session. Combines track events and page views
+      into a unified session view. Used for session duration analysis, engagement depth
+      measurement, and product stickiness calculations.
+    columns:
+      - name: session_id
+        description: Surrogate key for the session (hash of user_id + session_number).
+      - name: user_id
+        description: User identifier who owns this session.
+      - name: session_number
+        description: Sequential session number for this user (1-based).
+      - name: session_start
+        description: Timestamp of the first event in the session.
+      - name: session_end
+        description: Timestamp of the last event in the session.
+      - name: session_duration_seconds
+        description: Duration of the session in seconds (session_end - session_start).
+      - name: total_events
+        description: Total number of events (tracks + page views) in the session.
+      - name: track_events
+        description: Number of track (action) events in the session.
+      - name: page_views
+        description: Number of page view events in the session.
+      - name: engagement_score
+        description: Session engagement score (equal to total_events in current implementation).
+
+  - name: int_user__activity_daily
+    description: >
+      User daily activity aggregations for MAU/DAU calculations. Combines track events
+      and page views into a single daily summary per user. One row per user per day.
+      Simpler than int_customer__daily_usage (no feature breakdown). Used for rpt_product_engagement
+      and monthly/daily active user calculations.
+    columns:
+      - name: user_id
+        description: User identifier (primary key, part 1).
+      - name: activity_date
+        description: Calendar date of the activity (primary key, part 2).
+      - name: track_events
+        description: Number of distinct track (action) events on this day.
+      - name: page_views
+        description: Number of distinct page view events on this day.
+      - name: total_events
+        description: Total distinct events (tracks + page views) on this day.
+      - name: had_track_events
+        description: "Flag (1/0): whether the user had any track events on this day."
+      - name: had_page_views
+        description: "Flag (1/0): whether the user had any page views on this day."
+      - name: first_activity
+        description: Earliest activity date for this user (same as activity_date within this row).
+      - name: last_activity
+        description: Latest activity date for this user (same as activity_date within this row).

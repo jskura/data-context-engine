@@ -334,7 +334,7 @@ class GraphTraverser:
         # Search for exact matches first, then partial matches.
         # The base_name OR clause handles cross-prefix hits (fct_mrr → sem_mrr).
         query = """
-            MATCH (n)
+            MATCH (n:Entity)
             WHERE toLower(n.name) = $name
                OR toLower(n.name) CONTAINS $name
                OR $name CONTAINS toLower(n.name)
@@ -412,7 +412,8 @@ class GraphTraverser:
         self,
         entity_id: str,
         direction: str = "upstream",
-        max_depth: int = MAX_LINEAGE_DEPTH
+        max_depth: int = MAX_LINEAGE_DEPTH,
+        exclude_rel_types: Optional[List[str]] = None,
     ) -> LineageResult:
         """
         Get lineage for an entity.
@@ -421,6 +422,7 @@ class GraphTraverser:
             entity_id: The entity to get lineage for
             direction: "upstream", "downstream", or "both"
             max_depth: Maximum traversal depth
+            exclude_rel_types: Relationship type substrings to exclude (e.g. ["HAS_COLUMN", "CONTAINS"])
 
         Returns:
             LineageResult with steps and visualization
@@ -436,16 +438,22 @@ class GraphTraverser:
         else:  # both
             rel_pattern = "-[r]-"
 
-        # Build Cypher query
+        # Build relationship exclusion filter (parameterized to prevent injection)
+        rel_filter = ""
+        if exclude_rel_types:
+            rel_filter = "WHERE ALL(rel IN relationships(path) WHERE NONE(rt IN $exclude_rel_types WHERE type(rel) CONTAINS rt))"
+
+        # Build Cypher query — variable-length path traversal
+        vlen_pattern = rel_pattern.replace("[r]", f"[r*1..{max_depth}]")
         query = f"""
-            MATCH path = (start {{id: $entity_id}}){rel_pattern}(end)
-            WHERE length(path) <= $max_depth
+            MATCH path = (start {{id: $entity_id}}){vlen_pattern}(end)
+            {rel_filter}
             WITH path, relationships(path) as rels, nodes(path) as path_nodes
-            UNWIND range(0, length(path)-1) as idx
+            UNWIND range(0, size(path_nodes)-2) as idx
             WITH path_nodes[idx] as from_node,
                  path_nodes[idx+1] as to_node,
                  rels[idx] as rel,
-                 length(path) as depth
+                 idx + 1 as depth
             RETURN DISTINCT
                 from_node,
                 to_node,
@@ -459,9 +467,10 @@ class GraphTraverser:
         """
 
         try:
-            results = await self._storage.execute_query(
-                query, {"entity_id": entity_id, "max_depth": max_depth}
-            )
+            params = {"entity_id": entity_id, "max_depth": max_depth}
+            if exclude_rel_types:
+                params["exclude_rel_types"] = exclude_rel_types
+            results = await self._storage.execute_query(query, params)
 
             # Process results
             steps = []
@@ -494,7 +503,7 @@ class GraphTraverser:
                     steps.append(LineageStep(
                         entity_id=from_id,
                         entity_name=from_node.get("name", from_id),
-                        entity_type=self._labels_to_entity_type(from_labels),
+                        entity_type=self._labels_to_entity_type(from_labels, from_node.get("type", "")),
                         relationship_type=None,
                         transformation_logic=None,
                         source=from_node.get("source_system", "unknown")
@@ -503,7 +512,7 @@ class GraphTraverser:
                 steps.append(LineageStep(
                     entity_id=to_id,
                     entity_name=to_node.get("name", to_id),
-                    entity_type=self._labels_to_entity_type(to_labels),
+                    entity_type=self._labels_to_entity_type(to_labels, to_node.get("type", "")),
                     relationship_type=rel_type,
                     transformation_logic=rel_props.get("transformation_logic"),
                     source=to_node.get("source_system", "unknown")
@@ -513,10 +522,10 @@ class GraphTraverser:
                 edges.append({
                     "from_id": from_id,
                     "from_name": from_node.get("name", from_id),
-                    "from_type": self._labels_to_entity_type(from_labels),
+                    "from_type": self._labels_to_entity_type(from_labels, from_node.get("type", "")),
                     "to_id": to_id,
                     "to_name": to_node.get("name", to_id),
-                    "to_type": self._labels_to_entity_type(to_labels),
+                    "to_type": self._labels_to_entity_type(to_labels, to_node.get("type", "")),
                     "rel_type": rel_type,
                     "rel_props": rel_props
                 })
@@ -544,6 +553,38 @@ class GraphTraverser:
             )
 
     # =========================================================================
+    async def get_parent_entities(self, entity_id: str) -> List[str]:
+        """
+        Get parent entity IDs and their SAME_AS equivalents.
+
+        Walks from column → parent table (via HAS_COLUMN/CONTAINS), then also
+        includes SAME_AS-linked entities of the parents so we can find lineage
+        relationships that may exist on dbt_model equivalents of BigQuery tables.
+        """
+        query = """
+            MATCH (parent:Entity)-[r]->(child:Entity {id: $entity_id})
+            WHERE type(r) CONTAINS 'HAS_COLUMN' OR type(r) CONTAINS 'CONTAINS'
+            WITH parent
+            OPTIONAL MATCH (parent)-[s]-(sibling:Entity)
+            WHERE type(s) CONTAINS 'SAME_AS'
+            RETURN parent.id as parent_id, collect(DISTINCT sibling.id) as sibling_ids
+        """
+        try:
+            results = await self._storage.execute_query(
+                query, {"entity_id": entity_id}
+            )
+            ids = []
+            for r in results:
+                if r.get("parent_id"):
+                    ids.append(r["parent_id"])
+                for sid in (r.get("sibling_ids") or []):
+                    if sid and sid not in ids:
+                        ids.append(sid)
+            return ids
+        except Exception as e:
+            self._logger.error(f"get_parent_entities failed: {e}")
+            return []
+
     # Relationship Queries
     # =========================================================================
 
@@ -608,13 +649,13 @@ class GraphTraverser:
                     nodes[n_id] = {
                         "id": n_id,
                         "name": n.get("name", n_id),
-                        "type": self._labels_to_entity_type(n_labels)
+                        "type": self._labels_to_entity_type(n_labels, n.get("type", ""))
                     }
                 if related_id not in nodes:
                     nodes[related_id] = {
                         "id": related_id,
                         "name": related.get("name", related_id),
-                        "type": self._labels_to_entity_type(related_labels)
+                        "type": self._labels_to_entity_type(related_labels, related.get("type", ""))
                     }
 
                 # Build relationship info
@@ -1154,7 +1195,7 @@ class GraphTraverser:
         labels: List[str]
     ) -> EntityDetails:
         """Convert a Neo4j node to EntityDetails."""
-        entity_type = self._labels_to_entity_type(labels)
+        entity_type = self._labels_to_entity_type(labels, node.get("type", ""))
 
         # Build citations
         citations = []
@@ -1180,10 +1221,36 @@ class GraphTraverser:
             citations=citations
         )
 
-    def _labels_to_entity_type(self, labels: List[str]) -> EntityType:
-        """Convert Neo4j labels to EntityType."""
-        labels_lower = [l.lower() for l in labels]
+    def _labels_to_entity_type(self, labels: List[str], type_property: str = "") -> EntityType:
+        """Convert Neo4j labels or type property to EntityType.
 
+        All entities are stored with the generic 'Entity' label.
+        The actual type is in the node's 'type' property, so we
+        check that first, then fall back to label matching.
+        """
+        # Check type property first (primary source of truth)
+        tp = type_property.lower() if type_property else ""
+        if tp in ("table", "view"):
+            return EntityType.TABLE
+        if tp == "column":
+            return EntityType.COLUMN
+        if tp in ("database", "schema"):
+            return EntityType.DATABASE
+        if tp == "dataset":
+            return EntityType.DATASET
+        if tp in ("dbt_model", "dbt_source", "dbt_seed", "dbt_snapshot", "dataform_table"):
+            return EntityType.MODEL
+        if tp in ("glossary_term", "glossary_category"):
+            return EntityType.GLOSSARY_TERM
+        if tp in ("dbt_metric", "dbt_measure", "dbt_dimension", "dbt_semantic_model"):
+            return EntityType.MODEL
+        if tp in ("tag", "tag_template"):
+            return EntityType.TAG
+        if tp in ("catalog_entry", "entry_group"):
+            return EntityType.TABLE
+
+        # Fallback: check labels (for backwards compatibility)
+        labels_lower = [l.lower() for l in labels]
         if "table" in labels_lower:
             return EntityType.TABLE
         if "column" in labels_lower:

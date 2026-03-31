@@ -1,0 +1,106 @@
+version: 2
+
+models:
+  - name: stg_sfdc__accounts
+    description: >
+      Staging model for Salesforce accounts. Cleans and standardizes organization records
+      from Salesforce CRM. One row per account (company/organization). Used as the
+      foundation for dim_accounts and cross-system entity resolution with Stripe customers.
+    columns:
+      - name: account_id
+        description: Unique Salesforce account identifier (primary key). Renamed from source `id`.
+      - name: account_name
+        description: Company or organization name. Renamed from source `name`.
+      - name: industry
+        description: Industry classification of the account (e.g. Technology, Healthcare, Finance).
+      - name: annual_revenue
+        description: Estimated annual revenue of the account organization in USD.
+      - name: employee_count
+        description: Number of employees at the account organization.
+      - name: account_segment
+        description: "Derived customer segment based on employee count: SMB (<50), Mid-Market (50-499), Enterprise (500+)."
+      - name: account_created_at
+        description: Date when the account was first created in Salesforce. Renamed from source `created_date`.
+      - name: account_updated_at
+        description: Timestamp of the most recent modification to the account record. Renamed from source `updated_at`.
+      - name: _stg_loaded_at
+        description: Audit timestamp indicating when this row was loaded by the staging model.
+
+  - name: stg_sfdc__contacts
+    description: >
+      Staging model for Salesforce contacts. Cleans and standardizes individual contact
+      records from the CRM. One row per contact person. Filters to contacts with
+      valid email addresses. Used for cross-system identity resolution via email matching.
+    columns:
+      - name: contact_id
+        description: Unique Salesforce contact identifier (primary key). Renamed from source `id`.
+      - name: account_id
+        description: Foreign key to stg_sfdc__accounts. Links the contact to their parent organization.
+      - name: contact_email
+        description: Contact email address. Used for cross-system identity matching with Stripe and Segment. Renamed from source `email`.
+      - name: contact_name
+        description: Full name of the contact, concatenated from first_name and last_name.
+      - name: first_name
+        description: Contact first name from Salesforce.
+      - name: last_name
+        description: Contact last name from Salesforce.
+      - name: job_title
+        description: Job title or role of the contact at their organization. Renamed from source `title`.
+      - name: contact_created_at
+        description: Date when the contact was first created in Salesforce. Renamed from source `created_date`.
+      - name: contact_updated_at
+        description: Timestamp of the most recent modification to the contact record. Renamed from source `updated_at`.
+      - name: _stg_loaded_at
+        description: Audit timestamp indicating when this row was loaded by the staging model.
+
+  - name: stg_sfdc__opportunities
+    description: >
+      Staging model for Salesforce opportunities (sales deals). Cleans and standardizes
+      deal records including stage, amount, and win/loss status. One row per opportunity.
+      Used for pipeline analysis and account-level revenue attribution.
+    columns:
+      - name: opportunity_id
+        description: Unique Salesforce opportunity identifier (primary key). Renamed from source `id`.
+      - name: account_id
+        description: Foreign key to stg_sfdc__accounts. Links the deal to the account organization.
+      - name: opportunity_name
+        description: Descriptive name of the sales opportunity. Renamed from source `name`.
+      - name: sales_stage
+        description: Current stage in the sales pipeline (e.g. Prospecting, Negotiation, Closed Won). Renamed from source `stage`.
+      - name: deal_amount
+        description: Monetary value of the opportunity in USD. Renamed from source `amount`.
+      - name: close_date
+        description: Expected or actual date the deal closed.
+      - name: is_won
+        description: Boolean flag indicating whether the opportunity was won (true) or lost/open (false).
+      - name: opportunity_status
+        description: "Derived status combining is_won and close_date: Won, Lost, Open, or Unknown."
+      - name: opportunity_created_at
+        description: Date when the opportunity was created in Salesforce. Renamed from source `created_date`.
+      - name: opportunity_updated_at
+        description: Timestamp of the most recent modification to the opportunity record. Renamed from source `updated_at`.
+      - name: _stg_loaded_at
+        description: Audit timestamp indicating when this row was loaded by the staging model.
+
+  - name: stg_sfdc__activities
+    description: >
+      Staging model for Salesforce activities (sales touchpoints). Tracks calls, emails,
+      meetings, and other sales team interactions with prospects and customers. One row
+      per activity event. Used for engagement scoring and sales activity analysis.
+    columns:
+      - name: activity_id
+        description: Unique Salesforce activity identifier (primary key). Renamed from source `id`.
+      - name: account_id
+        description: Foreign key to stg_sfdc__accounts. The account associated with this activity.
+      - name: contact_id
+        description: Foreign key to stg_sfdc__contacts. The specific contact involved in this activity.
+      - name: activity_type
+        description: "Type of sales activity: call, email, meeting, etc."
+      - name: activity_subject
+        description: Brief description or subject line of the sales activity. Renamed from source `subject`.
+      - name: activity_date
+        description: Date when the activity took place.
+      - name: activity_created_at
+        description: Timestamp when the activity record was created in Salesforce. Renamed from source `created_at`.
+      - name: _stg_loaded_at
+        description: Audit timestamp indicating when this row was loaded by the staging model.

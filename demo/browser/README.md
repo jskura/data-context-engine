@@ -27,14 +27,6 @@ A stunning, modern web interface for exploring your knowledge graph.
 - **Powerful Search** - Full-text search with instant results
 - **API Playground** - Test endpoints directly in-browser
 
-### NL2SQL Context Demo (`demo-nl2sql.html`)
-- **Question Input** - Type natural language questions
-- **Example Questions** - Pre-built query examples
-- **Graph Traversal Visualization** - Animated four-layer traversal
-- **Concept Extraction** - See identified business concepts
-- **SQL Generation** - Generated SQL with syntax highlighting
-- **Context Package** - Complete JSON context for LLM consumption
-
 ### Similarity Explorer (`demo-similarity.html`)
 - **Entity Search** - Find entities to compare
 - **Similar Entities Grid** - Similarity scores with component breakdown
@@ -218,8 +210,7 @@ This starts:
 | Index | GET /entities | List entities |
 | Index | GET /search | Full-text search |
 | Index | GET /lineage/* | Trace lineage |
-| NL2SQL | POST /context/generate | Generate context |
-| NL2SQL | GET /context/examples | Example questions |
+| NL2SQL v2 | POST :8001/nl2sql/* | NL2SQL pipeline |
 | Similarity | GET /similarity/entities/{id}/similar | Find similar |
 | Similarity | POST /similarity/compare | Compare two |
 | Similarity | GET /similarity/duplicates | Find duplicates |
@@ -265,8 +256,6 @@ apiBase: 'http://localhost:8000/api/v1'
 | [shared/README.md](./shared/README.md) | Mock data module documentation |
 | [walkthrough/README.md](./walkthrough/README.md) | Concept walkthrough details |
 | [nl2sql-walkthrough/README.md](./nl2sql-walkthrough/README.md) | NL2SQL walkthrough details |
-| [sql-assistant/README.md](./sql-assistant/README.md) | SQL Assistant details |
-| [sql-assistant-walkthrough/README.md](./sql-assistant-walkthrough/README.md) | SQL Assistant walkthrough details |
 | [lineage/README.md](./lineage/README.md) | Lineage visualization module |
 
 ---

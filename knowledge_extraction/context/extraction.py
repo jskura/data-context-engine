@@ -38,6 +38,10 @@ class RegexConceptExtractor:
         (r"(recognized\s+revenue|deferred\s+revenue|gross\s+revenue|net\s+revenue)", 0.9),
         (r"(expansion\s+arr|new\s+arr|churned\s+arr|contraction)", 0.9),
         (r"(ticket\s+volume|session\s+duration|page\s+views?|feature\s+adoption)", 0.85),
+        # Standalone SaaS domain concepts that are also metrics/measurable
+        (r"\b(churn|retention|expansion|adoption|engagement|utilization)\b", 0.85),
+        (r"\b(support\s+volume|support\s+tickets?|support\s+load)\b", 0.85),
+        (r"\b(volume|frequency|velocity|throughput)\b", 0.7),
     ]
 
     # Dimension patterns
@@ -85,6 +89,8 @@ class RegexConceptExtractor:
         (r"(tickets?|cases?|issues?|support\s+requests?)", 0.8),
         (r"(features?|events?|sessions?|page\s*views?)", 0.75),
         (r"(contacts?|leads?|activities?)", 0.75),
+        # SaaS domain areas (map to table families)
+        (r"\b(support)\b", 0.75),
     ]
 
     # Intent indicators
@@ -341,6 +347,21 @@ class RegexConceptExtractor:
                 return True
         return False
 
+    # Domain synonym mappings: concept → related searchable terms
+    # These expand concepts to include table/column names that may use different terminology
+    CONCEPT_SYNONYMS = {
+        "support": ["ticket", "tickets", "support", "csat", "satisfaction"],
+        "support volume": ["ticket", "tickets", "support"],
+        "support tickets": ["ticket", "tickets", "support"],
+        "churn": ["churn", "churned", "retention", "cancel"],
+        "retention": ["retention", "churn", "retained"],
+        "engagement": ["engagement", "usage", "adoption", "active"],
+        "onboarding": ["onboarding", "activation", "adoption", "first"],
+        "billing": ["billing", "invoice", "payment", "charge", "subscription"],
+        "pipeline": ["pipeline", "opportunity", "deal", "prospect"],
+        "health": ["health", "risk", "score"],
+    }
+
     # Abbreviation mappings shared across normalization
     ABBREVIATIONS = {
         "clv": "customer lifetime value",
@@ -388,7 +409,14 @@ class RegexConceptExtractor:
                     synonyms.append(word)
             return expanded, synonyms
 
-        return lower_text, [lower_text]
+        # Check domain synonym mappings
+        synonyms = [lower_text]
+        if lower_text in self.CONCEPT_SYNONYMS:
+            for syn in self.CONCEPT_SYNONYMS[lower_text]:
+                if syn not in synonyms:
+                    synonyms.append(syn)
+
+        return lower_text, synonyms
 
     def _deduplicate_concepts(self, concepts: List[BusinessConcept]) -> List[BusinessConcept]:
         """Remove duplicate concepts, keeping highest confidence."""

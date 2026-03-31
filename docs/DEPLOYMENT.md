@@ -1,387 +1,381 @@
-# Knowledge Graph Explorer - Deployment Guide
+# Data Context Engine - Deployment Guide
 
-This guide covers deploying the Knowledge Graph Explorer platform in various environments.
+This guide covers deploying the platform from local development through GCP Cloud Run production.
+
+*Last updated: 2026-03-30*
 
 ---
 
 ## Table of Contents
 
-1. [Quick Start (Local Development)](#quick-start-local-development)
-2. [Production Deployment](#production-deployment)
-3. [Environment Configuration](#environment-configuration)
-4. [Health Checks](#health-checks)
-5. [Troubleshooting](#troubleshooting)
-6. [Deployment Checklist](#deployment-checklist)
+1. [Local Development](#local-development)
+2. [Cloud Deployment (GCP)](#cloud-deployment-gcp)
+3. [Data Population](#data-population)
+4. [Glossary Sync](#glossary-sync)
+5. [Ongoing Operations](#ongoing-operations)
+6. [Environment Variables](#environment-variables)
+7. [Health Checks](#health-checks)
+8. [Troubleshooting](#troubleshooting)
 
 ---
 
-## Quick Start (Local Development)
+## Local Development
 
 ### Prerequisites
 
-- Docker and Docker Compose
+- Docker (for Neo4j)
 - Python 3.11+
-- Git
+- Node.js 22+ (for UI)
+- GCP ADC: `gcloud auth application-default login`
 
-### Steps
+### Start Services
 
 ```bash
-# 1. Clone the repository
-git clone https://github.com/your-org/ContextEngine.git
-cd ContextEngine
+# 1. Start Neo4j (Docker, idempotent)
+./scripts/start_neo4j.sh
 
-# 2. Start infrastructure (Neo4j + Redis)
-docker-compose up -d neo4j redis
+# 2. Start Graph API (port 8000)
+./scripts/start_api.sh --bg
 
-# 3. Wait for Neo4j to be healthy (30-60 seconds)
-docker-compose logs -f neo4j
+# 3. Start UI dev server (port 5173, proxies /api to 8000)
+./scripts/start_ui.sh --bg
 
-# 4. Install Python dependencies
-pip install -r requirements.txt
-
-# 5. Start the API server
-python -m uvicorn knowledge_extraction.api.main:app --reload
-
-# 6. Start the demo browser (optional)
-cd browser && python serve.py
+# 4. (Optional) Start NL2SQL Service (port 8001)
+export NEO4J_PASSWORD=knowledge_graph_password
+python -m uvicorn nl2sql_service.main:app --host 0.0.0.0 --port 8001 --reload &
 ```
 
 ### Access Points
 
 | Service | URL |
 |---------|-----|
-| API | http://localhost:8000 |
-| API Docs | http://localhost:8000/api/docs |
-| Demo Browser | http://localhost:3000 |
+| Graph Explorer UI | http://localhost:5173 |
+| Graph API | http://localhost:8000 |
+| Graph API Docs | http://localhost:8000/api/docs |
 | Neo4j Browser | http://localhost:7474 |
+| NL2SQL Service | http://localhost:8001 |
+
+### Stop Services
+
+```bash
+./scripts/start_api.sh --stop
+./scripts/start_ui.sh --stop
+./scripts/start_neo4j.sh --stop   # preserves data
+```
 
 ---
 
-## Production Deployment
+## Cloud Deployment (GCP)
 
-### Using Docker Compose
+### Architecture
 
-```bash
-# Start all services
-docker-compose up -d
-
-# With demo browser
-docker-compose --profile demo up -d
-
-# Check status
-docker-compose ps
+```
+Internet → Cloud IAP/IAM → Cloud Run (UI, API, NL2SQL, CA)
+                                    │
+                              VPC Connector (private)
+                                    │
+                              GCE VM: Neo4j
+                              (no public IP)
 ```
 
-### Using Kubernetes
+All Cloud Run services require IAM authentication (`--no-allow-unauthenticated`).
+The Neo4j VM has **no public IP** — it is only reachable from Cloud Run via the VPC connector.
 
-A Helm chart is available for Kubernetes deployment:
-
-```bash
-# Install the chart
-helm install knowledge-graph ./charts/knowledge-graph \
-  --namespace knowledge-graph \
-  --create-namespace \
-  --set neo4j.password=your-secure-password \
-  --set redis.password=your-redis-password
-```
-
-### Cloud Deployment Options
-
-#### Google Cloud Platform (GCP)
-
-1. **Neo4j:** Use Neo4j Aura (managed) or deploy on GKE
-2. **Redis:** Use Cloud Memorystore
-3. **API:** Deploy on Cloud Run or GKE
+### Prerequisites
 
 ```bash
-# Deploy to Cloud Run
-gcloud run deploy knowledge-graph-api \
-  --image gcr.io/your-project/knowledge-graph-api:latest \
-  --platform managed \
-  --region us-central1 \
-  --allow-unauthenticated \
-  --set-env-vars "NEO4J_URI=bolt://your-neo4j:7687"
+gcloud auth login
+gcloud auth application-default login
+gcloud config set project <your-project-id>
+export GCP_PROJECT_ID=$(gcloud config get-value project)
 ```
 
-#### AWS
+### Step 1: Provision Infrastructure (one-time, ~5 min)
 
-1. **Neo4j:** Use Neptune or self-managed on EKS
-2. **Redis:** Use ElastiCache
-3. **API:** Deploy on ECS or EKS
+```bash
+./scripts/gcp/setup_infra.sh
+```
+
+This creates:
+- **Artifact Registry** repository for container images
+- **Secret Manager** secret for Neo4j password (auto-generated)
+- **Service account** for Cloud Run with least-privilege IAM roles
+- **VPC connector** for Cloud Run → Neo4j private networking
+- **Firewall rule** allowing only the VPC connector to reach Neo4j bolt port
+- **GCE VM** running Neo4j 5.14 Community (e2-medium, 50GB SSD, **no public IP**)
+
+Configuration (override via env vars):
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `GCP_PROJECT_ID` | `gcloud` default | GCP project |
+| `GCP_REGION` | `us-central1` | Deployment region |
+| `GCP_ZONE` | `us-central1-a` | VM zone |
+| `NEO4J_VM_TYPE` | `e2-medium` | VM machine type |
+| `NEO4J_DISK_SIZE` | `50` | Boot disk size (GB) |
+
+Teardown: `./scripts/gcp/setup_infra.sh --teardown`
+
+### Step 2: Populate Data (~30-45 min)
+
+Run the data pipeline from a machine that can reach Neo4j (SSH into the VM, or use IAP tunnel):
+
+```bash
+# SSH to Neo4j VM (IAP tunnel, no public IP needed)
+gcloud compute ssh neo4j-graph-db --zone=us-central1-a --tunnel-through-iap
+
+# On the VM (or any machine with bolt access):
+./scripts/deploy_platform.sh
+```
+
+Stages:
+1. Preflight checks
+2. Generate SaaS source data → BigQuery (15 tables, ~180K rows)
+3. Extract BigQuery metadata → Neo4j
+4. Load dbt + Dataplex data → Neo4j
+5. Run intelligence pipeline (resolution, discovery, tags, embeddings)
+6. Verification
+
+Skip BigQuery generation if data already exists: `./scripts/deploy_platform.sh --skip-bigquery`
+
+### Step 3: Deploy Services (~10 min)
+
+**Option A: Manual**
+
+```bash
+./scripts/gcp/deploy_services.sh
+```
+
+**Option B: CI/CD (recommended)**
+
+Set up GitHub Actions with Workload Identity Federation (no service account keys):
+
+```bash
+# One-time: link GitHub repo to GCP
+./scripts/gcp/setup_github_wif.sh your-org/data-context-engine
+```
+
+Set these GitHub repository secrets (values printed by the script above):
+- `GCP_PROJECT_ID`
+- `GCP_WIF_PROVIDER`
+- `GCP_SERVICE_ACCOUNT`
+
+Then push to `main` — the workflow builds 4 images in parallel and deploys them:
+
+| Service | Image | Port | Memory |
+|---------|-------|------|--------|
+| Graph API | `graph-api` | 8000 | 1GB |
+| NL2SQL | `nl2sql` | 8001 | 1GB |
+| CA Service | `ca-service` | 8002 | 512MB |
+| UI (nginx) | `ui` | 80 | 256MB |
+
+### Step 4: Access the Platform
+
+```bash
+# Proxy a service to your localhost (requires gcloud + IAM permissions)
+gcloud run services proxy ui --region=us-central1
+# Opens http://localhost:8080 → Cloud Run UI
+
+gcloud run services proxy graph-api --region=us-central1 --port=8000
+# Opens http://localhost:8000 → Cloud Run Graph API
+```
 
 ---
 
-## Environment Configuration
+## Data Population
 
-### Required Environment Variables
+### Full Pipeline (first deployment)
 
-| Variable | Description | Default | Required |
-|----------|-------------|---------|----------|
-| `NEO4J_URI` | Neo4j Bolt connection URI | `bolt://localhost:7687` | Yes |
-| `NEO4J_USER` | Neo4j username | `neo4j` | Yes |
-| `NEO4J_PASSWORD` | Neo4j password | - | Yes |
-| `NEO4J_DATABASE` | Neo4j database name | `neo4j` | No |
+```bash
+./scripts/deploy_platform.sh
+```
 
-### Optional Environment Variables
+### Daily Intelligence (keep graph fresh)
+
+```bash
+./scripts/daily_intelligence.sh config/plugins.yaml $GCP_PROJECT_ID us
+```
+
+Runs: entity resolution → column resolution → usage ingestion → relationship discovery → tag enrichment → embeddings → health snapshot.
+
+Schedule via cron on the Neo4j VM:
+```bash
+# Run nightly at 2 AM
+0 2 * * * cd /path/to/repo && ./scripts/daily_intelligence.sh config/plugins.yaml $GCP_PROJECT_ID us >> logs/intelligence.log 2>&1
+```
+
+### Verify
+
+```bash
+./scripts/deploy_platform.sh --verify-only
+# Or via API:
+curl http://localhost:8000/api/v1/health/
+curl http://localhost:8000/api/v1/statistics/
+```
+
+---
+
+## Glossary Sync
+
+The platform can push ontology terms to Dataplex Business Glossary. This is a **one-way push** (editor → Dataplex).
+
+### Configuration
+
+In `config/plugins.yaml`:
+```yaml
+sync:
+  dataplex:
+    project_id: ${GCP_PROJECT_ID}
+    location: ${DATAPLEX_LOCATION:-us-central1}
+    glossary_mapping:
+      saas-analytics-glossary: saas-analytics-glossary
+```
+
+### Workflow
+
+```bash
+# 1. Verify connectivity
+curl http://localhost:8000/api/v1/ontology/sync/health
+
+# 2. Review pending terms
+curl http://localhost:8000/api/v1/ontology/sync/pending
+
+# 3. Approve terms for sync
+curl -X POST http://localhost:8000/api/v1/ontology/sync/approve \
+  -H "Content-Type: application/json" \
+  -d '{"term_ids": ["term-1", "term-2"]}'
+
+# 4. Push to Dataplex
+curl -X POST http://localhost:8000/api/v1/ontology/sync/push
+
+# 5. View sync history
+curl http://localhost:8000/api/v1/ontology/sync/history
+```
+
+What gets synced: categories, terms (descriptions, abbreviations, contacts), relationships (synonyms, related terms, definitions).
+
+---
+
+## Ongoing Operations
+
+| Task | Frequency | Command |
+|------|-----------|---------|
+| Intelligence pipeline | Daily | `./scripts/daily_intelligence.sh` |
+| Service updates | On push to main | CI/CD auto-deploys |
+| Glossary sync | On demand | `POST /ontology/sync/push` |
+| Neo4j backup | Weekly | `gcloud compute disks snapshot neo4j-graph-db-disk --zone=us-central1-a` |
+| Health check | Continuous | `GET /api/v1/health/` |
+
+---
+
+## Environment Variables
+
+### Graph API (Cloud Run)
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `REDIS_URL` | Redis connection URL | `redis://localhost:6379/0` |
-| `API_HOST` | API bind host | `0.0.0.0` |
-| `API_PORT` | API port | `8000` |
-| `LOG_LEVEL` | Logging level | `INFO` |
-| `CORS_ORIGINS` | Allowed CORS origins | `["*"]` |
+| `API_NEO4J_URI` | Neo4j bolt URI | `bolt://localhost:7687` |
+| `API_NEO4J_USERNAME` | Neo4j user | `neo4j` |
+| `API_NEO4J_PASSWORD` | Neo4j password | (required) |
+| `API_NEO4J_DATABASE` | Neo4j database | `neo4j` |
+| `API_NEO4J_ENCRYPTED` | Use TLS for Neo4j | `false` |
+| `API_ENVIRONMENT` | `development` or `production` | `development` |
+| `API_CORS_ORIGINS` | Comma-separated allowed origins | `http://localhost:5173,http://localhost:3000` |
+| `GOOGLE_CLOUD_PROJECT` | GCP project (for Vertex AI) | (from gcloud) |
 
-### Configuration File
+### NL2SQL Service (Cloud Run)
 
-Create a `.env` file:
+| Variable | Description |
+|----------|-------------|
+| `GRAPH_API_URL` | Graph API Cloud Run URL |
+| `NEO4J_URI` | Neo4j bolt URI |
+| `NEO4J_PASSWORD` | Neo4j password |
+| `GOOGLE_CLOUD_PROJECT` | GCP project |
 
-```bash
-# Neo4j Configuration
-NEO4J_URI=bolt://localhost:7687
-NEO4J_USER=neo4j
-NEO4J_PASSWORD=your-secure-password
-NEO4J_DATABASE=neo4j
+### Extraction Pipeline (Neo4j VM)
 
-# Redis Configuration
-REDIS_URL=redis://localhost:6379/0
+| Variable | Description |
+|----------|-------------|
+| `NEO4J_PASSWORD` | Neo4j password |
+| `GCP_PROJECT_ID` | GCP project |
 
-# API Configuration
-API_HOST=0.0.0.0
-API_PORT=8000
-LOG_LEVEL=INFO
-
-# CORS Configuration
-CORS_ORIGINS=["http://localhost:3000","https://your-domain.com"]
-
-# Feature Flags
-ENABLE_SIMILARITY_CACHE=true
-ENABLE_CONTEXT_CACHE=true
-```
-
-### Example `.env.example`
-
-```bash
-# Copy this to .env and fill in values
-NEO4J_URI=bolt://localhost:7687
-NEO4J_USER=neo4j
-NEO4J_PASSWORD=CHANGE_ME
-NEO4J_DATABASE=neo4j
-REDIS_URL=redis://localhost:6379/0
-LOG_LEVEL=INFO
-```
+All plugin configuration is in `config/plugins.yaml` with `${ENV_VAR}` substitution.
 
 ---
 
 ## Health Checks
 
-### API Health Endpoints
-
 ```bash
-# Basic health check
+# Graph API
 curl http://localhost:8000/api/v1/health/
 
-# Detailed health with component status
-curl http://localhost:8000/api/v1/health/detailed
-```
+# Expected response:
+# {"status":"healthy","storage_connected":true,"neo4j_version":"5.14.0",...}
 
-### Expected Response
+# NL2SQL Service
+curl http://localhost:8001/health
 
-```json
-{
-  "status": "healthy",
-  "components": {
-    "neo4j": "connected",
-    "redis": "connected"
-  },
-  "version": "0.1.0",
-  "timestamp": "2026-01-11T10:30:00Z"
-}
-```
-
-### Docker Health Checks
-
-```bash
-# Check container health status
-docker-compose ps
-
-# View health check logs
-docker inspect --format='{{json .State.Health}}' knowledge-graph-api | jq
+# Graph health (entity/relationship stats)
+curl http://localhost:8000/api/v1/graph/health
 ```
 
 ---
 
 ## Troubleshooting
 
-### Common Issues
-
-#### Neo4j Connection Failed
+### Neo4j not reachable from Cloud Run
 
 ```bash
-# Check Neo4j is running
-docker-compose logs neo4j
+# Verify VM is running
+gcloud compute instances describe neo4j-graph-db --zone=us-central1-a --format="value(status)"
 
-# Verify connection
-cypher-shell -u neo4j -p your-password "RETURN 1"
+# Verify VPC connector exists
+gcloud vpc-access connectors describe graph-vpc-connector --region=us-central1
 
-# Check URI format
-# Correct: bolt://localhost:7687
-# Wrong: http://localhost:7474
+# Verify firewall rule
+gcloud compute firewall-rules describe allow-vpc-connector-to-neo4j
+
+# SSH to VM and check Neo4j
+gcloud compute ssh neo4j-graph-db --zone=us-central1-a --tunnel-through-iap
+sudo docker logs neo4j
 ```
 
-#### Redis Connection Failed
+### Cloud Run service won't start
 
 ```bash
-# Check Redis is running
-docker-compose logs redis
+# Check logs
+gcloud run services logs read graph-api --region=us-central1 --limit=50
 
-# Test connection
-redis-cli ping
+# Common issue: missing env vars
+gcloud run services describe graph-api --region=us-central1 --format="value(spec.template.spec.containers[0].env)"
 ```
 
-#### API Returns 500 Errors
+### Data pipeline fails
 
 ```bash
-# Check API logs
-docker-compose logs api
+# Check if Neo4j is healthy
+python3 -c "import socket; s=socket.socket(); s.settimeout(3); s.connect(('127.0.0.1',7687)); print('OK')"
 
-# Enable debug logging
-LOG_LEVEL=DEBUG python -m uvicorn knowledge_extraction.api.main:app
+# Check GCP credentials
+gcloud auth print-access-token > /dev/null && echo "ADC OK"
+
+# Run verification only
+./scripts/deploy_platform.sh --verify-only
 ```
 
-#### Slow Performance
+### CORS errors in browser
 
-1. **Check Neo4j memory:**
-   ```bash
-   docker stats knowledge-graph-neo4j
-   ```
-
-2. **Increase heap size:**
-   ```yaml
-   environment:
-     - NEO4J_dbms_memory_heap_max__size=4G
-   ```
-
-3. **Add indexes:**
-   ```cypher
-   CREATE INDEX entity_id_index FOR (n:Entity) ON (n.canonical_id);
-   CREATE INDEX entity_type_index FOR (n:Entity) ON (n.entity_type);
-   ```
+The UI must be served from an origin listed in `API_CORS_ORIGINS`. In Cloud Run, the deploy script automatically sets this to the UI service URL. For local development, `http://localhost:5173` is included by default.
 
 ---
 
-## Deployment Checklist
+## Cost Estimate (us-central1, idle/low-traffic)
 
-### Pre-Deployment
-
-- [ ] All tests passing locally
-- [ ] Environment variables configured
-- [ ] Database migrations applied (if any)
-- [ ] Neo4j indexes created
-- [ ] Redis configured (if using distributed cache)
-- [ ] CORS origins configured for production domains
-- [ ] SSL/TLS certificates ready (production)
-- [ ] Secrets stored securely (not in code)
-
-### Deployment
-
-- [ ] Build Docker images
-- [ ] Push to container registry
-- [ ] Update infrastructure (Terraform/Pulumi)
-- [ ] Deploy Neo4j (or verify managed instance)
-- [ ] Deploy Redis (or verify managed instance)
-- [ ] Deploy API service
-- [ ] Configure load balancer (if applicable)
-- [ ] Configure DNS (if applicable)
-
-### Post-Deployment
-
-- [ ] Verify health endpoints
-- [ ] Run smoke tests
-- [ ] Check logs for errors
-- [ ] Verify data extraction working
-- [ ] Test demo pages
-- [ ] Monitor performance metrics
-- [ ] Set up alerting
-
-### Rollback Plan
-
-```bash
-# Quick rollback to previous version
-docker-compose down
-docker-compose -f docker-compose.previous.yml up -d
-
-# Or with Kubernetes
-kubectl rollout undo deployment/knowledge-graph-api
-```
-
----
-
-## Scaling Considerations
-
-### Horizontal Scaling
-
-1. **API:** Stateless, can run multiple instances behind load balancer
-2. **Neo4j:** Use read replicas for heavy read workloads
-3. **Redis:** Use Redis Cluster for distributed caching
-
-### Vertical Scaling
-
-```yaml
-# docker-compose.yml
-neo4j:
-  environment:
-    - NEO4J_dbms_memory_pagecache_size=4G
-    - NEO4J_dbms_memory_heap_max__size=8G
-  deploy:
-    resources:
-      limits:
-        memory: 16G
-```
-
-### Caching Strategy
-
-1. **Entity data:** Cache for 1 hour
-2. **Similarity scores:** Cache for 30 minutes
-3. **Statistics:** Cache for 5 minutes
-4. **Graph samples:** Cache for 10 minutes
-
----
-
-## Monitoring
-
-### Recommended Metrics
-
-- API response times (P50, P95, P99)
-- Error rates by endpoint
-- Neo4j query times
-- Cache hit rates
-- Active connections
-
-### Logging
-
-```python
-# Structured logging format
-{
-  "timestamp": "2026-01-11T10:30:00Z",
-  "level": "INFO",
-  "request_id": "abc-123",
-  "method": "GET",
-  "path": "/api/v1/entities",
-  "status_code": 200,
-  "duration_ms": 45
-}
-```
-
-### Alerting Thresholds
-
-| Metric | Warning | Critical |
-|--------|---------|----------|
-| API P95 latency | > 500ms | > 1000ms |
-| Error rate | > 1% | > 5% |
-| Neo4j CPU | > 70% | > 90% |
-| Cache hit rate | < 80% | < 50% |
-
----
-
-*Last updated: 2026-01-11*
+| Resource | Monthly |
+|----------|---------|
+| GCE VM (e2-medium, always-on) | ~$25 |
+| Boot disk (50GB SSD) | ~$8.50 |
+| VPC connector (e2-micro x2-3) | ~$7 |
+| Cloud Run (4 services, scale-to-zero) | ~$0-5 |
+| Artifact Registry (< 2GB) | ~$0.20 |
+| **Total** | **~$41-46** |

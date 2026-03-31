@@ -95,12 +95,22 @@ async def _build_schema_context(request: ContextRequest) -> SchemaContext:
 
     # Build table schemas from request
     for table_input in request.tables:
-        # TODO: Fetch full column metadata from Graph API
-        columns = _mock_column_info(table_input.name, table_input.columns)
+        columns = _build_column_info(table_input.name, table_input.columns)
+
+        # Derive fully-qualified name from canonical ID
+        # e.g. "bigquery:proj.dataset.table" → "proj.dataset.table"
+        table_id = table_input.id
+        if table_id.startswith("bigquery:"):
+            full_name = table_id[len("bigquery:"):]
+        elif table_id.startswith("dbt_model:"):
+            # dbt_model:package.model → just use table name (no project prefix)
+            full_name = table_input.name
+        else:
+            full_name = table_input.name
 
         tables.append(TableSchema(
             name=table_input.name,
-            full_name=f"project.analytics.{table_input.name}",
+            full_name=full_name,
             description=_get_table_description(table_input.name),
             columns=columns,
             row_count=_get_mock_row_count(table_input.name),
@@ -282,7 +292,7 @@ ORDER BY 1""",
     )
 
 
-def _mock_column_info(table_name: str, column_names: List[str]) -> List[ColumnInfo]:
+def _build_column_info(table_name: str, column_names: List[str]) -> List[ColumnInfo]:
     """
     Generate mock column info.
 

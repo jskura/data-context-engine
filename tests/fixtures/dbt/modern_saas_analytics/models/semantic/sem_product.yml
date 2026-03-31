@@ -30,6 +30,7 @@ semantic_models:
         type: time
         type_params:
           time_granularity: day
+        description: Calendar date of the user activity for daily engagement tracking
         expr: activity_date
 
       - name: day_of_week
@@ -114,6 +115,7 @@ semantic_models:
         type: time
         type_params:
           time_granularity: day
+        description: Date when a feature was first used by a customer, marking adoption
         expr: adoption_date
 
       - name: feature_name

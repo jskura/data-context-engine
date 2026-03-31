@@ -114,25 +114,43 @@ INTENT_PATTERNS: Dict[ModelIntent, List[re.Pattern]] = {
 }
 
 # Entity extraction patterns
+# Patterns for explicitly quoted entity names only — everything else is resolved
+# against the knowledge graph at runtime (no hardcoded naming conventions).
 ENTITY_PATTERNS = [
     # Backtick quoted: `table_name` or `schema.table`
     re.compile(r"`([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)*)`"),
     # Double quoted: "table_name"
     re.compile(r'"([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)*)"'),
-    # Common table name patterns: dim_X, fct_X, stg_X, raw_X, int_X, rpt_X, sem_X, etc.
-    re.compile(r"\b(dim_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
-    re.compile(r"\b(fct_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
-    re.compile(r"\b(stg_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
-    re.compile(r"\b(raw_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
-    re.compile(r"\b(int_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
-    re.compile(r"\b(rpt_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
-    re.compile(r"\b(sem_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
-    re.compile(r"\b(mart_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
-    re.compile(r"\b(agg_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
-    re.compile(r"\b(snap_[a-zA-Z_][a-zA-Z0-9_]*)\b", re.I),
-    # Schema.table pattern
+    # Schema.table dotted pattern (unambiguously an identifier)
     re.compile(r"\b([a-zA-Z_][a-zA-Z0-9_]*\.[a-zA-Z_][a-zA-Z0-9_]*)\b"),
 ]
+
+# Stop words excluded from candidate extraction
+_STOP_WORDS = frozenset({
+    "a", "an", "the", "is", "are", "was", "were", "be", "been", "being",
+    "have", "has", "had", "do", "does", "did", "will", "would", "could",
+    "should", "may", "might", "shall", "can", "need", "must",
+    "i", "me", "my", "we", "our", "you", "your", "he", "she", "it", "they",
+    "this", "that", "these", "those", "what", "which", "who", "whom", "how",
+    "where", "when", "why",
+    "and", "or", "but", "if", "then", "else", "so", "because", "since",
+    "for", "to", "from", "in", "on", "at", "by", "of", "with", "about",
+    "between", "through", "into", "out", "up", "down", "over", "under",
+    "all", "each", "every", "both", "few", "more", "most", "other", "some",
+    "no", "not", "only", "very", "just", "also", "than",
+    "show", "find", "get", "list", "give", "tell", "display", "describe",
+    "explain", "look", "see", "check",
+    "table", "tables", "column", "columns", "field", "fields", "model",
+    "models", "view", "schema", "database",
+    "lineage", "upstream", "downstream", "dependency", "dependencies",
+    "impact", "break", "breaks", "change", "changes", "delete", "modify",
+    "affect", "affected", "use", "uses", "used", "depend", "depends",
+    "join", "joins", "joined", "relate", "related", "relationship",
+    "difference", "between", "compare", "comparison", "similar",
+    "data", "type", "owner", "description", "tag", "tags",
+    "customer", "revenue", "sales",  # common business words (not entities)
+    "full", "graph", "path", "flow",
+})
 
 # Words that indicate entity type
 TYPE_INDICATORS = {
@@ -264,11 +282,21 @@ class QuestionParser:
         question: str,
         context: Optional[List[Dict[str, Any]]] = None
     ) -> List[EntityReference]:
-        """Extract entity references from the question."""
+        """
+        Extract entity references from the question.
+
+        Uses two strategies:
+        1. Explicit patterns (backtick/quoted names, dotted identifiers)
+        2. Candidate term extraction for graph-based resolution (done later by service)
+
+        Candidate terms are stored in EntityReference with confidence=0.0 to signal
+        they need graph resolution. The service's resolve_entities() promotes them
+        to real entities when the graph confirms a match.
+        """
         entities: List[EntityReference] = []
         found_names: set = set()
 
-        # Extract using patterns
+        # Strategy 1: Explicit patterns (high confidence — user quoted them)
         for pattern in self._entity_patterns:
             for match in pattern.finditer(question):
                 name = match.group(1) if match.lastindex else match.group(0)
@@ -280,13 +308,52 @@ class QuestionParser:
                     entities.append(EntityReference(
                         name=name,
                         type=entity_type,
-                        confidence=0.9 if "`" in match.group(0) or '"' in match.group(0) else 0.7,
+                        confidence=0.9,
                     ))
+
+        # Strategy 2: Extract candidate terms for graph resolution
+        candidates = self._extract_candidate_terms(question)
+        for candidate in candidates:
+            if candidate.lower() not in found_names:
+                found_names.add(candidate.lower())
+                entity_type = self._infer_entity_type(candidate, question)
+                entities.append(EntityReference(
+                    name=candidate,
+                    type=entity_type,
+                    confidence=0.0,  # signals "needs graph resolution"
+                ))
 
         # Resolve pronouns/references from context
         entities.extend(self._resolve_references(question, context, found_names))
 
         return entities
+
+    def _extract_candidate_terms(self, question: str) -> List[str]:
+        """
+        Extract candidate entity names from the question for graph-based resolution.
+
+        Extracts underscore_identifiers and multi-word terms that might be entity names.
+        These are NOT confirmed entities — they need to be validated against the graph.
+        """
+        candidates = []
+        seen = set()
+
+        # Underscore identifiers (very likely entity names: plan_id, customer_name, fct_mrr)
+        for match in re.finditer(r"\b([a-zA-Z][a-zA-Z0-9]*(?:_[a-zA-Z0-9]+)+)\b", question):
+            term = match.group(1)
+            if term.lower() not in _STOP_WORDS and term.lower() not in seen:
+                seen.add(term.lower())
+                candidates.append(term)
+
+        # Single words that aren't stop words and contain >= 3 chars
+        # (catches entity names like "customers", "orders", "revenue")
+        words = re.findall(r"\b([a-zA-Z][a-zA-Z0-9]{2,})\b", question)
+        for word in words:
+            if word.lower() not in _STOP_WORDS and word.lower() not in seen:
+                seen.add(word.lower())
+                candidates.append(word)
+
+        return candidates
 
     def _infer_entity_type(self, name: str, question: str) -> EntityType:
         """Infer the type of an entity from its name and context."""

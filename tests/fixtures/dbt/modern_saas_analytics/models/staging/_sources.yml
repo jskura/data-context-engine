@@ -38,11 +38,15 @@ sources:
           - name: email
             description: Contact email address
           - name: first_name
+            description: Contact first name
           - name: last_name
+            description: Contact last name
           - name: title
             description: Job title
           - name: created_date
+            description: Date the contact record was created in Salesforce
           - name: updated_at
+            description: Timestamp of last modification to the contact record
 
       - name: opportunities
         description: Sales opportunities/deals
@@ -62,19 +66,27 @@ sources:
           - name: is_won
             description: Whether opportunity was won
           - name: created_date
+            description: Date the opportunity was created in Salesforce
           - name: updated_at
+            description: Timestamp of last modification to the opportunity record
 
       - name: activities
         description: Sales activities (calls, emails, meetings)
         columns:
           - name: id
+            description: Activity ID (primary key)
           - name: account_id
+            description: Related account ID (foreign key to accounts)
           - name: contact_id
+            description: Related contact ID (foreign key to contacts)
           - name: activity_type
             description: call, email, meeting, etc.
           - name: subject
+            description: Brief description or subject line of the sales activity
           - name: activity_date
+            description: Date the activity occurred
           - name: created_at
+            description: Timestamp when the activity record was created
 
   # Stripe Billing Data
   - name: stripe
@@ -91,8 +103,11 @@ sources:
               - unique
               - not_null
           - name: email
+            description: Customer billing email address used for invoices and payment notifications
           - name: name
+            description: Customer display name on the Stripe billing account
           - name: description
+            description: Free-text description or notes attached to the Stripe customer record
           - name: created
             description: Customer creation timestamp
           - name: updated
@@ -114,12 +129,17 @@ sources:
           - name: quantity
             description: Number of seats/licenses
           - name: current_period_start
+            description: Start date of the current billing period
           - name: current_period_end
+            description: End date of the current billing period
           - name: cancel_at_period_end
             description: Whether subscription will cancel
           - name: canceled_at
+            description: Timestamp when the subscription was canceled (null if still active)
           - name: created
+            description: Subscription creation timestamp
           - name: updated
+            description: Last update timestamp for the subscription record
 
       - name: invoices
         description: Invoices sent to customers
@@ -127,19 +147,27 @@ sources:
           - name: id
             description: Invoice ID (primary key)
           - name: customer_id
+            description: Stripe customer ID (foreign key to stripe.customers)
           - name: subscription_id
+            description: Related subscription ID (foreign key to stripe.subscriptions)
           - name: amount_due
             description: Total amount due
           - name: amount_paid
             description: Amount actually paid
           - name: amount_remaining
+            description: Outstanding balance still owed on the invoice (in cents)
           - name: status
             description: draft, open, paid, void, uncollectible
           - name: invoice_date
+            description: Date the invoice was issued to the customer
           - name: due_date
+            description: Payment due date for the invoice
           - name: paid_at
+            description: Timestamp when the invoice was fully paid (null if unpaid)
           - name: created
+            description: Invoice creation timestamp
           - name: updated
+            description: Last update timestamp for the invoice record
 
       - name: charges
         description: Individual payment transactions
@@ -147,10 +175,13 @@ sources:
           - name: id
             description: Charge ID (primary key)
           - name: customer_id
+            description: Stripe customer ID (foreign key to stripe.customers)
           - name: invoice_id
+            description: Related invoice ID (foreign key to stripe.invoices, null for standalone charges)
           - name: amount
             description: Charge amount in cents
           - name: currency
+            description: Three-letter ISO currency code (e.g. usd, eur)
           - name: status
             description: succeeded, failed, pending, refunded
           - name: paid
@@ -176,11 +207,13 @@ sources:
           - name: anonymous_id
             description: Anonymous user ID (before identification)
           - name: email
+            description: User email address captured during identification
           - name: traits
             description: JSON user properties
           - name: timestamp
             description: Event timestamp
           - name: received_at
+            description: Timestamp when Segment servers received the identify event
 
       - name: tracks
         description: Event tracking (feature usage, actions)
@@ -188,27 +221,37 @@ sources:
           - name: id
             description: Event ID
           - name: user_id
+            description: Authenticated user identifier (null for anonymous sessions)
           - name: anonymous_id
+            description: Anonymous visitor ID assigned by Segment before user identification
           - name: event
             description: Event name (e.g. "feature_used", "task_created")
           - name: properties
             description: JSON event properties
           - name: timestamp
+            description: Client-side timestamp when the track event was triggered
           - name: received_at
+            description: Timestamp when Segment servers received the track event
 
       - name: pages
         description: Page view events
         columns:
           - name: id
+            description: Unique page view event ID
           - name: user_id
+            description: Authenticated user identifier (null for anonymous sessions)
           - name: anonymous_id
+            description: Anonymous visitor ID assigned by Segment before user identification
           - name: path
             description: URL path viewed
           - name: title
             description: Page title
           - name: referrer
+            description: HTTP referrer URL of the previous page (where the user came from)
           - name: timestamp
+            description: Client-side timestamp when the page view occurred
           - name: received_at
+            description: Timestamp when Segment servers received the page view event
 
       - name: users
         description: User profiles (denormalized from identifies)
@@ -216,11 +259,13 @@ sources:
           - name: id
             description: User ID (primary key)
           - name: email
+            description: User email address from the latest identify call
           - name: created_at
             description: First seen timestamp
           - name: traits
             description: JSON user properties
           - name: updated_at
+            description: Timestamp of the most recent profile update
 
   # Zendesk Support Data
   - name: zendesk
@@ -241,7 +286,9 @@ sources:
           - name: assignee_id
             description: Support agent assigned
           - name: subject
+            description: Short summary of the support issue provided by the requester
           - name: description
+            description: Full description of the support request including steps to reproduce and expected behavior
           - name: status
             description: new, open, pending, solved, closed
           - name: priority
@@ -249,9 +296,13 @@ sources:
           - name: type
             description: question, incident, problem, task
           - name: created_at
+            description: Timestamp when the ticket was submitted
           - name: updated_at
+            description: Timestamp of the most recent update to the ticket
           - name: solved_at
+            description: Timestamp when the ticket was marked as solved (null if unresolved)
           - name: closed_at
+            description: Timestamp when the ticket was closed after the requester confirmed resolution
 
       - name: users
         description: Zendesk users (requesters and agents)
@@ -259,11 +310,15 @@ sources:
           - name: id
             description: Zendesk user ID (primary key)
           - name: email
+            description: Zendesk user email address used for login and ticket notifications
           - name: name
+            description: Display name of the Zendesk user
           - name: role
             description: end-user, agent, admin
           - name: created_at
+            description: Timestamp when the Zendesk user account was created
           - name: updated_at
+            description: Timestamp of the most recent update to the user profile
 
       - name: satisfaction_ratings
         description: CSAT survey responses
@@ -271,11 +326,14 @@ sources:
           - name: id
             description: Rating ID (primary key)
           - name: ticket_id
+            description: Related support ticket ID (foreign key to zendesk.tickets)
           - name: assignee_id
             description: Agent who handled ticket
           - name: requester_id
+            description: Customer who submitted the satisfaction rating (foreign key to zendesk.users)
           - name: score
             description: good, bad (CSAT binary rating)
           - name: comment
             description: Optional feedback text
           - name: created_at
+            description: Timestamp when the satisfaction rating was submitted

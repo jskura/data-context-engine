@@ -50,6 +50,13 @@ else
     echo ""
 fi
 
+# Step 1.5: Patch manifest.json with descriptions from _schema.yml and _sources.yml
+# (Since we don't run `dbt parse`, descriptions must be patched into the manifest)
+echo "=== Step 1.5: Patch manifest with YAML descriptions ==="
+python3 scripts/update_manifest_descriptions.py
+
+echo ""
+
 # Step 2: dbt + Dataplex extraction (no enrichment — daily_intelligence handles that)
 echo "=== Step 2: Load demo data ==="
 python3 scripts/load_dataplex_demo.py --skip-enrich

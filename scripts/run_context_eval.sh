@@ -108,7 +108,7 @@ build_eval_cmd() {
 banner "Pre-flight checks"
 
 echo "[$(timestamp)] Checking Graph API at $GRAPH_URL..."
-if ! curl -sf "${GRAPH_URL%/api/v1}/health" > /dev/null 2>&1; then
+if ! curl -sf "${GRAPH_URL%/}" > /dev/null 2>&1 && ! curl -sf "${GRAPH_URL%/api/v1}" > /dev/null 2>&1; then
     echo "ERROR: Graph API not reachable at $GRAPH_URL"
     echo "Start it with: ./scripts/start_api.sh --bg"
     exit 1

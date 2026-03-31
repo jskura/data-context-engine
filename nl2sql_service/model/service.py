@@ -616,17 +616,41 @@ class ModelChatService:
         if not entity:
             return GraphResult(intent=intent.intent)
 
-        # Get downstream lineage for impact
-        lineage = await self._traverser.get_lineage(
-            entity.id,
-            direction="downstream"
-        )
+        # For columns, also check parent table's downstream dependencies
+        # since changing a column impacts everything downstream of the table too
+        target_ids = [entity.id]
+        entity_type_str = str(entity.type).lower() if entity.type else ""
+        self._logger.info(f"Impact analysis: entity={entity.id}, type={entity_type_str}")
+        if "column" in entity_type_str:
+            parent_tables = await self._traverser.get_parent_entities(entity.id)
+            self._logger.info(f"Impact analysis: parent tables={parent_tables}")
+            target_ids.extend(parent_tables)
 
-        # Convert lineage steps to entity list
+        # Get downstream dependents for all target entities (column + parent tables)
+        # DEPENDS_ON points upstream (A depends on B), so incoming DEPENDS_ON = downstream dependents.
+        # We use direction="upstream" to follow incoming edges, and exclude structural relationships.
+        lineage_results = await asyncio.gather(*(
+            self._traverser.get_lineage(
+                target_id,
+                direction="upstream",
+                exclude_rel_types=["HAS_COLUMN", "CONTAINS", "HAS_ASPECT", "SAME_AS"],
+            )
+            for target_id in target_ids
+        ))
+        all_steps = []
+        all_viz = None
+        for lineage in lineage_results:
+            all_steps.extend(lineage.steps)
+            if lineage.visualization and lineage.visualization.node_count > 0:
+                all_viz = lineage.visualization
+
+        # Convert lineage steps to entity list (deduplicated)
         dependent_entities = []
         entity_ids = []
-        for step in lineage.steps:
-            if step.entity_id != entity.id:
+        seen_ids = {entity.id} | set(target_ids)
+        for step in all_steps:
+            if step.entity_id and step.entity_id not in seen_ids:
+                seen_ids.add(step.entity_id)
                 entity_ids.append(step.entity_id)
                 dependent_entities.append(EntityDetails(
                     id=step.entity_id,
@@ -680,7 +704,7 @@ class ModelChatService:
             intent=intent.intent,
             entities=[entity] + dependent_entities,  # Include source entity first
             entity_count=len(dependent_entities),
-            visualization=lineage.visualization or GraphVisualization(),
+            visualization=all_viz or GraphVisualization(),
             citations=citations
         )
 

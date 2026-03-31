@@ -458,8 +458,8 @@
                 </p>
             </div>
 
-            <!-- 3 Walkthrough Cards -->
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- 2 Walkthrough Cards -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <!-- Walkthrough 1: Data Context Engine -->
                 <a href="demo-walkthrough.html" class="demo-card glass-card rounded-2xl overflow-hidden gradient-border group gsap-reveal">
                     <div class="demo-card-content p-6 h-full flex flex-col">
@@ -518,38 +518,6 @@
                         <div class="flex items-center justify-between pt-4 border-t border-white/10">
                             <span class="text-xs text-gray-500">~5 min</span>
                             <svg class="w-5 h-5 text-pink-400 group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
-                            </svg>
-                        </div>
-                    </div>
-                </a>
-
-                <!-- Walkthrough 3: SQL Assistant -->
-                <a href="demo-sql-assistant-walkthrough.html" class="demo-card glass-card rounded-2xl overflow-hidden gradient-border group gsap-reveal">
-                    <div class="demo-card-content p-6 h-full flex flex-col">
-                        <div class="flex items-start justify-between mb-4">
-                            <div class="demo-icon w-16 h-16 rounded-xl bg-gradient-to-br from-teal-500/30 to-green-500/20 flex items-center justify-center">
-                                <svg class="w-8 h-8 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
-                                </svg>
-                            </div>
-                            <div class="flex items-center space-x-2">
-                                <span class="px-2 py-1 rounded-full text-[10px] font-bold bg-teal-500/20 text-teal-400 border border-teal-500/30">10 STEPS</span>
-                            </div>
-                        </div>
-                        <h3 class="text-xl font-bold mb-2 text-teal-400 group-hover:text-teal-300 transition-colors">
-                            SQL Assistant
-                        </h3>
-                        <p class="text-gray-400 text-sm mb-4 flex-1">
-                            Learn to use the SQL editor with smart suggestions, join paths, PII warnings, and disambiguation dialogs.
-                        </p>
-                        <div class="flex flex-wrap gap-2 mb-4">
-                            <span class="px-3 py-1 rounded-full text-xs bg-teal-500/15 text-teal-400 border border-teal-500/30">Editor Features</span>
-                            <span class="px-3 py-1 rounded-full text-xs bg-teal-500/15 text-teal-400 border border-teal-500/30">Warnings</span>
-                        </div>
-                        <div class="flex items-center justify-between pt-4 border-t border-white/10">
-                            <span class="text-xs text-gray-500">~5 min</span>
-                            <svg class="w-5 h-5 text-teal-400 group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
                             </svg>
                         </div>
@@ -720,21 +688,6 @@
                         version: 'NEW'
                     },
                     {
-                        id: 'nl2sql',
-                        title: 'NL2SQL Context Generation',
-                        description: 'Transform natural language questions into SQL-ready context packages through intelligent 7-step graph traversal.',
-                        url: 'demo-nl2sql.html',
-                        icon: '<svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>',
-                        color: '#818cf8',
-                        colorEnd: '#a78bfa',
-                        category: 'intelligence',
-                        categoryLabel: 'Intelligence',
-                        categoryColor: '#818cf8',
-                        tags: ['Graph Traversal', 'Context Packages', 'SQL Generation'],
-                        isNew: false,
-                        version: 'v1'
-                    },
-                    {
                         id: 'chat',
                         title: 'Talk to My Data',
                         description: 'Have natural conversations with your data. Ask questions in plain English and get intelligent responses with SQL generation.',
@@ -746,36 +699,6 @@
                         categoryLabel: 'Communication',
                         categoryColor: '#22d3ee',
                         tags: ['Natural Language', 'Conversational AI', 'Real-time'],
-                        isNew: true,
-                        version: 'NEW'
-                    },
-                    {
-                        id: 'sql-assistant',
-                        title: 'SQL Query Assistant',
-                        description: 'BigQuery-style editor with real-time graph-powered assistance: smart autocomplete, disambiguation, join paths, and warnings.',
-                        url: 'demo-sql-assistant.html',
-                        icon: '<svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>',
-                        color: '#10b981',
-                        colorEnd: '#059669',
-                        category: 'intelligence',
-                        categoryLabel: 'Intelligence',
-                        categoryColor: '#818cf8',
-                        tags: ['SQL Editor', 'Autocomplete', 'Role-Based'],
-                        isNew: true,
-                        version: 'NEW'
-                    },
-                    {
-                        id: 'sql-assistant-walkthrough',
-                        title: 'SQL Assistant Walkthrough',
-                        description: 'Interactive 10-step tutorial teaching SQL Assistant features: role selection, table suggestions, join paths, disambiguation, and warnings.',
-                        url: 'demo-sql-assistant-walkthrough.html',
-                        icon: '<svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>',
-                        color: '#14b8a6',
-                        colorEnd: '#10b981',
-                        category: 'intelligence',
-                        categoryLabel: 'Intelligence',
-                        categoryColor: '#818cf8',
-                        tags: ['Guided Tour', '10 Steps', 'Feature Tutorial'],
                         isNew: true,
                         version: 'NEW'
                     },

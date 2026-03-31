@@ -8,10 +8,7 @@ Complete reference for all browser demos, their assumptions, dependencies, and u
 |------|------|-------------|-----------|--------------|
 | [Concept Walkthrough](#concept-walkthrough) | Guided Tour | No | Yes | `walkthrough/` |
 | [NL2SQL Walkthrough](#nl2sql-walkthrough) | Guided Tour | No | Yes | `nl2sql-walkthrough/` |
-| [SQL Assistant Walkthrough](#sql-assistant-walkthrough) | Guided Tour | No | Yes | `sql-assistant-walkthrough/` |
-| [NL2SQL Demo](#nl2sql-demo) | Interactive | Yes (fallback) | Yes | - |
 | [NL2SQL Demo V2](#nl2sql-demo-v2) | Interactive | Yes | No | - |
-| [SQL Assistant](#sql-assistant) | Interactive | Optional | Yes | `sql-assistant/` |
 | [Similarity Explorer](#similarity-explorer) | Interactive | Yes (fallback) | Yes | - |
 | [Layers Overview](#layers-overview) | Interactive | Yes (fallback) | Yes | - |
 | [Lineage Explorer](#lineage-explorer) | Interactive | Yes (fallback) | Yes | `lineage/` |
@@ -103,89 +100,6 @@ These demos connect to the FastAPI backend when available, falling back to mock 
 
 ---
 
-### SQL Assistant Walkthrough
-
-**File:** `demo-sql-assistant-walkthrough.html`
-**Duration:** ~5 minutes (10 steps)
-**Purpose:** Teaches users how to use the SQL Assistant through a guided tour
-
-#### What It Demonstrates
-1. Role selection and its impact on suggestions
-2. Table suggestions with confidence scores
-3. Join path discovery from the knowledge graph
-4. Disambiguation dialogs for ambiguous terms
-5. PII detection warnings
-6. Performance warnings for large table scans
-7. Query execution and results
-
-#### Story Flow
-The walkthrough builds a complete query step-by-step:
-1. "What's our revenue by segment?" → Business question
-2. Select Sales role → Affects interpretation
-3. Graph suggests `subscriptions` (95%) and `customers` (92%)
-4. Missing `segment` column → Need to join tables
-5. Graph discovers `customer_id` join path (99% confidence)
-6. "Revenue" is ambiguous → Choose ARR vs GAAP
-7. Add GROUP BY for aggregation
-8. PII warning on `email` column
-9. Fix by removing PII
-10. Execute and see results
-
-#### Data Assumptions
-- Tables: subscriptions, customers, orders, products, user_activity, support_tickets
-- Join paths: customer_id relationships
-- PII columns: email, name (in customers table)
-- Large tables: user_activity (2.4M rows)
-
-#### Dependencies
-| Library | Version | Purpose |
-|---------|---------|---------|
-| Tailwind CSS | CDN | Styling |
-| Alpine.js | 3.x | Reactivity |
-| CodeMirror 6 | esm.sh | SQL editor |
-| @codemirror/lang-sql | esm.sh | PostgreSQL dialect |
-| @codemirror/theme-one-dark | esm.sh | Editor theme |
-| GSAP | 3.12+ | Highlight animations |
-
-#### Files
-- `sql-assistant-walkthrough/walkthrough-controller.js` - Main controller
-- `sql-assistant-walkthrough/walkthrough-steps.js` - 10 step definitions
-
----
-
-### NL2SQL Demo
-
-**File:** `demo-nl2sql.html`
-**Purpose:** Interactive NL2SQL context generation with graph traversal visualization
-
-#### API Endpoints
-| Endpoint | Method | Purpose |
-|----------|--------|---------|
-| `/api/v1/health` | GET | Connection check |
-| `/api/v1/context/generate` | POST | Generate NL2SQL context |
-
-#### Features
-- Natural language question input
-- Example questions with pre-built scenarios
-- Four-layer graph traversal animation
-- Concept extraction display
-- Generated SQL with syntax highlighting
-- Full context package JSON output
-
-#### Fallback Behavior
-Falls back to client-side mock generation if API unavailable.
-
-#### Dependencies
-| Library | Version | Purpose |
-|---------|---------|---------|
-| Tailwind CSS | CDN | Styling |
-| Alpine.js | 3.x | Reactivity |
-| Vis.js | 9.1.6 | Graph visualization |
-| GSAP | 3.12+ | Animations |
-| Prism.js | 1.29+ | SQL highlighting |
-
----
-
 ### NL2SQL Demo V2
 
 **File:** `demo-nl2sql-v2.html`
@@ -201,47 +115,6 @@ Falls back to client-side mock generation if API unavailable.
 - Smoother gradient transitions
 - More responsive layout
 - Same core functionality
-
----
-
-### SQL Assistant
-
-**File:** `demo-sql-assistant.html`
-**Purpose:** BigQuery-style SQL editor with graph-powered context assistance
-
-#### Modes
-- **Mock Mode:** Uses `shared/mock-data.js` (default)
-- **API Mode:** Connects to backend (requires server)
-
-#### Features
-| Feature | Description |
-|---------|-------------|
-| Table Suggestions | Tables scored by relevance to current query |
-| Join Paths | Automatic foreign key path discovery |
-| PII Warnings | Alerts for sensitive columns |
-| Performance Warnings | Large table scan detection |
-| Disambiguation | Role-based term interpretation |
-| Role Selector | Finance/Sales/Product/Operations |
-
-#### Data Assumptions
-Scoring algorithm for table suggestions:
-- Base score: 50
-- +40 if table name in query
-- +10 per column name match
-- +10 for high query frequency
-- +30 if already in query
-- +15 for role-preferred tables
-
-#### Dependencies
-| Library | Version | Purpose |
-|---------|---------|---------|
-| Tailwind CSS | CDN | Styling |
-| Alpine.js | 3.x | Reactivity |
-| CodeMirror 6 | esm.sh | SQL editor |
-| GSAP | 3.12+ | Animations |
-
-#### Files
-- `sql-assistant/assistant.js` - Main Alpine.js controller
 
 ---
 
@@ -540,8 +413,6 @@ docker-compose --profile demo up -d
 - [Shared Module README](./shared/README.md) - Mock data details
 - [Walkthrough README](./walkthrough/README.md) - Concept walkthrough
 - [NL2SQL Walkthrough README](./nl2sql-walkthrough/README.md) - NL2SQL walkthrough
-- [SQL Assistant README](./sql-assistant/README.md) - SQL Assistant details
-- [SQL Assistant Walkthrough README](./sql-assistant-walkthrough/README.md) - SQL Assistant walkthrough
 - [Lineage Module README](./lineage/README.md) - Lineage visualization
 
 ---

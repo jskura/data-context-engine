@@ -1,0 +1,59 @@
+version: 2
+
+models:
+  - name: int_arr__movements
+    description: >
+      ARR movement classifications. Calculates month-over-month MRR changes for each
+      customer and classifies them as New, Expansion, Contraction, Churn, or Flat.
+      One row per customer per month. Converts MRR changes to ARR (*12). Used for
+      revenue waterfall analysis, churn detection, and expansion tracking.
+    columns:
+      - name: customer_id
+        description: Unique customer identifier (primary key, part 1).
+      - name: month_date
+        description: First day of the month for this movement record (primary key, part 2).
+      - name: current_mrr
+        description: Customer MRR in the current month.
+      - name: prior_mrr
+        description: Customer MRR in the previous month (null for first month).
+      - name: mrr_change
+        description: Difference between current and prior MRR (positive = growth, negative = decline).
+      - name: current_arr
+        description: Current month MRR annualized (current_mrr * 12).
+      - name: prior_arr
+        description: Prior month MRR annualized (prior_mrr * 12).
+      - name: arr_change
+        description: Difference between current and prior ARR (mrr_change * 12).
+      - name: movement_type
+        description: "Classification of the ARR change: New (first month), Expansion, Contraction, Churn (to $0), Flat, or Unknown."
+      - name: arr_change_bucket
+        description: "Bucketed absolute ARR change: $0-$99, $100-$499, $500-$999, $1000+."
+      - name: is_new_customer
+        description: Whether this is the customer's first month with revenue.
+
+  - name: int_revenue__cohorts
+    # INTENTIONALLY UNDOCUMENTED - Wizard showcase target
+
+  - name: int_revenue__daily
+    description: >
+      Daily revenue rollup. Joins invoices with successful charges to calculate
+      gross revenue, net revenue, and refund amounts at a daily grain per customer.
+      One row per customer per day with revenue. Only includes days with successful
+      payments. Foundation for all revenue-related mart tables.
+    columns:
+      - name: customer_id
+        description: Stripe customer identifier (primary key, part 1).
+      - name: revenue_date
+        description: Date when the payment was received (primary key, part 2). Derived from invoice_paid_at.
+      - name: subscription_id
+        description: Stripe subscription associated with this revenue.
+      - name: gross_revenue
+        description: Total invoiced amount in USD for this customer on this day.
+      - name: net_revenue
+        description: Revenue after subtracting refunds (gross_revenue minus refund_amount).
+      - name: refund_amount
+        description: Total refunded amount in USD for this customer on this day.
+      - name: invoice_count
+        description: Number of distinct invoices paid on this day.
+      - name: refund_count
+        description: Number of refunded charges on this day.
