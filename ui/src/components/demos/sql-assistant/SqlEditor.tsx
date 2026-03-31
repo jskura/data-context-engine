@@ -34,9 +34,11 @@ interface SqlEditorProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  onExecute?: () => void;
+  executing?: boolean;
 }
 
-export default function SqlEditor({ value, onChange, placeholder }: SqlEditorProps) {
+export default function SqlEditor({ value, onChange, placeholder, onExecute, executing }: SqlEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const highlightRef = useRef<HTMLPreElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -109,54 +111,97 @@ export default function SqlEditor({ value, onChange, placeholder }: SqlEditorPro
     setAutocompleteVisible(false);
   }, []);
 
+  // Ctrl+Enter to execute
+  useEffect(() => {
+    if (!onExecute) return;
+    const handler = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault();
+        onExecute();
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [onExecute]);
+
   const lines = value.split('\n');
   const lineCount = lines.length;
 
   return (
     <div ref={containerRef} className="relative rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] overflow-hidden font-mono text-sm">
-      {/* Line numbers */}
-      <div className="absolute left-0 top-0 bottom-0 w-10 bg-[var(--bg-card)] border-r border-[var(--border)] select-none overflow-hidden">
-        <div className="pt-3 px-1 text-right">
-          {Array.from({ length: lineCount }, (_, i) => (
-            <div key={i} className="text-xs text-[var(--text-muted)] leading-[1.5rem]">
-              {i + 1}
-            </div>
-          ))}
+      {/* Toolbar with Run button */}
+      {onExecute && (
+        <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)] bg-[var(--bg-card)]">
+          <span className="text-[10px] text-[var(--text-muted)]">SQL Editor</span>
+          <button
+            onClick={onExecute}
+            disabled={executing || !value.trim()}
+            className="flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed bg-emerald-600 hover:bg-emerald-500 text-white"
+          >
+            {executing ? (
+              <>
+                <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                Running...
+              </>
+            ) : (
+              <>
+                <svg width="10" height="12" viewBox="0 0 10 12" fill="currentColor">
+                  <path d="M0 0 L10 6 L0 12 Z" />
+                </svg>
+                Run
+                <span className="text-[9px] opacity-60 ml-1">Ctrl+Enter</span>
+              </>
+            )}
+          </button>
         </div>
+      )}
+
+      {/* Editor area */}
+      <div className="relative">
+        {/* Line numbers */}
+        <div className="absolute left-0 top-0 bottom-0 w-10 bg-[var(--bg-card)] border-r border-[var(--border)] select-none overflow-hidden">
+          <div className="pt-3 px-1 text-right">
+            {Array.from({ length: lineCount }, (_, i) => (
+              <div key={i} className="text-xs text-[var(--text-muted)] leading-[1.5rem]">
+                {i + 1}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Syntax highlighting overlay */}
+        <pre
+          ref={highlightRef}
+          className="absolute top-0 left-10 right-0 bottom-0 p-3 overflow-hidden pointer-events-none whitespace-pre-wrap break-words leading-[1.5rem] text-[var(--text-primary)]"
+          aria-hidden="true"
+          dangerouslySetInnerHTML={{ __html: highlightSql(value) || `<span class="text-[var(--text-muted)]">${placeholder ?? ''}</span>` }}
+        />
+
+        {/* Actual textarea */}
+        <textarea
+          ref={textareaRef}
+          value={value}
+          onChange={e => onChange(e.target.value)}
+          onScroll={handleScroll}
+          onSelect={updateCursorInfo}
+          onKeyUp={updateCursorInfo}
+          onClick={updateCursorInfo}
+          placeholder={placeholder}
+          spellCheck={false}
+          className="relative w-full min-h-[300px] pl-13 pr-3 py-3 bg-transparent text-transparent caret-[var(--text-primary)] resize-none focus:outline-none leading-[1.5rem] placeholder:text-[var(--text-muted)]"
+          style={{ caretColor: 'var(--text-primary)' }}
+        />
+
+        {/* Schema autocomplete popup */}
+        <SchemaAutocomplete
+          sql={value}
+          cursorPosition={cursorPosition}
+          caretRect={caretRect}
+          onAccept={handleAcceptAutocomplete}
+          onDismiss={handleDismissAutocomplete}
+          visible={autocompleteVisible}
+        />
       </div>
-
-      {/* Syntax highlighting overlay */}
-      <pre
-        ref={highlightRef}
-        className="absolute top-0 left-10 right-0 bottom-0 p-3 overflow-hidden pointer-events-none whitespace-pre-wrap break-words leading-[1.5rem] text-[var(--text-primary)]"
-        aria-hidden="true"
-        dangerouslySetInnerHTML={{ __html: highlightSql(value) || `<span class="text-[var(--text-muted)]">${placeholder ?? ''}</span>` }}
-      />
-
-      {/* Actual textarea */}
-      <textarea
-        ref={textareaRef}
-        value={value}
-        onChange={e => onChange(e.target.value)}
-        onScroll={handleScroll}
-        onSelect={updateCursorInfo}
-        onKeyUp={updateCursorInfo}
-        onClick={updateCursorInfo}
-        placeholder={placeholder}
-        spellCheck={false}
-        className="relative w-full min-h-[300px] pl-13 pr-3 py-3 bg-transparent text-transparent caret-[var(--text-primary)] resize-none focus:outline-none leading-[1.5rem] placeholder:text-[var(--text-muted)]"
-        style={{ caretColor: 'var(--text-primary)' }}
-      />
-
-      {/* Schema autocomplete popup */}
-      <SchemaAutocomplete
-        sql={value}
-        cursorPosition={cursorPosition}
-        caretRect={caretRect}
-        onAccept={handleAcceptAutocomplete}
-        onDismiss={handleDismissAutocomplete}
-        visible={autocompleteVisible}
-      />
     </div>
   );
 }

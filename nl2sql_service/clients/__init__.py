@@ -17,6 +17,7 @@ from .gemini_client import (
 from .bigquery_client import (
     BigQueryClient,
     DryRunResult,
+    QueryResult,
     ExecutionStage,
     StageOperation,
     get_bigquery_client,
@@ -35,6 +36,7 @@ __all__ = [
     # BigQuery
     "BigQueryClient",
     "DryRunResult",
+    "QueryResult",
     "ExecutionStage",
     "StageOperation",
     "get_bigquery_client",

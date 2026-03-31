@@ -36,6 +36,7 @@ from nl2sql_service.api.routers import (
     chat_router,
     model_chat_router,
     sql_assistant_router,
+    execute_router,
 )
 from nl2sql_service.chat import get_chat_service
 from nl2sql_service.model import get_model_chat_service
@@ -241,6 +242,7 @@ app.include_router(session_router, prefix=API_PREFIX)
 app.include_router(feedback_router, prefix=API_PREFIX)
 app.include_router(chat_router, prefix=API_PREFIX)
 app.include_router(model_chat_router, prefix=API_PREFIX)
+app.include_router(execute_router, prefix=API_PREFIX)
 
 # SQL Assistant API (Phase 20)
 SQL_ASSISTANT_PREFIX = "/api/v1"

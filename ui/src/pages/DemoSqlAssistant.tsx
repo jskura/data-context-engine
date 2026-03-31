@@ -1,12 +1,16 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { useRole } from '../hooks/useRole.ts';
 import { useReactiveAnalysis } from '../hooks/useReactiveAnalysis.ts';
+import { useQueryExecution } from '../hooks/useQueryExecution.ts';
 import SqlEditor from '../components/demos/sql-assistant/SqlEditor.tsx';
 import RecommendationStack from '../components/demos/sql-assistant/RecommendationStack.tsx';
+import QueryResultsPanel from '../components/demos/sql-assistant/QueryResultsPanel.tsx';
 import FeedbackBar from '../components/demos/shared/FeedbackBar.tsx';
 import { createReasoningEvent, emitEvents } from '../components/demos/shared/ReasoningEmitter.ts';
 import { insertTable, insertJoin, insertMetric, applySecurityFix, applyTermReplacement } from '../lib/queryRewriter.ts';
 import type { RewriteResult } from '../lib/queryRewriter.ts';
+import { fetchAllTables } from '../api/graphSchema.ts';
+import { schemaCache } from '../lib/schemaCache.ts';
 import type {
   TableSuggestion as TableSuggestionType,
   JoinSuggestion as JoinSuggestionType,
@@ -31,6 +35,22 @@ export default function DemoSqlAssistant() {
 
   // Reactive analysis replaces manual handleAnalyze (tiered: 300ms fast, 800ms full)
   const { result, analyzing, error } = useReactiveAnalysis(sql, role);
+
+  // SQL execution
+  const { result: execResult, executing, execute: executeSql } = useQueryExecution();
+
+  const handleExecute = useCallback(() => {
+    executeSql(sql);
+  }, [sql, executeSql]);
+
+  // Prefetch all table names for autocomplete on mount
+  useEffect(() => {
+    if (!schemaCache.initialized) {
+      fetchAllTables().then(tables => {
+        schemaCache.ingestFromTableList(tables);
+      });
+    }
+  }, []);
 
   // Undo stack: push pre-rewrite SQL before every apply action
   const [undoStack, setUndoStack] = useState<string[]>([]);
@@ -221,7 +241,14 @@ export default function DemoSqlAssistant() {
       {/* Split pane: editor + stacked recommendations */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div>
-          <SqlEditor value={sql} onChange={setSql} placeholder="Write your SQL query here..." />
+          <SqlEditor
+            value={sql}
+            onChange={setSql}
+            placeholder="Write your SQL query here..."
+            onExecute={handleExecute}
+            executing={executing}
+          />
+          <QueryResultsPanel result={execResult} executing={executing} />
         </div>
 
         <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] overflow-hidden max-h-[600px]">

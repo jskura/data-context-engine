@@ -11,6 +11,7 @@ from .feedback import router as feedback_router
 from .chat import router as chat_router
 from .model_chat import router as model_chat_router
 from .sql_assistant import router as sql_assistant_router
+from .execute import router as execute_router
 
 __all__ = [
     "parse_router",
@@ -24,4 +25,5 @@ __all__ = [
     "chat_router",
     "model_chat_router",
     "sql_assistant_router",
+    "execute_router",
 ]

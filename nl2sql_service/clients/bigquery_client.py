@@ -42,6 +42,22 @@ class ExecutionStage:
 
 
 @dataclass
+class QueryResult:
+    """Result from BigQuery query execution."""
+    columns: List[Dict[str, str]]   # [{"name": "col", "type": "STRING"}]
+    rows: List[List[Any]]
+    total_rows: int
+    truncated: bool
+    bytes_processed: int
+    estimated_cost_usd: float
+    execution_time_ms: int
+    warnings: List[str]
+    is_mock: bool = False
+    error: Optional[str] = None
+    error_type: Optional[str] = None
+
+
+@dataclass
 class DryRunResult:
     """Result from BigQuery dry-run."""
     valid: bool
@@ -205,6 +221,221 @@ class BigQueryClient:
                 time_ms=int((time.time() - start_time) * 1000),
                 is_mock=False
             )
+
+    async def execute(
+        self,
+        sql: str,
+        max_rows: int = 100,
+        timeout_seconds: int = 30,
+        project_id: Optional[str] = None,
+    ) -> QueryResult:
+        """Execute a SELECT query against BigQuery and return results."""
+        start_time = time.time()
+
+        # Safety: only allow SELECT statements
+        stripped = sql.strip().lstrip('(')
+        first_keyword = stripped.split()[0].upper() if stripped.split() else ''
+        if first_keyword not in ('SELECT', 'WITH'):
+            return QueryResult(
+                columns=[], rows=[], total_rows=0, truncated=False,
+                bytes_processed=0, estimated_cost_usd=0.0,
+                execution_time_ms=int((time.time() - start_time) * 1000),
+                warnings=[], error="Only SELECT queries are allowed",
+                error_type="FORBIDDEN",
+            )
+
+        if not self.is_available:
+            return self._mock_execute(sql, max_rows)
+
+        project = project_id or self.config.project_id
+
+        try:
+            from google.cloud import bigquery
+
+            # Dry-run first to estimate cost
+            dry_result = await self.dry_run(sql, project)
+            if not dry_result.valid:
+                return QueryResult(
+                    columns=[], rows=[], total_rows=0, truncated=False,
+                    bytes_processed=0, estimated_cost_usd=0.0,
+                    execution_time_ms=int((time.time() - start_time) * 1000),
+                    warnings=[], error=dry_result.errors[0] if dry_result.errors else "Validation failed",
+                    error_type="VALIDATION",
+                )
+
+            # Reject if cost > $1
+            if dry_result.estimated_cost_usd > 1.0:
+                return QueryResult(
+                    columns=[], rows=[], total_rows=0, truncated=False,
+                    bytes_processed=dry_result.estimated_bytes_processed,
+                    estimated_cost_usd=dry_result.estimated_cost_usd,
+                    execution_time_ms=int((time.time() - start_time) * 1000),
+                    warnings=[],
+                    error=f"Query estimated cost ${dry_result.estimated_cost_usd:.4f} exceeds $1.00 limit",
+                    error_type="COST_LIMIT",
+                )
+
+            # Execute with row limit
+            job_config = bigquery.QueryJobConfig(
+                maximum_bytes_billed=10 * 1024 * 1024 * 1024,  # 10 GB cap
+            )
+            query_job = self._client.query(sql, job_config=job_config)
+            result_iter = query_job.result(timeout=timeout_seconds)
+
+            # Extract schema
+            columns = [
+                {"name": field.name, "type": field.field_type}
+                for field in result_iter.schema
+            ]
+
+            # Fetch rows up to max_rows
+            rows = []
+            for row in result_iter:
+                if len(rows) >= max_rows:
+                    break
+                rows.append([self._serialize_value(v) for v in row.values()])
+
+            total = result_iter.total_rows or len(rows)
+            truncated = total > max_rows
+
+            warnings = self._analyze_query_for_warnings(
+                sql, query_job.total_bytes_processed or 0
+            )
+
+            return QueryResult(
+                columns=columns,
+                rows=rows,
+                total_rows=total,
+                truncated=truncated,
+                bytes_processed=query_job.total_bytes_processed or 0,
+                estimated_cost_usd=round(
+                    ((query_job.total_bytes_billed or 0) / 1e12) * 5.0, 6
+                ),
+                execution_time_ms=int((time.time() - start_time) * 1000),
+                warnings=warnings,
+            )
+
+        except Exception as e:
+            error_msg = str(e)
+            error_type = "UNKNOWN"
+            if "Syntax error" in error_msg:
+                error_type = "SYNTAX"
+            elif "not found" in error_msg.lower():
+                error_type = "NOT_FOUND"
+            elif "permission" in error_msg.lower():
+                error_type = "PERMISSION"
+            elif "timeout" in error_msg.lower() or "deadline" in error_msg.lower():
+                error_type = "TIMEOUT"
+
+            return QueryResult(
+                columns=[], rows=[], total_rows=0, truncated=False,
+                bytes_processed=0, estimated_cost_usd=0.0,
+                execution_time_ms=int((time.time() - start_time) * 1000),
+                warnings=[], error=error_msg, error_type=error_type,
+            )
+
+    @staticmethod
+    def _serialize_value(value: Any) -> Any:
+        """Serialize BigQuery row values to JSON-safe types."""
+        if value is None:
+            return None
+        if isinstance(value, (int, float, str, bool)):
+            return value
+        # datetime, date, bytes, Decimal, etc.
+        return str(value)
+
+    def _mock_execute(self, sql: str, max_rows: int) -> QueryResult:
+        """Generate mock query results when BigQuery is not available."""
+        import re
+        import random
+        start_time = time.time()
+
+        sql_upper = sql.upper()
+
+        # Basic validation
+        if "SELECT" not in sql_upper:
+            return QueryResult(
+                columns=[], rows=[], total_rows=0, truncated=False,
+                bytes_processed=0, estimated_cost_usd=0.0,
+                execution_time_ms=int((time.time() - start_time) * 1000),
+                warnings=[], error="Missing SELECT keyword", error_type="SYNTAX",
+            )
+
+        # Extract column names from SELECT clause
+        select_match = re.search(r'SELECT\s+(.*?)\s+FROM', sql, re.IGNORECASE | re.DOTALL)
+        if not select_match:
+            columns = [{"name": "result", "type": "STRING"}]
+            rows = [["sample_value"]]
+        else:
+            col_str = select_match.group(1)
+            col_parts = [c.strip() for c in col_str.split(',')]
+            columns = []
+            for part in col_parts:
+                # Handle aliases: "expr AS alias" or just "col"
+                alias_match = re.search(r'\bAS\s+(\w+)\s*$', part, re.IGNORECASE)
+                if alias_match:
+                    name = alias_match.group(1)
+                elif part.strip() == '*':
+                    name = '*'
+                else:
+                    # Last word is the column name
+                    words = part.strip().split('.')
+                    name = words[-1].strip().rstrip(')')
+                    name = re.sub(r'[^a-zA-Z0-9_]', '', name) or 'col'
+
+                # Infer type from aggregation functions
+                part_upper = part.upper()
+                if any(fn in part_upper for fn in ['COUNT', 'SUM', 'AVG']):
+                    col_type = "INT64" if 'COUNT' in part_upper else "FLOAT64"
+                elif 'DATE' in name.upper() or 'CREATED' in name.upper():
+                    col_type = "DATE"
+                else:
+                    col_type = "STRING"
+
+                columns.append({"name": name, "type": col_type})
+
+            # Handle SELECT *
+            if len(columns) == 1 and columns[0]["name"] == '*':
+                columns = [
+                    {"name": "id", "type": "INT64"},
+                    {"name": "name", "type": "STRING"},
+                    {"name": "value", "type": "FLOAT64"},
+                    {"name": "created_at", "type": "TIMESTAMP"},
+                ]
+
+            # Generate mock rows
+            num_rows = min(random.randint(3, 25), max_rows)
+            sample_values = {
+                "STRING": ["Enterprise", "SMB", "Mid-Market", "Startup", "Growth",
+                          "Premium", "Basic", "Pro", "Team", "Individual"],
+                "INT64": list(range(1, 1000)),
+                "FLOAT64": [round(random.uniform(10, 10000), 2) for _ in range(20)],
+                "DATE": ["2026-01-15", "2026-02-01", "2026-03-10", "2025-12-01"],
+                "TIMESTAMP": ["2026-03-31T10:00:00Z", "2026-03-30T15:30:00Z"],
+            }
+            rows = []
+            for i in range(num_rows):
+                row = []
+                for col in columns:
+                    pool = sample_values.get(col["type"], sample_values["STRING"])
+                    row.append(random.choice(pool))
+                rows.append(row)
+
+        warnings = ["Note: BigQuery not available — using mock results"]
+        if "WHERE" not in sql_upper:
+            warnings.append("No WHERE clause — full table scan")
+
+        return QueryResult(
+            columns=columns,
+            rows=rows,
+            total_rows=len(rows),
+            truncated=False,
+            bytes_processed=50_000_000,
+            estimated_cost_usd=0.00025,
+            execution_time_ms=int((time.time() - start_time) * 1000) + random.randint(100, 500),
+            warnings=warnings,
+            is_mock=True,
+        )
 
     def _parse_execution_plan(self, query_job) -> List[ExecutionStage]:
         """
