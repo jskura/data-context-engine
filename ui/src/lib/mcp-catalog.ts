@@ -1,5 +1,5 @@
 /**
- * MCP Catalog — static data layer for 4 servers, 23 tools, 12 resources, 6 prompts.
+ * MCP Catalog — static data layer for 6 servers, 24 tools, 12 resources, 9 prompts.
  * Also contains executeToolApi() that maps tool params → existing Graph API calls.
  */
 import client from '../api/client.ts';
@@ -64,10 +64,10 @@ export const MCP_SERVERS: McpServer[] = [
   {
     id: 'kg-lineage',
     name: 'KG Lineage',
-    description: 'Trace data lineage, analyze impact, find paths and joins. Upstream/downstream lineage, path finding, join discovery, duplicate detection.',
-    toolCount: 5,
+    description: 'Trace data lineage, analyze impact, find paths and joins. Upstream/downstream lineage, path finding, join discovery, term-to-table resolution, duplicate detection.',
+    toolCount: 6,
     transport: 'stdio',
-    tools: ['trace_lineage', 'analyze_impact', 'find_paths', 'discover_joins', 'find_duplicates'],
+    tools: ['trace_lineage', 'analyze_impact', 'find_paths', 'discover_joins', 'find_duplicates', 'relate_terms'],
   },
   {
     id: 'kg-context',
@@ -232,6 +232,18 @@ export const MCP_TOOLS: McpTool[] = [
       { name: 'threshold', type: 'number', description: 'Similarity threshold 0.0-1.0', default: 0.7 },
       { name: 'entity_types', type: 'string', description: 'Comma-separated entity types to check' },
       { name: 'limit', type: 'number', description: 'Maximum results', default: 20 },
+    ],
+  },
+  {
+    id: 'relate_terms',
+    name: 'relate_terms',
+    description: 'Show how two business terms relate and how to join their physical tables. Resolves both terms, finds the semantic path between them, and discovers the physical SQL join path.',
+    server: 'kg-lineage',
+    params: [
+      { name: 'term_a', type: 'string', description: 'First business term (e.g., "revenue")', required: true },
+      { name: 'term_b', type: 'string', description: 'Second business term (e.g., "customers")', required: true },
+      { name: 'user_role', type: 'string', description: 'Personalization role for disambiguation', options: ['sales', 'marketing', 'finance', 'engineering', 'data', 'executive'] },
+      { name: 'max_hops', type: 'number', description: 'Max hops for semantic path search', default: 6 },
     ],
   },
   // === kg-context ===
@@ -863,6 +875,24 @@ export const MCP_PROMPTS: McpPrompt[] = [
     ],
   },
   {
+    id: 'relate_business_terms',
+    name: 'Relate Business Terms',
+    description: 'Discover how two business terms relate semantically and physically — including the SQL join path.',
+    params: [
+      { name: 'term_a', description: 'First business term (e.g., "revenue")' },
+      { name: 'term_b', description: 'Second business term (e.g., "customers")' },
+      { name: 'user_role', description: 'Personalization role', default: 'data' },
+    ],
+    steps: [
+      'Call relate_terms(term_a, term_b, user_role) for full resolution',
+      'Review term resolutions — what physical tables does each term map to?',
+      'Review the semantic path — how are the terms connected in the knowledge graph?',
+      'Review the physical join path — what SQL JOIN connects the resolved tables?',
+      'If the join path is indirect, call discover_joins(tables=[...table_ids...]) for alternatives',
+      'Present: term definitions, semantic relationship, recommended SQL JOIN with columns',
+    ],
+  },
+  {
     id: 'auto_document_tables',
     name: 'Auto-Document Tables',
     description: 'Auto-generate and publish metadata descriptions for undocumented tables.',
@@ -1040,6 +1070,58 @@ export async function executeToolApi(
         limit: params.limit,
       });
       break;
+
+    case 'relate_terms': {
+      // Resolve both terms in parallel
+      const [resolveA, resolveB] = await Promise.all([
+        get('/fast/terms/resolve', { term: params.term_a, role: params.user_role }),
+        get('/fast/terms/resolve', { term: params.term_b, role: params.user_role }),
+      ]);
+      const result_rt: Record<string, unknown> = {
+        term_a: { term: params.term_a, resolution: resolveA },
+        term_b: { term: params.term_b, resolution: resolveB },
+      };
+      // Extract entity IDs for semantic path
+      const extractId = (r: Record<string, unknown>) => {
+        const matches = (r?.matches ?? []) as Record<string, unknown>[];
+        if (matches.length > 0) return matches[0].entity_id ?? matches[0].id ?? matches[0].canonical_id;
+        return r?.entity_id ?? r?.id;
+      };
+      const idA = extractId(resolveA as Record<string, unknown>);
+      const idB = extractId(resolveB as Record<string, unknown>);
+      if (idA && idB) {
+        try {
+          result_rt.semantic_path = await get('/paths', {
+            from: idA, to: idB, algorithm: 'shortest', max_hops: params.max_hops ?? 6,
+          });
+        } catch { result_rt.semantic_path = { paths: [], note: 'No semantic path found' }; }
+      }
+      // Extract table IDs for physical join
+      const extractTableIds = (r: Record<string, unknown>) => {
+        const matches = (r?.matches ?? []) as Record<string, unknown>[];
+        const ids: string[] = [];
+        for (const m of matches) {
+          const tables = (m.tables ?? []) as Record<string, unknown>[];
+          for (const t of tables) { if (t.id || t.canonical_id) ids.push((t.canonical_id ?? t.id) as string); }
+          if (['table', 'view'].includes(m.entity_type as string) && (m.id || m.canonical_id))
+            ids.push((m.canonical_id ?? m.id) as string);
+        }
+        return ids;
+      };
+      const tableIds = [...new Set([
+        ...extractTableIds(resolveA as Record<string, unknown>),
+        ...extractTableIds(resolveB as Record<string, unknown>),
+      ])];
+      if (tableIds.length >= 2) {
+        try {
+          result_rt.physical_join_path = await post('/paths/recommend', { table_ids: tableIds });
+        } catch { result_rt.physical_join_path = { recommendations: [], note: 'No join path found' }; }
+      } else {
+        result_rt.physical_join_path = { recommendations: [], note: `Need ≥2 tables (found ${tableIds.length})`, resolved_table_ids: tableIds };
+      }
+      data = result_rt;
+      break;
+    }
 
     // --- kg-context ---
     case 'generate_context':

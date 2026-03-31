@@ -109,6 +109,21 @@ def register_prompts(server: FastMCP) -> None:
         )
 
     @server.prompt()
+    async def relate_business_terms(term_a: str, term_b: str, user_role: str = "data") -> str:
+        """Discover how two business terms relate semantically and physically."""
+        return (
+            f'Discover how "{term_a}" and "{term_b}" relate.\n'
+            f"User role: {user_role}\n\n"
+            "Follow these steps:\n"
+            f"1. Call `relate_terms(term_a='{term_a}', term_b='{term_b}', user_role='{user_role}')` for full resolution\n"
+            "2. Review the term resolutions — what physical tables does each term map to?\n"
+            "3. Review the semantic path — how are the terms connected in the knowledge graph?\n"
+            "4. Review the physical join path — what SQL JOIN connects the resolved tables?\n"
+            "5. If the join path is indirect, call `discover_joins(tables=[...table_ids...])` for alternatives\n"
+            "6. Present: term definitions, semantic relationship, recommended SQL JOIN with columns"
+        )
+
+    @server.prompt()
     async def auto_document_tables(entity_ids: str = "") -> str:
         """Auto-generate and publish metadata descriptions for undocumented tables."""
         ids_clause = f" for entities: {entity_ids}" if entity_ids else ""

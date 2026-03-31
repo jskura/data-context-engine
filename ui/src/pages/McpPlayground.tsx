@@ -31,7 +31,7 @@ export default function McpPlayground() {
         <div>
           <h1 className="text-2xl font-bold text-[var(--text-primary)]">MCP Playground</h1>
           <p className="text-sm text-[var(--text-muted)] mt-1">
-            4 servers &middot; 23 tools &middot; 12 resources &middot; 6 prompts
+            6 servers &middot; 24 tools &middot; 12 resources &middot; 9 prompts
           </p>
         </div>
         <div className="flex items-center gap-2">
