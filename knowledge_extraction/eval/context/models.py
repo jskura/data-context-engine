@@ -177,13 +177,15 @@ class ContextEvalQuestion:
                 self.expected_columns,
                 self.expected_confidence,
             )
-        # Merge concepts: defaults + role-specific (deduplicated by text)
-        merged_concepts = list(self.expected_concepts)
+        # Merge concepts: role-specific first, then defaults (deduplicated by text)
         if override.expected_concepts:
+            merged_concepts = list(override.expected_concepts)
             existing_texts = {c.text.lower() for c in merged_concepts}
-            for c in override.expected_concepts:
+            for c in self.expected_concepts:
                 if c.text.lower() not in existing_texts:
                     merged_concepts.append(c)
+        else:
+            merged_concepts = list(self.expected_concepts)
         return (
             override.expected_tables or self.expected_tables,
             merged_concepts,
