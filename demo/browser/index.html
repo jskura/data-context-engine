@@ -1206,12 +1206,13 @@
 
                 // API Playground
                 apiEndpoints: [
-                    { method: 'GET', path: '/health', description: 'Health check' },
-                    { method: 'GET', path: '/statistics', description: 'Graph statistics' },
-                    { method: 'GET', path: '/entities', description: 'List all entities' },
-                    { method: 'GET', path: '/entities?type=BIGQUERY_TABLE', description: 'Filter by type' },
-                    { method: 'GET', path: '/search?q=customer', description: 'Search entities' },
-                    { method: 'POST', path: '/context/generate', description: 'Generate NL2SQL context' },
+                    { method: 'GET', path: '/health/', description: 'Health check' },
+                    { method: 'GET', path: '/statistics/', description: 'Graph statistics' },
+                    { method: 'GET', path: '/entities/?limit=20', description: 'List all entities' },
+                    { method: 'GET', path: '/entities/?entity_type=table&limit=20', description: 'Filter by type' },
+                    { method: 'GET', path: '/search/?q=customer', description: 'Search entities' },
+                    { method: 'GET', path: '/fast/search?q=revenue', description: 'Fast search' },
+                    { method: 'GET', path: '/layers/overview', description: 'Layer overview' },
                 ],
                 selectedEndpoint: null,
                 apiResponse: '',
@@ -1712,22 +1713,39 @@
                 },
 
                 getEntityColor(type) {
+                    const t = (type || '').toLowerCase();
                     const colors = {
+                        // Source system keys (from graph node.source)
                         'bigquery': '#4285f4',
                         'dbt': '#ff694b',
                         'dataplex': '#34a853',
                         'glossary': '#fbbc04',
                         'dataform': '#ea4335',
-                        'BIGQUERY_TABLE': '#4285f4',
-                        'BIGQUERY_VIEW': '#4285f4',
-                        'DBT_MODEL': '#ff694b',
-                        'DBT_SOURCE': '#ff694b',
-                        'DATAPLEX_ENTRY': '#34a853',
-                        'GLOSSARY': '#fbbc04',
-                        'GLOSSARY_TERM': '#fbbc04',
-                        'DATAFORM_TABLE': '#ea4335',
+                        // Actual entity_type values from API
+                        'table': '#4285f4',
+                        'view': '#4285f4',
+                        'column': '#60a5fa',
+                        'dataset': '#93c5fd',
+                        'dbt_model': '#ff694b',
+                        'dbt_source': '#ff694b',
+                        'dbt_test': '#ff8a6b',
+                        'dbt_semantic_model': '#ff694b',
+                        'dbt_dimension': '#ff9b7b',
+                        'dbt_measure': '#ff9b7b',
+                        'dbt_entity': '#ff694b',
+                        'dbt_metric': '#ff694b',
+                        'dbt_saved_query': '#ff694b',
+                        'catalog_entry': '#34a853',
+                        'entry_group': '#34a853',
+                        'glossary_term': '#fbbc04',
+                        'table_usage_stats': '#8b5cf6',
+                        'column_usage_stats': '#8b5cf6',
+                        // Legacy uppercase keys
+                        'bigquery_table': '#4285f4',
+                        'bigquery_view': '#4285f4',
+                        'dataplex_entry': '#34a853',
                     };
-                    return colors[type?.toLowerCase()] || colors[type] || '#6366f1';
+                    return colors[t] || '#6366f1';
                 },
 
                 formatNumber(num) {
