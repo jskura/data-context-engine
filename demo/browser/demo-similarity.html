@@ -1188,14 +1188,30 @@
                 },
 
                 getEntityColor(source) {
+                    const s = (source || '').toLowerCase();
                     const colors = {
                         'bigquery': '#4285f4',
                         'dbt': '#ff694b',
                         'dataplex': '#34a853',
                         'glossary': '#fbbc04',
                         'dataform': '#ea4335',
+                        // Actual source_system values from API
+                        'bigqueryextractor': '#4285f4',
+                        'dbtextractor': '#ff694b',
+                        'dataplexcatalogextractor': '#34a853',
+                        'dataplexlineageextractor': '#34a853',
+                        'dataplexglossaryextractor': '#fbbc04',
+                        'dataformextractor': '#ea4335',
+                        // Entity types
+                        'table': '#4285f4',
+                        'view': '#4285f4',
+                        'column': '#60a5fa',
+                        'dbt_model': '#ff694b',
+                        'dbt_source': '#ff694b',
+                        'catalog_entry': '#34a853',
+                        'glossary_term': '#fbbc04',
                     };
-                    return colors[source?.toLowerCase()] || '#6366f1';
+                    return colors[s] || '#6366f1';
                 },
 
                 getScoreColor(score) {
