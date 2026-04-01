@@ -1418,20 +1418,39 @@
                         if (overviewResponse.ok) {
                             const data = await overviewResponse.json();
                             this.layers = this.transformApiLayers(data);
+                            // Use overview data for overall health
+                            this.overallHealth = {
+                                score: Math.round(data.overall_health_score || 0),
+                                totalEntities: data.total_entities || 0,
+                                totalConnections: data.total_relationships || 0
+                            };
                         } else {
                             this.loadDemoData();
                         }
 
-                        // Load health data
+                        // Merge health data into layers
                         const healthResponse = await fetch(`${this.apiBase}/layers/health`);
                         if (healthResponse.ok) {
                             const healthData = await healthResponse.json();
-                            this.overallHealth = {
-                                score: healthData.overall_score || 0,
-                                totalEntities: healthData.total_entities || 0,
-                                totalConnections: healthData.total_connections || 0
-                            };
-                        } else {
+                            this.overallHealth.score = Math.round(healthData.overall_health_score || this.overallHealth.score);
+                            // Merge per-layer health into existing layers
+                            const healthLayers = healthData.layers || {};
+                            this.layers.forEach(layer => {
+                                const h = healthLayers[layer.id];
+                                if (h) {
+                                    layer.health = {
+                                        score: Math.round(h.health_score || 0),
+                                        tooltip: `${layer.name} health score`,
+                                        metrics: [
+                                            { name: 'Coverage', value: Math.round(h.coverage_score || 0), description: 'Entity coverage percentage' },
+                                            { name: 'Documentation', value: Math.round(h.documentation_score || 0), description: 'Documentation completeness' },
+                                            { name: 'Completeness', value: Math.round(h.completeness_score || 0), description: 'Overall completeness' }
+                                        ]
+                                    };
+                                }
+                            });
+                        }
+                        if (!this.overallHealth.score) {
                             this.calculateOverallHealth();
                         }
                     } catch (e) {
@@ -1446,52 +1465,60 @@
                         business: { name: 'Business Layer', icon: '🏢', color: '#ffd700', glow: '#ff8c00', description: 'Business terms, glossary entries, and domain concepts' },
                         semantic: { name: 'Semantic Layer', icon: '🎯', color: '#bf00ff', glow: '#ff1493', description: 'dbt metrics, exposures, and semantic definitions' },
                         logical: { name: 'Logical Layer', icon: '🔧', color: '#ff1493', glow: '#ff00ff', description: 'dbt models, views, and transformation logic' },
-                        physical: { name: 'Physical Layer', icon: '💾', color: '#00ffff', glow: '#0080ff', description: 'BigQuery tables, columns, and datasets' }
+                        physical: { name: 'Physical Layer', icon: '💾', color: '#00ffff', glow: '#0080ff', description: 'BigQuery tables, columns, and datasets' },
+                        metadata: { name: 'Metadata Layer', icon: '📊', color: '#8b5cf6', glow: '#7c3aed', description: 'Usage statistics and metadata' }
                     };
 
-                    return (data.layers || []).map(apiLayer => {
-                        const config = layerConfigs[apiLayer.id] || layerConfigs.physical;
+                    // API returns layers as a dict keyed by layer name, not an array
+                    const layersObj = data.layers || {};
+                    const layerEntries = Array.isArray(layersObj)
+                        ? layersObj.map(l => [l.id || l.layer, l])
+                        : Object.entries(layersObj);
+
+                    // Also get cross-layer connections from overview
+                    const connections = data.connections || [];
+
+                    return layerEntries
+                        .filter(([id]) => layerConfigs[id]) // Skip unknown layers
+                        .map(([id, apiLayer]) => {
+                        const config = layerConfigs[id] || layerConfigs.physical;
+
+                        // entity_type_counts is an array of {entity_type, count, percentage}
+                        const entityTypes = (apiLayer.entity_type_counts || []).map(et => ({
+                            name: et.entity_type || et.name,
+                            label: (et.entity_type || et.name || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+                            count: et.count || 0
+                        }));
+
+                        // Build connections for this layer from the overview connections list
+                        const layerConnections = connections
+                            .filter(c => c.from_layer === id || c.to_layer === id)
+                            .map(c => ({
+                                targetLayer: c.from_layer === id ? c.to_layer : c.from_layer,
+                                direction: c.from_layer === id ? 'down' : 'up',
+                                count: c.relationship_count || 0
+                            }));
+
                         return {
-                            id: apiLayer.id,
+                            id: id,
                             name: config.name,
                             description: config.description,
                             icon: config.icon,
                             color: config.color,
                             glow: config.glow,
                             entityCount: apiLayer.entity_count || 0,
-                            entityTypes: (apiLayer.entity_types || []).map(et => ({
-                                name: et.name,
-                                label: et.label || et.name,
-                                count: et.count || 0
-                            })),
+                            entityTypes: entityTypes,
                             health: {
-                                score: apiLayer.health?.score || 0,
-                                tooltip: apiLayer.health?.tooltip || '',
-                                metrics: (apiLayer.health?.metrics || []).map(m => ({
-                                    name: m.name,
-                                    value: m.value || 0,
-                                    description: m.description || ''
-                                }))
+                                score: 0,
+                                tooltip: `${config.name} health`,
+                                metrics: []
                             },
-                            sampleEntities: (apiLayer.sample_entities || []).map(e => ({
-                                id: e.id || e.canonical_id,
-                                name: e.name,
-                                type: e.type || e.entity_type,
-                                layer: apiLayer.id
-                            })),
-                            connections: (apiLayer.connections || []).map(c => ({
-                                targetLayer: c.target_layer,
-                                direction: c.direction,
-                                count: c.count
-                            })),
-                            intraLayerConnections: apiLayer.intra_layer_connections ? {
-                                total: apiLayer.intra_layer_connections.total || 0,
-                                types: (apiLayer.intra_layer_connections.types || []).map(t => ({
-                                    type: t.type,
-                                    count: t.count || 0,
-                                    description: t.description || ''
-                                }))
-                            } : null
+                            sampleEntities: [],
+                            connections: layerConnections,
+                            intraLayerConnections: {
+                                total: apiLayer.intra_layer_relationships || 0,
+                                types: []
+                            }
                         };
                     });
                 },
@@ -1499,16 +1526,26 @@
                 async loadOrphans() {
                     this.loadingOrphans = true;
                     try {
-                        const response = await fetch(`${this.apiBase}/layers/orphans`);
-                        if (response.ok) {
-                            const data = await response.json();
-                            this.orphanEntities = (data.orphans || []).map(e => ({
-                                id: e.id || e.canonical_id,
-                                name: e.name,
-                                type: e.type || e.entity_type,
-                                layer: e.layer
-                            }));
-                        }
+                        // Fetch orphans from each layer
+                        const layerIds = ['business', 'semantic', 'logical', 'physical'];
+                        const results = await Promise.allSettled(
+                            layerIds.map(lid =>
+                                fetch(`${this.apiBase}/layers/${lid}/orphans?limit=20`).then(r => r.ok ? r.json() : null)
+                            )
+                        );
+                        this.orphanEntities = [];
+                        results.forEach((result, idx) => {
+                            if (result.status === 'fulfilled' && result.value) {
+                                const data = result.value;
+                                const orphans = (data.orphans || data.entities || []).map(e => ({
+                                    id: e.id || e.canonical_id,
+                                    name: e.name,
+                                    type: e.type || e.entity_type,
+                                    layer: layerIds[idx]
+                                }));
+                                this.orphanEntities.push(...orphans);
+                            }
+                        });
                     } catch (e) {
                         console.error('Failed to load orphans:', e);
                     }
