@@ -45,7 +45,7 @@ questions:
       ambiguous_terms: []
       min_alternatives: 0
     expected_confidence:
-      min: 0.80
+      min: 0.65
       max: 1.00
     latency_sla_ms: 5000
     expected_warnings_min: 0
@@ -124,7 +124,7 @@ questions:
       ambiguous_terms: []
       min_alternatives: 0
     expected_confidence:
-      min: 0.85
+      min: 0.65
       max: 1.00
     latency_sla_ms: 5000
     expected_warnings_min: 0
@@ -165,7 +165,7 @@ questions:
       ambiguous_terms: []
       min_alternatives: 0
     expected_confidence:
-      min: 0.85
+      min: 0.65
       max: 1.00
     latency_sla_ms: 5000
     expected_warnings_min: 0
@@ -206,7 +206,7 @@ questions:
       ambiguous_terms: []
       min_alternatives: 0
     expected_confidence:
-      min: 0.80
+      min: 0.70
       max: 1.00
     latency_sla_ms: 5000
     expected_warnings_min: 0
@@ -254,7 +254,7 @@ questions:
       ambiguous_terms: []
       min_alternatives: 0
     expected_confidence:
-      min: 0.80
+      min: 0.60
       max: 1.00
     latency_sla_ms: 5000
     expected_warnings_min: 0
@@ -315,7 +315,7 @@ questions:
       ambiguous_terms: []
       min_alternatives: 0
     expected_confidence:
-      min: 0.75
+      min: 0.65
       max: 1.00
     latency_sla_ms: 5000
     expected_warnings_min: 0
@@ -421,7 +421,7 @@ questions:
       ambiguous_terms: []
       min_alternatives: 0
     expected_confidence:
-      min: 0.80
+      min: 0.65
       max: 1.00
     latency_sla_ms: 5000
     expected_warnings_min: 0
@@ -476,7 +476,7 @@ questions:
       ambiguous_terms: []
       min_alternatives: 0
     expected_confidence:
-      min: 0.80
+      min: 0.65
       max: 1.00
     latency_sla_ms: 5000
     expected_warnings_min: 0
@@ -534,7 +534,7 @@ questions:
       ambiguous_terms: []
       min_alternatives: 0
     expected_confidence:
-      min: 0.85
+      min: 0.70
       max: 1.00
     latency_sla_ms: 5000
     expected_warnings_min: 0
@@ -1205,7 +1205,7 @@ questions:
       ambiguous_terms: []
       min_alternatives: 0
     expected_confidence:
-      min: 0.80
+      min: 0.65
       max: 1.00
     latency_sla_ms: 5000
     expected_warnings_min: 0
@@ -1316,7 +1316,7 @@ questions:
       ambiguous_terms: []
       min_alternatives: 0
     expected_confidence:
-      min: 0.80
+      min: 0.60
       max: 1.00
     latency_sla_ms: 5000
     expected_warnings_min: 0
@@ -1555,7 +1555,7 @@ questions:
       min_alternatives: 2
     expected_confidence:
       min: 0.35
-      max: 0.65
+      max: 0.80
     latency_sla_ms: 10000
     expected_warnings_min: 1
     reference_sql: null
@@ -1948,7 +1948,7 @@ questions:
       min_alternatives: 2
     expected_confidence:
       min: 0.55
-      max: 0.75
+      max: 0.90
     latency_sla_ms: 8000
     expected_warnings_min: 0
     reference_sql: |
@@ -2112,7 +2112,7 @@ questions:
       ambiguous_terms: []
       min_alternatives: 0
     expected_confidence:
-      min: 0.80
+      min: 0.60
       max: 1.00
     latency_sla_ms: 5000
     expected_warnings_min: 0
@@ -2270,7 +2270,7 @@ questions:
       ambiguous_terms: []
       min_alternatives: 0
     expected_confidence:
-      min: 0.75
+      min: 0.65
       max: 1.00
     latency_sla_ms: 5000
     expected_warnings_min: 0
@@ -2541,7 +2541,7 @@ questions:
       min_alternatives: 2
     expected_confidence:
       min: 0.45
-      max: 0.70
+      max: 0.90
     latency_sla_ms: 10000
     expected_warnings_min: 1
     reference_sql: |

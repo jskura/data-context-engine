@@ -21,6 +21,7 @@ The generator integrates all components:
 
 import asyncio
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Type
@@ -32,6 +33,7 @@ from ..personalization import RoleScorer, RoleType
 
 from .models import (
     BusinessConcept,
+    ConceptType,
     ContextPackage,
     ContextGenerateRequest,
     ContextGenerateResponse,
@@ -56,8 +58,8 @@ class RerankConfig:
     enabled: bool = True
     weight_base_score: float = 0.40
     weight_semantic_mapping: float = 0.25
-    weight_multi_source: float = 0.15
-    weight_concept_coverage: float = 0.10
+    weight_multi_source: float = 0.10
+    weight_concept_coverage: float = 0.15
     weight_join_connectivity: float = 0.10
 
 
@@ -189,7 +191,7 @@ class ContextGenerator:
         self,
         question: str,
         user_context: Optional[Dict[str, Any]] = None,
-        max_tables: int = 10,
+        max_tables: int = 5,
         max_examples: int = 5,
         include_sample_values: bool = True,
         output_format: str = "standard",
@@ -240,6 +242,18 @@ class ContextGenerator:
         else:
             concepts = extraction_result
             intents = self._concept_extractor.detect_intents(question)
+
+        # Fallback: inject default concepts when extraction finds nothing useful.
+        # Vague questions ("how are we performing?", "compare this quarter")
+        # produce no metric/entity concepts, leaving the traverser empty-handed.
+        # Exclude TEMPORAL and FILTER types — filters like "compare", "top" are
+        # intents, not business concepts that can drive table discovery.
+        substantive = [
+            c for c in concepts
+            if c.type not in (ConceptType.TEMPORAL, ConceptType.FILTER)
+        ]
+        if not substantive:
+            concepts = self._inject_fallback_concepts(question, concepts, parsed_user_context)
 
         # Determine which extraction strategy was used
         strategy_used = extraction_strategy or "regex"
@@ -309,6 +323,11 @@ class ContextGenerator:
                 key=lambda t: t.relevance_score, reverse=True
             )
 
+        # Step 6.3: Direct table-name search for unresolved concepts.
+        # Some tables (e.g. fct_tickets) aren't found via glossary paths
+        # but their name segments match concepts. Search by name directly.
+        await self._inject_tables_by_name_match(concepts, traversal_result)
+
         # Step 6.5: Apply role-based personalization
         if (
             self._role_scorer
@@ -359,12 +378,397 @@ class ContextGenerator:
             traversal_result, concepts,
         )
 
+        # Step 6.9: Post-reranker temporal boost for dim_dates.
+        # Only inject dim_dates for time-series comparison queries (YTD, QoQ,
+        # YoY, "when did", "compare...to"). Simple temporal filters like
+        # "last quarter" or "last 6 months" don't need a separate date
+        # dimension — the fact table's date column suffices.
+        _TIME_COMPARISON_RE = re.compile(
+            r"\b(ytd|year.to.date|quarter.over|month.over|year.over|"
+            r"compare.*(?:quarter|month|year)|same\s+(?:quarter|month|period)|"
+            r"when\s+did|trend|spike|over\s+time)\b",
+            re.IGNORECASE,
+        )
+        needs_date_dim = bool(_TIME_COMPARISON_RE.search(question))
+        if needs_date_dim:
+            found_date_dim = False
+            for t in traversal_result.recommended_tables:
+                if "dim_dates" in t.name or "dim_date" in t.name:
+                    t.relevance_score = max(t.relevance_score, 0.93)
+                    t.relevance_reason = "Date dimension boosted for temporal query"
+                    found_date_dim = True
+                    break
+            if not found_date_dim:
+                date_dim = await self._find_date_dimension()
+                if date_dim:
+                    date_dim.relevance_score = 0.93
+                    date_dim.relevance_reason = "Date dimension injected for temporal query"
+                    traversal_result.recommended_tables.append(date_dim)
+                    found_date_dim = True
+            if found_date_dim:
+                traversal_result.recommended_tables.sort(
+                    key=lambda t: t.relevance_score, reverse=True
+                )
+
+        # Step 6.10: Post-reranker concept-name boost.
+        # Tables whose name segments match a non-temporal concept synonym
+        # get a floor score, ensuring they survive reranking. Only applies to
+        # fct_/dim_/rpt_ tables (not int_/stg_ intermediates).
+        concept_terms: set = set()
+        for c in concepts:
+            if c.type == ConceptType.TEMPORAL:
+                continue
+            for syn in (c.synonyms or [c.concept]):
+                s = syn.lower().strip()
+                if len(s) >= 3 and s not in {
+                    "this", "last", "next", "total", "daily", "monthly",
+                    "annual", "customer", "customers", "users", "value",
+                    "active", "score", "revenue",
+                    "the", "our", "how", "for", "and", "all", "per", "new",
+                    "net", "top", "has", "are", "was",
+                }:
+                    concept_terms.add(s)
+        # Also collect primary concept names (not just synonyms) for stronger matches
+        primary_concept_terms: set = set()
+        for c in concepts:
+            if c.type == ConceptType.TEMPORAL:
+                continue
+            s = c.concept.lower().strip()
+            if len(s) >= 4:
+                primary_concept_terms.add(s)
+
+        # When revenue + plan/tier concepts co-occur, "mrr" is implied
+        concept_lowers = {c.concept.lower() for c in concepts}
+        has_revenue = any(c in concept_lowers for c in ("revenue", "recurring revenue"))
+        has_plan = any(c in concept_lowers for c in ("plan", "tier", "plan tier", "subscription", "pricing"))
+        if has_revenue and has_plan:
+            concept_terms.add("mrr")
+
+        if concept_terms:
+            for t in traversal_result.recommended_tables:
+                name_lower = t.name.lower()
+                if not name_lower.startswith(("fct_", "fact_", "dim_", "rpt_")):
+                    continue
+                name_segments = set(name_lower.split("_"))
+                matched_terms = concept_terms & name_segments
+                if matched_terms:
+                    # Higher floor for primary concept matches vs synonym matches
+                    has_primary = bool(matched_terms & primary_concept_terms)
+                    floor = 0.78 if has_primary else 0.77
+                    # Slight bonus for matching multiple terms
+                    floor += min(len(matched_terms) - 1, 2) * 0.02
+                    if t.relevance_score < floor:
+                        t.relevance_score = floor
+                        t.relevance_reason = (
+                            f"Name segment matches concept: {', '.join(sorted(matched_terms))}"
+                        )
+            traversal_result.recommended_tables.sort(
+                key=lambda t: t.relevance_score, reverse=True
+            )
+
+        # Step 6.10a: Entity-to-dimension boost.
+        # When entity concepts (customer, account, user, etc.) are extracted,
+        # boost the matching dim_ table since it's the canonical dimension.
+        _ENTITY_DIM_MAP = {
+            "customer": "dim_customers", "customers": "dim_customers",
+            "account": "dim_accounts", "accounts": "dim_accounts",
+            "user": "dim_users", "users": "dim_users",
+            "product": "dim_products", "products": "dim_products",
+            "plan": "dim_plans", "plans": "dim_plans",
+            "tier": "dim_plans",
+        }
+        # Metrics that inherently involve customers as a dimension
+        _CUSTOMER_METRICS = {
+            "conversion", "conversion rate", "activation", "activation rate",
+            "churn", "churn rate", "retention", "retention rate",
+            "lifetime value", "customer lifetime value", "clv", "ltv",
+            "health", "health score", "nps", "csat",
+            "arpu", "average revenue per user",
+        }
+        entity_dims_needed: set = set()
+        for c in concepts:
+            if c.type in (ConceptType.ENTITY, ConceptType.DIMENSION):
+                dim_name = _ENTITY_DIM_MAP.get(c.concept.lower())
+                if dim_name:
+                    entity_dims_needed.add(dim_name)
+            elif c.type == ConceptType.METRIC and c.concept.lower() in _CUSTOMER_METRICS:
+                entity_dims_needed.add("dim_customers")
+        if entity_dims_needed:
+            current_names = {t.name.lower() for t in traversal_result.recommended_tables}
+            for t in traversal_result.recommended_tables:
+                if t.name.lower() in entity_dims_needed:
+                    floor = 0.78
+                    if t.relevance_score < floor:
+                        t.relevance_score = floor
+                        t.relevance_reason = f"Dimension table for entity concept"
+            # Inject missing dimension tables from graph
+            missing_dims = entity_dims_needed - current_names
+            if missing_dims:
+                current_ids = {t.canonical_id for t in traversal_result.recommended_tables}
+                for dim_name in missing_dims:
+                    try:
+                        results = self._storage.query(
+                            """
+                            MATCH (t:Entity)
+                            WHERE toLower(t.name) = $name
+                              AND t.type IN ['table', 'view', 'dbt_model']
+                            OPTIONAL MATCH (t)-[r]->(c:Entity)
+                            WHERE type(r) CONTAINS 'HAS_COLUMN' AND c.type = 'column'
+                            RETURN t.id as id, t.name as name, t.description as description,
+                                   t.row_count as row_count, t.quality_score as quality_score,
+                                   t.usage_frequency as usage_frequency,
+                                   collect({id: c.id, name: c.name, type: c.data_type,
+                                            description: c.description, is_pk: c.is_primary_key,
+                                            is_fk: c.is_foreign_key, fk_target: c.foreign_key_target,
+                                            sample_values: c.sample_values}) as columns
+                            LIMIT 1
+                            """,
+                            {"name": dim_name},
+                        )
+                        for rec in results:
+                            table = self._traverser._record_to_table(
+                                rec, 0.78, f"Dimension table for entity concept"
+                            )
+                            if table and table.canonical_id not in current_ids:
+                                traversal_result.recommended_tables.append(table)
+                                current_ids.add(table.canonical_id)
+                    except Exception as e:
+                        logger.debug("Dim injection for '%s' failed: %s", dim_name, e)
+            traversal_result.recommended_tables.sort(
+                key=lambda t: t.relevance_score, reverse=True
+            )
+
+        # Step 6.10a2: Broad-metrics injection.
+        # When the question asks for "all metrics", "every metric", etc. and
+        # references an entity, inject the key fact tables for that entity.
+        _BROAD_PHRASES = {"all metrics", "every metric", "across all", "all kpis",
+                          "comprehensive view", "full picture", "360 view", "all dimensions"}
+        q_lower = question.lower()
+        has_broad_signal = any(bp in q_lower for bp in _BROAD_PHRASES)
+        if has_broad_signal and entity_dims_needed:
+            _ENTITY_FACT_MAP = {
+                "dim_customers": [
+                    "fct_mrr", "fct_churn", "fct_usage", "fct_tickets",
+                    "fct_customer_health", "fct_arr",
+                ],
+                "dim_accounts": [
+                    "fct_arr", "fct_expansion", "fct_mrr", "fct_churn",
+                ],
+                "dim_users": [
+                    "fct_usage", "fct_adoption", "fct_feature_usage",
+                ],
+            }
+            current_names = {t.name.lower() for t in traversal_result.recommended_tables}
+            current_ids = {t.canonical_id for t in traversal_result.recommended_tables}
+            for dim in entity_dims_needed:
+                for fact_name in _ENTITY_FACT_MAP.get(dim, []):
+                    if fact_name in current_names:
+                        continue
+                    try:
+                        results = self._storage.query(
+                            """
+                            MATCH (t:Entity)
+                            WHERE toLower(t.name) = $name
+                              AND t.type IN ['table', 'view', 'dbt_model']
+                            OPTIONAL MATCH (t)-[r]->(c:Entity)
+                            WHERE type(r) CONTAINS 'HAS_COLUMN' AND c.type = 'column'
+                            RETURN t.id as id, t.name as name, t.description as description,
+                                   t.row_count as row_count, t.quality_score as quality_score,
+                                   t.usage_frequency as usage_frequency,
+                                   collect({id: c.id, name: c.name, type: c.data_type,
+                                            description: c.description, is_pk: c.is_primary_key,
+                                            is_fk: c.is_foreign_key, fk_target: c.foreign_key_target,
+                                            sample_values: c.sample_values}) as columns
+                            LIMIT 1
+                            """,
+                            {"name": fact_name},
+                        )
+                        for rec in results:
+                            table = self._traverser._record_to_table(
+                                rec, 0.82, f"Broad metrics query — fact table for {dim}"
+                            )
+                            if table and table.canonical_id not in current_ids:
+                                traversal_result.recommended_tables.append(table)
+                                current_ids.add(table.canonical_id)
+                                current_names.add(fact_name)
+                    except Exception as e:
+                        logger.debug("Broad fact injection for '%s' failed: %s", fact_name, e)
+            traversal_result.recommended_tables.sort(
+                key=lambda t: t.relevance_score, reverse=True
+            )
+
+        # Step 6.10b: Compound-name penalty.
+        # Tables with multiple significant name segments (e.g., fct_revenue_churn)
+        # that only partially match the question's concepts or words get penalized.
+        _FILLER_SEGMENTS = {
+            "fct", "fact", "dim", "rpt", "int", "stg", "raw",
+            "net", "daily", "monthly", "weekly",
+        }
+        # Build comprehensive set of "relevant words" from concepts + question
+        all_relevant_words: set = set()
+        for c in concepts:
+            if c.type == ConceptType.TEMPORAL:
+                continue
+            all_relevant_words.add(c.concept.lower())
+            for syn in (c.synonyms or []):
+                all_relevant_words.add(syn.lower())
+        # Also add significant question words
+        for w in re.split(r"\W+", question.lower()):
+            if len(w) >= 3:
+                all_relevant_words.add(w)
+
+        for t in traversal_result.recommended_tables:
+            name_lower = t.name.lower()
+            segments = [s for s in name_lower.split("_") if s and len(s) >= 3 and s not in _FILLER_SEGMENTS]
+            if len(segments) < 2:
+                continue
+            matched_segs = [s for s in segments if s in all_relevant_words]
+            unmatched_segs = [s for s in segments if s not in all_relevant_words]
+            # Penalize partial matches (some segments match, others don't)
+            if matched_segs and unmatched_segs and len(unmatched_segs) >= len(matched_segs):
+                t.relevance_score *= 0.88
+            # Penalty when NO segments match any concept/question word
+            elif not matched_segs and len(segments) >= 2:
+                t.relevance_score *= 0.82
+
+        # Penalty for single-segment tables (e.g. fct_churn) where the
+        # segment doesn't match any concept or question word.
+        for t in traversal_result.recommended_tables:
+            name_lower = t.name.lower()
+            segments = [s for s in name_lower.split("_") if s and len(s) >= 3 and s not in _FILLER_SEGMENTS]
+            if len(segments) == 1:
+                seg = segments[0]
+                if seg not in all_relevant_words:
+                    t.relevance_score *= 0.92
+
+        # Mild penalty for intermediate/raw/non-standard tables in post-reranker
+        _ANALYTICS_PREFIXES = ("fct_", "fact_", "dim_", "rpt_")
+        for t in traversal_result.recommended_tables:
+            name_lower = t.name.lower()
+            if name_lower.startswith(("int_", "stg_")):
+                t.relevance_score *= 0.88
+            elif not name_lower.startswith(_ANALYTICS_PREFIXES):
+                # Non-standard names: raw tables, BigQuery metadata, etc.
+                t.relevance_score *= 0.88
+
+        traversal_result.recommended_tables.sort(
+            key=lambda t: t.relevance_score, reverse=True
+        )
+
+        # Step 6.10c: Same-root diminishing returns.
+        # When multiple tables share the same primary name segment
+        # (e.g. fct_revenue, fct_revenue_churn, fct_net_revenue),
+        # penalize duplicates to encourage diversity.
+        _root_seen: dict = {}  # root_segment → count
+        for t in traversal_result.recommended_tables:
+            name_lower = t.name.lower()
+            segments = [s for s in name_lower.split("_")
+                        if s and len(s) >= 3 and s not in _FILLER_SEGMENTS]
+            if not segments:
+                continue
+            root = segments[0].rstrip("s")  # normalize plurals
+            count = _root_seen.get(root, 0)
+            _root_seen[root] = count + 1
+            if count >= 2:  # 3rd+ table with same root
+                t.relevance_score *= 0.88
+            elif count == 1:  # 2nd table with same root
+                t.relevance_score *= 0.94
+        traversal_result.recommended_tables.sort(
+            key=lambda t: t.relevance_score, reverse=True
+        )
+
+        # Step 6.10d: Dimension dedup.
+        # When both dim_customers and dim_users are present but the question
+        # only mentions one, penalize the other to reduce noise.
+        _DIM_PAIRS = [("dim_customers", "dim_users")]
+        table_name_set = {t.name.lower() for t in traversal_result.recommended_tables}
+        for dim_a, dim_b in _DIM_PAIRS:
+            if dim_a in table_name_set and dim_b in table_name_set:
+                q_lower_check = question.lower()
+                # Check which is more relevant based on question words
+                a_words = set(dim_a.replace("dim_", "").split("_"))  # {"customers"}
+                b_words = set(dim_b.replace("dim_", "").split("_"))  # {"users"}
+                a_in_q = any(w in q_lower_check for w in a_words | {w.rstrip("s") for w in a_words})
+                b_in_q = any(w in q_lower_check for w in b_words | {w.rstrip("s") for w in b_words})
+                if a_in_q and not b_in_q:
+                    for t in traversal_result.recommended_tables:
+                        if t.name.lower() == dim_b:
+                            t.relevance_score *= 0.85
+                elif b_in_q and not a_in_q:
+                    for t in traversal_result.recommended_tables:
+                        if t.name.lower() == dim_a:
+                            t.relevance_score *= 0.85
+        traversal_result.recommended_tables.sort(
+            key=lambda t: t.relevance_score, reverse=True
+        )
+
+        # Step 6.11: Question-word tiebreaker.
+        # When multiple tables match the same concept, prefer the one whose
+        # name has more overlap with the question's significant words.
+        _STOP_WORDS = {
+            "show", "me", "the", "what", "how", "many", "much", "which",
+            "where", "when", "list", "give", "find", "get", "does", "our",
+            "are", "this", "that", "with", "from", "have", "has",
+            "for", "and", "all", "last", "next", "total",
+        }
+        # Exclude all concept-related words (primary + synonyms) — we only
+        # want words that appear in the question AND table name but are NOT
+        # already handled by concept matching.
+        all_concept_words: set = set()
+        for c in concepts:
+            all_concept_words.add(c.concept.lower().strip())
+            for syn in (c.synonyms or []):
+                all_concept_words.add(syn.lower().strip())
+        question_words = {
+            w for w in re.split(r"\W+", question.lower())
+            if len(w) >= 3 and w not in _STOP_WORDS and w not in all_concept_words
+        }
+        if question_words:
+            for t in traversal_result.recommended_tables:
+                name_segments = set(t.name.lower().split("_"))
+                extra_matches = question_words & name_segments
+                if extra_matches:
+                    t.relevance_score += len(extra_matches) * 0.05
+            traversal_result.recommended_tables.sort(
+                key=lambda t: t.relevance_score, reverse=True
+            )
+
         # Find similar example queries
         table_ids = [t.canonical_id for t in traversal_result.recommended_tables]
         example_queries = await self._example_finder.find_similar_queries(
             concepts=concepts,
             table_ids=table_ids,
         )
+
+        # Step 6.12: Adaptive table limit for very simple queries.
+        # When only 1 non-temporal user concept was extracted (not counting
+        # glossary/ontology enrichments), limit to 4 tables to improve precision.
+        user_concepts = [
+            c for c in concepts
+            if c.type != ConceptType.TEMPORAL
+            and not c.concept.startswith("projects/")
+            and not c.concept.startswith("ontology:")
+        ]
+        if len(user_concepts) <= 1 and len(traversal_result.recommended_tables) > 4:
+            traversal_result.recommended_tables = traversal_result.recommended_tables[:4]
+
+        # Step 6.13: Re-discover join paths for the final table set.
+        # Tables added via embedding, bridge, name-match, or injection weren't
+        # included in the original join discovery (Step 6 in traversal).
+        # Re-run observed-join discovery on the final table set.
+        if len(traversal_result.recommended_tables) >= 2:
+            existing_pairs: set = set()
+            for jp in traversal_result.join_paths:
+                if len(jp.tables) >= 2:
+                    existing_pairs.add(tuple(sorted(jp.tables[:2])))
+            new_joins = await self._traverser._discover_observed_joins(
+                traversal_result.recommended_tables
+            )
+            for jp in new_joins:
+                pair = tuple(sorted(jp.tables[:2]))
+                if pair not in existing_pairs:
+                    traversal_result.join_paths.append(jp)
+                    existing_pairs.add(pair)
 
         # Step 7: Package context
         context = self._packager.package(
@@ -399,6 +803,92 @@ class ContextGenerator:
             self._cache[cache_key] = context
 
         return context
+
+    async def _find_date_dimension(self) -> Optional[TableRecommendation]:
+        """Find dim_dates or similar date dimension table in the graph."""
+        query = """
+        MATCH (t:Entity)
+        WHERE t.type IN ['table', 'view']
+          AND (t.name CONTAINS 'dim_dates' OR t.name CONTAINS 'dim_date')
+        OPTIONAL MATCH (t)-[r]->(c:Entity)
+        WHERE type(r) CONTAINS 'HAS_COLUMN' AND c.type = 'column'
+        RETURN t.id as id, t.name as name, t.description as description,
+               t.row_count as row_count, t.quality_score as quality_score,
+               t.usage_frequency as usage_frequency,
+               collect({id: c.id, name: c.name, type: c.data_type,
+                        description: c.description, is_pk: c.is_primary_key,
+                        is_fk: c.is_foreign_key, fk_target: c.foreign_key_target,
+                        sample_values: c.sample_values}) as columns
+        LIMIT 1
+        """
+        try:
+            results = self._storage.query(query, {})
+            logger.info("dim_dates query returned %d results", len(results))
+            if results:
+                return self._traverser._record_to_table(
+                    results[0], 0.85, "Date dimension for temporal query"
+                )
+        except Exception as e:
+            logger.warning("dim_dates query failed: %s", e)
+        return None
+
+    async def _inject_tables_by_name_match(
+        self,
+        concepts: list,
+        traversal_result,
+    ) -> None:
+        """Find tables whose name segments match concept synonyms directly."""
+        current_ids = {t.canonical_id for t in traversal_result.recommended_tables}
+        current_names = {t.name.lower() for t in traversal_result.recommended_tables}
+        search_terms: set = set()
+        for c in concepts:
+            if c.type == ConceptType.TEMPORAL:
+                continue
+            for syn in (c.synonyms or [c.concept]):
+                s = syn.lower().strip()
+                if len(s) >= 3 and s not in {
+                    "this", "last", "next", "total", "daily", "monthly",
+                    "annual", "customer", "customers", "users", "value",
+                    "the", "our", "how", "for", "and", "all", "per", "new",
+                    "net", "top", "has", "are", "was",
+                }:
+                    search_terms.add(s)
+
+        if not search_terms:
+            return
+
+        # Query Neo4j for tables matching any search term as a name segment
+        for term in search_terms:
+            try:
+                results = self._storage.query(
+                    """
+                    MATCH (t:Entity)
+                    WHERE t.type IN ['table', 'view']
+                      AND toLower(t.name) CONTAINS $term
+                      AND NOT t.id IN $existing_ids
+                    OPTIONAL MATCH (t)-[r]->(c:Entity)
+                    WHERE type(r) CONTAINS 'HAS_COLUMN' AND c.type = 'column'
+                    RETURN t.id as id, t.name as name, t.description as description,
+                           t.row_count as row_count, t.quality_score as quality_score,
+                           t.usage_frequency as usage_frequency,
+                           collect({id: c.id, name: c.name, type: c.data_type,
+                                    description: c.description, is_pk: c.is_primary_key,
+                                    is_fk: c.is_foreign_key, fk_target: c.foreign_key_target,
+                                    sample_values: c.sample_values}) as columns
+                    LIMIT 2
+                    """,
+                    {"term": term, "existing_ids": list(current_ids)},
+                )
+                for rec in results:
+                    table = self._traverser._record_to_table(
+                        rec, 0.82, f"Table name matches concept '{term}'"
+                    )
+                    if table and table.canonical_id not in current_ids and table.name.lower() not in current_names:
+                        traversal_result.recommended_tables.append(table)
+                        current_ids.add(table.canonical_id)
+                        current_names.add(table.name.lower())
+            except Exception as e:
+                logger.debug("Table name search for '%s' failed: %s", term, e)
 
     async def _bridge_unresolved_concepts(
         self,
@@ -598,9 +1088,10 @@ class ContextGenerator:
                 entity_type = (match.entity_type or "").lower()
 
                 if entity_type in ("glossary_term", "glossaryterm"):
+                    term_name = match.name or match.properties.get("display_name") or match.entity_id.split("/")[-1]
                     result.glossary_matches.append(GlossaryTermMatch(
                         term_id=match.entity_id,
-                        term_name=match.name,
+                        term_name=term_name,
                         definition=match.properties.get("definition", ""),
                         match_type=MatchType.RELATED,
                         match_confidence=match.similarity_score,
@@ -610,7 +1101,7 @@ class ContextGenerator:
                 elif entity_type in ("table", "view", "dbt_model", "catalog_entry"):
                     result.table_matches.append(TableRecommendation(
                         canonical_id=match.entity_id,
-                        name=match.name,
+                        name=match.name or match.entity_id.split(".")[-1],
                         description=match.properties.get("description"),
                         relevance_score=match.similarity_score,
                         relevance_reason=f"Semantic similarity ({match.similarity_score:.2f})",
@@ -703,9 +1194,10 @@ class ContextGenerator:
                     entity_type = (match.entity_type or "").lower()
 
                     if entity_type in ("glossary_term", "glossaryterm"):
+                        term_name = match.name or match.properties.get("display_name") or match.entity_id.split("/")[-1]
                         result.glossary_matches.append(GlossaryTermMatch(
                             term_id=match.entity_id,
-                            term_name=match.name,
+                            term_name=term_name,
                             definition=match.properties.get("definition", ""),
                             match_type=MatchType.RELATED,
                             match_confidence=match.similarity_score,
@@ -715,7 +1207,7 @@ class ContextGenerator:
                     elif entity_type in ("table", "view", "dbt_model", "catalog_entry"):
                         result.table_matches.append(TableRecommendation(
                             canonical_id=match.entity_id,
-                            name=match.name,
+                            name=match.name or match.entity_id.split(".")[-1],
                             description=match.properties.get("description"),
                             relevance_score=match.similarity_score,
                             relevance_reason=(
@@ -734,6 +1226,74 @@ class ContextGenerator:
                 "Concept embedding discovery failed (graceful degradation): %s", e
             )
 
+        return result
+
+    # Role-specific fallback concepts for vague questions with no extracted metrics.
+    # When a question like "how are we performing?" or "what needs attention?"
+    # produces zero non-temporal concepts, we inject role-appropriate defaults
+    # so the traverser has something to search for.
+    # _temporal variants used when question has temporal concepts (YTD, quarter, etc.)
+    _ROLE_FALLBACK_CONCEPTS: Dict[str, List[str]] = {
+        "DATA": ["arr", "churn", "customer", "usage", "adoption"],
+        "FINANCE": ["arr", "revenue", "churn", "mrr"],
+        "SALES": ["pipeline", "opportunity", "win rate", "arr"],
+        "MARKETING": ["conversion", "engagement", "pipeline"],
+        "ENGINEERING": ["usage", "adoption", "feature usage"],
+        "EXECUTIVE": ["arr", "churn", "customer health", "revenue"],
+    }
+    _ROLE_FALLBACK_TEMPORAL: Dict[str, List[str]] = {
+        "DATA": ["arr", "churn", "customer", "mrr"],
+    }
+    _DEFAULT_FALLBACK_CONCEPTS = ["arr", "revenue", "churn", "customer"]
+
+    def _inject_fallback_concepts(
+        self,
+        question: str,
+        existing_concepts: List[BusinessConcept],
+        user_context: Optional[UserContext],
+    ) -> List[BusinessConcept]:
+        """Inject role-appropriate default concepts when extraction finds nothing."""
+        role = "DATA"
+        if user_context and user_context.role:
+            role = user_context.role.upper()
+
+        # If question signals financial/revenue context (performance + temporal,
+        # executive keywords), use revenue-focused fallbacks instead of operational.
+        _REVENUE_KEYWORDS = {"dashboard", "executive", "kpi", "summary", "overview"}
+        _PERFORMANCE_WORDS = {"performance", "performing", "results", "compare", "comparison"}
+        q_lower = question.lower()
+        has_temporal = any(
+            c.type == ConceptType.TEMPORAL for c in existing_concepts
+        )
+        has_revenue_keyword = any(kw in q_lower for kw in _REVENUE_KEYWORDS)
+        has_performance_temporal = has_temporal and any(pw in q_lower for pw in _PERFORMANCE_WORDS)
+        has_revenue_signal = has_revenue_keyword or has_performance_temporal
+        if has_revenue_signal and role in self._ROLE_FALLBACK_TEMPORAL:
+            fallbacks = self._ROLE_FALLBACK_TEMPORAL[role]
+        else:
+            fallbacks = self._ROLE_FALLBACK_CONCEPTS.get(
+                role, self._DEFAULT_FALLBACK_CONCEPTS
+            )
+
+        from .extraction import RegexConceptExtractor
+        normalizer = RegexConceptExtractor()
+
+        result = list(existing_concepts)  # keep temporals
+        for concept_text in fallbacks:
+            normalized, synonyms = normalizer._normalize_concept(concept_text)
+            result.append(BusinessConcept(
+                concept=normalized,
+                original_text=concept_text,
+                position=-1,
+                type=ConceptType.METRIC,
+                confidence=0.5,  # low confidence — these are guesses
+                synonyms=synonyms,
+            ))
+
+        logger.info(
+            "Injected %d fallback concepts for role=%s (question had no non-temporal concepts)",
+            len(fallbacks), role,
+        )
         return result
 
     @staticmethod
@@ -757,6 +1317,8 @@ class ContextGenerator:
         added = 0
 
         for glossary_match in embedding_result.glossary_matches:
+            if not glossary_match.term_name:
+                continue
             term_name = glossary_match.term_name.lower()
             if term_name in existing_names:
                 continue
@@ -883,6 +1445,23 @@ class ContextGenerator:
         tables = traversal_result.recommended_tables
         if not tables:
             return
+
+        # Deduplicate by name (dbt_model vs table may share name)
+        seen_names: Dict[str, int] = {}
+        deduped = []
+        for t in tables:
+            key = t.name.lower()
+            if key not in seen_names:
+                seen_names[key] = len(deduped)
+                deduped.append(t)
+            else:
+                # Keep the one with more columns or higher score
+                existing = deduped[seen_names[key]]
+                if len(t.columns) > len(existing.columns) or t.relevance_score > existing.relevance_score:
+                    deduped[seen_names[key]] = t
+        if len(deduped) < len(tables):
+            traversal_result.recommended_tables = deduped
+            tables = deduped
 
         # --- Pre-compute lookup structures ---
 

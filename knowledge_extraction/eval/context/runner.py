@@ -31,12 +31,14 @@ class ContextEvalRunner:
         concurrency: int = 1,
         extraction_strategy: Optional[str] = None,
         embedding_mode: str = "semantic",
+        engine: str = "legacy",  # "legacy" or "context_search"
     ):
         self.graph_api_base_url = graph_api_base_url
         self.timeout = timeout
         self.concurrency = concurrency
         self.extraction_strategy = extraction_strategy
         self.embedding_mode = embedding_mode
+        self.engine = engine
         self._client: Optional[httpx.AsyncClient] = None
         self._batch_id = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
 
@@ -67,6 +69,16 @@ class ContextEvalRunner:
         role: PersonaRole,
     ) -> ContextEvalResult:
         """Run a single question with a single role."""
+        if self.engine == "context_search":
+            return await self._run_context_search(question, role)
+        return await self._run_legacy(question, role)
+
+    async def _run_legacy(
+        self,
+        question: ContextEvalQuestion,
+        role: PersonaRole,
+    ) -> ContextEvalResult:
+        """Run via legacy POST /deep/context/generate."""
         payload = {
             "question": question.text,
             "user_role": role.value,
@@ -87,6 +99,53 @@ class ContextEvalRunner:
             data = response.json()
             elapsed_ms = (time.monotonic_ns() // 1_000_000) - start_ms
             return self._parse_response(question, role, data, elapsed_ms)
+
+        except httpx.TimeoutException:
+            elapsed_ms = (time.monotonic_ns() // 1_000_000) - start_ms
+            return ContextEvalResult(
+                question_id=question.id,
+                question_text=question.text,
+                category=question.category,
+                difficulty=question.difficulty,
+                role=role,
+                pipeline_status="TIMEOUT",
+                processing_time_ms=elapsed_ms,
+                error_message=f"Timeout after {self.timeout}s",
+            )
+
+        except Exception as e:
+            elapsed_ms = (time.monotonic_ns() // 1_000_000) - start_ms
+            return ContextEvalResult(
+                question_id=question.id,
+                question_text=question.text,
+                category=question.category,
+                difficulty=question.difficulty,
+                role=role,
+                pipeline_status="ERROR",
+                processing_time_ms=elapsed_ms,
+                error_message=str(e),
+            )
+
+    async def _run_context_search(
+        self,
+        question: ContextEvalQuestion,
+        role: PersonaRole,
+    ) -> ContextEvalResult:
+        """Run via POST /deep/context-search (ADK agent)."""
+        payload = {
+            "question": question.text,
+            "user_role": role.value,
+            "timeout": self.timeout,
+        }
+
+        start_ms = time.monotonic_ns() // 1_000_000
+
+        try:
+            response = await self._client.post("/deep/context-search", json=payload)
+            response.raise_for_status()
+            data = response.json()
+            elapsed_ms = (time.monotonic_ns() // 1_000_000) - start_ms
+            return self._parse_context_search_response(question, role, data, elapsed_ms)
 
         except httpx.TimeoutException:
             elapsed_ms = (time.monotonic_ns() // 1_000_000) - start_ms
@@ -179,10 +238,11 @@ class ContextEvalRunner:
             for t in ctx.get("recommended_tables", [])
         ]
 
-        # Extract concepts
+        # Extract concepts (exclude low-confidence fallback injections for fair scoring)
         concepts_extracted = [
             c.get("concept", c.get("original_text", ""))
             for c in ctx.get("business_concepts", [])
+            if c.get("confidence", 1.0) >= 0.6
         ]
 
         # Extract discovery sources per table
@@ -218,3 +278,52 @@ class ContextEvalRunner:
         )
 
         return result
+
+    def _parse_context_search_response(
+        self,
+        question: ContextEvalQuestion,
+        role: PersonaRole,
+        data: dict,
+        elapsed_ms: int,
+    ) -> ContextEvalResult:
+        """Parse Context Search API response into ContextEvalResult."""
+        result_data = data.get("result", {})
+
+        if data.get("error"):
+            return ContextEvalResult(
+                question_id=question.id,
+                question_text=question.text,
+                category=question.category,
+                difficulty=question.difficulty,
+                role=role,
+                pipeline_status="ERROR",
+                processing_time_ms=elapsed_ms,
+                error_message=data["error"],
+            )
+
+        tables_selected = [
+            t.get("name", t.get("entity_id", ""))
+            for t in result_data.get("tables", [])
+        ]
+
+        concepts_extracted = [
+            c.get("concept", "")
+            for c in result_data.get("concepts", [])
+        ]
+
+        joins = result_data.get("joins", [])
+
+        return ContextEvalResult(
+            question_id=question.id,
+            question_text=question.text,
+            category=question.category,
+            difficulty=question.difficulty,
+            role=role,
+            pipeline_status="SUCCESS",
+            confidence=result_data.get("confidence"),
+            tables_selected=tables_selected,
+            concepts_extracted=concepts_extracted,
+            join_paths_found=len(joins),
+            processing_time_ms=int(result_data.get("processing_time_ms", elapsed_ms)),
+            raw_context_package=result_data,
+        )

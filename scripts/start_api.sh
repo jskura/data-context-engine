@@ -35,6 +35,10 @@ if [[ -z "${GOOGLE_CLOUD_PROJECT:-}" ]]; then
     export GOOGLE_CLOUD_PROJECT
 fi
 
+# --- Vertex AI for ADK (Context Search agent) ---
+export GOOGLE_GENAI_USE_VERTEXAI="${GOOGLE_GENAI_USE_VERTEXAI:-TRUE}"
+export GOOGLE_CLOUD_LOCATION="${GOOGLE_CLOUD_LOCATION:-us-central1}"
+
 # --- handle --stop ---
 if [[ "${1:-}" == "--stop" ]]; then
     if [[ -f "$PID_FILE" ]]; then

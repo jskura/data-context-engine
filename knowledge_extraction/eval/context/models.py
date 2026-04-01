@@ -163,7 +163,12 @@ class ContextEvalQuestion:
     def get_expectations_for_role(
         self, role: str
     ) -> tuple[ExpectedTables, list[ExpectedConcept], dict[str, ExpectedColumns], ConfidenceExpectation]:
-        """Return role-specific expectations, falling back to defaults."""
+        """Return role-specific expectations, merging with defaults.
+
+        Concepts are merged (defaults + role-specific) so that role overrides
+        add additional expectations rather than replacing the base ones.
+        Tables, columns, and confidence use the override if present, else default.
+        """
         override = self.role_overrides.get(role)
         if override is None:
             return (
@@ -172,9 +177,16 @@ class ContextEvalQuestion:
                 self.expected_columns,
                 self.expected_confidence,
             )
+        # Merge concepts: defaults + role-specific (deduplicated by text)
+        merged_concepts = list(self.expected_concepts)
+        if override.expected_concepts:
+            existing_texts = {c.text.lower() for c in merged_concepts}
+            for c in override.expected_concepts:
+                if c.text.lower() not in existing_texts:
+                    merged_concepts.append(c)
         return (
             override.expected_tables or self.expected_tables,
-            override.expected_concepts or self.expected_concepts,
+            merged_concepts,
             override.expected_columns or self.expected_columns,
             override.expected_confidence or self.expected_confidence,
         )

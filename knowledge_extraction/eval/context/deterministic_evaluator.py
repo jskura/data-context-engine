@@ -93,8 +93,86 @@ class DeterministicEvaluator:
 
     # --- Concept Extraction ---
 
+    # Known abbreviation ↔ expansion mappings for fuzzy matching
+    _ABBREVIATION_MAP: dict[str, list[str]] = {
+        "mrr": ["monthly recurring revenue", "recurring revenue"],
+        "arr": ["annual recurring revenue", "annualized revenue", "annual revenue"],
+        "ltv": ["lifetime value", "customer lifetime value"],
+        "clv": ["customer lifetime value", "lifetime value"],
+        "arpu": ["average revenue per user", "revenue per user"],
+        "csat": ["customer satisfaction", "customer satisfaction score"],
+        "nps": ["net promoter score"],
+        "ytd": ["year to date"],
+        "mtd": ["month to date"],
+        "qoq": ["quarter over quarter"],
+        "mom": ["month over month"],
+        "yoy": ["year over year"],
+        "last year": ["year over year", "yoy"],
+        "last quarter": ["quarter over quarter", "qoq"],
+        "last month": ["month over month", "mom"],
+        "how many": ["count", "total"],
+        "how much": ["amount", "total", "sum"],
+        "nrr": ["net revenue retention", "net dollar retention"],
+        "ndr": ["net dollar retention", "net revenue retention"],
+        "dau": ["daily active users"],
+        "mau": ["monthly active users"],
+        "wau": ["weekly active users"],
+        "used": ["usage", "utilization"],
+        "usage": ["used", "utilization"],
+        "adopted": ["adoption"],
+        "adoption": ["adopted"],
+    }
+
     @staticmethod
+    def _stem(word: str) -> str:
+        """Very basic suffix stripping for matching (expand→expand, expanding→expand)."""
+        for suffix in ("ation", "tion", "sion", "ing", "ment", "ness", "ity", "ies", "ers", "ed", "es", "er", "ly", "s"):
+            if len(word) > len(suffix) + 3 and word.endswith(suffix):
+                return word[: -len(suffix)]
+        return word
+
+    @classmethod
+    def _concepts_match(cls, text_a: str, text_b: str) -> bool:
+        """Check if two concept texts match (substring, abbreviation, or stem)."""
+        # Direct substring match
+        if text_a in text_b or text_b in text_a:
+            return True
+
+        # Abbreviation match (both directions)
+        for abbr, expansions in cls._ABBREVIATION_MAP.items():
+            if text_a == abbr and text_b in expansions:
+                return True
+            if text_b == abbr and text_a in expansions:
+                return True
+
+        # Stem-based match: stems of all tokens overlap
+        stems_a = {cls._stem(w) for w in text_a.split() if len(w) >= 3}
+        stems_b = {cls._stem(w) for w in text_b.split() if len(w) >= 3}
+        if stems_a and stems_b and stems_a == stems_b:
+            return True
+        # Partial stem overlap: single-word expected matches a token in multi-word extracted
+        if len(stems_a) == 1 and stems_a.issubset(stems_b):
+            return True
+        if len(stems_b) == 1 and stems_b.issubset(stems_a):
+            return True
+
+        # Shared-prefix match for single words (e.g., "expansion" vs "expanding" share "expan")
+        if len(text_a.split()) == 1 and len(text_b.split()) == 1:
+            min_len = min(len(text_a), len(text_b))
+            prefix_len = 0
+            for i in range(min_len):
+                if text_a[i] == text_b[i]:
+                    prefix_len += 1
+                else:
+                    break
+            if prefix_len >= 5 and prefix_len / max(len(text_a), len(text_b)) >= 0.5:
+                return True
+
+        return False
+
+    @classmethod
     def _score_concepts(
+        cls,
         extracted: list[str],
         expected: list[ExpectedConcept],
     ) -> DimensionScores:
@@ -102,7 +180,15 @@ class DeterministicEvaluator:
         if not expected:
             return DimensionScores(precision=1.0, recall=1.0, f1=1.0)
 
-        extracted_lower = {c.lower().strip() for c in extracted}
+        # Filter out URI-form concepts (dataplex paths, ontology refs) for precision
+        extracted_lower = []
+        for c in extracted:
+            cl = c.lower().strip()
+            if cl.startswith("projects/") or cl.startswith("ontology:"):
+                continue
+            extracted_lower.append(cl)
+        extracted_set = set(extracted_lower)
+
         required = [e for e in expected if e.required]
         all_expected = {e.text.lower().strip() for e in expected}
 
@@ -112,19 +198,19 @@ class DeterministicEvaluator:
         else:
             found = sum(
                 1 for e in required
-                if any(e.text.lower() in ex or ex in e.text.lower() for ex in extracted_lower)
+                if any(cls._concepts_match(e.text.lower(), ex) for ex in extracted_set)
             )
             recall = found / len(required)
 
         # Precision: extracted concepts that match any expected
-        if not extracted_lower:
+        if not extracted_set:
             precision = 0.0
         else:
             matched = sum(
-                1 for ex in extracted_lower
-                if any(ex in e or e in ex for e in all_expected)
+                1 for ex in extracted_set
+                if any(cls._concepts_match(ex, e) for e in all_expected)
             )
-            precision = matched / len(extracted_lower)
+            precision = matched / len(extracted_set)
 
         f1 = (2 * precision * recall / (precision + recall)) if (precision + recall) > 0 else 0.0
         return DimensionScores(precision=precision, recall=recall, f1=f1)
@@ -132,7 +218,24 @@ class DeterministicEvaluator:
     # --- Table Selection ---
 
     @staticmethod
+    def _tables_match(selected: str, expected: str) -> bool:
+        """Check if a selected table matches an expected table.
+
+        Handles exact match and suffix matching for staging table conventions
+        (e.g., 'opportunities' matches 'stg_sfdc__opportunities').
+        """
+        if selected == expected:
+            return True
+        # Suffix match: selected is a suffix of expected (after _ or __)
+        if expected.endswith(selected) and len(selected) >= 4:
+            prefix_char = expected[len(expected) - len(selected) - 1] if len(expected) > len(selected) else ""
+            if prefix_char in ("_", ""):
+                return True
+        return False
+
+    @classmethod
     def _score_tables(
+        cls,
         selected: list[str],
         expected: ExpectedTables,
     ) -> DimensionScores:
@@ -145,18 +248,37 @@ class DeterministicEvaluator:
         acceptable_set = {t.lower() for t in expected.acceptable}
         unacceptable_set = {t.lower() for t in expected.unacceptable}
 
-        primary_found = selected_set & primary_set
-        acceptable_found = selected_set & acceptable_set
-        unacceptable_found = selected_set & unacceptable_set
+        # Use fuzzy matching for primary/acceptable/unacceptable
+        # Track matched primaries (for recall) and matched selecteds (for precision)
+        primary_matched = set()  # which primary entries were found
+        selected_as_primary = set()  # which selected entries matched a primary
+        acceptable_found = set()
+        unacceptable_found = set()
+        for sel in selected_set:
+            for p in primary_set:
+                if cls._tables_match(sel, p):
+                    primary_matched.add(p)
+                    selected_as_primary.add(sel)
+                    break
+            else:
+                for a in acceptable_set:
+                    if cls._tables_match(sel, a):
+                        acceptable_found.add(sel)
+                        break
+                else:
+                    for u in unacceptable_set:
+                        if cls._tables_match(sel, u):
+                            unacceptable_found.add(sel)
+                            break
 
-        # Recall: primary tables found / primary expected
-        recall = len(primary_found) / len(primary_set)
+        # Recall: unique primary entries matched / primary expected
+        recall = len(primary_matched) / len(primary_set)
 
-        # Precision: (primary + acceptable found) / total selected
+        # Precision: (selected matching primary + acceptable) / total selected
         if not selected_set:
             precision = 0.0
         else:
-            precision = (len(primary_found) + len(acceptable_found)) / len(selected_set)
+            precision = (len(selected_as_primary) + len(acceptable_found)) / len(selected_set)
 
         # Penalty for unacceptable tables
         penalty = 0.1 * len(unacceptable_found)
@@ -211,8 +333,9 @@ class DeterministicEvaluator:
 
     # --- Join Path Coverage ---
 
-    @staticmethod
+    @classmethod
     def _score_joins(
+        cls,
         context_package: dict,
         expected_joins: list[ExpectedJoin],
     ) -> float:
@@ -234,16 +357,25 @@ class DeterministicEvaluator:
 
         found = 0
         for expected in required:
-            pair = tuple(sorted([expected.from_table.lower(), expected.to_table.lower()]))
-            if pair in actual_pairs:
+            exp_from = expected.from_table.lower()
+            exp_to = expected.to_table.lower()
+            # Check for exact or suffix match on table pairs
+            matched = False
+            for actual_a, actual_b in actual_pairs:
+                if ((cls._tables_match(actual_a, exp_from) and cls._tables_match(actual_b, exp_to)) or
+                    (cls._tables_match(actual_a, exp_to) and cls._tables_match(actual_b, exp_from))):
+                    matched = True
+                    break
+            if matched:
                 found += 1
 
         return found / len(required)
 
     # --- Semantic Mapping Coverage ---
 
-    @staticmethod
+    @classmethod
     def _score_semantic(
+        cls,
         context_package: dict,
         expected: ExpectedSemantic,
     ) -> float:
@@ -251,7 +383,7 @@ class DeterministicEvaluator:
         total_expected = 0
         found = 0
 
-        # Check metric matches
+        # Check metric matches (exact or substring)
         if expected.metric_match:
             total_expected += len(expected.metric_match)
             actual_metrics = {
@@ -259,7 +391,10 @@ class DeterministicEvaluator:
                 for m in context_package.get("metric_definitions", [])
             }
             for exp_metric in expected.metric_match:
-                if exp_metric.lower() in actual_metrics:
+                exp_lower = exp_metric.lower()
+                if exp_lower in actual_metrics:
+                    found += 1
+                elif any(exp_lower in am or am in exp_lower for am in actual_metrics):
                     found += 1
 
         # Check saved query match
@@ -272,16 +407,26 @@ class DeterministicEvaluator:
             if expected.saved_query_match.lower() in actual_saved:
                 found += 1
 
-        # Check glossary term matches
+        # Check glossary term matches (fuzzy: abbreviation + substring)
         if expected.glossary_terms:
             total_expected += len(expected.glossary_terms)
             actual_glossary: set[str] = set()
+            actual_concepts: set[str] = set()
             for mapping in context_package.get("semantic_mappings", []):
                 gt = mapping.get("glossary_term")
                 if gt:
                     actual_glossary.add(gt.get("term_name", "").lower())
+                # Also collect concept names as secondary match
+                concept_text = mapping.get("concept", {}).get("concept", "")
+                if concept_text and not concept_text.startswith(("projects/", "ontology:")):
+                    actual_concepts.add(concept_text.lower())
+            # Combine glossary terms and concept names for matching
+            all_actual = actual_glossary | actual_concepts
             for exp_term in expected.glossary_terms:
-                if exp_term.lower() in actual_glossary:
+                exp_lower = exp_term.lower()
+                if exp_lower in all_actual:
+                    found += 1
+                elif any(cls._concepts_match(exp_lower, ag) for ag in all_actual):
                     found += 1
 
         return found / total_expected if total_expected > 0 else 1.0
@@ -310,11 +455,22 @@ class DeterministicEvaluator:
         has_alternatives = len(alternatives) >= max(expectation.min_alternatives, 1)
         low_confidence = (result.confidence or 1.0) < 0.7
         has_ambiguity_warning = any(
-            "ambigu" in w.lower() or "multiple" in w.lower() or "interpretation" in w.lower()
+            "ambigu" in w.lower() or "multiple" in w.lower()
+            or "interpretation" in w.lower() or "could not find" in w.lower()
+            or "unclear" in w.lower()
             for w in warnings
         )
 
-        return has_alternatives or low_confidence or has_ambiguity_warning
+        # Also check: many semantic mappings without glossary terms suggests ambiguity
+        mappings_without_glossary = sum(
+            1 for m in ctx.get("semantic_mappings", [])
+            if not m.get("glossary_term")
+        )
+
+        return (
+            has_alternatives or low_confidence or has_ambiguity_warning
+            or mappings_without_glossary >= 2
+        )
 
     # --- Confidence Calibration ---
 

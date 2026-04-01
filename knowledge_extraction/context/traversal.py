@@ -543,46 +543,73 @@ class GraphTraverser:
         return matches
 
     async def _query_glossary_exact(self, term: str) -> List[Dict[str, Any]]:
-        """Query for exact glossary term match."""
+        """Query for exact glossary term match.
+
+        Matches on name, display_name, and the last path segment of the name
+        (for Dataplex terms where name is a full resource path).
+        Also follows SYNONYM_OF edges to resolve synonym entries to their
+        parent primary terms.
+        """
+        # Extract slug from term for matching against path-style names
+        term_slug = term.replace(" ", "_").lower()
+
         query = """
         MATCH (g:Entity)
         WHERE g.type IN ['glossary_term', 'glossary_category', 'glossary']
           AND (toLower(g.name) = toLower($term)
-               OR toLower(g.display_name) = toLower($term))
-        OPTIONAL MATCH (g)-[r_rel]->(r:Entity)
+               OR toLower(g.display_name) = toLower($term)
+               OR g.name ENDS WITH ('/' + $term_slug))
+        // Follow SYNONYM_OF to primary term if this is a synonym entry
+        OPTIONAL MATCH (g)-[r_syn]->(primary:Entity)
+        WHERE type(r_syn) CONTAINS 'SYNONYM_OF'
+          AND primary.type IN ['glossary_term', 'glossary_category']
+        // Use primary term if available, else use the matched term itself
+        WITH COALESCE(primary, g) AS resolved, g
+        OPTIONAL MATCH (resolved)-[r_rel]->(r:Entity)
         WHERE r.type IN ['glossary_term', 'glossary_category', 'glossary']
           AND type(r_rel) CONTAINS 'RELATED_TO'
-        RETURN g.id as id,
-               COALESCE(g.display_name, g.name) as name,
-               COALESCE(g.definition, g.description, '') as definition,
-               g.overview as overview,
-               g.sql_expression as sql_expression,
+        RETURN resolved.id as id,
+               COALESCE(resolved.display_name, g.display_name, resolved.name) as name,
+               COALESCE(resolved.definition, resolved.description, g.definition, g.description, '') as definition,
+               resolved.overview as overview,
+               resolved.sql_expression as sql_expression,
                [] as synonyms,
                collect(DISTINCT r.name) as related_terms
         LIMIT $limit
         """
         return self._storage.query(query, {
             "term": term,
+            "term_slug": term_slug,
             "limit": self._config.max_results_per_layer,
         })
 
     async def _query_glossary_synonyms(self, term: str) -> List[Dict[str, Any]]:
-        """Query for glossary terms matching by name/description (synonyms are properties, not separate nodes)."""
+        """Query for glossary terms matching by name/description/display_name.
+
+        Also follows SYNONYM_OF edges to resolve synonym entries to their
+        parent primary terms, so the returned term has proper DEFINES edges.
+        """
         query = """
         MATCH (g:Entity)
         WHERE g.type IN ['glossary_term', 'glossary_category', 'glossary']
           AND (toLower(g.name) CONTAINS toLower($term)
-               OR toLower(g.description) CONTAINS toLower($term))
+               OR toLower(g.description) CONTAINS toLower($term)
+               OR toLower(g.display_name) CONTAINS toLower($term))
           AND toLower(g.name) <> toLower($term)
           AND toLower(g.display_name) <> toLower($term)
-        OPTIONAL MATCH (g)-[r_rel]->(r:Entity)
+        // Follow SYNONYM_OF to primary term if this is a synonym entry
+        OPTIONAL MATCH (g)-[r_syn]->(primary:Entity)
+        WHERE type(r_syn) CONTAINS 'SYNONYM_OF'
+          AND primary.type IN ['glossary_term', 'glossary_category']
+        WITH COALESCE(primary, g) AS resolved, g
+        OPTIONAL MATCH (resolved)-[r_rel]->(r:Entity)
         WHERE r.type IN ['glossary_term', 'glossary_category', 'glossary']
           AND type(r_rel) CONTAINS 'RELATED_TO'
-        RETURN g.id as id,
-               COALESCE(g.display_name, g.name) as name,
-               COALESCE(g.definition, g.description, '') as definition,
-               g.overview as overview,
-               g.sql_expression as sql_expression,
+        RETURN DISTINCT resolved.id as id,
+               COALESCE(resolved.display_name, g.display_name, resolved.name) as name,
+               COALESCE(resolved.definition, resolved.description, g.definition, g.description, '') as definition,
+               resolved.overview as overview,
+               resolved.sql_expression as sql_expression,
                collect(DISTINCT r.name) as related_terms
         LIMIT $limit
         """
@@ -1517,6 +1544,20 @@ class GraphTraverser:
                     except Exception:
                         pass  # Boost failure is non-fatal
 
+        # Related glossary terms → DEFINES: follow RELATED_TO edges from matched
+        # glossary terms to discover additional tables (e.g., "growth" → "ARR" → fct_arr)
+        if glossary_matches:
+            glossary_term_ids = [m.term_id for m in glossary_matches if m.term_id]
+            if glossary_term_ids:
+                seen_ids = {t.canonical_id for t in tables}
+                related_tables = await self._query_tables_from_related_glossary(
+                    glossary_term_ids, seen_ids,
+                )
+                for t in related_tables:
+                    if t.canonical_id not in seen_ids:
+                        tables.append(t)
+                        seen_ids.add(t.canonical_id)
+
         # Column-name search (Strategy C): discover tables via column names
         if self._config.enable_column_name_search and concept_names:
             seen_ids = {t.canonical_id for t in tables}
@@ -1535,12 +1576,33 @@ class GraphTraverser:
 
         # Build semantic mappings
         for concept in concepts:
-            # Find matching glossary term
+            # Find matching glossary term (exact, then substring/abbreviation)
+            concept_lower = concept.concept.lower()
             matching_term = next(
                 (m for m in glossary_matches
-                 if m.term_name.lower() == concept.concept.lower()),
+                 if m.term_name.lower() == concept_lower),
                 None
             )
+            if not matching_term:
+                # Try substring match — prefer shortest term_name (closest match)
+                substring_matches = [
+                    m for m in glossary_matches
+                    if concept_lower in m.term_name.lower()
+                    or m.term_name.lower() in concept_lower
+                ]
+                if substring_matches:
+                    substring_matches.sort(key=lambda m: len(m.term_name))
+                    matching_term = substring_matches[0]
+            if not matching_term and concept.synonyms:
+                # Try matching via concept synonyms
+                syn_lower = {s.lower() for s in concept.synonyms}
+                matching_term = next(
+                    (m for m in glossary_matches
+                     if m.term_name.lower() in syn_lower
+                     or any(s in m.term_name.lower() or m.term_name.lower() in s
+                            for s in syn_lower)),
+                    None
+                )
 
             # Find relevant columns
             column_refs = []
@@ -1715,6 +1777,21 @@ class GraphTraverser:
                         reason = f"Fact table: '{c.concept}'"
                         break
 
+            # Abbreviation-in-table-name bonus: prefer tables where a short
+            # abbreviation synonym (e.g. "arr", "mrr") matches a table name
+            # segment exactly. This helps fct_arr rank above fct_revenue_recognition
+            # when the concept is "annual recurring revenue" (expanded from "arr").
+            if concepts and relevance >= 0.70:
+                table_segments = set(table_name_lower.replace("-", "_").split("_"))
+                for c in concepts:
+                    short_synonyms = [
+                        s.lower() for s in (c.synonyms or [])
+                        if len(s) <= 5 and s.lower() != c.concept.lower()
+                    ]
+                    if any(s in table_segments for s in short_synonyms):
+                        relevance = min(relevance + 0.05, 0.97)
+                        break
+
             # Vocabulary alias match (table matched via search_aliases, not name/tag)
             if relevance <= 0.65:
                 table_aliases = [a.lower() for a in (r.get("search_aliases") or [])]
@@ -1827,7 +1904,7 @@ class GraphTraverser:
                     matched_col_names.append(col.get("name", ""))
 
             # Score: base + exact match bonus + multi-match bonus
-            base_score = 0.60
+            base_score = 0.55
             exact_bonus = 0.15 if any(
                 (col.get("name") or "").lower() == term
                 for col in record.get("columns", [])
@@ -1896,6 +1973,70 @@ class GraphTraverser:
                 continue
             glossary_name = r.get("glossary_term_name", "glossary term")
             table = self._record_to_table(r, 0.92, f"Glossary '{glossary_name}' DEFINES this table")
+            table.discovery_source = DiscoverySource.KEYWORD
+            tables.append(table)
+        return tables
+
+    async def _query_tables_from_related_glossary(
+        self,
+        glossary_term_ids: List[str],
+        already_discovered_ids: Set[str],
+    ) -> List[TableRecommendation]:
+        """Discover tables via RELATED_TO → DEFINES from matched glossary terms.
+
+        This enables indirect discovery: "growth rate" → "Growth Account" glossary
+        → RELATED_TO → "ARR" glossary → DEFINES → fct_arr.
+        """
+        query = """
+        MATCH (g:Entity)-[r_rel]->(related:Entity)-[r_def]->(t:Entity)
+        WHERE g.id IN $term_ids
+          AND type(r_rel) CONTAINS 'RELATED_TO'
+          AND related.type IN ['glossary_term', 'glossary_category']
+          AND type(r_def) CONTAINS 'DEFINES'
+          AND t.type IN ['table', 'view']
+          AND NOT t.id IN $already_discovered_ids
+        OPTIONAL MATCH (t)-[r_col]->(c:Entity)
+        WHERE type(r_col) CONTAINS 'HAS_COLUMN'
+          AND c.type = 'column'
+        WITH t, related, collect({
+            id: c.id,
+            name: c.name,
+            type: c.data_type,
+            description: c.description,
+            is_pk: c.is_primary_key,
+            is_fk: c.is_foreign_key,
+            fk_target: c.foreign_key_target,
+            sample_values: c.sample_values
+        }) as columns
+        RETURN DISTINCT t.id as id,
+               t.name as name,
+               t.description as description,
+               t.row_count as row_count,
+               t.quality_score as quality_score,
+               t.usage_frequency as usage_frequency,
+               columns,
+               related.display_name as related_term_name
+        LIMIT $limit
+        """
+        try:
+            results = self._storage.query(query, {
+                "term_ids": glossary_term_ids,
+                "already_discovered_ids": list(already_discovered_ids),
+                "limit": self._config.max_results_per_layer,
+            })
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).warning(
+                f"Related glossary DEFINES query failed: {e}"
+            )
+            return []
+
+        tables = []
+        for r in results:
+            related_name = r.get("related_term_name", "related term")
+            table = self._record_to_table(
+                r, 0.78, f"Related glossary '{related_name}' DEFINES this table"
+            )
             table.discovery_source = DiscoverySource.KEYWORD
             tables.append(table)
         return tables
@@ -2262,11 +2403,15 @@ class GraphTraverser:
                 ))
 
             best_confidence = max(c.confidence for c in conditions)
+            # Observed joins from query history are high-signal (real queries),
+            # so set a floor on path confidence. The raw JOINED_ON confidence
+            # reflects relationship freshness/frequency, not join correctness.
+            path_conf = max(best_confidence, 0.80)
             join_paths.append(JoinPath(
                 tables=[t1_id, t2_id],
                 table_names=[t1.name, t2.name],
                 conditions=conditions,
-                path_confidence=best_confidence,
+                path_confidence=path_conf,
                 path_length=1,
                 recommended=True,
             ))

@@ -169,14 +169,25 @@ def cli():
 @click.option(
     "--role",
     type=click.Choice([r.value for r in PersonaRole]),
-    default=None,
-    help="Run only this role",
+    default="DATA",
+    help="Run only this role (default: DATA). Use --all-roles to run all 6.",
+)
+@click.option(
+    "--all-roles",
+    is_flag=True,
+    help="Run all 6 roles (overrides --role)",
 )
 @click.option(
     "--strategy",
     type=click.Choice(["regex", "embedding", "llm_hybrid"]),
     default=None,
     help="Concept extraction strategy",
+)
+@click.option(
+    "--engine",
+    type=click.Choice(["legacy", "context_search"]),
+    default="legacy",
+    help="Evaluation engine: legacy (fixed pipeline) or context_search (ADK agent)",
 )
 @click.option(
     "--embedding-mode",
@@ -205,7 +216,7 @@ def cli():
 @click.option(
     "--concurrency",
     type=int,
-    default=1,
+    default=10,
     help="Number of parallel API calls",
 )
 @click.option("--skip-llm-judge", is_flag=True, help="Skip LLM-as-judge evaluation")
@@ -218,7 +229,9 @@ def run(
     question,
     difficulty,
     role,
+    all_roles,
     strategy,
+    engine,
     embedding_mode,
     graph_url,
     output_dir,
@@ -240,8 +253,9 @@ def run(
             category=category,
             question_id=question,
             difficulty=difficulty,
-            role=role,
+            role=None if all_roles else role,
             strategy=strategy,
+            engine=engine,
             embedding_mode=embedding_mode,
             graph_url=graph_url,
             output_dir=output_dir,
@@ -294,6 +308,7 @@ async def _run_eval(**kwargs):
         concurrency=kwargs["concurrency"],
         extraction_strategy=kwargs["strategy"],
         embedding_mode=kwargs["embedding_mode"],
+        engine=kwargs.get("engine", "legacy"),
     ) as runner:
         # 4. Health check
         if not await runner.health_check():

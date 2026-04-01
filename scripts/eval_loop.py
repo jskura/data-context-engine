@@ -49,13 +49,18 @@ def cli():
 @click.option(
     "--role",
     type=click.Choice([r.value for r in PersonaRole]),
-    default=None,
-    help="Run only this role",
+    default="DATA",
+    help="Run only this role (default: DATA). Use --all-roles to run all 6.",
+)
+@click.option(
+    "--all-roles",
+    is_flag=True,
+    help="Run all 6 roles (overrides --role)",
 )
 @click.option(
     "--concurrency",
     type=int,
-    default=1,
+    default=10,
     help="Number of parallel pipeline calls",
 )
 @click.option(
@@ -110,6 +115,7 @@ def run(
     category,
     question,
     role,
+    all_roles,
     concurrency,
     nl2sql_url,
     graph_url,
@@ -135,7 +141,7 @@ def run(
             _run_nl2sql_eval(
                 category=category,
                 question_id=question,
-                role=role,
+                role=None if all_roles else role,
                 concurrency=concurrency,
                 nl2sql_url=nl2sql_url,
                 graph_url=graph_url,

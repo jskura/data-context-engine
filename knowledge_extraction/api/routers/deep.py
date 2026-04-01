@@ -5,11 +5,13 @@ Optimized for comprehensive context assembly with 128K+ token output.
 Provides full graph traversal and context generation for LLM-based SQL generation.
 """
 
+import json
 import time
 from typing import Any, Dict, List, Optional
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Depends, Query, Body, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..dependencies import get_neo4j_adapter
@@ -41,7 +43,69 @@ router = APIRouter(
 
 
 # =============================================================================
-# Request/Response Models
+# Context Search (ADK Agent)
+# =============================================================================
+
+from ...context_search import (
+    ContextSearchConfig,
+    ContextSearchRequest,
+    ContextSearchResponse,
+    ContextSearchRunner,
+)
+
+
+def get_context_search_runner() -> ContextSearchRunner:
+    return ContextSearchRunner(ContextSearchConfig())
+
+
+@router.post(
+    "/context-search",
+    summary="Context Search — agentic graph search",
+    description="Uses an LLM agent to dynamically search the knowledge graph "
+    "and return relevant tables, joins, and business context.",
+)
+async def context_search(
+    request: ContextSearchRequest = Body(...),
+    runner: ContextSearchRunner = Depends(get_context_search_runner),
+):
+    if request.stream:
+        return StreamingResponse(
+            _stream_context_search(runner, request),
+            media_type="text/event-stream",
+        )
+
+    result = await runner.run(
+        question=request.question,
+        user_role=request.user_role,
+        max_tables=request.max_tables,
+        model=request.model,
+        timeout=request.timeout,
+    )
+    return ContextSearchResponse(
+        success=result.error is None,
+        result=result.to_dict(),
+        processing_time_ms=result.processing_time_ms,
+        error=result.error,
+    )
+
+
+async def _stream_context_search(runner: ContextSearchRunner, request: ContextSearchRequest):
+    async for event in runner.run_stream(
+        question=request.question,
+        user_role=request.user_role,
+        max_tables=request.max_tables,
+        model=request.model,
+        timeout=request.timeout,
+    ):
+        data = event.data
+        # ContextSearchResult is not JSON-serializable by default
+        if "result" in data and hasattr(data["result"], "to_dict"):
+            data = {**data, "result": data["result"].to_dict()}
+        yield f"event: {event.event_type.value}\ndata: {json.dumps(data, default=str)}\n\n"
+
+
+# =============================================================================
+# Request/Response Models (Legacy Context Package)
 # =============================================================================
 
 class ContextGenerationRequest(BaseModel):
@@ -710,3 +774,67 @@ async def health_check(
         "components": components,
         "took_ms": took_ms,
     }
+
+
+# =============================================================================
+# Example Queries & SQL Guidance (used by Context Search tools)
+# =============================================================================
+
+
+@router.get(
+    "/examples",
+    summary="Find example queries for tables",
+    description="Find example SQL queries that reference the given tables.",
+)
+async def get_examples(
+    table_ids: str = Query(..., description="Comma-separated table IDs"),
+    limit: int = Query(default=5, ge=1, le=20),
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+) -> Dict[str, Any]:
+    """Find example queries for the given tables."""
+    ids = [t.strip() for t in table_ids.split(",")]
+    query = """
+    MATCH (e:Entity)
+    WHERE e.type = 'example_query'
+      AND any(table IN e.tables_used WHERE table IN $table_ids)
+    RETURN e.natural_language as natural_language,
+           e.sql as sql,
+           e.tables_used as tables_used,
+           e.verified as verified,
+           e.success_rate as success_rate
+    ORDER BY CASE WHEN e.verified THEN 1 ELSE 2 END,
+             coalesce(e.success_rate, 0) DESC
+    LIMIT $limit
+    """
+    results = storage.query(query, {"table_ids": ids, "limit": limit})
+    return {"examples": results, "total": len(results)}
+
+
+@router.get(
+    "/sql-guidance",
+    summary="Get SQL guidance for tables",
+    description="Get metric expressions, measure definitions, and SQL patterns for tables.",
+)
+async def get_sql_guidance(
+    table_ids: str = Query(..., description="Comma-separated table IDs"),
+    storage: Neo4jAdapter = Depends(get_neo4j_adapter),
+) -> Dict[str, Any]:
+    """Get SQL guidance (metrics, measures) for the given tables."""
+    ids = [t.strip() for t in table_ids.split(",")]
+    query = """
+    MATCH (t:Entity)-[r]->(m:Entity)
+    WHERE (t.canonical_id IN $table_ids OR t.name IN $table_ids)
+      AND m.type IN ['metric', 'dbt_metric', 'dbt_measure']
+      AND type(r) CONTAINS 'MEASURE'
+    RETURN m.name as metric_name,
+           m.sql_expression as sql_expression,
+           m.description as description,
+           t.name as source_table
+    LIMIT 20
+    """
+    results = storage.query(query, {"table_ids": ids})
+    guidance = {}
+    for r in results:
+        if r.get("sql_expression"):
+            guidance[r["metric_name"]] = r["sql_expression"]
+    return {"guidance": guidance, "metrics": results}

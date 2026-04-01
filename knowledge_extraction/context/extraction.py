@@ -35,18 +35,26 @@ class RegexConceptExtractor:
         (r"(health\s+score|engagement\s+score|support\s+score|stickiness)", 0.9),
         (r"(first\s+response\s+time|resolution\s+time|time\s+to\s+adoption)", 0.9),
         (r"(net\s+dollar\s+retention|net\s+revenue\s+retention)", 0.95),
-        (r"(recognized\s+revenue|deferred\s+revenue|gross\s+revenue|net\s+revenue)", 0.9),
+        (r"(recognized\s+revenue|deferred\s+revenue|gross\s+revenue|net\s+revenue|billing\s+revenue)", 0.9),
+        (r"\b(billing|invoic\w*)\b", 0.75),
         (r"(expansion\s+arr|new\s+arr|churned\s+arr|contraction)", 0.9),
+        (r"(revenue\s+waterfall|waterfall\s+report|waterfall)", 0.85),
         (r"(ticket\s+volume|session\s+duration|page\s+views?|feature\s+adoption)", 0.85),
         # Standalone SaaS domain concepts that are also metrics/measurable
-        (r"\b(churn|retention|expansion|adoption|engagement|utilization)\b", 0.85),
+        (r"\b(churn|retention|expansion|expanding|adoption|engagement|utilization)\b", 0.85),
         (r"\b(support\s+volume|support\s+tickets?|support\s+load)\b", 0.85),
         (r"\b(volume|frequency|velocity|throughput)\b", 0.7),
+        (r"\b(logo)(?=\s+churn\b)", 0.9),
+        (r"\b(perform\w*)\b", 0.75),
+        (r"\b(how\s+many|how\s+much)\b", 0.8),
+        (r"\b(add(?:ed)?)\b", 0.7),
+        (r"\b(us(?:ed|age|ing))\b", 0.75),
+        (r"\b(adopt(?:ed|ing))\b", 0.75),
     ]
 
     # Dimension patterns
     DIMENSION_PATTERNS = [
-        (r"(?:by|per|for\s+each|grouped?\s+by)\s+(\w+)", 0.85),
+        (r"(?:by|per|for\s+each|grouped?\s+by)\s+(?!our|the|a|an|all|each|every|their|its)(\w+)", 0.85),
         (r"(region|country|state|city|location|geography)", 0.8),
         (r"(segment|category|type|status|tier|class|priority)", 0.8),
         (r"(product|customer|user|order|transaction|account)", 0.75),
@@ -60,12 +68,16 @@ class RegexConceptExtractor:
         (r"for\s+(\w+)\s+(?:customers?|users?|accounts?)", 0.85),
         (r"(?:only|just)\s+(\w+)", 0.7),
         (r"(active|inactive|churned|retained|new|existing|returning|delinquent)", 0.9),
-        (r"(enterprise|mid-market|smb|small|medium|large|premium|basic|pro|free)", 0.85),
+        (r"\b(enterprise|mid-market|smb|small|medium|large|premium|basic|pro|free)\b", 0.85),
         (r"where\s+(\w+\s*[=><]+\s*\w+)", 0.8),
         (r"(top|bottom|first|last)\s+(\d+)", 0.9),
-        (r"(at\s+risk|critical|healthy|moderate)", 0.85),
+        (r"\b(top|bottom)\s+(?:\w+)", 0.8),
+        (r"\b(compare|comparing)\b", 0.8),
+        (r"(at\s+risk|critical|healthy|moderate|attention|spike|anomal\w*)", 0.85),
         (r"(high\s+priority|urgent|escalat)", 0.85),
         (r"(closed\s+won|closed\s+lost|open\s+pipeline)", 0.85),
+        (r"\b(executive|management|leadership)\b", 0.75),
+        (r"\b(dashboard)\b", 0.7),
     ]
 
     # Temporal patterns
@@ -77,6 +89,7 @@ class RegexConceptExtractor:
         (r"(?:last|past)\s+(\d+)\s+(days?|weeks?|months?|years?)", 0.9),
         (r"(january|february|march|april|may|june|july|august|september|october|november|december)", 0.85),
         (r"(q[1-4]|h[12])\s*(?:\d{4})?", 0.9),
+        (r"\b(?:each|every|per)\s+(day|week|month|quarter|year)\b", 0.85),
     ]
 
     # Entity patterns — SaaS business objects across 4 source systems
@@ -91,6 +104,7 @@ class RegexConceptExtractor:
         (r"(contacts?|leads?|activities?)", 0.75),
         # SaaS domain areas (map to table families)
         (r"\b(support)\b", 0.75),
+        (r"\b(crm|salesforce|sfdc)\b", 0.8),
     ]
 
     # Intent indicators
@@ -182,51 +196,58 @@ class RegexConceptExtractor:
         return intents
 
     def _extract_metrics(self, question: str, question_lower: str) -> List[BusinessConcept]:
-        """Extract metric-related concepts."""
-        concepts = []
-        seen_positions: Set[Tuple[int, int]] = set()
+        """Extract metric-related concepts.
+
+        Collects all pattern matches first, then resolves overlaps by
+        preferring longer (more specific) matches over shorter ones.
+        """
+        # Collect all candidate matches with their spans
+        candidates: List[Tuple[Tuple[int, int], BusinessConcept]] = []
 
         for pattern, base_confidence in self._metric_patterns:
             for match in pattern.finditer(question_lower):
                 pos = (match.start(), match.end())
-                if self._overlaps(pos, seen_positions):
-                    continue
 
-                seen_positions.add(pos)
-
-                # Get the matched text
                 if match.groups():
                     concept_text = match.group(1)
                 else:
                     concept_text = match.group(0)
 
-                # Get original case text
                 original = question[match.start():match.end()]
-
                 normalized, synonyms = self._normalize_concept(concept_text)
-                concepts.append(BusinessConcept(
+                concept = BusinessConcept(
                     concept=normalized,
                     original_text=original,
                     position=match.start(),
                     type=ConceptType.METRIC,
                     confidence=base_confidence,
                     synonyms=synonyms,
-                ))
+                )
+                candidates.append((pos, concept))
+
+        # Sort by span length descending so longer matches win overlaps
+        candidates.sort(key=lambda c: -(c[0][1] - c[0][0]))
+
+        concepts = []
+        seen_positions: Set[Tuple[int, int]] = set()
+        for pos, concept in candidates:
+            if self._overlaps(pos, seen_positions):
+                continue
+            seen_positions.add(pos)
+            concepts.append(concept)
 
         return concepts
 
     def _extract_dimensions(self, question: str, question_lower: str) -> List[BusinessConcept]:
-        """Extract dimension-related concepts."""
-        concepts = []
-        seen_positions: Set[Tuple[int, int]] = set()
+        """Extract dimension-related concepts.
+
+        Same longer-match-wins overlap resolution as _extract_metrics.
+        """
+        candidates: List[Tuple[Tuple[int, int], BusinessConcept]] = []
 
         for pattern, base_confidence in self._dimension_patterns:
             for match in pattern.finditer(question_lower):
                 pos = (match.start(), match.end())
-                if self._overlaps(pos, seen_positions):
-                    continue
-
-                seen_positions.add(pos)
 
                 if match.groups():
                     concept_text = match.group(1)
@@ -234,16 +255,26 @@ class RegexConceptExtractor:
                     concept_text = match.group(0)
 
                 original = question[match.start():match.end()]
-
                 normalized, synonyms = self._normalize_concept(concept_text)
-                concepts.append(BusinessConcept(
+                concept = BusinessConcept(
                     concept=normalized,
                     original_text=original,
                     position=match.start(),
                     type=ConceptType.DIMENSION,
                     confidence=base_confidence,
                     synonyms=synonyms,
-                ))
+                )
+                candidates.append((pos, concept))
+
+        candidates.sort(key=lambda c: -(c[0][1] - c[0][0]))
+
+        concepts = []
+        seen_positions: Set[Tuple[int, int]] = set()
+        for pos, concept in candidates:
+            if self._overlaps(pos, seen_positions):
+                continue
+            seen_positions.add(pos)
+            concepts.append(concept)
 
         return concepts
 
@@ -359,7 +390,49 @@ class RegexConceptExtractor:
         "onboarding": ["onboarding", "activation", "adoption", "first"],
         "billing": ["billing", "invoice", "payment", "charge", "subscription"],
         "pipeline": ["pipeline", "opportunity", "deal", "prospect"],
+        "deal": ["deal", "opportunities", "opportunity", "pipeline", "sfdc"],
+        "deal size": ["deal", "opportunities", "opportunity", "pipeline", "sfdc"],
+        "customer lifetime value": ["clv", "ltv", "mrr", "churn", "lifetime"],
+        "lifetime value": ["clv", "ltv", "mrr", "churn", "lifetime"],
+        "crm": ["crm", "salesforce", "sfdc", "opportunities", "pipeline"],
+        "sfdc": ["sfdc", "salesforce", "crm", "opportunities"],
         "health": ["health", "risk", "score"],
+        "growth": ["growth", "arr", "annual recurring revenue", "expansion"],
+        "growth rate": ["growth", "arr", "annual recurring revenue", "expansion"],
+        "net revenue retention": ["ndr", "net dollar retention", "arr", "churn"],
+        "net dollar retention": ["nrr", "net revenue retention", "arr", "churn"],
+        "conversion": ["conversion", "trial", "adoption", "usage"],
+        "conversion rate": ["conversion", "trial", "adoption", "usage"],
+        "executive": ["arr", "mrr", "churn", "revenue", "customer"],
+        "dashboard": ["arr", "mrr", "churn", "revenue", "customer"],
+        "performance": ["arr", "mrr", "revenue", "growth", "churn"],
+        "arpu": ["revenue", "user", "mrr", "customer"],
+        "daily active users": ["dau", "usage", "active", "engagement", "session"],
+        "monthly active users": ["mau", "usage", "active", "engagement", "session"],
+        "dau": ["daily active users", "usage", "active", "engagement"],
+        "mau": ["monthly active users", "usage", "active", "engagement"],
+        "plan": ["plan", "tier", "subscription", "pricing"],
+        "plan tier": ["plan", "tier", "subscription", "pricing"],
+        "tier": ["plan", "tier", "subscription", "pricing"],
+        "quarter": ["quarter", "quarterly", "revenue", "arr"],
+        "compare": ["compare", "comparison", "quarter", "revenue"],
+        "expansion": ["expansion", "expand", "expanding", "upsell", "growth"],
+        "expanding": ["expansion", "expand", "expanding", "upsell", "growth"],
+        "account": ["account", "customer", "accounts"],
+        "accounts": ["account", "customer", "accounts"],
+        "ticket": ["ticket", "tickets", "support", "csat"],
+        "tickets": ["ticket", "tickets", "support", "csat"],
+        "support ticket": ["ticket", "tickets", "support", "csat"],
+        "customer satisfaction score": ["csat", "tickets", "support", "satisfaction"],
+        "customer satisfaction": ["csat", "tickets", "support", "satisfaction"],
+        "feature": ["feature", "usage", "adoption"],
+        "features": ["feature", "usage", "adoption"],
+        "feature usage": ["feature", "usage", "adoption"],
+        "activation": ["activation", "onboarding", "adoption"],
+        "activation rate": ["activation", "onboarding", "adoption"],
+        "waterfall": ["waterfall", "revenue", "arr", "expansion"],
+        "revenue waterfall": ["waterfall", "revenue waterfall", "arr", "expansion"],
+        "attention": ["risk", "churn", "health", "critical"],
     }
 
     # Abbreviation mappings shared across normalization
@@ -404,9 +477,22 @@ class RegexConceptExtractor:
             # Synonyms: abbreviation + expanded form + individual words from expanded
             synonyms = [lower_text, expanded]
             # Also add individual significant words (e.g. "arr" -> "revenue", "recurring")
+            # Skip generic words that match too many tables when used alone
+            _generic_words = {
+                "per", "the", "and", "for", "net", "gross", "total", "average",
+                "daily", "monthly", "annual", "weekly", "yearly",
+                "users", "user", "customer", "customers", "active",
+                "value", "score", "time", "rate", "date", "level",
+                "revenue",
+            }
             for word in expanded.split():
-                if len(word) > 3 and word not in {"per", "the", "and", "for"}:
+                if len(word) > 3 and word not in _generic_words:
                     synonyms.append(word)
+            # Also merge domain synonyms for abbreviation and expanded form
+            for key in (lower_text, expanded):
+                for syn in self.CONCEPT_SYNONYMS.get(key, []):
+                    if syn not in synonyms:
+                        synonyms.append(syn)
             return expanded, synonyms
 
         # Check domain synonym mappings

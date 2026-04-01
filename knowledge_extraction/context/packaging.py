@@ -20,11 +20,13 @@ from .models import (
     BusinessConcept,
     ColumnInfo,
     ColumnRole,
+    ConceptType,
     ConfidenceLevel,
     ContextPackage,
     ExampleQuery,
     GlossaryTermMatch,
     IntentType,
+    JoinCondition,
     JoinPath,
     MetricDefinition,
     SavedQueryInfo,
@@ -41,7 +43,7 @@ class PackagingConfig:
     """Configuration for context packaging."""
 
     # Maximum tables to include
-    max_tables: int = 8
+    max_tables: int = 5
 
     # Maximum columns per table
     max_columns_per_table: int = 30
@@ -193,6 +195,9 @@ class ContextPackager:
             "packaging_timestamp": datetime.now(timezone.utc).isoformat(),
         }
 
+        # Build join paths between the final recommended tables
+        final_joins = self._build_recommended_joins(tables, traversal_result.join_paths)
+
         return ContextPackage(
             question=question,
             confidence=confidence,
@@ -200,7 +205,7 @@ class ContextPackager:
             business_concepts=concepts,
             semantic_mappings=traversal_result.semantic_mappings,
             recommended_tables=tables,
-            join_paths=traversal_result.join_paths,
+            join_paths=final_joins,
             example_queries=examples,
             prompt_context=prompt_context,
             user_context=user_context,
@@ -222,15 +227,53 @@ class ContextPackager:
         if not tables:
             return []
 
-        # Sort by relevance score descending
-        sorted_tables = sorted(
-            tables,
-            key=lambda t: (t.relevance_score, t.usage_frequency or 0),
-            reverse=True,
-        )
+        # Sort by relevance score descending, with table-type tiebreaking:
+        # fct_/dim_/rpt_ tables preferred over int_/stg_ intermediate tables
+        def _sort_key(t: TableRecommendation):
+            name = (t.name or "").lower()
+            # Prefer fact/dim/rpt over intermediate/staging/raw
+            if name.startswith(("fct_", "fact_", "dim_", "rpt_")):
+                type_bonus = 0.03
+            elif name.startswith(("int_", "stg_")):
+                type_bonus = -0.10
+            else:
+                type_bonus = -0.01
+            return (t.relevance_score + type_bonus, t.usage_frequency or 0)
+
+        sorted_tables = sorted(tables, key=_sort_key, reverse=True)
 
         # Limit to max tables
         limited = sorted_tables[:self._config.max_tables]
+
+        # Drop tables whose relevance is far below the top table (noise cut)
+        if len(limited) >= 2:
+            top_score = limited[0].relevance_score
+            limited = [
+                t for t in limited
+                if t.relevance_score >= top_score * 0.60
+            ]
+
+        # Score-gap cut: if there's a big relative drop between consecutive
+        # tables, cut after the gap (keeps the "natural cluster" of relevant tables).
+        if len(limited) >= 3:
+            for i in range(1, len(limited)):
+                prev_score = limited[i - 1].relevance_score
+                curr_score = limited[i].relevance_score
+                if prev_score > 0 and curr_score / prev_score < 0.82:
+                    limited = limited[:i]
+                    break
+
+        # Relative-to-top cut: remove tables scoring <85% of the top table.
+        # Catches tables that are close to each other but far from the leader.
+        # Exempts dim_* tables (common bridge/dimension tables needed for joins).
+        if len(limited) >= 4:
+            top_score = limited[0].relevance_score
+            threshold = top_score * 0.85
+            limited = [
+                t for t in limited
+                if t.relevance_score >= threshold
+                or (t.name or "").lower().startswith("dim_")
+            ]
 
         # Limit columns per table
         for table in limited:
@@ -272,6 +315,130 @@ class ContextPackager:
 
         return result
 
+    _GENERIC_COLUMN_NAMES = {
+        "_loaded_at", "_stg_loaded_at", "_dbt_copied_at",
+        "loaded_at", "updated_at", "created_at",
+    }
+
+    def _build_recommended_joins(
+        self,
+        tables: List[TableRecommendation],
+        traversal_joins: List[JoinPath],
+    ) -> List[JoinPath]:
+        """Build join paths between the final recommended tables.
+
+        Combines: (1) traversal joins that connect recommended tables,
+        (2) column-name-based joins inferred directly from recommended tables.
+        """
+        if len(tables) < 2:
+            return traversal_joins
+
+        rec_names = {t.name.lower() for t in tables}
+        rec_ids = {t.canonical_id for t in tables}
+
+        # Keep traversal joins that connect recommended tables
+        filtered = [
+            jp for jp in traversal_joins
+            if all(n.lower() in rec_names for n in jp.table_names)
+        ]
+
+        # Build set of already-covered pairs
+        covered: set = set()
+        for jp in filtered:
+            if len(jp.table_names) >= 2:
+                covered.add(tuple(sorted(n.lower() for n in jp.table_names[:2])))
+
+        # Infer additional joins from shared column names
+        for i, t1 in enumerate(tables):
+            for t2 in tables[i + 1:]:
+                pair = tuple(sorted([t1.name.lower(), t2.name.lower()]))
+                if pair in covered:
+                    continue
+
+                t1_cols = {c.name.lower(): c for c in t1.columns}
+                t2_cols = {c.name.lower(): c for c in t2.columns}
+                shared = set(t1_cols.keys()) & set(t2_cols.keys())
+                shared -= self._GENERIC_COLUMN_NAMES
+                shared = {n for n in shared if n.endswith(("_id", "_key", "_code"))}
+
+                # Date dimension heuristic: if one table is dim_dates and the
+                # other has a TEMPORAL column, infer a date join
+                if not shared:
+                    t1_lower = t1.name.lower()
+                    t2_lower = t2.name.lower()
+                    date_cond = None
+                    for dim_name, fact_name, dim_cols_d, fact_cols_d in [
+                        (t1_lower, t2_lower, t1.columns, t2.columns),
+                        (t2_lower, t1_lower, t2.columns, t1.columns),
+                    ]:
+                        if "dim_date" in dim_name:
+                            # Find TEMPORAL column in fact table
+                            temporal_col = next(
+                                (c for c in fact_cols_d
+                                 if c.role == ColumnRole.TEMPORAL
+                                 and c.name.lower() not in self._GENERIC_COLUMN_NAMES),
+                                None,
+                            )
+                            # Find key column in date dim
+                            date_key = next(
+                                (c for c in dim_cols_d
+                                 if c.name.lower().endswith(("_key", "_id"))
+                                 and "date" in c.name.lower()),
+                                None,
+                            )
+                            if temporal_col and date_key:
+                                date_cond = JoinCondition(
+                                    left_column=temporal_col.name,
+                                    right_column=date_key.name,
+                                    left_column_name=temporal_col.name,
+                                    right_column_name=date_key.name,
+                                    join_type="INNER",
+                                    confidence=0.75,
+                                    source="date_dimension_convention",
+                                )
+                                break
+                    if date_cond:
+                        filtered.append(JoinPath(
+                            tables=[t1.canonical_id, t2.canonical_id],
+                            table_names=[t1.name, t2.name],
+                            conditions=[date_cond],
+                            path_confidence=0.75,
+                            path_length=1,
+                            recommended=True,
+                        ))
+                        covered.add(pair)
+                        continue
+
+                if not shared:
+                    continue
+
+                conditions = []
+                for col_name in sorted(shared):
+                    c1 = t1_cols[col_name]
+                    c2 = t2_cols[col_name]
+                    conditions.append(JoinCondition(
+                        left_column=c1.name,
+                        right_column=c2.name,
+                        left_column_name=c1.name,
+                        right_column_name=c2.name,
+                        join_type="INNER",
+                        confidence=0.85,
+                        source="column_name_match",
+                    ))
+
+                if conditions:
+                    filtered.append(JoinPath(
+                        tables=[t1.canonical_id, t2.canonical_id],
+                        table_names=[t1.name, t2.name],
+                        conditions=conditions,
+                        path_confidence=0.85,
+                        path_length=1,
+                        recommended=True,
+                    ))
+                    covered.add(pair)
+
+        return filtered if filtered else traversal_joins
+
     def _process_examples(
         self,
         examples: List[Dict[str, Any]],
@@ -303,22 +470,25 @@ class ContextPackager:
         scores = []
         weights = []
 
-        # Concept extraction confidence (weight: 20%)
+        # Concept extraction confidence (weight: 25%)
         if concepts:
             avg_concept_conf = sum(c.confidence for c in concepts) / len(concepts)
             scores.append(avg_concept_conf)
-            weights.append(0.20)
+            weights.append(0.25)
 
-        # Mapping confidence (weight: 30%)
+        # Mapping confidence (weight: 25%)
         if mappings:
             mapped_concepts = sum(1 for m in mappings if m.column_references)
-            mapping_ratio = mapped_concepts / len(concepts) if concepts else 0
+            # Exclude TEMPORAL/FILTER concepts from denominator — they don't need column mappings
+            mappable = [c for c in concepts if c.type not in (ConceptType.TEMPORAL, ConceptType.FILTER)]
+            denom = len(mappable) if mappable else len(concepts)
+            mapping_ratio = mapped_concepts / denom if denom else 0
             avg_mapping_conf = sum(m.confidence for m in mappings) / len(mappings)
             scores.append(mapping_ratio * avg_mapping_conf)
-            weights.append(0.30)
+            weights.append(0.25)
         else:
             scores.append(0.0)
-            weights.append(0.30)
+            weights.append(0.25)
 
         # Table relevance (weight: 30%)
         if tables:
@@ -504,9 +674,17 @@ class ContextPackager:
         # Build sets for fast lookup
         concept_terms: set = set()
         for c in concepts:
-            concept_terms.add(c.concept.lower())
+            term = c.concept.lower()
+            concept_terms.add(term)
+            # Add underscore variant only for multi-word concepts
+            # (e.g., "resolution time" → "resolution_time" to match resolution_time_hours)
+            if ' ' in term:
+                concept_terms.add(term.replace(' ', '_'))
             for syn in c.synonyms:
-                concept_terms.add(syn.lower())
+                s = syn.lower()
+                concept_terms.add(s)
+                if ' ' in s:
+                    concept_terms.add(s.replace(' ', '_'))
 
         join_columns: set = set()
         for jp in join_paths:
@@ -525,17 +703,31 @@ class ContextPackager:
             for g in glossary_matches:
                 glossary_terms.add(g.term_name.lower())
 
+        # Audit/metadata columns that should never be marked relevant
+        _AUDIT_COLUMNS = {
+            "_loaded_at", "_stg_loaded_at", "_dbt_copied_at",
+            "loaded_at", "updated_at", "created_at",
+            "_fivetran_synced", "_fivetran_deleted",
+        }
+
         for table in tables:
             for col in table.columns:
                 col_lower = col.name.lower()
 
-                # Rule 1: Column name matches a concept (substring in either direction)
-                if any(term in col_lower or col_lower in term for term in concept_terms):
-                    col.is_relevant = True
+                # Skip audit/metadata columns
+                if col_lower in _AUDIT_COLUMNS:
                     continue
 
-                # Rule 2: Column has a semantic role (measure, dimension, key, temporal)
-                if col.role and col.role != ColumnRole.ATTRIBUTE:
+                # Rule 1: Column name matches a concept (substring in either direction)
+                # Skip structural columns (keys, IDs, types) unless they ARE the concept
+                if any(term in col_lower or col_lower in term for term in concept_terms):
+                    is_structural = col_lower.endswith(("_id", "_key", "_code", "_type"))
+                    if not is_structural or col_lower in concept_terms:
+                        col.is_relevant = True
+                        continue
+
+                # Rule 2: Column is temporal (date columns for filtering)
+                if col.role == ColumnRole.TEMPORAL:
                     col.is_relevant = True
                     continue
 
@@ -553,6 +745,55 @@ class ContextPackager:
                 if col_lower in glossary_terms:
                     col.is_relevant = True
                     continue
+
+            # Rule 6: If no MEASURE columns were marked relevant, mark top 3
+            # Prefer MEASURE columns whose names overlap with concepts.
+            has_relevant_measure = any(
+                c.is_relevant and c.role == ColumnRole.MEASURE
+                for c in table.columns
+            )
+            if not has_relevant_measure:
+                measure_cols = [
+                    col for col in table.columns
+                    if col.role == ColumnRole.MEASURE
+                    and col.name.lower() not in _AUDIT_COLUMNS
+                ]
+                # Sort: concept-matching measures first, then by column name
+                def _measure_relevance(col):
+                    cl = col.name.lower()
+                    if any(term in cl or cl in term for term in concept_terms):
+                        return (0, len(cl))
+                    return (1, len(cl))
+                measure_cols.sort(key=_measure_relevance)
+                for col in measure_cols[:3]:
+                    col.is_relevant = True
+
+            # Rule 7: Cap relevant columns per table to avoid over-marking
+            max_relevant = 5
+            relevant_cols = [c for c in table.columns if c.is_relevant]
+            if len(relevant_cols) > max_relevant:
+                # Priority: concept-exact > concept-multiword > join columns > PK/FK > TEMPORAL > MEASURE > rest
+                # Within same priority, prefer shorter names (more specific)
+                def _col_priority(col):
+                    cl = col.name.lower()
+                    if cl in concept_terms:
+                        return (0, len(cl))
+                    # Multi-word concept match gets higher priority than structural
+                    _multiword = {t for t in concept_terms if '_' in t or ' ' in t}
+                    if any(term in cl or cl in term for term in _multiword):
+                        return (1, len(cl))
+                    if cl in join_columns:
+                        return (2, len(cl))
+                    if col.is_primary_key or col.is_foreign_key:
+                        return (3, len(cl))
+                    if col.role == ColumnRole.TEMPORAL:
+                        return (4, len(cl))
+                    if col.role == ColumnRole.MEASURE:
+                        return (5, len(cl))
+                    return (6, len(cl))
+                relevant_cols.sort(key=_col_priority)
+                for col in relevant_cols[max_relevant:]:
+                    col.is_relevant = False
 
     def _format_column_full(self, col: ColumnInfo) -> str:
         """Format a column with full detail including role annotation."""
