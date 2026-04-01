@@ -417,4 +417,18 @@ docker-compose --profile demo up -d
 
 ---
 
-*Last updated: 2026-01-29*
+## API Response Shape Gotchas
+
+When connecting demos to the live API, watch for these response shapes:
+
+- **`/search/`** returns `{results: [{entity: {canonical_id, entity_type, name, source_system, ...}, score, matched_fields}]}`
+- **`/lineage/{id}/upstream|downstream`** returns nodes wrapped as `{entity: {...}, depth, path}` -- must unwrap to get `canonical_id`
+- **`/layers/overview`** returns `layers` as a **dict** keyed by layer name (not an array)
+- **`/layers/health`** returns `layers` as a **dict**, with `overall_health_score` at top level
+- **Entity types** from API are lowercase snake_case: `table`, `column`, `dbt_model`, `dbt_source`, `catalog_entry`, `glossary_term`, etc.
+- **Source systems** from API: `DbtExtractor`, `BigQueryExtractor`, `DataplexCatalogExtractor`, etc.
+- **CORS**: Both APIs use `allow_origins=["*"]` -- no credential-dependent requests needed
+
+---
+
+*Last updated: 2026-04-01*

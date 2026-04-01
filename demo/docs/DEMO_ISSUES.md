@@ -6,9 +6,9 @@ Tracked issues and enhancements for the demo applications.
 
 ## Open Issues
 
-### 1. Lineage Explorer Not Working
+### 1. ~~Lineage Explorer Not Working~~ FIXED (2026-04-01)
 **Page:** `demo-lineage.html`
-**Status:** Bug Identified
+**Status:** Fixed
 **Priority:** High
 
 **Description:**
@@ -20,10 +20,10 @@ Lineage Explorer demo has multiple issues when searching for an entity:
 3. **Main/source node appears to be missing** - only related nodes are shown, so edges cannot be drawn properly
 4. Without the source node, there's nothing to connect the related nodes to
 
-**Root Cause (Suspected):**
-- API returns related nodes but NOT the queried entity itself
-- Node properties `name` and `type` are not being passed correctly to vis.js
-- Edge source/target IDs may not match node IDs
+**Root Cause (Found):**
+- CORS blocked requests from demo server (port 8888) to API (port 8000)
+- API lineage endpoint returns nodes wrapped as `{entity: {...}, depth, path}` but the demo expected flat nodes with `canonical_id` at top level — validation check failed silently, falling back to empty demo data
+- Entity type color mappings used legacy PascalCase types (BigQueryTable, DbtModel) instead of actual API types (table, dbt_model)
 
 **Investigation Required:**
 1. Check API response for `/lineage/{id}/upstream`:
@@ -61,11 +61,11 @@ Lineage Explorer demo has multiple issues when searching for an entity:
 3. Frontend must add source node to vis.js dataset
 4. Edges must reference correct node IDs
 
-**Action Required:**
-- Test with known entity IDs from extracted data
-- Check browser console for errors
-- Verify API endpoints `/lineage/{id}/upstream` and `/lineage/{id}/downstream` work
-- Inspect actual API response vs expected structure
+**Fix Applied (2026-04-01):**
+1. CORS: Opened `allow_origins=["*"]` in both Graph API and NL2SQL service configs
+2. Lineage demo: Unwraps `{entity: {...}, depth, path}` nodes from API response into flat nodes
+3. Entity type colors: Updated all demos to map actual API entity types (table, column, dbt_model, catalog_entry, etc.)
+4. Lineage-v2 demo: Updated nodeTypeColors mapping for actual API types
 
 ---
 
@@ -201,56 +201,37 @@ Nodes Visited: 12 | Edges Traversed: 18 | Max Depth: 4
 
 ---
 
-### 5. Layers Demo Not Interactive
+### 5. ~~Layers Demo Not Interactive~~ FIXED (2026-04-01)
 **Page:** `demo-layers.html`
-**Status:** Bug
+**Status:** Fixed
 **Priority:** Medium
 
-**Description:**
-When opening a layer tab (Business, Semantic, Logical, Physical):
-- Clicking "View All" just closes the tab
-- Clicking on individual terms just closes the tab
-- No drill-down or detail view is shown
+**Root Cause (Found):**
+- CORS blocked API requests from demo server origin
+- `transformApiLayers()` treated `data.layers` as an array but API returns a dict keyed by layer name
+- Health endpoint response used `overall_health_score` not `overall_score`
+- Orphans endpoint is per-layer (`/layers/{layer}/orphans`), not global (`/layers/orphans`)
 
-**Expected Behavior:**
-- "View All" should show full list of entities in that layer
-- Clicking a term should show entity details
-- Should be able to explore relationships from entity
-
-**Root Cause:**
-Likely missing click handlers or incorrect element targeting in Alpine.js/JavaScript.
+**Fix Applied (2026-04-01):**
+1. `transformApiLayers()` now handles both dict and array layer formats
+2. Merged per-layer health data from `/layers/health` into layer objects
+3. Orphans fetched from each layer individually via `Promise.allSettled`
+4. Added metadata layer config
 
 ---
 
-### 6. Similarity Demo Issues
+### 6. ~~Similarity Demo Issues~~ PARTIALLY FIXED (2026-04-01)
 **Page:** `demo-similarity.html`
-**Status:** Bug
+**Status:** CORS fixed, color mapping fixed; similarity results depend on graph density
 **Priority:** Medium
 
-**Issue A: Search Suggestions Z-Index**
-- Search suggestions dropdown appears BEHIND other page elements
-- Should overlay on top of all content
+**Issue A: Search Suggestions Z-Index** -- Already had z-10, sufficient.
 
-**Fix:**
-```css
-/* Add higher z-index to suggestions dropdown */
-.suggestions-dropdown {
-    z-index: 1000;
-    position: absolute;
-}
-```
+**Issue B: Find Similar Entities Returns No Results** -- CORS was blocking live mode entirely. With CORS fixed, live mode works but similarity results depend on entity type (many entities like `column` have no similar entities by algorithm). Duplicate detection works and returns results.
 
-**Issue B: Find Similar Entities Returns No Results**
-- Clicking "Find Similar Entities" doesn't return any results
-- Needs verification:
-  - Is the API endpoint working?
-  - Is there similar entity data in the graph?
-  - Are the similarity algorithms implemented?
-
-**Action Required:**
-- Test API: `GET /api/v1/similarity/entities/{id}/similar`
-- Check if similarity relationships exist in Neo4j
-- Verify similarity calculation logic
+**Fix Applied (2026-04-01):**
+1. CORS opened for demo server origin
+2. `getEntityColor()` now maps actual API source_system values (BigQueryExtractor, DbtExtractor) and entity types
 
 ---
 
@@ -360,7 +341,17 @@ Response:
 
 ## Completed Issues
 
-(None yet)
+### CORS Fix (2026-04-01)
+All demo clients were blocked by CORS when served from any port other than 5173 or 3000.
+Both Graph API and NL2SQL service now use `allow_origins=["*"]` with `allow_credentials=False`.
+
+### Demo Response Shape Fixes (2026-04-01)
+- **index.html**: Entity type color mappings updated for actual API types
+- **demo-lineage.html**: Unwraps nested `{entity, depth, path}` lineage nodes
+- **demo-lineage-v2.html**: Node type colors updated for API types
+- **demo-layers.html**: Handles dict-shaped layers response, per-layer health merge, per-layer orphans
+- **demo-similarity.html**: Source system color mappings for API values
+- **demos.html**: Trailing slash on health endpoint
 
 ---
 
@@ -381,15 +372,35 @@ python demo/demo/browser/serve.py
 
 ### API Endpoints Used by Demos
 
+**Graph API (port 8000, prefix `/api/v1`):**
+
 | Demo | Endpoint | Purpose |
 |------|----------|---------|
-| Lineage | `GET /lineage/{id}/upstream` | Get upstream dependencies |
-| Lineage | `GET /lineage/{id}/downstream` | Get downstream dependents |
-| NL2SQL | `POST /context/generate` | Generate SQL context |
-| Layers | `GET /layers/overview` | Get layer statistics |
-| Layers | `GET /layers/{layer}/entities` | Get entities by layer |
+| index.html | `GET /health/` | Connection check |
+| index.html | `GET /statistics/` | Graph statistics (entity_counts, relationship_counts) |
+| index.html | `GET /entities/?limit=50` | List entities (returns `{entities, total, offset, limit, has_more}`) |
+| index.html | `GET /statistics/graph?limit=150` | Graph visualization (returns `{nodes, edges}`) |
+| Lineage | `GET /search/?q=...&limit=10` | Entity search (returns `{results: [{entity, score, matched_fields}]}`) |
+| Lineage | `GET /lineage/{id}/upstream` | Upstream deps (returns `{nodes: [{entity, depth, path}], relationships}`) |
+| Lineage | `GET /lineage/{id}/downstream` | Downstream deps (same shape) |
+| Layers | `GET /layers/overview` | Layer overview (returns `{layers: {business: {...}, ...}}` -- dict, not array!) |
+| Layers | `GET /layers/health` | Health per layer (returns `{layers: {business: {health_score, ...}}}`) |
+| Layers | `GET /layers/{layer}/entities` | Entities by layer |
+| Layers | `GET /layers/{layer}/orphans` | Orphaned entities per layer |
+| Similarity | `GET /search/?q=...` | Entity search |
 | Similarity | `GET /similarity/entities/{id}/similar` | Find similar entities |
 | Similarity | `POST /similarity/compare` | Compare two entities |
+| Similarity | `GET /similarity/duplicates` | Detect duplicates |
+
+**NL2SQL Service (port 8001, prefix `/api/v1/nl2sql`):**
+
+| Demo | Endpoint | Purpose |
+|------|----------|---------|
+| chat.html | `POST /chat/stream` | SSE streaming chat |
+| chat.html | `GET /chat/conversations` | List conversations |
+| chat.html | `WS /chat/ws` | WebSocket streaming |
+| NL2SQL v2 | `POST /session/create` | Create session |
+| NL2SQL v2 | `POST /pipeline/run` | Run NL2SQL pipeline |
 
 ### Browser Console Debugging
 
@@ -401,7 +412,7 @@ Open browser DevTools (F12) and check:
 ---
 
 *Created: 2026-01-13*
-*Last Updated: 2026-01-13*
+*Last Updated: 2026-04-01*
 
 ---
 
