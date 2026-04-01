@@ -218,9 +218,9 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.environ.get(
-        "NL2SQL_CORS_ORIGINS", "http://localhost:5173,http://localhost:3000"
+        "NL2SQL_CORS_ORIGINS", "*"
     ).split(","),
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "X-Request-ID", "X-User-Role"],
 )

@@ -64,11 +64,11 @@ class APIConfig(BaseSettings):
     # CORS settings — use Union[str, List[str]] so pydantic-settings
     # doesn't try to JSON-parse a plain comma-separated env var
     cors_origins: Union[str, List[str]] = Field(
-        default=["http://localhost:5173", "http://localhost:3000"],
+        default=["*"],
         description="Allowed CORS origins (comma-separated in env). Set API_CORS_ORIGINS for production."
     )
     cors_credentials: bool = Field(
-        default=True,
+        default=False,
         description="Allow credentials in CORS requests"
     )
     cors_methods: Union[str, List[str]] = Field(
