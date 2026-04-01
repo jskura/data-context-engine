@@ -511,14 +511,24 @@
 
                             if (response.ok) {
                                 const apiData = await response.json();
-                                // Validate that API response has proper node data
-                                if (apiData.nodes && apiData.nodes.length > 0 && apiData.nodes[0].canonical_id) {
+                                // Unwrap nodes: API returns {entity: {...}, depth, path}
+                                if (apiData.nodes && apiData.nodes.length > 0) {
+                                    const firstNode = apiData.nodes[0];
+                                    const hasWrappedEntity = firstNode.entity && firstNode.entity.canonical_id;
+                                    if (hasWrappedEntity) {
+                                        // Flatten nodes: extract entity fields to top level
+                                        apiData.nodes = apiData.nodes.map(n => ({
+                                            ...n.entity,
+                                            depth: n.depth,
+                                            path: n.path
+                                        }));
+                                    }
                                     console.log('Using API lineage data:', apiData);
                                     this.lineageData = apiData;
                                     setTimeout(() => this.renderGraph(), 100);
                                     return;
                                 } else {
-                                    console.log('API returned invalid/empty lineage data, falling back to demo');
+                                    console.log('API returned empty lineage data, falling back to demo');
                                 }
                             }
                         } catch (e) {
@@ -643,16 +653,31 @@
                 },
 
                 getEntityTypeColor(type) {
+                    const t = (type || '').toLowerCase();
                     const colors = {
-                        'BigQueryTable': 'bg-blue-500',
-                        'BigQueryColumn': 'bg-blue-400',
-                        'DbtModel': 'bg-orange-500',
-                        'DbtSource': 'bg-orange-400',
-                        'DbtTest': 'bg-orange-300',
-                        'GlossaryTerm': 'bg-yellow-500',
-                        'default': 'bg-gray-500'
+                        'table': 'bg-blue-500',
+                        'view': 'bg-blue-500',
+                        'column': 'bg-blue-400',
+                        'dataset': 'bg-blue-300',
+                        'dbt_model': 'bg-orange-500',
+                        'dbt_source': 'bg-orange-400',
+                        'dbt_test': 'bg-orange-300',
+                        'dbt_semantic_model': 'bg-orange-500',
+                        'dbt_dimension': 'bg-orange-300',
+                        'dbt_measure': 'bg-orange-300',
+                        'dbt_metric': 'bg-orange-400',
+                        'catalog_entry': 'bg-green-500',
+                        'entry_group': 'bg-green-400',
+                        'glossary_term': 'bg-yellow-500',
+                        // Legacy PascalCase
+                        'bigquerytable': 'bg-blue-500',
+                        'bigquerycolumn': 'bg-blue-400',
+                        'dbtmodel': 'bg-orange-500',
+                        'dbtsource': 'bg-orange-400',
+                        'dbttest': 'bg-orange-300',
+                        'glossaryterm': 'bg-yellow-500',
                     };
-                    return colors[type] || colors.default;
+                    return colors[t] || 'bg-gray-500';
                 },
 
                 // Demo data for offline mode
