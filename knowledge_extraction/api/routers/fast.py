@@ -208,9 +208,10 @@ async def search_tables(
     start_time = time.time()
 
     # Direct Neo4j query for speed
+    # Search physical tables/views directly
     query = """
     MATCH (t:Entity)
-    WHERE t.type IN ['table', 'view', 'dbt_model', 'dataform_table']
+    WHERE t.type IN ['table', 'view']
     AND (
         toLower(t.name) = toLower($search)
         OR toLower(t.name) STARTS WITH toLower($search)
@@ -236,6 +237,50 @@ async def search_tables(
     """
 
     results = storage.query(query, {"search": q, "limit": limit})
+
+    # Also search dbt_model/dataform_table and resolve to physical tables via SAME_AS
+    logical_query = """
+    MATCH (m:Entity)
+    WHERE m.type IN ['dbt_model', 'dataform_table']
+    AND (
+        toLower(m.name) = toLower($search)
+        OR toLower(m.name) STARTS WITH toLower($search)
+        OR toLower(m.name) CONTAINS toLower($search)
+    )
+    WITH m,
+         CASE
+           WHEN toLower(m.name) = toLower($search) THEN 1.0
+           WHEN toLower(m.name) STARTS WITH toLower($search) THEN 0.9
+           ELSE 0.7
+         END as confidence,
+         CASE
+           WHEN toLower(m.name) = toLower($search) THEN 'exact'
+           WHEN toLower(m.name) STARTS WITH toLower($search) THEN 'prefix'
+           ELSE 'contains'
+         END as match_type
+    OPTIONAL MATCH (m)-[:`RelationshipType.SAME_AS`]-(phys:Entity)
+    WHERE phys.type IN ['table', 'view']
+    RETURN COALESCE(phys.id, m.id) as id,
+           COALESCE(phys.name, m.name) as name,
+           COALESCE(m.description, phys.description) as description,
+           COALESCE(phys.schema, m.schema) as schema,
+           COALESCE(phys.dataset, m.dataset) as dataset,
+           confidence,
+           match_type,
+           m.name as matched_model,
+           phys.id IS NOT NULL as resolved_to_physical
+    ORDER BY confidence DESC, m.name
+    LIMIT $limit
+    """
+
+    logical_results = storage.query(logical_query, {"search": q, "limit": limit})
+
+    # Merge: add logical matches that resolved to physical tables not already found
+    seen_ids = {r.get("id") for r in results}
+    for lr in logical_results:
+        if lr.get("id") not in seen_ids:
+            results.append(lr)
+            seen_ids.add(lr.get("id"))
 
     took_ms = int((time.time() - start_time) * 1000)
 
@@ -292,15 +337,29 @@ async def discover_joins(
 
     decoded_id = unquote(table_id)
 
-    # Resolve table name (callers may pass name or entity_id)
+    # Resolve table name (callers may pass name, entity_id, or a dbt_model id)
+    # First try direct match on physical tables, then resolve via SAME_AS
     table_name_query = """
     MATCH (t:Entity)
-    WHERE (t.name = $table_id OR t.entity_id = $table_id)
-      AND t.entity_type = 'table'
+    WHERE (t.name = $table_id OR t.entity_id = $table_id OR t.id = $table_id)
+      AND t.entity_type IN ['table', 'view']
     RETURN t.name as name
     LIMIT 1
     """
     table_result = storage.query(table_name_query, {"table_id": decoded_id})
+
+    if not table_result:
+        # Try resolving via SAME_AS (e.g. dbt_model → physical table)
+        same_as_query = """
+        MATCH (m:Entity)
+        WHERE (m.name = $table_id OR m.entity_id = $table_id OR m.id = $table_id)
+        MATCH (m)-[:`RelationshipType.SAME_AS`]-(phys:Entity)
+        WHERE phys.entity_type IN ['table', 'view']
+        RETURN phys.name as name
+        LIMIT 1
+        """
+        table_result = storage.query(same_as_query, {"table_id": decoded_id})
+
     table_name = table_result[0].get("name", decoded_id) if table_result else decoded_id
 
     # 1. JOINED_ON: column-to-column join edges (highest confidence)
@@ -572,6 +631,22 @@ async def suggest_columns(
 
     table_ids = [t.strip() for t in context.split(",")]
 
+    # Resolve any logical entities (dbt_model, dataform_table) to physical tables via SAME_AS
+    resolve_query = """
+    UNWIND $table_ids AS tid
+    OPTIONAL MATCH (m:Entity)
+    WHERE (m.id = tid OR m.canonical_id = tid OR m.name = tid)
+      AND m.type IN ['dbt_model', 'dataform_table']
+    OPTIONAL MATCH (m)-[:`RelationshipType.SAME_AS`]-(phys:Entity)
+    WHERE phys.type IN ['table', 'view']
+    WITH tid, COALESCE(phys.name, phys.id, tid) AS resolved
+    WHERE resolved <> tid
+    RETURN tid AS original, resolved
+    """
+    resolved = storage.query(resolve_query, {"table_ids": table_ids})
+    resolved_map = {r["original"]: r["resolved"] for r in resolved if r.get("resolved")}
+    effective_ids = [resolved_map.get(tid, tid) for tid in table_ids]
+
     # Build filter clause
     filter_clause = ""
     if filter_keyword:
@@ -597,7 +672,7 @@ async def suggest_columns(
     LIMIT $limit
     """
 
-    params = {"table_ids": table_ids, "limit": limit}
+    params = {"table_ids": effective_ids, "limit": limit}
     if filter_keyword:
         params["filter"] = filter_keyword
 
@@ -824,7 +899,7 @@ async def list_all_tables(
 ) -> Dict[str, Any]:
     """Return all table names and descriptions for offline cache."""
     result = storage.query(
-        "MATCH (t:Entity) WHERE t.type IN ['table', 'view', 'dbt_model'] "
+        "MATCH (t:Entity) WHERE t.type IN ['table', 'view'] "
         "RETURN t.id AS id, t.name AS name, t.description AS description "
         "ORDER BY t.name",
     )
