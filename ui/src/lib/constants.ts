@@ -37,8 +37,8 @@ export const NAV_ITEMS: NavGroup[] = [
     { path: '/health',     label: 'Health',          icon: 'HeartPulse',   shortcut: '9', enabled: true },
     { path: '/mcp',        label: 'MCP Playground',  icon: 'Plug',         shortcut: '',  enabled: true },
   ]},
-  { group: 'Context', items: [
-    { path: '/context',    label: 'Context',    icon: 'Brain',     shortcut: '0', enabled: true },
+  { group: 'Search', items: [
+    { path: '/context',    label: 'Super Search', icon: 'Brain',     shortcut: '0', enabled: true },
     { path: '/benchmarks', label: 'Benchmarks', icon: 'BarChart3', shortcut: '',  enabled: true },
   ]},
   { group: 'Demo Clients', items: [

@@ -4,6 +4,7 @@ Tools are created via create_tools() factory which binds an httpx.AsyncClient.
 The client is created per-runner invocation and closed after the run.
 """
 
+import asyncio
 import logging
 from typing import List
 
@@ -229,6 +230,90 @@ def create_tools(client: httpx.AsyncClient) -> List:
         except httpx.ConnectError:
             return {"error": "Graph API unreachable"}
 
+    async def enrich_tables(table_ids: str) -> dict:
+        """Batch-enrich multiple tables at once: fetches columns, joins,
+        example queries, and SQL guidance for ALL specified tables in parallel.
+        Much faster than calling get_table_columns/discover_joins/get_example_queries/
+        get_sql_guidance individually. Use this in Turn 2 after identifying candidate tables.
+
+        Args:
+            table_ids: Comma-separated table entity IDs (e.g. "dim_customers,fct_revenue")
+        """
+        ids = [t.strip() for t in table_ids.split(",") if t.strip()]
+        if not ids:
+            return {"error": "No table IDs provided"}
+
+        async def _get_columns(tid: str) -> dict:
+            try:
+                resp = await client.get(
+                    "/fast/columns/suggest", params={"context": tid, "limit": 50}
+                )
+                resp.raise_for_status()
+                return {"table_id": tid, "columns": resp.json()}
+            except Exception as e:
+                return {"table_id": tid, "columns": [], "error": str(e)}
+
+        async def _get_joins(tid: str) -> dict:
+            try:
+                resp = await client.get(
+                    f"/fast/tables/{tid}/joins", params={"limit": 10}
+                )
+                resp.raise_for_status()
+                return {"table_id": tid, "joins": resp.json()}
+            except Exception as e:
+                return {"table_id": tid, "joins": [], "error": str(e)}
+
+        async def _get_examples() -> dict:
+            try:
+                resp = await client.get(
+                    "/deep/examples",
+                    params={"table_ids": ",".join(ids), "limit": 5},
+                )
+                resp.raise_for_status()
+                return resp.json()
+            except Exception as e:
+                return {"examples": [], "error": str(e)}
+
+        async def _get_guidance() -> dict:
+            try:
+                resp = await client.get(
+                    "/deep/sql-guidance",
+                    params={"table_ids": ",".join(ids)},
+                )
+                resp.raise_for_status()
+                return resp.json()
+            except Exception as e:
+                return {"guidance": {}, "error": str(e)}
+
+        # Run ALL requests in parallel: columns + joins per table + shared examples + guidance
+        tasks = []
+        for tid in ids:
+            tasks.append(_get_columns(tid))
+            tasks.append(_get_joins(tid))
+        tasks.append(_get_examples())
+        tasks.append(_get_guidance())
+
+        results = await asyncio.gather(*tasks)
+
+        # Unpack: first len(ids)*2 are columns/joins pairs, last 2 are examples/guidance
+        tables = {}
+        for i, tid in enumerate(ids):
+            tables[tid] = {
+                "columns": results[i * 2]["columns"],
+                "joins": results[i * 2 + 1]["joins"],
+            }
+            # Include per-table errors if any
+            for key in ("columns", "joins"):
+                idx = i * 2 if key == "columns" else i * 2 + 1
+                if "error" in results[idx]:
+                    tables[tid][f"{key}_error"] = results[idx]["error"]
+
+        return {
+            "tables": tables,
+            "example_queries": results[-2],
+            "sql_guidance": results[-1],
+        }
+
     return [
         search_tables,
         search_entities,
@@ -240,4 +325,5 @@ def create_tools(client: httpx.AsyncClient) -> List:
         browse_glossary,
         get_example_queries,
         get_sql_guidance,
+        enrich_tables,
     ]

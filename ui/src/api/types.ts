@@ -754,6 +754,82 @@ export interface ContextGenerationResponse {
   took_ms: number;
 }
 
+// --- Context Search (ADK Agent) Types ---
+
+export interface ContextSearchToolCall {
+  tool_name: string;
+  arguments: Record<string, unknown>;
+  duration_ms: number;
+}
+
+export interface ContextSearchColumn {
+  name: string;
+  data_type?: string;
+  description?: string;
+  is_key: boolean;
+  relevance?: string;
+}
+
+export interface ContextSearchTable {
+  entity_id: string;
+  name: string;
+  description?: string;
+  dataset?: string;
+  columns: ContextSearchColumn[];
+  relevance_reasoning: string;
+  confidence: number;
+}
+
+export interface ContextSearchJoin {
+  from_table: string;
+  to_table: string;
+  join_condition: string;
+  confidence: number;
+  source: string;
+}
+
+export interface ContextSearchConcept {
+  concept: string;
+  resolved_entity_id?: string;
+  resolved_name?: string;
+  definition?: string;
+  confidence: number;
+}
+
+export interface ContextSearchExampleQuery {
+  natural_language: string;
+  sql: string;
+  tables_used: string[];
+}
+
+export interface ContextSearchResultData {
+  question: string;
+  tables: ContextSearchTable[];
+  joins: ContextSearchJoin[];
+  concepts: ContextSearchConcept[];
+  example_queries: ContextSearchExampleQuery[];
+  sql_guidance: Record<string, string>;
+  confidence: number;
+  reasoning: string;
+  tool_calls: ContextSearchToolCall[];
+  processing_time_ms: number;
+  model_used: string;
+  error?: string;
+}
+
+export interface ContextSearchResponse {
+  success: boolean;
+  result?: ContextSearchResultData;
+  processing_time_ms: number;
+  error?: string;
+}
+
+export interface ContextSearchSSEEvent {
+  event_type: 'tool_call' | 'tool_result' | 'reasoning' | 'result' | 'error';
+  data: Record<string, unknown>;
+  timestamp: number;
+}
+
 export interface TermLookupMatch {
   term_id: string;
   term_name: string;

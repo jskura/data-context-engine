@@ -1,13 +1,15 @@
-"""Search Agent definition — Agent 1 in the two-agent pipeline.
+"""Search Agent definition — single-agent pipeline with tools + structured output.
 
-Has tools, no output_schema. Freely reasons and calls tools to search the
-knowledge graph. Produces a text summary of findings for the Formatter Agent.
+Uses ADK's native support for tools + output_schema on Vertex AI Gemini 2.x.
+The agent searches the knowledge graph with tools, then returns structured JSON
+directly — no separate Formatter Agent needed.
 """
 
 from google.adk.agents import Agent
 from google.genai import types as genai_types
 
 from .config import ContextSearchConfig
+from .output_schema import ContextSearchResultSchema
 
 SYSTEM_INSTRUCTION = """\
 You are Context Search, a knowledge graph search agent. Your job is to find
@@ -31,25 +33,25 @@ Call ALL of these simultaneously in your first turn:
 - `resolve_business_term` for any domain abbreviation or metric name
 - `search_entities` for any additional entity types (glossary_term, metric)
 
-### Turn 2: Investigate and verify candidates
-Based on Turn 1 results:
-- Call `get_table_columns` for the top 2-3 candidate tables (in parallel)
-- **Read table descriptions carefully.** When multiple tables match the same
-  general concept (e.g., two churn tables), compare their descriptions to
-  determine which one matches the *specific* intent of the question.
-- If a metric column appears on a dimension table but there might be a
-  dedicated fact table, search for it
-- If you found a report/summary table, also search for the underlying
-  source table that feeds it — prefer the source for query flexibility
-
-### Turn 3: Discover relationships + enrich
-Call ALL of these simultaneously:
-- `discover_joins` for your recommended tables
-- `get_example_queries` with your final table IDs
-- `get_sql_guidance` with your final table IDs
+### Turn 2: Investigate candidates + discover relationships
+Based on Turn 1 results, call these simultaneously:
+- `enrich_tables` with ALL top candidate table IDs (comma-separated) — this
+  single call fetches columns, joins, example queries, and SQL guidance for
+  every table in parallel. Much faster than calling each tool individually.
 - `find_similar_entities` if keyword search missed anything important
 
-### Turn 4: Write your final summary
+**Read table descriptions carefully.** When multiple tables match the same
+general concept (e.g., two churn tables), compare their descriptions to
+determine which one matches the *specific* intent of the question.
+
+If a metric column appears on a dimension table but there might be a
+dedicated fact table, search for it. If you found a report/summary table,
+also search for the underlying source table — prefer the source for query
+flexibility.
+
+### Turn 3: Return your structured result
+After gathering enough information, return your final structured response.
+Include every table, column, join, and concept you found.
 
 ## Table selection rules
 
@@ -74,21 +76,6 @@ Call ALL of these simultaneously:
   likely interpretation given the user's role.
 - If a glossary term says "always use X" or "do not use Y", follow that guidance.
 - Be efficient — don't call the same tool twice with the same arguments.
-
-## Final Output Format
-
-When you have gathered enough information, write a comprehensive text summary.
-Include ALL of the following:
-- Every table you recommend (with entity_id, name, dataset, description)
-- For each table: relevant columns with data types and descriptions
-- Join conditions between tables
-- Business concepts you resolved (with definitions and mapped entities)
-- Example queries if found
-- SQL guidance (metric expressions, aggregation patterns)
-- Your confidence level (0.0 to 1.0)
-- Your reasoning for the overall search strategy
-
-Be thorough — this text will be formatted into structured JSON by a downstream process.
 """
 
 
@@ -98,7 +85,11 @@ def create_search_agent(
     user_role: str | None = None,
     model_override: str | None = None,
 ) -> Agent:
-    """Create Agent 1 (Search Agent) — has tools, no output_schema."""
+    """Create the search agent with tools + structured output.
+
+    On Vertex AI + Gemini 2.x, ADK natively combines tools with
+    output_schema via response_schema — no separate Formatter needed.
+    """
     instruction = SYSTEM_INSTRUCTION
     if user_role:
         instruction += f"\n\n## User Role\nThe user's role is **{user_role}**. "
@@ -115,6 +106,7 @@ def create_search_agent(
         model=model,
         instruction=instruction,
         tools=tools,
+        output_schema=ContextSearchResultSchema,
         generate_content_config=genai_types.GenerateContentConfig(
             temperature=config.temperature,
         ),

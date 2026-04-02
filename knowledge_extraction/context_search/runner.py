@@ -1,4 +1,8 @@
-"""Context Search Runner — two-agent pipeline with SSE streaming.
+"""Context Search Runner — single-agent pipeline with SSE streaming.
+
+Uses ADK's native tools + output_schema support on Vertex AI Gemini 2.x.
+No separate Formatter Agent needed — the Search Agent returns structured JSON
+directly after using tools.
 
 Uses Task + Queue pattern for timeout management.
 Creates a fresh httpx client per run (closed after).
@@ -17,7 +21,6 @@ from google.genai import types as genai_types
 
 from .agent import create_search_agent
 from .config import ContextSearchConfig
-from .formatter import create_formatter_agent
 from .models import (
     ContextSearchResult,
     SSEEvent,
@@ -45,7 +48,7 @@ class ContextSearchRunner:
         model: str | None = None,
         timeout: float | None = None,
     ) -> ContextSearchResult:
-        """Run the two-agent pipeline, return final result."""
+        """Run the single-agent pipeline, return final result."""
         tool_calls: List[ToolCallRecord] = []
         result = None
 
@@ -105,7 +108,7 @@ class ContextSearchRunner:
         model: str | None = None,
         timeout: float | None = None,
     ) -> AsyncGenerator[SSEEvent, None]:
-        """Run two-agent pipeline with SSE streaming via Task + Queue."""
+        """Run single-agent pipeline with SSE streaming via Task + Queue."""
         start_ns = time.monotonic_ns()
         timeout = timeout or self._config.timeout_seconds
         queue: asyncio.Queue[SSEEvent | None] = asyncio.Queue()
@@ -116,7 +119,7 @@ class ContextSearchRunner:
         ) as http_client:
             tools = create_tools(http_client)
 
-            # --- Phase 1: Search Agent ---
+            # --- Single Agent: Search + Structured Output ---
             search_agent = create_search_agent(
                 self._config, tools, user_role, model
             )
@@ -140,9 +143,10 @@ class ContextSearchRunner:
                 parts=[genai_types.Part(text=prompt)],
             )
 
-            search_text_parts: list[str] = []
+            structured_output = None
 
-            async def _run_search():
+            async def _run_agent():
+                nonlocal structured_output
                 max_retries = 2
                 for attempt in range(max_retries + 1):
                     try:
@@ -189,7 +193,7 @@ class ContextSearchRunner:
                                         )
                                     )
 
-                            # Agent text output
+                            # Agent text output (reasoning + structured)
                             if (
                                 hasattr(event, "content")
                                 and event.content
@@ -199,7 +203,8 @@ class ContextSearchRunner:
                                 for part in event.content.parts:
                                     text = getattr(part, "text", None)
                                     if text:
-                                        search_text_parts.append(text)
+                                        # Try to parse as structured output
+                                        structured_output = text
                                         await queue.put(
                                             SSEEvent(
                                                 event_type=SSEEventType.REASONING,
@@ -217,7 +222,7 @@ class ContextSearchRunner:
                                 "Rate limited (attempt %d/%d), retrying in %ds",
                                 attempt + 1, max_retries + 1, backoff,
                             )
-                            search_text_parts.clear()
+                            structured_output = None
                             # Create fresh session for retry
                             session_retry = await session_service.create_session(
                                 app_name=self._config.app_name,
@@ -238,9 +243,9 @@ class ContextSearchRunner:
                             )
                         )
                         break
-                await queue.put(None)  # Sentinel: search done
+                await queue.put(None)  # Sentinel: done
 
-            task = asyncio.create_task(_run_search())
+            task = asyncio.create_task(_run_agent())
 
             # Consume events from queue with timeout
             try:
@@ -265,65 +270,6 @@ class ContextSearchRunner:
                 )
                 return
 
-            search_text = "".join(search_text_parts)
-            if not search_text:
-                yield SSEEvent(
-                    event_type=SSEEventType.ERROR,
-                    data={
-                        "error": "Search agent produced no text",
-                        "elapsed_ms": _elapsed_ms(start_ns),
-                    },
-                    timestamp=time.time(),
-                )
-                return
-
-            # --- Phase 2: Formatter Agent ---
-            formatter_agent = create_formatter_agent()
-            formatter_session_service = InMemorySessionService()
-            formatter_runner = Runner(
-                agent=formatter_agent,
-                app_name="context_search_formatter",
-                session_service=formatter_session_service,
-            )
-            formatter_session = await formatter_session_service.create_session(
-                app_name="context_search_formatter",
-                user_id="formatter_user",
-            )
-
-            formatter_msg = genai_types.Content(
-                role="user",
-                parts=[genai_types.Part(text=search_text)],
-            )
-
-            structured_output = None
-            try:
-                async for event in formatter_runner.run_async(
-                    user_id="formatter_user",
-                    session_id=formatter_session.id,
-                    new_message=formatter_msg,
-                ):
-                    if (
-                        hasattr(event, "content")
-                        and event.content
-                        and hasattr(event.content, "parts")
-                        and event.content.parts
-                    ):
-                        for part in event.content.parts:
-                            text = getattr(part, "text", None)
-                            if text:
-                                structured_output = text
-            except Exception as e:
-                logger.error("Formatter agent error: %s", e, exc_info=True)
-                yield SSEEvent(
-                    event_type=SSEEventType.ERROR,
-                    data={
-                        "error": f"Formatter agent failed: {e}",
-                        "elapsed_ms": _elapsed_ms(start_ns),
-                    },
-                    timestamp=time.time(),
-                )
-                return
-
             elapsed_ms = _elapsed_ms(start_ns)
 
             if structured_output:
@@ -341,12 +287,12 @@ class ContextSearchRunner:
                     )
                 except Exception as e:
                     logger.error(
-                        "Failed to parse formatter output: %s", e, exc_info=True
+                        "Failed to parse agent output: %s", e, exc_info=True
                     )
                     yield SSEEvent(
                         event_type=SSEEventType.ERROR,
                         data={
-                            "error": f"Failed to parse formatter output: {e}",
+                            "error": f"Failed to parse agent output: {e}",
                             "elapsed_ms": elapsed_ms,
                         },
                         timestamp=time.time(),
@@ -355,7 +301,7 @@ class ContextSearchRunner:
                 yield SSEEvent(
                     event_type=SSEEventType.ERROR,
                     data={
-                        "error": "Formatter agent produced no output",
+                        "error": "Agent produced no output",
                         "elapsed_ms": elapsed_ms,
                     },
                     timestamp=time.time(),
