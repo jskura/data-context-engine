@@ -1,134 +1,44 @@
 # Why Your Data Catalog Can't Answer Questions
 
-A few weeks ago I watched our context pipeline confidently return the wrong tables for "What's our ARR by customer segment?"
+A Finance analyst types: "What's our ARR by customer segment?"
 
-We have a table called `fct_arr`. The glossary entry for "Annual Recurring Revenue" says — in bold — **"Always use fct_arr, NOT mrr × 12."** The pipeline found that glossary entry. Matched it with confidence 1.0. It also found `fct_arr` through semantic discovery, through column search, through a Cypher synonym query.
+Our data catalog knows what tables exist. It knows `fct_arr` has 8 columns, lives in the `analytics` dataset, was last refreshed Tuesday. It knows the glossary entry for "Annual Recurring Revenue" says **"Always use fct_arr, NOT mrr × 12."** It knows `dim_customers` has a `segment` column.
 
-Five separate signals, all pointing at the same table.
+It knows all of this. It cannot put it together.
 
-Then the scoring loop checked if `"annual recurring revenue"` is a substring of `"fct_arr"`. It's not. Score: 0.65. Below the cutoff. Dropped.
+The catalog can't tell you that `fct_arr` is the right table for this question. It can't tell you that `fct_mrr` is wrong despite having "revenue" in its lineage. It can't tell you that `fct_arr.customer_id = dim_customers.customer_id` is the join you need — and that this specific join has been used 847 times in the last quarter. It definitely can't tell you that the Finance analyst should see `is_refunded = false` as a default filter while a Sales analyst asking the same question should get `is_closed_won = true` on a completely different table.
 
-The system returned `fct_customer_health`, `fct_mrr`, and `fct_expansion` instead. All real tables. All wrong for this question.
+The catalog stores metadata. It doesn't assemble context.
 
-I'm starting with this story because it captures everything I want to talk about in this series: building a metadata graph that assembles context for data questions, hitting the wall with a hardcoded pipeline, and replacing it with an agent that can actually reason.
+## The gap
 
-## The problem isn't metadata. It's context.
+Every data team I've worked with has some version of the same complaint. You have a catalog with 400+ entities, documented, tagged, owned. An analyst still Slacks you: "which revenue table should I use?"
 
-Every data team I've worked with has some version of the same complaint. You have a catalog. It has 400+ entities, documented, tagged, owned. An analyst still Slacks you: "which revenue table should I use?"
+Our dbt project has six tables with "revenue" in the name: `fct_revenue`, `fct_mrr`, `fct_arr`, `fct_net_revenue`, `int_revenue__pivoted`, `rpt_revenue_waterfall`. Three of them can answer "what's our revenue?" and the correct one depends on who's asking and what they mean by "revenue."
 
-The catalog can tell you what tables exist. It can tell you who owns them, when they were last updated, what columns they have. It cannot tell you which ones answer *this specific question* for *this specific person*.
+The catalog lists all six. It has no opinion on which one you should use.
 
 That gap has a name. Atlan calls it the "context graph" problem. Gartner brought back their Metadata Management Magic Quadrant in 2025 after a five-year pause — partly because the industry realized static catalogs aren't enough. Alation has been mining query logs for behavioral signals for years. Everyone's circling the same hole.
 
-## What breaks without context
+## What we built
 
-Three things I've seen break. All from our own codebase, running against a real dbt project with 51 models across 4 source systems (BigQuery, dbt, Dataform, Dataplex).
+We built a knowledge graph on top of our existing metadata. Not a replacement for the catalog — an enrichment layer that connects what the catalog already knows into something traversable.
 
-### The search that picks wrong
+### The graph
 
-Our original pipeline was a fixed 7-step algorithm: extract concepts → match glossary → find semantic definitions → resolve logical models → map physical tables → discover joins → package context. Every question ran all 7 steps in the same order with the same thresholds.
+Six extraction plugins pull metadata from BigQuery, dbt, Dataform, and Dataplex (catalog entries, lineage, and glossary). Each plugin yields entities and relationships into a shared Neo4j graph. After extraction, three post-processing passes run:
 
-The table discovery step runs this Cypher:
+1. **Entity resolution** — blocking (candidate pairs by dataset/table name) → matching (name similarity + structural overlap) → linking (SAME_AS edges with confidence scores). Link, not merge — each source system keeps its own entity. A `BigQueryDbtRule` matches BigQuery tables to dbt models. A `BigQueryDataplexRule` matches tables to Dataplex catalog entries. Column resolution runs as Cypher post-processing, matching columns by name across SAME_AS-linked parent tables.
 
-```cypher
-MATCH (t:Entity)
-WHERE t.type IN ['table', 'view']
-  AND any(name IN $names WHERE
-      toLower(t.name) CONTAINS name
-      OR any(tag IN t.tags WHERE toLower(tag) CONTAINS name)
-      OR any(alias IN coalesce(t.search_aliases, []) WHERE alias CONTAINS name)
-  )
-OPTIONAL MATCH (t)-[r_col]->(c:Entity)
-WHERE type(r_col) CONTAINS 'HAS_COLUMN' AND c.type = 'column'
-RETURN t.id, t.name, t.description, collect({id: c.id, name: c.name, ...}) as columns
-```
+2. **Relationship discovery** — structural analysis (foreign keys, naming conventions), co-occurrence from query logs (`QUERIED_TOGETHER`), materialized join paths (`JOINED_ON` with frequency and confidence), substitution patterns. This is where most of the density comes from — we end up with 40+ relationship types, not just `DEPENDS_ON` and `HAS_COLUMN`.
 
-The `$names` parameter includes synonyms — `["annual recurring revenue", "arr", "customer", "segment"]`. So Cypher finds `fct_arr` via the "arr" synonym. Good. But then the Python scoring loop only checked the canonical concept name:
+3. **Tag propagation** — transformation-aware rules that propagate governance tags along lineage edges. More on this in Episode 2.
 
-```python
-for c in concepts:
-    cword = c.concept.lower()  # "annual recurring revenue"
-    if cword not in table_name_lower:  # not in "fct_arr" → True
-        continue  # fct_arr never scored as metric table
-```
+Result: 417 entities, 900+ relationships, 117 SAME_AS links (91 column-level, 15 catalog-to-table, 11 dbt-source-to-table). The same `customer` entity that exists as three disconnected rows in three catalogs is now one traversable cluster.
 
-The Cypher used synonyms to find. The Python used only the canonical name to score. `fct_arr` got a default 0.65 instead of the 0.90 it deserved as a metric table match.
+### The search agent
 
-Then packaging applied three sequential cutoffs:
-
-1. **`max_tables = 5`** — hard limit, top 5 only
-2. **Noise cut** — drop anything below 60% of top score
-3. **Gap cut** — if consecutive scores drop by >18% (`curr / prev < 0.82`), cut there
-4. **Relative-to-top** — drop anything below 85% of top score (with a `dim_*` exemption for bridge tables)
-
-At 0.65, `fct_arr` fell below the gap cut. Gone.
-
-Here's the full trace:
-
-| Step | What happened | Result |
-|------|--------------|--------|
-| Concept extraction | Regex patterns match "ARR" | 3 concepts: "annual recurring revenue" (0.95), "customer" (0.85), "segment" (0.80) |
-| Glossary matching | Exact match on "Annual Recurring Revenue" | Confidence 1.0, DEFINES → `fct_arr` |
-| Semantic discovery | SAME_AS bridge from dbt model | `fct_arr` found via semantic_model |
-| Column search | Looking for "arr" in column names | Skipped — `min_len=4`, "arr" is 3 characters |
-| Table scoring | `"annual recurring revenue" in "fct_arr"` | `False`. Score: 0.65 |
-| Reranking (5-component) | base=0.65, semantic=0.0, multi_source=0.3, coverage=0.33, join=0.4 | Composite: 0.39 — still low |
-| Packaging | Gap cut at 0.82 ratio | `fct_arr` pruned, final: `fct_customer_health`, `fct_mrr`, `fct_expansion`, `dim_customers`, `dim_accounts` |
-
-Five discovery paths found the right table. A string comparison, a character-length minimum, and three cascading cutoffs dropped it.
-
-### The duplicate nobody catches
-
-Our dbt project has six tables with "revenue" in the name: `fct_revenue`, `fct_mrr`, `fct_arr`, `fct_net_revenue`, `int_revenue__pivoted`, `rpt_revenue_waterfall`. Three of them can answer "what's our revenue?" and the correct one depends entirely on context.
-
-Without entity resolution across systems, you don't even know that `bigquery:stripe.customers`, `dbt:stg_stripe__customers`, and `dataplex:entries/stripe_customers` are the same thing. Our graph has 117 SAME_AS links — 91 at column level, 15 catalog-to-table, 11 dbt-source-to-table. Each one is a bridge between systems that would otherwise be disconnected silos.
-
-Entity resolution runs as a post-extraction pipeline: blocking (candidate pairs by dataset/table name) → matching (name similarity + structural overlap) → linking (SAME_AS edges with confidence scores). We chose link-not-merge — each source system keeps its own entity, connected by typed edges. A `BigQueryDbtRule` matches BigQuery tables to dbt models. A `BigQueryDataplexRule` matches tables to Dataplex catalog entries. Column resolution runs separately as Cypher-based post-processing, matching columns by name across SAME_AS-linked parent tables.
-
-Two teams can build equivalent models from the same sources without realizing the other exists. A catalog shows both as separate entries. A graph connected by SAME_AS links shows they share lineage.
-
-### PII that survives a hash
-
-`customer_email` gets tagged as PII. It flows through a staging model that hashes it. Downstream, your catalog either copies the PII tag (over-restricting access to anonymized data) or doesn't propagate at all (under-governing a column that still carries indirect identifiers). Most tools do one or the other. Neither is correct.
-
-This isn't a metadata problem. It's a *transformation-aware governance* problem, and it requires understanding what the pipeline did to the data — not just that data flowed from A to B. More on this in Episode 2.
-
-## What "context" actually means
-
-Not metadata. Not a semantic layer. Context is the subset of your knowledge graph that answers a particular question for a particular person.
-
-For "What's our ARR by customer segment?" from a Finance analyst, context is:
-
-- **Tables:** `fct_arr` (primary), `dim_customers` (for segment), maybe `fct_mrr` (related)
-- **Columns:** `arr_amount`, `customer_id`, `segment` — not all 47 columns across those tables
-- **Joins:** `fct_arr.customer_id = dim_customers.customer_id` — materialized as a `JOINED_ON` edge with frequency and confidence from query log analysis
-- **Metrics:** `total_arr: SUM(arr_amount)` — stored as a metric entity with SQL expression
-- **Business rules:** "Always use fct_arr, NOT mrr × 12" — from the glossary term's description
-- **Filter suggestion:** `is_refunded = false` — injected because the user's role is Finance
-
-That last point matters. A Sales analyst asking the same question gets `gross_bookings` from `fct_orders` with `is_closed_won = true`. The role scorer applies a 50% relevance boost via regex pattern matching:
-
-```python
-RoleType.FINANCE: [
-    re.compile(r"(?i)(revenue|invoice|charge|billing|subscription|mrr|arr|...)")
-]
-# Boost: original_relevance * (1.0 + 0.5 * role_score)
-# fct_arr for Finance: 0.85 * 1.5 = 1.27 → capped at 1.0
-```
-
-Same words, different context, different correct answer. A static semantic layer (dbt metrics, LookML, Snowflake's Cortex Analyst YAML) can give you metrics and some joins. But it only covers what someone explicitly defined. The join frequency, the role-based filter, the glossary warning — those come from a graph that combines structural metadata with behavioral signals.
-
-## From pipeline to agent
-
-The ARR bug was the last straw. We had a 7-step pipeline that found the right answer five different ways and still dropped it. We patched the synonym gap, tuned the reranking weights (`base: 0.40, semantic: 0.25, multi_source: 0.10, coverage: 0.15, join: 0.10`), adjusted the gap cut from 0.75 to 0.82, added a dimension-table exemption. Composite score reached 0.875 across our 40-question eval set. Then it stopped improving.
-
-The problem was structural. Three things a fixed pipeline can't do:
-
-1. **Backtrack.** If table scoring drops `fct_arr`, there's no way to re-evaluate using the glossary evidence from step 2. The pipeline is forward-only.
-2. **Adapt depth to complexity.** "Show me customers" and "what is the revenue impact of churn on enterprise accounts by region this quarter" both run the same 7 steps.
-3. **Read and reason.** When the glossary says "Always use fct_arr," a scoring threshold can't follow that instruction. It just sees numbers.
-
-So we replaced it. Context Search is a Gemini 2.5 Flash agent (via [Google ADK](https://google.github.io/adk-docs/)) with 10 graph tools:
+A graph is useless if you can't search it for the right context. We built Context Search — a Gemini 2.5 Flash agent (via [Google ADK](https://google.github.io/adk-docs/)) with 10 graph tools:
 
 ```
 search_tables          — keyword search over tables
@@ -143,31 +53,15 @@ get_example_queries    — historical SQL using these tables
 get_sql_guidance       — metric expressions, common WHERE patterns
 ```
 
-Same graph. Same Neo4j. Same 417 entities and 900+ relationships. The tools are HTTP calls to the existing Graph API — the agent doesn't touch the database directly.
+The tools are HTTP calls to our Graph API. The agent doesn't touch Neo4j directly — it queries the same REST endpoints a human would use in the Explorer UI.
 
-The runner uses an async Task + Queue pattern for SSE streaming:
+For "What's our ARR by customer segment?" the agent's first turn fires three calls in parallel:
 
-```python
-async def run_stream(self, question, user_role, ...):
-    queue: asyncio.Queue[SSEEvent | None] = asyncio.Queue()
+- `search_tables("ARR")` — finds `fct_arr`, `fct_mrr`, `fct_net_revenue`
+- `browse_glossary("ARR")` — returns "Annual Recurring Revenue: Always use fct_arr, NOT mrr × 12"
+- `resolve_business_term("ARR", role="finance")` — resolves to `fct_arr` with Finance-specific context
 
-    async def _run_agent():
-        async for event in search_runner.run_async(
-            user_id="context_search_user",
-            session_id=session.id,
-            new_message=user_msg,
-        ):
-            # Extract tool calls, results, reasoning → push to queue
-            ...
-        await queue.put(None)  # sentinel
-
-    task = asyncio.create_task(_run_agent())
-    while True:
-        event = await asyncio.wait_for(queue.get(), timeout=timeout)
-        if event is None:
-            break
-        yield event  # SSE to client
-```
+The glossary says "Always use fct_arr." The agent reads that and picks `fct_arr`. Second turn: `get_table_columns("fct_arr")`, `discover_joins("fct_arr")`, and `get_sql_guidance("fct_arr")` in parallel. It finds the join to `dim_customers` on `customer_id`, the metric expression `SUM(arr_amount)`, and the Finance filter suggestion `is_refunded = false`. Third turn: structured output.
 
 The agent returns structured JSON via ADK's `output_schema`:
 
@@ -182,11 +76,43 @@ class ContextSearchResultSchema(BaseModel):
     reasoning: str                         # agent explains its choices
 ```
 
-For "What's our ARR by customer segment?" the agent's first turn fires `search_tables("ARR")`, `browse_glossary("ARR")`, and `resolve_business_term("ARR", role="finance")` in parallel. The glossary comes back saying "Always use fct_arr." The agent reads that, picks `fct_arr`, and moves on. No string comparison. No scoring cutoff. No synonym gap.
+Simple questions ("show me customers") take 2-3 tool calls. Complex ones ("what is the revenue impact of churn on enterprise accounts by region this quarter") take 10-15 with backtracking. The agent adapts its search depth to the question — something a static catalog fundamentally can't do.
 
-The old pipeline ran 7 steps for "show me customers" and the same 7 steps for a multi-domain question. The agent adapts: 2-3 tool calls for simple lookups, 10-15 with backtracking for complex ones. Rate limiting is handled with exponential backoff (5s, 10s) and session refresh on retry.
+### Why an agent and not an algorithm?
 
-Early eval: 1.0 Table F1 on single-metric lookups. The exact scenario that broke the pipeline works on the first try — because the agent can read a glossary entry and follow its instructions.
+We considered building a fixed retrieval pipeline — extract concepts with regex, traverse the graph in a predetermined order, score results with numeric thresholds. The problem: that approach can't read.
+
+When the glossary says "Always use fct_arr, NOT mrr × 12," a scoring threshold can't follow that instruction. It sees numbers, applies cutoffs, and might drop the right table because `"annual recurring revenue"` isn't a substring of `"fct_arr"`. An agent reads the glossary entry and does what it says.
+
+When a question is vague — "How are we performing?" — an algorithm needs explicit concept matches to find anything. An agent can reason about role context: a Data team member probably wants usage metrics, an Executive wants ARR and churn.
+
+The trade-off is latency and cost. The agent uses a fast Gemini model and we stream results via SSE, but it's still slower than a hardcoded lookup. For our use case — assembling context for downstream SQL generation or human consumption — a few seconds of reasoning beats a fast wrong answer.
+
+## What "context" actually means
+
+Not metadata. Not a semantic layer. Context is the subset of your knowledge graph that answers a particular question for a particular person.
+
+For "What's our ARR by customer segment?" from a Finance analyst:
+
+- **Tables:** `fct_arr` (primary), `dim_customers` (for segment)
+- **Columns:** `arr_amount`, `customer_id`, `segment` — not all 47 columns across those tables
+- **Joins:** `fct_arr.customer_id = dim_customers.customer_id` — materialized as a `JOINED_ON` edge with frequency from query log analysis
+- **Metrics:** `total_arr: SUM(arr_amount)` — stored as a metric entity with the SQL expression
+- **Business rules:** "Always use fct_arr, NOT mrr × 12" — from the glossary term's description
+- **Filter suggestion:** `is_refunded = false` — because the user's role is Finance
+
+The role-based part is worth explaining. We built a scorer with regex patterns per role:
+
+```python
+RoleType.FINANCE: [
+    re.compile(r"(?i)(revenue|invoice|charge|billing|subscription|mrr|arr|...)")
+]
+# Boost: original_relevance * (1.0 + 0.5 * role_score)
+```
+
+When the agent calls `resolve_business_term("ARR", role="finance")`, Finance-relevant tables get boosted. A Sales analyst asking the same question gets different tables surfaced first. Same words, different context, different correct answer.
+
+A static semantic layer (dbt metrics, LookML, Snowflake's Cortex Analyst YAML) can give you metrics and some joins. But it only covers what someone explicitly defined. The join frequency, the role-based filter, the glossary warning — those come from a graph that combines structural metadata with behavioral signals. And the semantic layer can live in the graph too — dbt metric definitions are extracted as entities just like everything else.
 
 ## What the industry calls this
 
@@ -202,32 +128,14 @@ I should be honest about what's new and what isn't.
 
 ## The punchline
 
-We found the ARR bug because we measured table F1 — did the system recommend the right tables? For revenue questions, table F1 was 0.6 when it should have been 1.0. That told us exactly where to look.
+The catalog had all the metadata we needed. It had the glossary term, the table descriptions, the column types, the lineage. What it didn't have was a way to connect those pieces into an answer.
 
-If we'd only measured SQL accuracy, we'd have seen a wrong query and no idea which of the 7 pipeline steps failed. Was it concept extraction? Glossary matching? Table scoring? Join inference? SQL generation?
+The graph gives us connections. The agent gives us search. Together they turn "What's our ARR by customer segment?" from a Slack message to the data team into a structured context package — right tables, right columns, right joins, right filters, right business rules — assembled in a few seconds.
 
-It was table scoring. Specifically, one string comparison that didn't check synonyms. We fixed it:
-
-```python
-# Before: only canonical concept name
-cword = c.concept.lower()
-if cword not in table_name_lower:
-    continue
-
-# After: check synonyms too
-all_names = [cword] + [s.lower() for s in (c.synonyms or [])]
-if not any(name in table_name_lower for name in all_names):
-    continue
-```
-
-That helped. Then we hit the next bug. And the next threshold edge case. Composite score crawled from 0.82 to 0.875 and stopped. Every fix created a new crack for the right answer to fall through.
-
-The agent doesn't have this problem. Not because it's smarter — because it can read. When the glossary says "use this table," it uses that table. No threshold required.
-
-Building a context graph is not the hard part. Every catalog vendor is building one. *Searching* that graph — adapting to the question, following instructions in the metadata, knowing when you have enough — that's where the work is.
+The hard part wasn't any single component. It was getting them to work together: extraction plugins that yield into a shared graph, entity resolution that bridges systems without merging them, relationship discovery that materializes usage patterns, and an agent that can read what the graph contains and reason about what matters.
 
 Next: what happens to PII after a hash, why "it's just regex" is sometimes the right answer, and how 117 SAME_AS links turn three disconnected catalogs into something useful.
 
 ---
 
-*This is Episode 1 of a 3-part series on building a context graph for data infrastructure. The code is at [github.com/jskura/data-context-engine](https://github.com/jskura/data-context-engine). The bugs are real.*
+*This is Episode 1 of a 3-part series on building a context graph for data infrastructure. The code is at [github.com/jskura/data-context-engine](https://github.com/jskura/data-context-engine).*
