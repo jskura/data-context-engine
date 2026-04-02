@@ -28,7 +28,10 @@ def _cross_system_preamble() -> str:
     """
     return """
         MATCH (src_direct:Entity)
-        WHERE src_direct.canonical_id = $source_id OR src_direct.id = $source_id
+        WHERE src_direct.canonical_id = $source_id
+           OR src_direct.id = $source_id
+           OR src_direct.entity_id = $source_id
+           OR src_direct.name = $source_id
         OPTIONAL MATCH (src_direct)-[:`RelationshipType.SAME_AS`]-(src_sib:Entity)
         WITH collect(DISTINCT src_direct) + collect(DISTINCT src_sib) AS src_pool
         WITH src_pool, head(src_pool).name AS src_name
@@ -38,7 +41,10 @@ def _cross_system_preamble() -> str:
         WITH src_pool + src_peers AS src_all
 
         MATCH (tgt_direct:Entity)
-        WHERE tgt_direct.canonical_id = $target_id OR tgt_direct.id = $target_id
+        WHERE tgt_direct.canonical_id = $target_id
+           OR tgt_direct.id = $target_id
+           OR tgt_direct.entity_id = $target_id
+           OR tgt_direct.name = $target_id
         OPTIONAL MATCH (tgt_direct)-[:`RelationshipType.SAME_AS`]-(tgt_sib:Entity)
         WITH src_all, collect(DISTINCT tgt_direct) + collect(DISTINCT tgt_sib) AS tgt_pool
         WITH src_all, tgt_pool, head(tgt_pool).name AS tgt_name
@@ -209,6 +215,26 @@ class ShortestPathAlgorithm(PathAlgorithm):
         results = await self._execute(query, {"source_id": source_id, "target_id": target_id})
         if results:
             return self._build_path_from_result(results[0])
+
+        # Fallback: if no paths found with default exclusions, retry without them
+        if not relationship_types:
+            pf_relaxed = self._path_filter(entity_types, relationship_types=["*"])
+            query_relaxed = f"""
+            {_cross_system_preamble()}
+            MATCH path = shortestPath((source)-[*1..{max_hops}]-(target))
+            {pf_relaxed}
+            WITH path,
+                 nodes(path) as path_nodes,
+                 relationships(path) as path_rels,
+                 length(path) as hop_count
+            ORDER BY hop_count ASC
+            LIMIT 1
+            RETURN {_PATH_RETURN}
+            """
+            results = await self._execute(query_relaxed, {"source_id": source_id, "target_id": target_id})
+            if results:
+                return self._build_path_from_result(results[0])
+
         return None
 
 
@@ -248,6 +274,30 @@ class AllPathsAlgorithm(PathAlgorithm):
             path = self._build_path_from_result(result, path_id=f"path_{i + 1}")
             if path:
                 paths.append(path)
+
+        # Fallback: if no paths found with default exclusions, retry without them
+        if not paths and not relationship_types:
+            pf_relaxed = self._path_filter(entity_types, relationship_types=["*"])
+            query_relaxed = f"""
+            {_cross_system_preamble()}
+            MATCH path = (source)-[*1..{max_hops}]-(target)
+            {pf_relaxed}
+            WITH DISTINCT path,
+                 nodes(path) as path_nodes,
+                 relationships(path) as path_rels,
+                 length(path) as hop_count
+            ORDER BY hop_count ASC
+            LIMIT $max_paths
+            RETURN {_PATH_RETURN}
+            """
+            results = await self._execute(
+                query_relaxed, {"source_id": source_id, "target_id": target_id, "max_paths": max_paths}
+            )
+            for i, result in enumerate(results):
+                path = self._build_path_from_result(result, path_id=f"path_{i + 1}")
+                if path:
+                    paths.append(path)
+
         return paths
 
     async def find_path(
@@ -318,6 +368,33 @@ class WeightedPathAlgorithm(PathAlgorithm):
             path = self._build_path_from_result(result, path_id=f"path_{i + 1}")
             if path:
                 paths.append(path)
+
+        # Fallback: if no paths found with default exclusions, retry without them
+        if not paths and not relationship_types:
+            pf_relaxed = self._path_filter(entity_types, relationship_types=["*"])
+            query_relaxed = f"""
+            {_cross_system_preamble()}
+            MATCH path = (source)-[*1..{max_hops}]-(target)
+            {pf_relaxed}
+            WITH DISTINCT path,
+                 nodes(path) as path_nodes,
+                 relationships(path) as path_rels,
+                 length(path) as hop_count,
+                 reduce(total = 0.0, rel IN relationships(path) |
+                        total + coalesce(rel.usage_count, 0)) as total_usage
+            ORDER BY hop_count ASC, total_usage DESC
+            LIMIT $max_paths
+            RETURN {_PATH_RETURN},
+                   total_usage
+            """
+            results = await self._execute(
+                query_relaxed, {"source_id": source_id, "target_id": target_id, "max_paths": max_paths}
+            )
+            for i, result in enumerate(results):
+                path = self._build_path_from_result(result, path_id=f"path_{i + 1}")
+                if path:
+                    paths.append(path)
+
         return paths
 
 
