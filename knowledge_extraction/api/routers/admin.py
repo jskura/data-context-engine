@@ -28,6 +28,7 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 
 class PipelineStep(str, Enum):
     EXTRACT_BIGQUERY = "extract_bigquery"
+    EXTRACT_USAGE = "extract_usage"
     EXTRACT_DBT = "extract_dbt"
     EXTRACT_DATAPLEX = "extract_dataplex"
     RESOLVE = "resolve"
@@ -36,6 +37,7 @@ class PipelineStep(str, Enum):
     ENRICH_TAGS = "enrich_tags"
     ENRICH_VOCABULARY = "enrich_vocabulary"
     HEALTH_SNAPSHOT = "health_snapshot"
+    VECTOR_INDEX = "vector_index"
     EMBEDDINGS = "embeddings"
     FULL_PIPELINE = "full_pipeline"
 
@@ -147,12 +149,16 @@ def _run_step(job: PipelineJob, config_path: str):
             _step_embeddings(job)
         elif step == PipelineStep.EXTRACT_BIGQUERY:
             _step_extract_bigquery(job)
+        elif step == PipelineStep.EXTRACT_USAGE:
+            _step_extract_usage(job)
         elif step == PipelineStep.EXTRACT_DBT:
             _step_extract_dbt(job)
         elif step == PipelineStep.EXTRACT_DATAPLEX:
             _step_extract_dataplex(job)
         elif step == PipelineStep.ENRICH_VOCABULARY:
             _step_enrich_vocabulary(job)
+        elif step == PipelineStep.VECTOR_INDEX:
+            _step_vector_index(job)
         elif step == PipelineStep.FULL_PIPELINE:
             _step_full_pipeline(job, config_path)
         else:
@@ -232,6 +238,60 @@ def _step_extract_bigquery(job: PipelineJob):
             rels.extend(result.relationships)
 
         job.output.append(f"Extracted {len(entities)} entities, {len(rels)} relationships")
+
+        if entities:
+            adapter.batch_create_nodes(entities)
+        if rels:
+            adapter.batch_create_relationships(rels)
+
+        job.output.append(f"Stored {len(entities)} entities, {len(rels)} relationships")
+    finally:
+        adapter.close()
+
+
+def _step_extract_usage(job: PipelineJob):
+    """Extract BigQuery usage stats, QUERIED_TOGETHER and JOINED_ON from query logs."""
+    from knowledge_extraction.plugins.bigquery_usage.extractor import (
+        BigQueryUsageExtractor, BigQueryUsageConfig,
+    )
+
+    project_id = _get_gcp_project_id()
+    if not project_id:
+        raise RuntimeError("GCP_PROJECT_ID / GOOGLE_CLOUD_PROJECT not set")
+
+    job.output.append(f"Extracting BigQuery usage data from project {project_id}...")
+    config = BigQueryUsageConfig(
+        project_id=project_id,
+        regions=["us-central1"],
+        window_days=90,
+        parse_query_text=True,
+        extract_column_usage=True,
+        create_co_occurrence_relationships=True,
+        min_co_occurrence=3,
+        create_join_path_relationships=True,
+        min_join_frequency=3,
+        include_datasets=["salesforce", "stripe", "segment", "zendesk",
+                          "staging", "intermediate", "analytics"],
+    )
+    extractor = BigQueryUsageExtractor(config)
+    extractor.validate_config()
+
+    adapter = _get_neo4j_adapter()
+    try:
+        entities, rels = [], []
+        for result in extractor.extract():
+            entities.extend(result.entities)
+            rels.extend(result.relationships)
+
+        # Count relationship types
+        rel_types: dict[str, int] = {}
+        for r in rels:
+            rt = r.type if isinstance(r.type, str) else r.type.value
+            rel_types[rt] = rel_types.get(rt, 0) + 1
+
+        job.output.append(f"Extracted {len(entities)} entities, {len(rels)} relationships")
+        for rt, count in sorted(rel_types.items()):
+            job.output.append(f"  {rt}: {count}")
 
         if entities:
             adapter.batch_create_nodes(entities)
@@ -416,6 +476,44 @@ def _step_enrich_vocabulary(job: PipelineJob):
         adapter.close()
 
 
+def _step_vector_index(job: PipelineJob):
+    """Ensure semantic vector index exists in Neo4j for embedding search."""
+    from neo4j import GraphDatabase
+    from ..config import config
+
+    driver = GraphDatabase.driver(
+        config.neo4j_uri,
+        auth=(config.neo4j_username, config.neo4j_password),
+    )
+    try:
+        with driver.session(database=config.neo4j_database) as session:
+            existing = session.run(
+                "SHOW INDEXES WHERE name = 'semantic_embedding_index'"
+            ).data()
+            if existing and existing[0].get("state") == "ONLINE":
+                job.output.append("Vector index already ONLINE")
+                return
+
+            job.output.append("Creating semantic vector index...")
+            session.run(
+                "CALL db.index.vector.createNodeIndex("
+                "'semantic_embedding_index', 'Entity', 'semantic_embedding', 768, 'cosine')"
+            )
+            # Wait for index to come online (max 60s)
+            for _ in range(30):
+                r = session.run(
+                    "SHOW INDEXES WHERE name = 'semantic_embedding_index'"
+                ).data()
+                state = r[0].get("state") if r else "unknown"
+                if state == "ONLINE":
+                    job.output.append("Vector index ONLINE")
+                    return
+                time.sleep(2)
+            job.output.append("WARNING: Vector index created but not yet ONLINE")
+    finally:
+        driver.close()
+
+
 def _step_health_snapshot(job: PipelineJob, config_path: str):
     """Take a graph health snapshot."""
     import subprocess
@@ -468,11 +566,22 @@ def _step_embeddings(job: PipelineJob):
 def _step_full_pipeline(job: PipelineJob, config_path: str):
     """Run the full daily intelligence pipeline."""
     steps = [
+        # 1. Extract raw data into the graph
+        ("Extract BigQuery", PipelineStep.EXTRACT_BIGQUERY),
+        ("Extract dbt", PipelineStep.EXTRACT_DBT),
+        ("Extract Dataplex", PipelineStep.EXTRACT_DATAPLEX),
+        # 2. Link entities across source systems
         ("Entity Resolution", PipelineStep.RESOLVE),
         ("Column Resolution", PipelineStep.RESOLVE_COLUMNS),
+        # 3. Usage & relationship discovery
+        ("Usage Extraction", PipelineStep.EXTRACT_USAGE),
         ("Relationship Discovery", PipelineStep.DISCOVER),
+        # 4. Enrichment
         ("Tag Enrichment", PipelineStep.ENRICH_TAGS),
+        ("Vocabulary Enrichment", PipelineStep.ENRICH_VOCABULARY),
+        # 5. Metrics & search infrastructure
         ("Health Snapshot", PipelineStep.HEALTH_SNAPSHOT),
+        ("Vector Index", PipelineStep.VECTOR_INDEX),
         ("Embeddings", PipelineStep.EMBEDDINGS),
     ]
     for label, step in steps:
@@ -550,6 +659,7 @@ async def list_pipeline_steps():
     """List available pipeline steps with descriptions."""
     return [
         {"id": "extract_bigquery", "name": "Extract BigQuery", "group": "extract", "description": "Extract metadata from BigQuery datasets, tables, views, and columns"},
+        {"id": "extract_usage", "name": "Extract Usage", "group": "extract", "description": "Extract query logs from INFORMATION_SCHEMA — creates QUERIED_TOGETHER and JOINED_ON edges"},
         {"id": "extract_dbt", "name": "Extract dbt", "group": "extract", "description": "Extract metadata from dbt manifest (models, sources, columns, tests)"},
         {"id": "extract_dataplex", "name": "Extract Dataplex", "group": "extract", "description": "Extract catalog entries, glossaries, and lineage from Dataplex"},
         {"id": "resolve", "name": "Entity Resolution", "group": "intelligence", "description": "Create SAME_AS links across source systems (BigQuery↔dbt↔Dataplex)"},
@@ -558,6 +668,7 @@ async def list_pipeline_steps():
         {"id": "enrich_tags", "name": "Tag Enrichment", "group": "intelligence", "description": "Seed tags from column patterns and propagate along lineage"},
         {"id": "enrich_vocabulary", "name": "Vocabulary Enrichment", "group": "intelligence", "description": "Generate LLM-based aliases and search questions"},
         {"id": "health_snapshot", "name": "Health Snapshot", "group": "intelligence", "description": "Record graph quality score and density metrics"},
+        {"id": "vector_index", "name": "Vector Index", "group": "intelligence", "description": "Ensure Neo4j semantic vector index exists for embedding search"},
         {"id": "embeddings", "name": "Generate Embeddings", "group": "intelligence", "description": "Generate Vertex AI embeddings for semantic search"},
         {"id": "full_pipeline", "name": "Full Pipeline", "group": "pipeline", "description": "Run all intelligence steps: resolve → discover → enrich → health → embeddings"},
     ]
