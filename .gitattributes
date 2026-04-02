@@ -1,0 +1,44 @@
+# ============================================================================
+# Release exclusions — these paths are stripped from `git archive` output
+# (used by scripts/release.sh to produce clean release tarballs)
+# ============================================================================
+
+# Internal design & planning docs (PRDs, TDDs, ADRs, decision logs)
+docs/design/              export-ignore
+docs/tdd/                 export-ignore
+docs/adr/                 export-ignore
+docs/decisions/           export-ignore
+docs/architecture/        export-ignore
+docs/guides/              export-ignore
+docs/articles/            export-ignore
+docs/presentations/       export-ignore
+docs/prompts/             export-ignore
+docs/AUDIT.md             export-ignore
+docs/IMPLEMENTATION_ARCHIVE.md  export-ignore
+docs/IMPLEMENTATION_PLAN.md     export-ignore
+docs/README_IMPLEMENTATION.md   export-ignore
+
+# Demo data and scripts
+demo/                     export-ignore
+
+# Eval reports
+reports/                  export-ignore
+
+# Large test fixtures (dbt packages)
+tests/fixtures/dbt/modern_saas_analytics/dbt_packages/  export-ignore
+
+# CI/CD and internal scripts
+scripts/gcp/              export-ignore
+scripts/deploy_platform.sh      export-ignore
+scripts/deploy_enriched_data.sh export-ignore
+scripts/run_eval_loop.sh        export-ignore
+scripts/run_context_eval.sh     export-ignore
+scripts/setup_bigquery_tables.py export-ignore
+
+# PID files, logs
+*.pid                     export-ignore
+logs/                     export-ignore
+
+# Claude/AI context files
+CLAUDE.md                 export-ignore
+.claude/                  export-ignore
