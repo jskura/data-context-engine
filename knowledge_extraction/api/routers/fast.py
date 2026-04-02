@@ -292,51 +292,117 @@ async def discover_joins(
 
     decoded_id = unquote(table_id)
 
-    # Query for foreign key relationships
-    query = """
-    MATCH (t1)-[:HAS_COLUMN]->(c1:Column)-[r:REFERENCES]->(c2:Column)<-[:HAS_COLUMN]-(t2)
-    WHERE t1.canonical_id = $table_id
-    RETURN t2.canonical_id as target_id,
-           t2.name as target_name,
-           c1.name as from_column,
-           c2.name as to_column,
-           1.0 as confidence,
-           'foreign_key' as source
-    UNION
-    MATCH (t1)-[:HAS_COLUMN]->(c1:Column)<-[:REFERENCES]-(c2:Column)<-[:HAS_COLUMN]-(t2)
-    WHERE t1.canonical_id = $table_id
-    RETURN t2.canonical_id as target_id,
-           t2.name as target_name,
-           c1.name as from_column,
-           c2.name as to_column,
-           0.95 as confidence,
-           'foreign_key' as source
-    LIMIT $limit
-    """
-
-    results = storage.query(query, {"table_id": decoded_id, "limit": limit})
-
-    # Get table name
-    table_query = """
-    MATCH (t)
-    WHERE t.canonical_id = $table_id
+    # Resolve table name (callers may pass name or entity_id)
+    table_name_query = """
+    MATCH (t:Entity)
+    WHERE (t.name = $table_id OR t.entity_id = $table_id)
+      AND t.entity_type = 'table'
     RETURN t.name as name
+    LIMIT 1
     """
-    table_result = storage.query(table_query, {"table_id": decoded_id})
+    table_result = storage.query(table_name_query, {"table_id": decoded_id})
     table_name = table_result[0].get("name", decoded_id) if table_result else decoded_id
 
-    joins = []
-    for r in results:
-        join_condition = f"{table_name}.{r.get('from_column')} = {r.get('target_name')}.{r.get('to_column')}"
-        joins.append(JoinSuggestion(
-            from_table=table_name,
-            to_table=r.get("target_name", ""),
-            join_type="INNER",
-            join_condition=join_condition,
-            confidence=r.get("confidence", 0.9),
-            source=r.get("source", "foreign_key"),
-        ))
+    # 1. JOINED_ON: column-to-column join edges (highest confidence)
+    joined_on_query = """
+    MATCH (t1:Entity {name: $table_name, entity_type: 'table'})
+          -[:`RelationshipType.HAS_COLUMN`]->(c1:Entity {entity_type: 'column'})
+          -[j:JOINED_ON]->(c2:Entity {entity_type: 'column'})
+          <-[:`RelationshipType.HAS_COLUMN`]-(t2:Entity {entity_type: 'table'})
+    WHERE t2.name <> $table_name
+    RETURN t2.name as target_name,
+           c1.name as from_column,
+           c2.name as to_column,
+           j.frequency as frequency,
+           1.0 as confidence,
+           'joined_on' as source
+    UNION
+    MATCH (t1:Entity {name: $table_name, entity_type: 'table'})
+          -[:`RelationshipType.HAS_COLUMN`]->(c1:Entity {entity_type: 'column'})
+          <-[j:JOINED_ON]-(c2:Entity {entity_type: 'column'})
+          <-[:`RelationshipType.HAS_COLUMN`]-(t2:Entity {entity_type: 'table'})
+    WHERE t2.name <> $table_name
+    RETURN t2.name as target_name,
+           c2.name as from_column,
+           c1.name as to_column,
+           j.frequency as frequency,
+           1.0 as confidence,
+           'joined_on' as source
+    """
+    joined_results = storage.query(joined_on_query, {"table_name": table_name})
 
+    # 2. QUERIED_TOGETHER: co-occurrence from usage patterns
+    queried_together_query = """
+    MATCH (t1:Entity {name: $table_name, entity_type: 'table'})
+          -[q:QUERIED_TOGETHER]-(t2:Entity {entity_type: 'table'})
+    WHERE t2.name <> $table_name
+    RETURN DISTINCT t2.name as target_name,
+           q.frequency as frequency,
+           0.7 as confidence,
+           'usage_pattern' as source
+    """
+    usage_results = storage.query(queried_together_query, {"table_name": table_name})
+
+    # 3. Shared column names: tables sharing identically-named columns (FK candidates)
+    shared_col_query = """
+    MATCH (t1:Entity {name: $table_name, entity_type: 'table'})
+          -[:`RelationshipType.HAS_COLUMN`]->(c1:Entity {entity_type: 'column'})
+    WHERE c1.name ENDS WITH '_id' OR c1.name ENDS WITH '_key'
+    WITH t1, c1
+    MATCH (t2:Entity {entity_type: 'table'})
+          -[:`RelationshipType.HAS_COLUMN`]->(c2:Entity {entity_type: 'column'})
+    WHERE t2.name <> $table_name
+      AND c2.name = c1.name
+    RETURN DISTINCT t2.name as target_name,
+           c1.name as from_column,
+           c2.name as to_column,
+           0.6 as confidence,
+           'column_name_match' as source
+    """
+    shared_results = storage.query(shared_col_query, {"table_name": table_name})
+
+    # Deduplicate: prefer joined_on > usage_pattern > column_name_match
+    seen_targets: dict[str, JoinSuggestion] = {}
+
+    for r in joined_results:
+        target = r.get("target_name", "")
+        join_condition = f"{table_name}.{r.get('from_column')} = {target}.{r.get('to_column')}"
+        if target not in seen_targets:
+            seen_targets[target] = JoinSuggestion(
+                from_table=table_name,
+                to_table=target,
+                join_type="INNER",
+                join_condition=join_condition,
+                confidence=r.get("confidence", 1.0),
+                source="joined_on",
+            )
+
+    for r in shared_results:
+        target = r.get("target_name", "")
+        join_condition = f"{table_name}.{r.get('from_column')} = {target}.{r.get('to_column')}"
+        if target not in seen_targets:
+            seen_targets[target] = JoinSuggestion(
+                from_table=table_name,
+                to_table=target,
+                join_type="INNER",
+                join_condition=join_condition,
+                confidence=r.get("confidence", 0.6),
+                source="column_name_match",
+            )
+
+    for r in usage_results:
+        target = r.get("target_name", "")
+        if target not in seen_targets:
+            seen_targets[target] = JoinSuggestion(
+                from_table=table_name,
+                to_table=target,
+                join_type="INNER",
+                join_condition=f"(co-queried, check columns for join key)",
+                confidence=r.get("confidence", 0.7),
+                source="usage_pattern",
+            )
+
+    joins = sorted(seen_targets.values(), key=lambda j: j.confidence, reverse=True)[:limit]
     took_ms = int((time.time() - start_time) * 1000)
 
     return JoinDiscoveryResponse(
