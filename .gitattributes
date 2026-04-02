@@ -13,10 +13,18 @@ docs/guides/              export-ignore
 docs/articles/            export-ignore
 docs/presentations/       export-ignore
 docs/prompts/             export-ignore
-docs/AUDIT.md             export-ignore
+docs/AUDIT.md                   export-ignore
 docs/IMPLEMENTATION_ARCHIVE.md  export-ignore
 docs/IMPLEMENTATION_PLAN.md     export-ignore
 docs/README_IMPLEMENTATION.md   export-ignore
+docs/PHASE_*                    export-ignore
+docs/REMEDIATION_PLAN.md        export-ignore
+docs/CONTEXT_ENRICHMENT_STATUS.md  export-ignore
+docs/NL2SQL_PIPELINE_GUIDE.md   export-ignore
+docs/PARALLEL_IMPLEMENTATION_GUIDE.md  export-ignore
+docs/REST_API_SESSION_CONTEXT.md       export-ignore
+docs/SKILLS_AND_REQUIREMENTS.md        export-ignore
+docs/DEMO_DATA_ERD.md           export-ignore
 
 # Demo data and scripts
 demo/                     export-ignore
