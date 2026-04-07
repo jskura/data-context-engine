@@ -108,13 +108,13 @@ class TestNL2MetadataQuestionLoader:
     def test_load_all_from_real_yaml(self):
         loader = NL2MetadataQuestionLoader()
         questions = loader.load_all()
-        assert len(questions) == 35
+        assert len(questions) == 85
         assert questions[0].id == "NLM-01"
 
     def test_load_by_category(self):
         loader = NL2MetadataQuestionLoader()
         schema_qs = loader.load_by_category(NL2MetadataCategory.SCHEMA_DISCOVERY)
-        assert len(schema_qs) == 5
+        assert len(schema_qs) == 17
         assert all(q.category == NL2MetadataCategory.SCHEMA_DISCOVERY for q in schema_qs)
 
     def test_load_by_id(self):
@@ -333,31 +333,49 @@ class TestNL2MetadataRunner:
         runner = NL2MetadataRunner()
         assert runner.eval_type == EvalType.NL2METADATA
 
+    def test_defaults_to_graph_api(self):
+        runner = NL2MetadataRunner()
+        assert runner.graph_base_url == "http://localhost:8000/api/v1"
+
+    def test_extract_search_term(self):
+        assert NL2MetadataRunner._extract_search_term(
+            "What tables contain customer data?"
+        ) == "customer"
+
+    def test_extract_search_term_prefers_underscored(self):
+        assert NL2MetadataRunner._extract_search_term(
+            "Where does fct_revenue come from?"
+        ) == "fct_revenue"
+
     @pytest.mark.asyncio
-    async def test_run_single_success(self):
+    async def test_run_single_search_success(self):
+        """Verify runner calls Graph API /fast/search and /fast/tables/search."""
         runner = NL2MetadataRunner()
 
-        mock_response = MagicMock()
-        mock_response.status_code = 200
-        mock_response.raise_for_status = MagicMock()
-        mock_response.json.return_value = {
-            "message": {
-                "type": "graph_result",
-                "content": "Found 2 tables with customer data.",
-                "graph_result": {
-                    "intent": "schema_discovery",
-                    "entities": [
-                        {"id": "t1", "name": "dim_customers", "confidence": 0.9},
-                        {"id": "t2", "name": "fct_customer_health", "confidence": 0.8},
+        async def mock_get(path, params=None):
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.raise_for_status = MagicMock()
+            if "/fast/search" in path:
+                resp.json.return_value = {
+                    "results": [
+                        {"entity_id": "t1", "name": "dim_customers", "entity_type": "table", "confidence": 0.9},
+                        {"entity_id": "t2", "name": "fct_customer_health", "entity_type": "table", "confidence": 0.8},
                     ],
-                    "visualization": {"nodes": [{"id": "t1"}], "edges": []},
-                    "citations": [{"text": "dbt", "source": "dbt"}],
-                },
-            }
-        }
+                    "total_found": 2,
+                }
+            elif "/fast/tables/search" in path:
+                resp.json.return_value = {
+                    "results": [
+                        {"entity_id": "t1", "name": "dim_customers", "confidence": 0.9},
+                    ],
+                }
+            else:
+                resp.json.return_value = {}
+            return resp
 
         runner._client = AsyncMock()
-        runner._client.post = AsyncMock(return_value=mock_response)
+        runner._client.get = mock_get
 
         question = NL2MetadataQuestion(
             id="NLM-01",
@@ -373,16 +391,119 @@ class TestNL2MetadataRunner:
         assert "fct_customer_health" in result.entity_names_found
         assert result.intent_detected == "schema_discovery"
         assert result.response_type == "graph_result"
-        assert result.has_citations is True
-        assert result.has_visualization is True
-        assert result.confidence == pytest.approx(0.85, abs=0.01)
+        assert result.confidence > 0.8
 
     @pytest.mark.asyncio
-    async def test_run_single_error(self):
+    async def test_run_single_glossary_lookup(self):
+        """Verify glossary category calls /fast/terms/resolve and /glossary/search."""
+        runner = NL2MetadataRunner()
+
+        async def mock_get(path, params=None):
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.raise_for_status = MagicMock()
+            if "/fast/terms/resolve" in path:
+                resp.json.return_value = {
+                    "term": "revenue",
+                    "definition": "Total income from sales",
+                    "tables": ["fct_revenue"],
+                }
+            elif "/glossary/search" in path:
+                resp.json.return_value = {
+                    "results": [
+                        {"name": "revenue", "definition": "Total income from sales", "id": "g1"},
+                    ],
+                }
+            else:
+                resp.json.return_value = {}
+            return resp
+
+        runner._client = AsyncMock()
+        runner._client.get = mock_get
+
+        question = NL2MetadataQuestion(
+            id="NLM-23",
+            text="What does revenue mean?",
+            category=NL2MetadataCategory.DEFINITION_LOOKUP,
+            expected_intent="definition_lookup",
+        )
+
+        result = await runner.run_single(question)
+
+        assert result.status == "SUCCESS"
+        assert result.has_definition is True
+        assert "revenue" in result.entity_names_found
+        assert result.intent_detected == "definition_lookup"
+
+    @pytest.mark.asyncio
+    async def test_run_single_stats(self):
+        """Verify stats category calls /graph/health."""
+        runner = NL2MetadataRunner()
+
+        async def mock_get(path, params=None):
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.raise_for_status = MagicMock()
+            if "/graph/health" in path:
+                resp.json.return_value = {
+                    "quality_score": 0.82,
+                    "entity_count": 417,
+                    "relationship_count": 900,
+                }
+            else:
+                resp.json.return_value = {}
+            return resp
+
+        runner._client = AsyncMock()
+        runner._client.get = mock_get
+
+        question = NL2MetadataQuestion(
+            id="NLM-50",
+            text="How many entities are in the graph?",
+            category=NL2MetadataCategory.GRAPH_STATS,
+            expected_intent="graph_stats",
+        )
+
+        result = await runner.run_single(question)
+
+        assert result.status == "SUCCESS"
+        assert result.has_stats is True
+        assert result.response_type == "stats"
+
+    @pytest.mark.asyncio
+    async def test_run_single_not_found(self):
+        """Verify empty search results produce NOT_FOUND status."""
+        runner = NL2MetadataRunner()
+
+        async def mock_get(path, params=None):
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.raise_for_status = MagicMock()
+            resp.json.return_value = {"results": [], "total_found": 0}
+            return resp
+
+        runner._client = AsyncMock()
+        runner._client.get = mock_get
+
+        question = NL2MetadataQuestion(
+            id="NLM-99",
+            text="Find nonexistent_xyz table",
+            category=NL2MetadataCategory.SCHEMA_DISCOVERY,
+            expected_intent="schema_discovery",
+        )
+
+        result = await runner.run_single(question)
+
+        assert result.status == "NOT_FOUND"
+        assert result.entity_names_found == []
+
+    @pytest.mark.asyncio
+    async def test_run_single_api_unreachable_returns_not_found(self):
+        """Verify individual API failures degrade gracefully to NOT_FOUND."""
         runner = NL2MetadataRunner()
 
         runner._client = AsyncMock()
-        runner._client.post = AsyncMock(side_effect=Exception("Connection refused"))
+        runner._client.get = AsyncMock(side_effect=Exception("Connection refused"))
 
         question = NL2MetadataQuestion(
             id="NLM-01",
@@ -393,38 +514,88 @@ class TestNL2MetadataRunner:
 
         result = await runner.run_single(question)
 
-        assert result.status == "ERROR"
-        assert "Connection refused" in result.error_message
+        # Graceful degradation: API failures → empty results → NOT_FOUND
+        assert result.status == "NOT_FOUND"
+        assert result.entity_names_found == []
 
     @pytest.mark.asyncio
-    async def test_run_single_not_found(self):
+    async def test_run_single_relationships(self):
+        """Verify relationship category calls /fast/search then /fast/tables/{id}/joins."""
         runner = NL2MetadataRunner()
 
-        mock_response = MagicMock()
-        mock_response.status_code = 200
-        mock_response.raise_for_status = MagicMock()
-        mock_response.json.return_value = {
-            "message": {
-                "type": "not_found",
-                "content": "No matching entities found.",
-                "graph_result": {
-                    "intent": "schema_discovery",
-                    "entities": [],
-                },
-            }
-        }
+        async def mock_get(path, params=None):
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.raise_for_status = MagicMock()
+            if "/fast/search" in path:
+                resp.json.return_value = {
+                    "results": [
+                        {"entity_id": "t1", "name": "dim_customers", "entity_type": "table", "confidence": 0.9},
+                    ],
+                }
+            elif "/fast/tables/" in path and "/joins" in path:
+                resp.json.return_value = [
+                    {"table_name": "fct_orders", "join_type": "JOINED_ON", "confidence": 1.0},
+                    {"table_name": "fct_revenue", "join_type": "QUERIED_TOGETHER", "confidence": 0.7},
+                ]
+            else:
+                resp.json.return_value = {}
+            return resp
 
         runner._client = AsyncMock()
-        runner._client.post = AsyncMock(return_value=mock_response)
+        runner._client.get = mock_get
 
         question = NL2MetadataQuestion(
-            id="NLM-01",
-            text="Find nonexistent table",
-            category=NL2MetadataCategory.SCHEMA_DISCOVERY,
-            expected_intent="schema_discovery",
+            id="NLM-10",
+            text="What joins to dim_customers?",
+            category=NL2MetadataCategory.RELATIONSHIP_QUERY,
+            expected_intent="relationship_query",
         )
 
         result = await runner.run_single(question)
 
-        assert result.status == "NOT_FOUND"
-        assert result.entity_names_found == []
+        assert result.status == "SUCCESS"
+        assert "dim_customers" in result.entity_names_found
+        assert "fct_orders" in result.entity_names_found
+        assert result.has_visualization is True
+
+    @pytest.mark.asyncio
+    async def test_run_single_path_finding(self):
+        """Verify path_finding calls /fast/search for both entities then /paths."""
+        runner = NL2MetadataRunner()
+
+        async def mock_get(path, params=None):
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.raise_for_status = MagicMock()
+            if "/fast/search" in path:
+                q = params.get("q", "")
+                if "dim_customers" in q:
+                    resp.json.return_value = {"results": [{"entity_id": "t1", "name": "dim_customers"}]}
+                else:
+                    resp.json.return_value = {"results": [{"entity_id": "t2", "name": "fct_orders"}]}
+            elif "/paths" in path:
+                resp.json.return_value = {
+                    "paths": [{"nodes": ["t1", "t2"], "hops": 2}],
+                }
+            else:
+                resp.json.return_value = {}
+            return resp
+
+        runner._client = AsyncMock()
+        runner._client.get = mock_get
+
+        question = NL2MetadataQuestion(
+            id="NLM-30",
+            text="Find path between dim_customers and fct_orders",
+            category=NL2MetadataCategory.PATH_FINDING,
+            expected_intent="path_finding",
+            expected_entity_names=["dim_customers", "fct_orders"],
+        )
+
+        result = await runner.run_single(question)
+
+        assert result.status == "SUCCESS"
+        assert result.has_path is True
+        assert "dim_customers" in result.entity_names_found
+        assert "fct_orders" in result.entity_names_found

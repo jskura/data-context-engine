@@ -341,15 +341,16 @@ async def _run_nl2metadata_eval(**kwargs):
         logger.warning(f"Neo4j eval storage unavailable (non-fatal): {e}")
         eval_storage = None
 
-    # 3. Pre-flight health check
+    # 3. Pre-flight health check — NL2Metadata uses Graph API directly
+    graph_url = kwargs.get("graph_url", "http://localhost:8000/api/v1")
     async with NL2MetadataRunner(
-        nl2sql_base_url=kwargs["nl2sql_url"],
+        graph_base_url=graph_url,
         timeout=kwargs["timeout"],
         concurrency=kwargs["concurrency"],
     ) as runner:
         if not await runner.health_check():
             logger.error(
-                f"NL2SQL Model Chat not reachable at {kwargs['nl2sql_url']}"
+                f"Graph API not reachable at {graph_url}"
             )
             sys.exit(1)
 
