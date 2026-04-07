@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Upload, AlertTriangle } from 'lucide-react';
+import { Upload } from 'lucide-react';
 import WizardStatsComponent from '../components/wizard/WizardStats.tsx';
 import WizardTableSelector from '../components/wizard/WizardTableSelector.tsx';
 import DraftReviewPanel from '../components/wizard/DraftReviewPanel.tsx';
@@ -455,12 +455,6 @@ export default function MetadataWizard() {
 
   return (
     <div className="flex flex-col h-full">
-      {/* Demo banner */}
-      <div className="flex items-center justify-center gap-2 px-4 py-1.5 bg-amber-500/15 border-b border-amber-500/30 text-amber-400 text-xs font-medium">
-        <AlertTriangle size={14} />
-        Demo tool, not for production use
-      </div>
-
       {/* Top bar */}
       <div className="p-4 border-b border-[var(--border)]">
         <div className="flex items-center justify-between mb-3">

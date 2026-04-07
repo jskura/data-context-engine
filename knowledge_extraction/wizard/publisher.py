@@ -32,6 +32,7 @@ class MetadataPublisher:
         storage: Neo4jAdapter for querying entity data and SAME_AS links.
         bigquery_client: Optional google.cloud.bigquery.Client for BQ writes.
         dataplex_client: Optional dataplex_v1.CatalogServiceClient for Dataplex writes.
+        embedding_engine: Optional DualEmbeddingEngine for regenerating embeddings.
     """
 
     def __init__(
@@ -39,10 +40,12 @@ class MetadataPublisher:
         storage,
         bigquery_client=None,
         dataplex_client=None,
+        embedding_engine=None,
     ):
         self.storage = storage
         self.bigquery_client = bigquery_client
         self.dataplex_client = dataplex_client
+        self.embedding_engine = embedding_engine
 
     async def publish(
         self,
@@ -163,7 +166,8 @@ class MetadataPublisher:
                     self.storage.query(
                         """
                         MATCH (e:Entity {id: $entity_id})
-                        SET e.description = $description
+                        SET e.description = $description,
+                            e.semantic_embedding = NULL
                         RETURN e.id AS id
                         """,
                         {
@@ -171,6 +175,18 @@ class MetadataPublisher:
                             "description": description,
                         },
                     )
+
+                    # Regenerate embedding with updated description
+                    if self.embedding_engine:
+                        try:
+                            await self.embedding_engine.generate_embeddings(
+                                [entity_id], store=True
+                            )
+                        except Exception as emb_err:
+                            logger.warning(
+                                f"Embedding regeneration failed for "
+                                f"{entity_id}: {emb_err}"
+                            )
 
                     published.append(entity_id)
 

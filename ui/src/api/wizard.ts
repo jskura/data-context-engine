@@ -1,4 +1,5 @@
 import client from './client.ts';
+import { createApiClient } from './client.ts';
 import type {
   BatchGenerationRequest,
   GenerationRequest,
@@ -17,6 +18,9 @@ import type {
   ContextBreakdown,
   DraftStatusMap,
 } from './types.ts';
+
+// Publish can take a while (BQ + Dataplex writes + embedding regeneration)
+const publishClient = createApiClient(120_000);
 
 export async function startGeneration(req: GenerationRequest): Promise<WizardJob> {
   const { data } = await client.post<WizardJob>('/wizard/generate', req);
@@ -79,7 +83,7 @@ export async function rejectDraft(versionId: string, req?: RejectRequest): Promi
 }
 
 export async function publishDrafts(req: PublishRequest): Promise<PublishResult> {
-  const { data } = await client.post<PublishResult>('/wizard/publish', req);
+  const { data } = await publishClient.post<PublishResult>('/wizard/publish', req);
   return data;
 }
 

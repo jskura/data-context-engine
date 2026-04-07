@@ -32,7 +32,7 @@ export function createApiClient(timeout = 10000): AxiosInstance {
       if (error.response) {
         return Promise.reject(new Error(error.response.data?.error || error.message));
       }
-      return Promise.reject(new Error('Graph API unavailable at localhost:8000'));
+      return Promise.reject(new Error('Graph API unavailable — is the backend running?'));
     }
   );
 

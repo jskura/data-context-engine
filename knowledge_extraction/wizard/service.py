@@ -62,6 +62,7 @@ class WizardService:
         llm_client=None,
         bigquery_client=None,
         dataplex_client=None,
+        embedding_engine=None,
     ):
         # Import here to avoid circular imports at module level;
         # these modules are created in parallel by other agents.
@@ -87,6 +88,7 @@ class WizardService:
                 storage=storage,
                 bigquery_client=bigquery_client,
                 dataplex_client=dataplex_client,
+                embedding_engine=embedding_engine,
             )
             if bigquery_client
             else None

@@ -347,11 +347,22 @@ def get_wizard_service(
         except Exception as e:
             logger.warning(f"Dataplex client unavailable for wizard publish: {e}")
 
+        # Create embedding engine for post-publish embedding regeneration
+        embedding_engine = None
+        try:
+            from ..embeddings import DualEmbeddingEngine, EmbeddingConfig
+            embedding_engine = DualEmbeddingEngine(
+                storage, EmbeddingConfig(), use_mock_gemini=False
+            )
+        except Exception as e:
+            logger.warning(f"Embedding engine unavailable for wizard: {e}")
+
         _wizard_service = WizardService(
             storage=storage,
             llm_client=llm_client,
             bigquery_client=bq_client,
             dataplex_client=dataplex_client,
+            embedding_engine=embedding_engine,
         )
 
         logger.info("Wizard service created")
