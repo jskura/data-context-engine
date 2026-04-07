@@ -1,6 +1,6 @@
 # Context Package Evaluation Questions
 # =====================================
-# 40 questions spanning 8 categories and 4 difficulty levels.
+# 50 questions spanning 9 categories and 4 difficulty levels.
 # Grounded in the modern_saas_analytics dbt project (50 models, 4 source systems).
 #
 # Categories:
@@ -12,6 +12,7 @@
 #   6. Temporal Reasoning (CPE-29 to CPE-32) — 4 Medium-Hard
 #   7. Semantic Layer (CPE-33 to CPE-36) — 4 Medium
 #   8. Definition Ambiguity (CPE-37 to CPE-40) — 4 Hard-Expert
+#   9. Account-Customer Dimension Joins (CPE-41 to CPE-50) — 10 Medium-Hard
 
 questions:
   # ═══════════════════════════════════════════════════════════════════
@@ -2564,3 +2565,705 @@ questions:
       SELECT * FROM customer_metrics
     tags: [cross_system, definition, disambiguation, customer]
     source_systems: [stripe, segment, zendesk]
+
+  # ═══════════════════════════════════════════════════════════════════
+  # Category 9: Account-Customer Dimension Joins (Medium-Hard)
+  # ═══════════════════════════════════════════════════════════════════
+  # These questions require joining dim_customers + dim_accounts + fct tables.
+  # The join path is via segment: dim_customers.segment = dim_accounts.account_segment.
+
+  - id: "CPE-41"
+    text: "Break down revenue by account segment and customer plan tier"
+    category: account_customer_joins
+    difficulty: medium
+    expected_concepts:
+      - text: "revenue"
+        type: metric
+        required: true
+      - text: "account segment"
+        type: dimension
+        required: true
+      - text: "plan tier"
+        type: dimension
+        required: true
+    expected_tables:
+      primary: [fct_revenue, dim_customers, dim_accounts]
+      acceptable: [fct_mrr]
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_revenue:
+        required: [gross_amount, customer_id]
+        expected: [revenue_date]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [customer_id, segment, plan_tier]
+        expected: [is_current]
+        irrelevant: [customer_email]
+      dim_accounts:
+        required: [account_segment]
+        expected: [account_name]
+        irrelevant: [_loaded_at]
+    expected_joins:
+      - from_table: fct_revenue
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+      - from_table: dim_customers
+        to_table: dim_accounts
+        join_keys: ["segment = account_segment"]
+        required: true
+    expected_semantic:
+      metric_match: []
+      saved_query_match: null
+      glossary_terms: ["Revenue", "Account Segment"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.55
+      max: 0.85
+    latency_sla_ms: 8000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT a.account_segment, c.plan_tier,
+             SUM(r.gross_amount) AS total_revenue,
+             COUNT(DISTINCT c.customer_id) AS customer_count
+      FROM fct_revenue r
+      JOIN dim_customers c ON r.customer_id = c.customer_id AND c.is_current = TRUE
+      JOIN dim_accounts a ON c.segment = a.account_segment
+      GROUP BY 1, 2
+      ORDER BY 3 DESC
+    tags: [stripe, salesforce, finance, account_customer]
+    source_systems: [stripe, salesforce]
+
+  - id: "CPE-42"
+    text: "What's the average health score by account industry?"
+    category: account_customer_joins
+    difficulty: medium
+    expected_concepts:
+      - text: "health score"
+        type: metric
+        required: true
+      - text: "industry"
+        type: dimension
+        required: true
+      - text: "accounts"
+        type: entity
+        required: false
+    expected_tables:
+      primary: [fct_customer_health, dim_customers, dim_accounts]
+      acceptable: []
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_customer_health:
+        required: [health_score, customer_id]
+        expected: [risk_category]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [customer_id, segment]
+        expected: [is_current]
+        irrelevant: [customer_email]
+      dim_accounts:
+        required: [industry, account_segment]
+        expected: [account_name]
+        irrelevant: [_loaded_at]
+    expected_joins:
+      - from_table: fct_customer_health
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+      - from_table: dim_customers
+        to_table: dim_accounts
+        join_keys: ["segment = account_segment"]
+        required: true
+    expected_semantic:
+      metric_match: [average_customer_health_score]
+      saved_query_match: null
+      glossary_terms: ["Customer Health", "Health Score"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.55
+      max: 0.85
+    latency_sla_ms: 8000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT a.industry,
+             AVG(h.health_score) AS avg_health,
+             COUNT(DISTINCT h.customer_id) AS customers
+      FROM fct_customer_health h
+      JOIN dim_customers c ON h.customer_id = c.customer_id AND c.is_current = TRUE
+      JOIN dim_accounts a ON c.segment = a.account_segment
+      GROUP BY 1
+      ORDER BY 2 DESC
+    tags: [stripe, salesforce, customer, health, account_customer]
+    source_systems: [stripe, salesforce]
+
+  - id: "CPE-43"
+    text: "Show MRR trends by account segment"
+    category: account_customer_joins
+    difficulty: medium
+    expected_concepts:
+      - text: "mrr"
+        type: metric
+        required: true
+      - text: "trends"
+        type: temporal
+        required: true
+      - text: "account segment"
+        type: dimension
+        required: true
+    expected_tables:
+      primary: [fct_mrr, dim_customers, dim_accounts]
+      acceptable: [fct_arr]
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_mrr:
+        required: [mrr_amount, customer_id, month_date]
+        expected: [subscription_count]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [customer_id, segment]
+        expected: [is_current]
+        irrelevant: [customer_email]
+      dim_accounts:
+        required: [account_segment]
+        expected: []
+        irrelevant: [_loaded_at]
+    expected_joins:
+      - from_table: fct_mrr
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+      - from_table: dim_customers
+        to_table: dim_accounts
+        join_keys: ["segment = account_segment"]
+        required: true
+    expected_semantic:
+      metric_match: [total_mrr]
+      saved_query_match: null
+      glossary_terms: ["MRR", "Account Segment"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.55
+      max: 0.85
+    latency_sla_ms: 8000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT m.month_date, a.account_segment,
+             SUM(m.mrr_amount) AS total_mrr,
+             COUNT(DISTINCT m.customer_id) AS subscribers
+      FROM fct_mrr m
+      JOIN dim_customers c ON m.customer_id = c.customer_id AND c.is_current = TRUE
+      JOIN dim_accounts a ON c.segment = a.account_segment
+      GROUP BY 1, 2
+      ORDER BY 1 DESC, 3 DESC
+    tags: [stripe, salesforce, finance, account_customer]
+    source_systems: [stripe, salesforce]
+
+  - id: "CPE-44"
+    text: "ARR movements broken down by account segment"
+    category: account_customer_joins
+    difficulty: medium
+    expected_concepts:
+      - text: "arr"
+        type: metric
+        required: true
+      - text: "movements"
+        type: metric
+        required: true
+      - text: "account segment"
+        type: dimension
+        required: true
+    expected_tables:
+      primary: [fct_arr, dim_customers, dim_accounts]
+      acceptable: [rpt_revenue_waterfall]
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_arr:
+        required: [arr_change, movement_type, customer_id]
+        expected: [month_date, arr_value]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [customer_id, segment]
+        expected: [is_current]
+        irrelevant: [customer_email]
+      dim_accounts:
+        required: [account_segment]
+        expected: []
+        irrelevant: [_loaded_at]
+    expected_joins:
+      - from_table: fct_arr
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+      - from_table: dim_customers
+        to_table: dim_accounts
+        join_keys: ["segment = account_segment"]
+        required: true
+    expected_semantic:
+      metric_match: [total_arr]
+      saved_query_match: null
+      glossary_terms: ["ARR", "ARR Movement", "Account Segment"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.55
+      max: 0.85
+    latency_sla_ms: 8000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT a.account_segment, ar.movement_type,
+             SUM(ar.arr_change) AS total_arr_change,
+             COUNT(*) AS movement_count
+      FROM fct_arr ar
+      JOIN dim_customers c ON ar.customer_id = c.customer_id AND c.is_current = TRUE
+      JOIN dim_accounts a ON c.segment = a.account_segment
+      GROUP BY 1, 2
+      ORDER BY 1, 2
+    tags: [stripe, salesforce, finance, account_customer]
+    source_systems: [stripe, salesforce]
+
+  - id: "CPE-45"
+    text: "Expansion revenue by account segment and industry"
+    category: account_customer_joins
+    difficulty: medium
+    expected_concepts:
+      - text: "expansion"
+        type: metric
+        required: true
+      - text: "account segment"
+        type: dimension
+        required: true
+      - text: "industry"
+        type: dimension
+        required: true
+    expected_tables:
+      primary: [fct_expansion, dim_customers, dim_accounts]
+      acceptable: [fct_arr]
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_expansion:
+        required: [expansion_arr, customer_id]
+        expected: [expansion_rate, expansion_date]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [customer_id, segment]
+        expected: [is_current]
+        irrelevant: [customer_email]
+      dim_accounts:
+        required: [account_segment, industry]
+        expected: []
+        irrelevant: [_loaded_at]
+    expected_joins:
+      - from_table: fct_expansion
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+      - from_table: dim_customers
+        to_table: dim_accounts
+        join_keys: ["segment = account_segment"]
+        required: true
+    expected_semantic:
+      metric_match: [expansion_mrr]
+      saved_query_match: null
+      glossary_terms: ["Expansion", "Upsell"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.55
+      max: 0.85
+    latency_sla_ms: 8000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT a.account_segment, a.industry,
+             SUM(e.expansion_arr) AS total_expansion,
+             AVG(e.expansion_rate) AS avg_expansion_rate,
+             COUNT(DISTINCT e.customer_id) AS expanding_customers
+      FROM fct_expansion e
+      JOIN dim_customers c ON e.customer_id = c.customer_id AND c.is_current = TRUE
+      JOIN dim_accounts a ON c.segment = a.account_segment
+      GROUP BY 1, 2
+      ORDER BY 3 DESC
+    tags: [stripe, salesforce, finance, expansion, account_customer]
+    source_systems: [stripe, salesforce]
+
+  - id: "CPE-46"
+    text: "Net revenue and refund rates by account segment"
+    category: account_customer_joins
+    difficulty: medium
+    expected_concepts:
+      - text: "net revenue"
+        type: metric
+        required: true
+      - text: "refunds"
+        type: metric
+        required: true
+      - text: "account segment"
+        type: dimension
+        required: true
+    expected_tables:
+      primary: [fct_net_revenue, dim_customers, dim_accounts]
+      acceptable: [fct_revenue]
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_net_revenue:
+        required: [gross_amount, refund_amount, net_amount, customer_id]
+        expected: [revenue_date]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [customer_id, segment]
+        expected: [is_current]
+        irrelevant: [customer_email]
+      dim_accounts:
+        required: [account_segment]
+        expected: []
+        irrelevant: [_loaded_at]
+    expected_joins:
+      - from_table: fct_net_revenue
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+      - from_table: dim_customers
+        to_table: dim_accounts
+        join_keys: ["segment = account_segment"]
+        required: true
+    expected_semantic:
+      metric_match: []
+      saved_query_match: null
+      glossary_terms: ["Net Revenue", "Refund"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.55
+      max: 0.85
+    latency_sla_ms: 8000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT a.account_segment,
+             SUM(nr.gross_amount) AS gross_revenue,
+             SUM(nr.refund_amount) AS total_refunds,
+             SUM(nr.net_amount) AS net_revenue,
+             SAFE_DIVIDE(SUM(nr.refund_amount), SUM(nr.gross_amount)) AS refund_rate
+      FROM fct_net_revenue nr
+      JOIN dim_customers c ON nr.customer_id = c.customer_id AND c.is_current = TRUE
+      JOIN dim_accounts a ON c.segment = a.account_segment
+      GROUP BY 1
+      ORDER BY 4 DESC
+    tags: [stripe, salesforce, finance, account_customer]
+    source_systems: [stripe, salesforce]
+
+  - id: "CPE-47"
+    text: "Revenue recognition by account segment over time"
+    category: account_customer_joins
+    difficulty: hard
+    expected_concepts:
+      - text: "revenue recognition"
+        type: metric
+        required: true
+      - text: "account segment"
+        type: dimension
+        required: true
+      - text: "over time"
+        type: temporal
+        required: true
+    expected_tables:
+      primary: [fct_revenue_recognition, dim_customers, dim_accounts]
+      acceptable: [fct_revenue]
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_revenue_recognition:
+        required: [recognized_amount, billing_amount, customer_id, month_date]
+        expected: [deferred_amount]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [customer_id, segment]
+        expected: [is_current]
+        irrelevant: [customer_email]
+      dim_accounts:
+        required: [account_segment]
+        expected: []
+        irrelevant: [_loaded_at]
+    expected_joins:
+      - from_table: fct_revenue_recognition
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+      - from_table: dim_customers
+        to_table: dim_accounts
+        join_keys: ["segment = account_segment"]
+        required: true
+    expected_semantic:
+      metric_match: []
+      saved_query_match: null
+      glossary_terms: ["Recognized Revenue", "Deferred Revenue"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.55
+      max: 0.85
+    latency_sla_ms: 8000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT a.account_segment, rr.month_date,
+             SUM(rr.recognized_amount) AS recognized,
+             SUM(rr.deferred_amount) AS deferred,
+             SUM(rr.billing_amount) AS billed
+      FROM fct_revenue_recognition rr
+      JOIN dim_customers c ON rr.customer_id = c.customer_id AND c.is_current = TRUE
+      JOIN dim_accounts a ON c.segment = a.account_segment
+      GROUP BY 1, 2
+      ORDER BY 2 DESC, 1
+    tags: [stripe, salesforce, finance, account_customer]
+    source_systems: [stripe, salesforce]
+
+  - id: "CPE-48"
+    text: "Which enterprise account customers are at risk and how much revenue do they represent?"
+    category: account_customer_joins
+    difficulty: hard
+    expected_concepts:
+      - text: "enterprise"
+        type: filter
+        required: true
+      - text: "at risk"
+        type: filter
+        required: true
+      - text: "revenue"
+        type: metric
+        required: true
+      - text: "customers"
+        type: entity
+        required: true
+      - text: "accounts"
+        type: entity
+        required: false
+    expected_tables:
+      primary: [fct_customer_health, dim_customers, dim_accounts, fct_revenue]
+      acceptable: [fct_arr]
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_customer_health:
+        required: [health_score, risk_category, customer_id]
+        expected: [usage_trend_pct, days_since_last_activity]
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [customer_id, customer_name, segment, plan_tier]
+        expected: [is_current]
+        irrelevant: [customer_email]
+      dim_accounts:
+        required: [account_segment]
+        expected: [industry]
+        irrelevant: [_loaded_at]
+      fct_revenue:
+        required: [gross_amount, customer_id]
+        expected: []
+        irrelevant: [_loaded_at]
+    expected_joins:
+      - from_table: fct_customer_health
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+      - from_table: dim_customers
+        to_table: dim_accounts
+        join_keys: ["segment = account_segment"]
+        required: true
+      - from_table: fct_revenue
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+    expected_semantic:
+      metric_match: [average_customer_health_score]
+      saved_query_match: null
+      glossary_terms: ["Customer Health", "Enterprise", "Revenue"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.55
+      max: 0.85
+    latency_sla_ms: 10000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT c.customer_name, c.plan_tier, a.account_segment,
+             h.health_score, h.risk_category,
+             h.usage_trend_pct, h.days_since_last_activity,
+             SUM(r.gross_amount) AS lifetime_revenue
+      FROM fct_customer_health h
+      JOIN dim_customers c ON h.customer_id = c.customer_id AND c.is_current = TRUE
+      JOIN dim_accounts a ON c.segment = a.account_segment
+      JOIN fct_revenue r ON r.customer_id = c.customer_id
+      WHERE a.account_segment = 'Enterprise' AND h.risk_category != 'Healthy'
+      GROUP BY 1, 2, 3, 4, 5, 6, 7
+      ORDER BY 8 DESC
+    tags: [stripe, salesforce, customer, health, finance, account_customer]
+    source_systems: [stripe, salesforce]
+
+  - id: "CPE-49"
+    text: "Compare MRR vs ARR consistency across account segments"
+    category: account_customer_joins
+    difficulty: hard
+    expected_concepts:
+      - text: "mrr"
+        type: metric
+        required: true
+      - text: "arr"
+        type: metric
+        required: true
+      - text: "compare"
+        type: filter
+        required: true
+      - text: "account segment"
+        type: dimension
+        required: true
+    expected_tables:
+      primary: [fct_mrr, fct_arr, dim_customers, dim_accounts]
+      acceptable: []
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_mrr:
+        required: [mrr_amount, customer_id, month_date]
+        expected: []
+        irrelevant: [_loaded_at]
+      fct_arr:
+        required: [arr_value, customer_id, month_date]
+        expected: []
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [customer_id, segment]
+        expected: [is_current]
+        irrelevant: [customer_email]
+      dim_accounts:
+        required: [account_segment]
+        expected: []
+        irrelevant: [_loaded_at]
+    expected_joins:
+      - from_table: fct_mrr
+        to_table: fct_arr
+        join_keys: ["customer_id = customer_id", "month_date = month_date"]
+        required: true
+      - from_table: fct_mrr
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+      - from_table: dim_customers
+        to_table: dim_accounts
+        join_keys: ["segment = account_segment"]
+        required: true
+    expected_semantic:
+      metric_match: [total_mrr, total_arr]
+      saved_query_match: null
+      glossary_terms: ["MRR", "ARR"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.55
+      max: 0.85
+    latency_sla_ms: 10000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT a.account_segment,
+             SUM(m.mrr_amount) AS total_mrr,
+             SUM(ar.arr_value) AS total_arr,
+             SUM(m.mrr_amount) * 12 AS annualized_mrr,
+             SUM(ar.arr_value) - (SUM(m.mrr_amount) * 12) AS arr_mrr_gap
+      FROM fct_mrr m
+      JOIN fct_arr ar ON m.customer_id = ar.customer_id AND m.month_date = ar.month_date
+      JOIN dim_customers c ON m.customer_id = c.customer_id AND c.is_current = TRUE
+      JOIN dim_accounts a ON c.segment = a.account_segment
+      WHERE m.month_date = (SELECT MAX(month_date) FROM fct_mrr)
+      GROUP BY 1
+    tags: [stripe, salesforce, finance, account_customer]
+    source_systems: [stripe, salesforce]
+
+  - id: "CPE-50"
+    text: "Health score vs expansion revenue by account industry"
+    category: account_customer_joins
+    difficulty: hard
+    expected_concepts:
+      - text: "health score"
+        type: metric
+        required: true
+      - text: "expansion"
+        type: metric
+        required: true
+      - text: "industry"
+        type: dimension
+        required: true
+    expected_tables:
+      primary: [fct_customer_health, fct_expansion, dim_customers, dim_accounts]
+      acceptable: []
+      unacceptable: [fct_usage]
+    expected_columns:
+      fct_customer_health:
+        required: [health_score, customer_id]
+        expected: []
+        irrelevant: [_loaded_at]
+      fct_expansion:
+        required: [expansion_arr, customer_id]
+        expected: []
+        irrelevant: [_loaded_at]
+      dim_customers:
+        required: [customer_id, segment]
+        expected: [is_current]
+        irrelevant: [customer_email]
+      dim_accounts:
+        required: [industry, account_segment]
+        expected: []
+        irrelevant: [_loaded_at]
+    expected_joins:
+      - from_table: fct_customer_health
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: true
+      - from_table: dim_customers
+        to_table: dim_accounts
+        join_keys: ["segment = account_segment"]
+        required: true
+      - from_table: fct_expansion
+        to_table: dim_customers
+        join_keys: ["customer_id = customer_id"]
+        required: false
+    expected_semantic:
+      metric_match: [average_customer_health_score, expansion_mrr]
+      saved_query_match: null
+      glossary_terms: ["Customer Health", "Expansion"]
+    disambiguation:
+      should_detect: false
+      ambiguous_terms: []
+      min_alternatives: 0
+    expected_confidence:
+      min: 0.55
+      max: 0.85
+    latency_sla_ms: 10000
+    expected_warnings_min: 0
+    reference_sql: |
+      SELECT a.industry,
+             AVG(h.health_score) AS avg_health,
+             SUM(e.expansion_arr) AS total_expansion,
+             COUNT(DISTINCT h.customer_id) AS total_customers,
+             COUNT(DISTINCT e.customer_id) AS expanding_customers
+      FROM fct_customer_health h
+      JOIN dim_customers c ON h.customer_id = c.customer_id AND c.is_current = TRUE
+      JOIN dim_accounts a ON c.segment = a.account_segment
+      LEFT JOIN fct_expansion e ON e.customer_id = c.customer_id
+      GROUP BY 1
+      ORDER BY 3 DESC
+    tags: [stripe, salesforce, customer, health, expansion, account_customer]
+    source_systems: [stripe, salesforce]
