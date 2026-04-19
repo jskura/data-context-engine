@@ -1,0 +1,58 @@
+# A Context Engine for Data Analysis
+
+*For data practitioners who have built an NL2SQL agent, watched it break in
+production, and now want to hand it to business users.*
+
+## Why
+
+You built an NL2SQL agent. On your laptop, with the five tables you tested
+against, it's magic. You open it up to the finance team on Monday. By Friday
+someone has shipped a board deck with a number that's wrong by a factor of two.
+
+You look at the trace. The agent picked `fct_mrr` and multiplied by 12. The
+glossary — which you wrote — says *"Do not compute ARR as MRR × 12, use
+fct_arr."* The glossary was in the prompt. The model ignored it because it was
+buried on page 14 of a schema dump that also contained 380 other tables, 17 of
+which had "revenue" in the name.
+
+This is the shape of the problem. It is not a model problem. GPT, Claude,
+Gemini — they all do this. It is not a prompt problem. You cannot write a
+system prompt that says "be correct." It is a **retrieval** problem that looks
+like a reasoning problem, and it gets catastrophically worse the moment a
+non-technical user is driving.
+
+Three things change when business users take the wheel:
+
+1. **They don't know which table is right.** You do. You have `fct_arr` vs
+   `fct_mrr` vs `int_revenue__pivoted` internalized. They type "revenue" and
+   trust the machine to sort it out. The machine cannot sort it out from names
+   alone.
+2. **They don't phrase questions your way.** "How are we doing in EMEA?" is
+   not a query. It is a request that presumes a shared context — which region
+   hierarchy, which metric, which time window, filtered how — that an analyst
+   would fill in silently. The agent fills it in wrongly, also silently.
+3. **They don't verify.** An analyst reads generated SQL before trusting it.
+   A business user reads the chart. If the chart has a plausible-looking
+   number, it is treated as the answer. Wrong answers stop being caught
+   downstream.
+
+The naive fix — "give the LLM more schema" — makes it worse. Larger context
+means more plausible wrong tables, more ways to join things that shouldn't be
+joined, higher confidence in bad choices. RAG over table descriptions helps a
+little and fails on exactly the cases that matter: when two tables are
+lexically similar and semantically different (`fct_arr` vs `fct_mrr`),
+embedding search retrieves both and the model picks the wrong one.
+
+What's actually needed is a step *before* SQL generation whose only job is:
+**given this question, this user, and what we know about the warehouse,
+produce the minimal correct set of tables, columns, joins, metrics, filters
+and rules that the question depends on.** Not a catalog. Not a semantic layer.
+Not a glossary. A question-shaped package that combines the knowledge from all
+of them.
+
+That step is the context engine. The model that writes the SQL becomes almost
+boring once that package is right. Most of the accuracy lives here, not in the
+generation.
+
+The rest of this piece is about what goes into that package, and why each
+piece earns its spot.
