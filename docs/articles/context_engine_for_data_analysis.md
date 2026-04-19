@@ -56,3 +56,57 @@ generation.
 
 The rest of this piece is about what goes into that package, and why each
 piece earns its spot.
+
+## How — what to put in the package
+
+Think of the context engine as a cook assembling a single plate from many pantries. Each pantry contributes one thing it's uniquely good at. If you try to stock the plate from one pantry alone, you fail predictably — warehouse alone gives you no rules, semantic layer alone gives you no usage, glossary alone gives you no schema. The package is the assembly.
+
+Here's the menu, by pantry.
+
+### From the warehouse — the table
+
+The boring one. Table names, column names, column types, primary keys where you can get them. Every schema-to-SQL prompt you've ever seen starts here, and most of them end here too.
+
+What matters is not what to include but what to *exclude*. A warehouse has thousands of tables; the LLM cannot reason over all of them — that's the whole premise of this article. The engine's job is to pick the handful of tables the question actually depends on and, for each one, hand over only the columns the question plausibly needs. `fct_arr` has 47 columns; the ARR-by-segment question needs three. Send three.
+
+This is the one element everyone includes. It is also nowhere near enough on its own.
+
+### From the semantic layer — the metric
+
+If you have a semantic layer — dbt metrics, LookML, Cube, Cortex Analyst YAML — you have something precious: **the authoritative definition of the things your company actually measures.** `total_arr = SUM(arr_amount) FILTER (WHERE is_refunded = false)`, expressed once, versioned, reviewed.
+
+The moment you drop the metric definition, the LLM invents its own. Sometimes it gets it right. Sometimes it writes `SUM(revenue)` against a staging table and nobody notices until the board deck. Including the metric isn't optional — it is the single highest-leverage thing you can add after the table itself.
+
+Most teams don't have a full semantic layer. That's fine. You still have *some* canonical expressions — inside dbt model SQL, in a BI tool's calculated fields, in a `metrics.yml` someone started. Harvest them. A metric definition found anywhere outranks one the model invents.
+
+### From the glossary — the term
+
+A business glossary maps the language a user speaks to the entities your warehouse holds. "ARR" → `fct_arr`. "EMEA" → a specific region list. "Active customer" → a specific filter. Without this step, an NL2SQL agent is guessing translations on every question.
+
+The term is also where the *"do not"* rules live. *"Do not compute ARR as MRR × 12."* *"Active customer excludes trial accounts."* *"Revenue means recognized revenue unless the user is in Sales."* These rules are not metadata decorations — they are the difference between a chart that's right and a chart that's off by 20%.
+
+And these rules fail RAG specifically. A term description stuffed into a 50-table prompt gets lost. A term description surfaced *because the engine recognized "ARR" in the question and resolved it to this term* is read and obeyed. Resolution before generation is the whole game.
+
+### From the query log — the join
+
+This is the pantry most teams leave untouched.
+
+Your query history contains, for free, the answer to "which two tables actually get joined, on which keys, in which direction, how often." Materialize these as first-class edges: `fct_arr JOINED_ON fct_arr.customer_id = dim_customers.customer_id`, frequency 847 last quarter, last seen yesterday.
+
+When the engine assembles the package for "ARR by segment," it doesn't *guess* that `customer_id = customer_id` is the join. It reads the edge that's been used 847 times. The join is not inferred from primary-key metadata (often absent) or from column-name matching (often wrong). It's recovered from what the data team actually does.
+
+The query log gives you one more thing for free: **example queries**. The most reused SQL template for "ARR by segment" is worth more to the model than any prose description. Include the top one or two as exemplars — the LLM is very good at pattern-matching a new question to a known-good template, and very bad at inventing the template from scratch.
+
+### From the user — the role
+
+Same question, different correct answer, depending on who is asking.
+
+A finance user asking "what's our revenue?" wants `fct_arr` with `is_refunded = false` and `currency = 'USD'`. A sales user asking the same question wants `fct_opportunities` with `is_closed_won = true` and `close_date` in the current quarter. If the engine hands both users the same package, one of them is getting a wrong answer dressed as a right one.
+
+Role context doesn't have to be sophisticated. Even a coarse tag — which team the user sits on — is enough to boost the right tables and inject the right default filters. The point is that role is *part of the package*, not a filter applied after the SQL exists. Once the SQL exists, it's too late to steer.
+
+---
+
+The assembled package for the finance analyst's ARR question is a few hundred tokens. Not a dump of the warehouse. Not a dump of the glossary. Not a generic "here's our semantic layer." A question-shaped, user-shaped subset pulled from every pantry — handed to the model with everything it needs and nothing it doesn't.
+
+That package is the context engine's output. How you actually assemble it, and how you know it's correct, is a separate problem — and a separate article.
