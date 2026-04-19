@@ -87,6 +87,16 @@ The term is also where the *"do not"* rules live. *"Do not compute ARR as MRR ×
 
 And these rules fail RAG specifically. A term description stuffed into a 50-table prompt gets lost. A term description surfaced *because the engine recognized "ARR" in the question and resolved it to this term* is read and obeyed. Resolution before generation is the whole game.
 
+### From lineage — the shared ancestor
+
+Two tables that trace back to the same upstream model are almost certainly joinable, and the join key is usually whatever that upstream produced. `fct_arr` and `dim_customers` both depend on `stg_customers` — they share a customer-id lineage, so `customer_id = customer_id` isn't a guess, it's inherited.
+
+This is the join the query log can't tell you about: the one nobody has tried yet. A newly-created mart table has no query history. Its lineage is already there the moment dbt runs. Shared-ancestor analysis surfaces joinable pairs on day one.
+
+It also prunes the opposite mistake. Two tables with a `customer_id` column that mean different things — a user-facing customer vs an internal account ID — won't share a lineage ancestor, and the engine shouldn't propose the join regardless of name match.
+
+Lineage is the structural signal that says "these two columns are the same column, renamed." The query log is the behavioral signal that says "and people actually join on it." Together they cover both halves of the join problem.
+
 ### From the query log — the join
 
 This is the pantry most teams leave untouched.
