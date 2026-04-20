@@ -50,9 +50,9 @@ and rules that the question depends on.** Not a catalog. Not a semantic layer.
 Not a glossary. A question-shaped package that combines the knowledge from all
 of them.
 
-That step is the context engine. The model that writes the SQL becomes almost
-boring once that package is right. Most of the accuracy lives here, not in the
-generation.
+That step is the context engine. Once the package is right, the model that
+writes the SQL has a much easier job. The accuracy question moves upstream —
+into how the package is built.
 
 The rest of this piece is about what goes into that package, and why each
 piece earns its spot.
@@ -101,9 +101,9 @@ Lineage is the structural signal that says "these two columns are the same colum
 
 This is the pantry most teams leave untouched.
 
-Your query history contains, for free, the answer to "which two tables actually get joined, on which keys, in which direction, how often." Materialize these as first-class edges: `fct_orders JOINED_ON fct_orders.customer_id = dim_customers.customer_id`, frequency 847 last quarter, last seen yesterday.
+Your query history contains, for free, the answer to "which two tables actually get joined, on which keys, in which direction, how often." That answer can be materialized as a first-class edge — `fct_orders` to `dim_customers` on `customer_id`, annotated with a frequency count and a last-seen timestamp — and kept alongside the structural metadata.
 
-When the engine assembles the package for "orders by customer tier," it doesn't *guess* that `customer_id = customer_id` is the join. It reads the edge that's been used 847 times. The join is not inferred from primary-key metadata (often absent) or from column-name matching (often wrong). It's recovered from what the data team actually does.
+Assembling the package for "orders by customer tier" then doesn't require *guessing* that `customer_id = customer_id` is the join. It's reading an edge that already carries the answer: exactly this pair of tables, exactly these keys, used many times, recently. The join is not inferred from primary-key metadata (often absent) or from column-name matching (often wrong). It's recovered from what the data team actually does.
 
 The query log gives you one more thing for free: **example queries**. The most reused SQL template for "orders by customer tier" is worth more to the model than any prose description. Include the top one or two as exemplars — the LLM is very good at pattern-matching a new question to a known-good template, and very bad at inventing one from scratch.
 
