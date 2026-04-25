@@ -75,7 +75,7 @@ This is the one element everyone includes. It is also nowhere near enough on its
 
 If you have a semantic layer — dbt metrics, LookML, Cube, Cortex Analyst YAML — you have **the authoritative definition of the things your company actually measures**, expressed once, versioned, reviewed. `gross_margin = SUM(revenue - cogs) / SUM(revenue)` isn't a guess; it's the answer finance agreed on last quarter.
 
-The moment you drop the metric definition, the LLM invents its own. Sometimes it gets it right. Sometimes it writes `SUM(price) - SUM(cost)` against the wrong table and produces a number that looks plausible and is off by fifteen percent. Including the metric isn't optional — it is the single highest-leverage thing you can add after the table itself.
+The moment you drop the metric definition, the LLM invents its own. Sometimes it gets it right. Sometimes it writes `SUM(price) - SUM(cost)` against the wrong table and produces a number that looks plausible and is off by enough to matter, not enough to be obvious. Including the metric isn't optional — it is the single highest-leverage thing you can add after the table itself.
 
 Most teams don't have a full semantic layer. That's fine. You still have *some* canonical expressions — inside dbt model SQL, in a BI tool's calculated fields, in a `metrics.yml` someone started. Harvest them. A metric definition found anywhere outranks one the model invents.
 
@@ -85,13 +85,13 @@ A business glossary maps the language a user speaks to the entities your warehou
 
 The term is also where the *"do not"* rules live. *"Do not compute ARR as MRR × 12."* *"Active customer excludes trial accounts."* *"Revenue means recognized revenue unless the user is in Sales."* These rules are not metadata decorations — they are the difference between a chart that's right and a chart that's off by 20%.
 
-And these rules fail RAG specifically. A term description stuffed into a 50-table prompt gets lost. A term description surfaced *because the engine recognized "ARR" in the question and resolved it to this term* is read and obeyed. Resolution before generation is the whole game.
+And these rules fail RAG specifically. A term description stuffed into a 50-table prompt gets lost. A term description surfaced *because the engine recognized "ARR" in the question and resolved it to this term* is much harder to ignore. Resolution before generation is the whole game.
 
 ### From lineage — the shared ancestor
 
 Two tables that trace back to the same upstream model are almost certainly joinable, and the join key is usually whatever that upstream produced. `fct_orders` and `dim_customers` both depend on `stg_customers` — they share a customer-id lineage, so `customer_id = customer_id` isn't a guess, it's inherited.
 
-This is the join the query log can't tell you about: the one nobody has tried yet. A newly-created mart table has no query history. Its lineage is already there the moment dbt runs. Shared-ancestor analysis surfaces joinable pairs on day one.
+This is the join the query log can't tell you about: the one nobody has tried yet. A newly-created mart table has no query history. Its lineage is already there the moment dbt runs. Shared-ancestor analysis can surface joinable pairs on day one.
 
 It also prunes the opposite mistake. Two tables with a `customer_id` column that mean different things — a user-facing customer vs an internal account ID — won't share a lineage ancestor, and the engine shouldn't propose the join regardless of name match.
 
@@ -115,10 +115,10 @@ A finance user asking "what's our revenue?" wants `fct_arr` with `is_refunded = 
 
 Role also resolves vocabulary. "Revenue" means recognized revenue to finance, booked revenue to sales, and gross revenue before discounts to product. One word, three different expressions, sometimes three different tables. Without knowing who's asking, the engine has no basis to pick one — and the LLM downstream has no way to recover from the wrong choice.
 
-Role context doesn't have to be sophisticated. Even a coarse tag — which team the user sits on — is enough to boost the right tables and inject the right default filters. The point is that role is *part of the package*, not a filter applied after the SQL exists. Once the SQL exists, it's too late to steer.
+Role context doesn't have to be sophisticated. Even a coarse tag — which team the user sits on — should be enough to boost the right tables and inject the right default filters. The point is that role is *part of the package*, not a filter applied after the SQL exists. Once the SQL exists, it's too late to steer.
 
 ---
 
-The finished package is small — a few hundred tokens — and every token in it earns its place. That's the win. Not more context for the model, but the *right* context, assembled per question. The LLM you already have gets dramatically better not because you fed it more, but because you finally fed it exactly what it needed.
+A good package is small — a few hundred tokens — and every token in it earns its place. That's the win. Not more context for the model, but the *right* context, assembled per question. The LLM you already have gets dramatically better not because you fed it more, but because you finally fed it exactly what it needed.
 
 How you actually assemble the package, and how you know it's correct, is a separate problem — and a separate article.
