@@ -20,8 +20,6 @@ from knowledge_extraction.explainability import (
     ExplanationStep,
     ConfidenceBreakdown,
     PathExplanation,
-    RecommendationExplanation,
-    DisambiguationExplanation,
     # Config
     ExplainabilityConfig,
     ExplainabilityLevel,
@@ -152,8 +150,8 @@ class TestExplainabilityEngine:
         )
 
         assert explanation is not None
-        assert explanation.entity_id == "table:customers"
-        assert explanation.confidence == 0.85
+        assert explanation["entity_id"] == "table:customers"
+        assert explanation["confidence"] == 0.85
 
     @pytest.mark.asyncio
     async def test_explain_disambiguation(self, mock_storage, basic_config):
@@ -171,8 +169,8 @@ class TestExplainabilityEngine:
         )
 
         assert explanation is not None
-        assert explanation.term == "revenue"
-        assert len(explanation.options) == 3
+        assert explanation["term"] == "revenue"
+        assert len(explanation["options"]) == 3
 
 
 # ============================================================================
@@ -304,8 +302,8 @@ class TestNaturalLanguageExplanation:
         )
 
         # Should be a readable string
-        assert explanation.reason is not None
-        assert not explanation.reason.startswith("{")  # Not JSON
+        assert explanation["reason"] is not None
+        assert not explanation["reason"].startswith("{")  # Not JSON
 
 
 # ============================================================================
@@ -322,7 +320,6 @@ class TestExplainabilityModels:
             action="Glossary lookup: 'revenue'",
             result="ARR",
             confidence=0.95,
-            details={"matched_synonyms": ["income", "sales"]},
         )
 
         assert step.step_number == 1
@@ -333,9 +330,12 @@ class TestExplainabilityModels:
         """Test PathExplanation creation."""
         explanation = PathExplanation(
             path_id="path_123",
+            source_id="glossary:revenue",
+            target_id="table:subscriptions",
+            path_entities=["glossary:revenue", "table:subscriptions"],
             level=ExplainabilityLevel.PATH_CONFIDENCE,
             steps=[
-                ExplanationStep(1, "Action 1", "Result 1", 0.9),
+                ExplanationStep(1, "Action 1", "Result 1"),
             ],
             confidence=ConfidenceBreakdown(overall=0.87),
             alternatives_considered=2,
@@ -346,34 +346,34 @@ class TestExplainabilityModels:
         assert len(explanation.steps) == 1
         assert explanation.alternatives_considered == 2
 
-    def test_recommendation_explanation_creation(self):
-        """Test RecommendationExplanation creation."""
-        explanation = RecommendationExplanation(
-            entity_id="table:customers",
-            entity_type="Table",
-            reason="Matches 'customer' in query",
-            confidence=0.85,
-            alternatives=[],
-            factors={"name_match": 0.9, "usage": 0.8},
-        )
+    def test_recommendation_explanation_dict(self):
+        """Test recommendation explanation as dict (engine returns dicts now)."""
+        explanation = {
+            "entity_id": "table:customers",
+            "entity_type": "Table",
+            "reason": "Matches 'customer' in query",
+            "confidence": 0.85,
+            "alternatives": [],
+            "factors": {"name_match": 0.9, "usage": 0.8},
+        }
 
-        assert explanation.entity_id == "table:customers"
-        assert explanation.confidence == 0.85
+        assert explanation["entity_id"] == "table:customers"
+        assert explanation["confidence"] == 0.85
 
-    def test_disambiguation_explanation_creation(self):
-        """Test DisambiguationExplanation creation."""
-        explanation = DisambiguationExplanation(
-            term="revenue",
-            options=[
+    def test_disambiguation_explanation_dict(self):
+        """Test disambiguation explanation as dict (engine returns dicts now)."""
+        explanation = {
+            "term": "revenue",
+            "options": [
                 {"entity_id": "metric:arr", "name": "ARR", "confidence": 0.85},
             ],
-            recommended_option="metric:arr",
-            recommendation_reason="Default for Sales role",
-            user_context={"role": "sales"},
-        )
+            "recommended_option": "metric:arr",
+            "recommendation_reason": "Default for Sales role",
+            "user_context": {"role": "sales"},
+        }
 
-        assert explanation.term == "revenue"
-        assert explanation.recommended_option == "metric:arr"
+        assert explanation["term"] == "revenue"
+        assert explanation["recommended_option"] == "metric:arr"
 
 
 # ============================================================================
@@ -472,8 +472,7 @@ class TestExplainabilityEdgeCases:
         )
 
         assert explanation is not None
-        assert len(explanation.options) == 1
-        assert explanation.recommended_option == "metric:only_one"
+        assert len(explanation["options"]) == 1
 
     @pytest.mark.asyncio
     async def test_explain_recommendation_no_alternatives(self, mock_storage, basic_config):
@@ -489,4 +488,4 @@ class TestExplainabilityEdgeCases:
         )
 
         assert explanation is not None
-        assert len(explanation.alternatives) == 0
+        assert explanation["entity_id"] == "table:unique"

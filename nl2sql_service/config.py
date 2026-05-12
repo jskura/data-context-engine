@@ -40,7 +40,7 @@ class GeminiConfig:
 class BigQueryConfig:
     """BigQuery dry-run configuration."""
     project_id: str = ""
-    location: str = "US"
+    location: str = "us-central1"
     timeout_seconds: int = 30
 
 
@@ -116,13 +116,13 @@ def get_config() -> NL2SQLConfig:
 
         bigquery=BigQueryConfig(
             project_id=os.getenv("GOOGLE_CLOUD_PROJECT", os.getenv("GCP_PROJECT", "")),
-            location=os.getenv("BIGQUERY_LOCATION", "US"),
+            location=os.getenv("BIGQUERY_LOCATION", "us-central1"),
         ),
 
         neo4j=Neo4jConfig(
             uri=os.getenv("NEO4J_URI", "bolt://localhost:7687"),
             user=os.getenv("NEO4J_USER", "neo4j"),
-            password=os.getenv("NEO4J_PASSWORD", ""),
+            password=os.getenv("NEO4J_PASSWORD", "knowledge_graph_password"),
             database=os.getenv("NEO4J_DATABASE", "neo4j"),
         ),
 

@@ -31,7 +31,7 @@ from knowledge_extraction.context import (
     UserContext,
     ContextPackage,
     # Extraction
-    ConceptExtractor,
+    RegexConceptExtractor,
     KeywordExtractor,
     # Traversal
     TraversalConfig,
@@ -58,8 +58,8 @@ from knowledge_extraction.context import (
 
 @pytest.fixture
 def concept_extractor():
-    """Create a ConceptExtractor instance."""
-    return ConceptExtractor()
+    """Create a RegexConceptExtractor instance."""
+    return RegexConceptExtractor()
 
 
 @pytest.fixture

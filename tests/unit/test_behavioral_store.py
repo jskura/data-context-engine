@@ -23,6 +23,7 @@ def mock_neo4j():
     neo4j = MagicMock()
     neo4j.execute_write = AsyncMock()
     neo4j.execute_read = AsyncMock()
+    neo4j.query = MagicMock()
     return neo4j
 
 
@@ -118,8 +119,8 @@ async def test_store_preference_update_existing(behavioral_store, mock_neo4j):
 @pytest.mark.asyncio
 async def test_get_user_preferences(behavioral_store, mock_neo4j):
     """Test loading all preferences for a user."""
-    # Setup mock response
-    mock_neo4j.execute_read.return_value = [
+    # Setup mock response - get_user_preferences uses neo4j.query() (sync)
+    mock_neo4j.query.return_value = [
         {
             "p": {
                 "id": "pref:user123:revenue",
@@ -161,8 +162,8 @@ async def test_get_user_preferences(behavioral_store, mock_neo4j):
     assert result["customer"].usage_count == 2
 
     # Verify Neo4j was called
-    mock_neo4j.execute_read.assert_called_once()
-    call_args = mock_neo4j.execute_read.call_args
+    mock_neo4j.query.assert_called_once()
+    call_args = mock_neo4j.query.call_args
     query = call_args[0][0]
     assert "MATCH" in query
     assert "is_valid: true" in query
@@ -171,8 +172,8 @@ async def test_get_user_preferences(behavioral_store, mock_neo4j):
 @pytest.mark.asyncio
 async def test_get_user_preferences_empty(behavioral_store, mock_neo4j):
     """Test loading preferences when user has none."""
-    # Setup mock response (empty)
-    mock_neo4j.execute_read.return_value = []
+    # Setup mock response (empty) - get_user_preferences uses neo4j.query() (sync)
+    mock_neo4j.query.return_value = []
 
     # Get preferences
     result = await behavioral_store.get_user_preferences("new_user")
@@ -372,8 +373,8 @@ async def test_learn_synonym_democratic_confidence_5plus_users(behavioral_store,
 @pytest.mark.asyncio
 async def test_get_learned_synonyms(behavioral_store, mock_neo4j):
     """Test loading all learned synonyms."""
-    # Setup mock response
-    mock_neo4j.execute_read.return_value = [
+    # Setup mock response - get_learned_synonyms uses neo4j.query() (sync)
+    mock_neo4j.query.return_value = [
         {
             "s": {
                 "id": "synonym:sales:revenue",
@@ -413,8 +414,8 @@ async def test_get_learned_synonyms(behavioral_store, mock_neo4j):
     assert result["clients"].confidence == 0.70
 
     # Verify Neo4j was called
-    mock_neo4j.execute_read.assert_called_once()
-    call_args = mock_neo4j.execute_read.call_args
+    mock_neo4j.query.assert_called_once()
+    call_args = mock_neo4j.query.call_args
     query = call_args[0][0]
     assert "MATCH" in query
     assert "is_approved: true" in query
@@ -423,8 +424,8 @@ async def test_get_learned_synonyms(behavioral_store, mock_neo4j):
 @pytest.mark.asyncio
 async def test_get_synonym_specific(behavioral_store, mock_neo4j):
     """Test getting a specific learned synonym."""
-    # Setup mock response
-    mock_neo4j.execute_read.return_value = [
+    # Setup mock response - get_synonym calls get_learned_synonyms which uses neo4j.query() (sync)
+    mock_neo4j.query.return_value = [
         {
             "s": {
                 "id": "synonym:sales:revenue",
@@ -453,8 +454,8 @@ async def test_get_synonym_specific(behavioral_store, mock_neo4j):
 @pytest.mark.asyncio
 async def test_get_synonym_not_found(behavioral_store, mock_neo4j):
     """Test getting a synonym that doesn't exist."""
-    # Setup mock response (empty)
-    mock_neo4j.execute_read.return_value = []
+    # Setup mock response (empty) - get_synonym calls get_learned_synonyms which uses neo4j.query() (sync)
+    mock_neo4j.query.return_value = []
 
     # Get synonym
     result = await behavioral_store.get_synonym("nonexistent")
@@ -490,8 +491,8 @@ async def test_full_preference_lifecycle(behavioral_store, mock_neo4j):
     pref1 = await behavioral_store.store_preference("user123", "revenue", "fct_revenue.gross_amount", "FINANCE")
     assert pref1.usage_count == 1
 
-    # 2. Load preferences
-    mock_neo4j.execute_read.return_value = [{"p": pref1.to_dict()}]
+    # 2. Load preferences - get_user_preferences uses neo4j.query() (sync)
+    mock_neo4j.query.return_value = [{"p": pref1.to_dict()}]
     prefs = await behavioral_store.get_user_preferences("user123")
     assert "revenue" in prefs
 

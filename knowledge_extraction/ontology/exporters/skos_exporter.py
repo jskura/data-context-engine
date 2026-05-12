@@ -27,6 +27,9 @@ try:
 except ImportError:
     RDFLIB_AVAILABLE = False
     Graph = None
+    Namespace = None
+    Literal = None
+    URIRef = None
 
 from .base import (
     OntologyExporterPlugin,

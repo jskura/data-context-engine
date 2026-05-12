@@ -122,16 +122,16 @@ class TestConfigValidation:
     @patch('knowledge_extraction.plugins.dataplex_glossary_extractor.BusinessGlossaryServiceClient')
     @patch('knowledge_extraction.plugins.dataplex_glossary_extractor.default')
     def test_validate_missing_location(self, mock_default, mock_client_class):
-        """Test that missing location raises ConfigurationException."""
+        """Test that empty location gets defaulted to us-central1 by __post_init__."""
+        mock_default.return_value = (MagicMock(), "test-project")
         config = DataplexGlossaryExtractorConfig(
             project_id="test-project",
             location=""
         )
 
-        extractor = DataplexGlossaryExtractor(config)
-
-        with pytest.raises(ConfigurationException, match="location is required"):
-            extractor.validate_config()
+        # __post_init__ defaults empty location to "us-central1"
+        assert config.location == "us-central1"
+        assert config.locations == ["us-central1"]
 
     @patch('knowledge_extraction.plugins.dataplex_glossary_extractor.BusinessGlossaryServiceClient')
     @patch('knowledge_extraction.plugins.dataplex_glossary_extractor.default')

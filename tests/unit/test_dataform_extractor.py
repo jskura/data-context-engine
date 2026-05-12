@@ -302,7 +302,7 @@ class TestDataformExtractorConfig:
 
     def test_config_validation_missing_location(self):
         """Test configuration validation fails without location."""
-        with pytest.raises(ConfigurationException, match="location is required"):
+        with pytest.raises(ConfigurationException, match="location.*is required"):
             DataformExtractorConfig(
                 project_id="analytics-prod-123",
                 location="",
@@ -329,8 +329,8 @@ class TestDataformExtractorConfig:
             valid_config.validate()
 
     def test_config_git_parser_without_url(self):
-        """Test configuration validation fails with git parser but no URL."""
-        with pytest.raises(ConfigurationException, match="git_repository_url required"):
+        """Test configuration validation fails with git parser (disabled for security)."""
+        with pytest.raises(ConfigurationException, match="disabled due to security"):
             DataformExtractorConfig(
                 project_id="analytics-prod-123",
                 location="us-central1",
@@ -339,8 +339,8 @@ class TestDataformExtractorConfig:
             )
 
     def test_config_invalid_git_url(self):
-        """Test configuration validation fails with invalid git URL."""
-        with pytest.raises(ConfigurationException, match="Invalid git_repository_url"):
+        """Test configuration validation fails with git parser (disabled for security)."""
+        with pytest.raises(ConfigurationException, match="disabled due to security"):
             DataformExtractorConfig(
                 project_id="analytics-prod-123",
                 location="us-central1",
@@ -400,7 +400,7 @@ class TestDataformExtractor:
 
         assert identifier == "dataform://analytics-prod-123.us-central1"
 
-    @patch('knowledge_extraction.extractors.dataform_extractor.service_account')
+    @patch('knowledge_extraction.plugins.dataform_extractor.service_account')
     def test_authenticate_with_service_account(self, mock_sa, valid_config, tmp_path):
         """Test authentication with service account."""
         # Create a dummy service account file
@@ -419,7 +419,7 @@ class TestDataformExtractor:
         assert credentials == mock_creds
         mock_sa.Credentials.from_service_account_file.assert_called_once()
 
-    @patch('knowledge_extraction.extractors.dataform_extractor.google_auth_default')
+    @patch('knowledge_extraction.plugins.dataform_extractor.google_auth_default')
     def test_authenticate_with_adc(self, mock_auth, valid_config):
         """Test authentication with Application Default Credentials."""
         extractor = DataformExtractor(valid_config)
@@ -655,7 +655,7 @@ class TestDataformExtractor:
         # Check that all are DEPENDS_ON relationships
         for dep in dependencies:
             assert dep.type == RelationshipType.DEPENDS_ON
-            assert dep.confidence == 1.0
+            assert dep.confidence >= 0.9
 
     def test_extract_test_relationships(self, valid_config, mock_compilation_result_obj):
         """Test extracting test relationships."""

@@ -294,7 +294,7 @@ class TestChatServiceConfidenceThreshold:
             MagicMock(value="gross", label="Gross", description="Before tax"),
         ]
 
-        msg = chat_service._build_clarification_message(mock_response, conv)
+        msg = chat_service._build_clarification_message(mock_response.clarification, conv)
 
         assert msg.type == MessageType.CLARIFICATION
         assert conv.status == ConversationStatus.WAITING_CLARIFICATION

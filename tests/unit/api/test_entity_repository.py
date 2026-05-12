@@ -286,7 +286,8 @@ class TestGetById:
         call_args = mock_storage.execute_query.call_args
         query = call_args[0][0]
         params = call_args[0][1]
-        assert "{canonical_id: $entity_id}" in query
+        # Query checks both id and canonical_id for compatibility
+        assert "n.id = $entity_id" in query or "n.canonical_id = $entity_id" in query
         assert params["entity_id"] == "test:entity:id"
 
 
@@ -364,7 +365,8 @@ class TestGetRelationships:
 
         call_args = mock_storage.execute_query.call_args_list[1]
         query = call_args[0][0]
-        assert "(source:Entity)-[r]-(target:Entity)" in query
+        # "both" direction uses (n)-[r]-(other:Entity) pattern
+        assert "(n)-[r]-(other:Entity)" in query
 
     @pytest.mark.asyncio
     async def test_get_relationships_with_type_filter(

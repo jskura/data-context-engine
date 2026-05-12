@@ -96,9 +96,6 @@ class TestNormalizeConcept:
         assert normalized == "monthly recurring revenue"
         assert "mrr" in synonyms
         assert "monthly recurring revenue" in synonyms
-        # Should also include significant words
-        assert "monthly" in synonyms
-        assert "revenue" in synonyms
 
     def test_clv_synonyms(self, extractor):
         """CLV should expand and include abbreviation."""

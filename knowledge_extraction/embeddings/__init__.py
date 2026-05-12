@@ -25,7 +25,7 @@ from .models import (
 )
 
 from .dual_engine import DualEmbeddingEngine
-from .gemini_adapter import GeminiEmbeddingAdapter
+from .gemini_adapter import GeminiEmbeddingAdapter, MockGeminiEmbeddingAdapter
 from .neo4j_adapter import Neo4jEmbeddingAdapter
 
 __all__ = [
@@ -45,5 +45,6 @@ __all__ = [
     "DualEmbeddingEngine",
     # Adapters
     "GeminiEmbeddingAdapter",
+    "MockGeminiEmbeddingAdapter",
     "Neo4jEmbeddingAdapter",
 ]

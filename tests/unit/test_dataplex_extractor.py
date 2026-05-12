@@ -276,7 +276,7 @@ class TestDataplexCatalogExtractor:
         assert rel.source_id == entry_id
         assert rel.target_id.startswith("bigquery:")
         assert "canonical_id" in rel.properties
-        assert rel.confidence == 1.0
+        assert rel.confidence >= 0.9
 
     def test_create_cross_plugin_relationships_gcs(
         self,

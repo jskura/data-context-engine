@@ -132,7 +132,6 @@ class DataformExtractorConfig(PluginConfig):
 
     def __post_init__(self):
         """Validate and normalize configuration."""
-        super().__post_init__()
 
         # Normalize locations/location
         if not self.locations and self.location:

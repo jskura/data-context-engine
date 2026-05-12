@@ -53,7 +53,7 @@ class TestGetStatistics:
         self, statistics_service, mock_storage
     ):
         """Test successful statistics retrieval."""
-        # Mock query results in order
+        # Mock query results in order (8 queries total)
         mock_storage.execute_query.side_effect = [
             # Entity query - returns entity types with counts
             [
@@ -73,6 +73,14 @@ class TestGetStatistics:
             ],
             # Last extraction query
             [{"extracted_at": "2025-01-15T10:30:00Z"}],
+            # Density query
+            [{"avg_edges_per_node": 3.5, "isolated_nodes": 10}],
+            # Relationship confidence query
+            [{"rel_type": "HAS_COLUMN", "avg_confidence": 0.95}],
+            # Cross-system links query
+            [{"cross_system_links": 25}],
+            # Usage density query
+            [{"usage_edges": 50, "avg_frequency": 10.0, "avg_confidence": 0.8, "max_frequency": 100}],
         ]
 
         result = await statistics_service.get_statistics()
@@ -94,6 +102,10 @@ class TestGetStatistics:
             [],  # No relationships
             [],  # No source systems
             [],  # No last extraction
+            [],  # Density
+            [],  # Relationship confidence
+            [],  # Cross-system links
+            [],  # Usage density
         ]
 
         result = await statistics_service.get_statistics()
@@ -117,6 +129,10 @@ class TestGetStatistics:
             [],
             [],
             [{"extracted_at": datetime(2025, 1, 15, 10, 30, 0)}],
+            [],  # Density
+            [],  # Relationship confidence
+            [],  # Cross-system links
+            [],  # Usage density
         ]
 
         result = await statistics_service.get_statistics()
@@ -150,6 +166,10 @@ class TestGetStatistics:
             [],
             [],
             [],
+            [],  # Density
+            [],  # Relationship confidence
+            [],  # Cross-system links
+            [],  # Usage density
         ]
 
         result = await statistics_service.get_statistics()
@@ -324,6 +344,10 @@ class TestStatisticsResponseFormatting:
             [],
             [],
             [],
+            [],  # Density
+            [],  # Relationship confidence
+            [],  # Cross-system links
+            [],  # Usage density
         ]
 
         result = await statistics_service.get_statistics()
@@ -347,6 +371,10 @@ class TestStatisticsResponseFormatting:
             ],
             [],
             [],
+            [],  # Density
+            [],  # Relationship confidence
+            [],  # Cross-system links
+            [],  # Usage density
         ]
 
         result = await statistics_service.get_statistics()

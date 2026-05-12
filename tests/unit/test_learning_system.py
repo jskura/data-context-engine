@@ -55,8 +55,7 @@ def mock_storage():
 def pattern_config():
     """Create pattern tracker configuration."""
     return PatternTrackerConfig(
-        min_occurrences_for_hot_path=5,
-        hot_path_time_window_days=30,
+        hot_path_threshold=10,
         max_patterns_to_track=1000,
     )
 
@@ -65,9 +64,8 @@ def pattern_config():
 def feedback_config():
     """Create feedback configuration."""
     return FeedbackConfig(
-        learning_rate=0.1,
-        max_feedback_history=1000,
-        decay_factor=0.95,
+        recent_feedback_weight=0.7,
+        old_feedback_weight=0.3,
     )
 
 
@@ -76,8 +74,8 @@ def experiment_config():
     """Create experiment configuration."""
     return ExperimentConfig(
         exploration_rate=0.1,
-        min_samples_for_significance=30,
-        confidence_level=0.95,
+        default_min_samples=50,
+        default_significance_level=0.05,
     )
 
 
@@ -85,9 +83,7 @@ def experiment_config():
 def learning_config():
     """Create overall learning configuration."""
     return LearningConfig(
-        enable_pattern_tracking=True,
-        enable_feedback_learning=True,
-        enable_experiments=True,
+        enabled=True,
     )
 
 
@@ -108,32 +104,20 @@ class TestQueryPatternTracker:
         """Test recording a traversal."""
         tracker = QueryPatternTracker(mock_storage, pattern_config)
 
-        record = TraversalRecord(
-            traversal_id=str(uuid.uuid4()),
-            path=["glossary:revenue", "metric:arr", "table:subscriptions"],
+        record = await tracker.record_traversal(
             source_id="glossary:revenue",
             target_id="table:subscriptions",
+            path=["glossary:revenue", "metric:arr", "table:subscriptions"],
             success=True,
             latency_ms=150,
-            timestamp=datetime.now(),
         )
 
-        await tracker.record_traversal(record)
-
-        # Verify record was stored (mock)
-        assert True  # Just verify no exception
+        assert record.traversal_id is not None
+        assert record.success is True
 
     @pytest.mark.asyncio
     async def test_get_hot_paths(self, mock_storage, pattern_config):
         """Test retrieving hot paths."""
-        mock_storage.query.return_value = [
-            {
-                "path": ["glossary:revenue", "table:subscriptions"],
-                "count": 15,
-                "avg_latency_ms": 100,
-            }
-        ]
-
         tracker = QueryPatternTracker(mock_storage, pattern_config)
         hot_paths = await tracker.get_hot_paths(threshold=5)
 
@@ -142,33 +126,17 @@ class TestQueryPatternTracker:
     @pytest.mark.asyncio
     async def test_get_patterns_for_query(self, mock_storage, pattern_config):
         """Test getting patterns for a specific query."""
-        mock_storage.query.return_value = [
-            {
-                "pattern": "revenue -> subscriptions",
-                "confidence": 0.85,
-                "usage_count": 20,
-            }
-        ]
-
         tracker = QueryPatternTracker(mock_storage, pattern_config)
-        patterns = await tracker.get_patterns_for_query(
-            query="show me revenue",
-            user_id="user123",
-        )
+        patterns = await tracker.get_query_patterns()
 
         assert isinstance(patterns, list)
 
     @pytest.mark.asyncio
     async def test_optimize_hot_paths(self, mock_storage, pattern_config):
         """Test hot path optimization."""
-        mock_storage.query.return_value = [
-            {"path": ["a", "b", "c"], "count": 100}
-        ]
-
         tracker = QueryPatternTracker(mock_storage, pattern_config)
         optimized = await tracker.optimize_hot_paths()
 
-        # Should return optimization results
         assert isinstance(optimized, dict)
 
 
@@ -189,89 +157,79 @@ class TestFeedbackProcessor:
         """Test recording a disambiguation choice."""
         processor = FeedbackProcessor(mock_storage, feedback_config)
 
-        choice = DisambiguationChoice(
+        choice = await processor.record_disambiguation_choice(
             user_id="user123",
             term="revenue",
             chosen_entity_id="metric:arr",
             rejected_entity_ids=["metric:gaap_revenue", "metric:gross_revenue"],
-            timestamp=datetime.now(),
         )
 
-        await processor.record_disambiguation_choice(choice)
-
-        # Verify processing completed
-        assert True
+        assert choice.chosen_entity_id == "metric:arr"
 
     @pytest.mark.asyncio
     async def test_record_query_correction(self, mock_storage, feedback_config):
         """Test recording a query correction."""
         processor = FeedbackProcessor(mock_storage, feedback_config)
 
-        correction = QueryCorrection(
+        correction = await processor.record_query_correction(
             user_id="user123",
-            original_path=["glossary:revenue", "table:orders"],
-            corrected_path=["glossary:revenue", "table:subscriptions"],
-            correction_type="path_change",
-            timestamp=datetime.now(),
+            original_query="SELECT * FROM orders",
+            original_tables=["orders"],
+            original_joins=[],
+            corrected_query="SELECT * FROM subscriptions",
+            corrected_tables=["subscriptions"],
+            corrected_joins=[],
         )
 
-        await processor.record_query_correction(correction)
-
-        assert True
+        assert correction is not None
 
     @pytest.mark.asyncio
     async def test_get_user_preferences(self, mock_storage, feedback_config):
         """Test getting user preferences from feedback."""
-        mock_storage.query.return_value = [
-            {"term": "revenue", "preferred_entity": "metric:arr", "weight": 0.9}
-        ]
-
         processor = FeedbackProcessor(mock_storage, feedback_config)
-        preferences = await processor.get_user_preferences("user123")
 
-        assert isinstance(preferences, dict)
+        await processor.record_disambiguation_choice(
+            user_id="user123",
+            term="revenue",
+            chosen_entity_id="metric:arr",
+            rejected_entity_ids=["metric:gaap"],
+        )
+
+        preferred = await processor.get_preferred_entity("revenue", user_id="user123")
+        assert preferred == "metric:arr"
 
     @pytest.mark.asyncio
     async def test_get_role_preferences(self, mock_storage, feedback_config):
         """Test getting role-based preferences."""
-        mock_storage.query.return_value = [
-            {"term": "revenue", "preferred_entity": "metric:arr", "role": "sales"}
-        ]
-
         processor = FeedbackProcessor(mock_storage, feedback_config)
-        preferences = await processor.get_role_preferences("sales")
 
-        assert isinstance(preferences, dict)
+        await processor.record_disambiguation_choice(
+            user_id="user123",
+            term="revenue",
+            chosen_entity_id="metric:arr",
+            rejected_entity_ids=["metric:gaap"],
+            user_role="sales",
+        )
+
+        preferred = await processor.get_preferred_entity("revenue", user_role="sales")
+        assert preferred == "metric:arr"
 
     @pytest.mark.asyncio
     async def test_get_feedback_summary(self, mock_storage, feedback_config):
         """Test getting feedback summary."""
         processor = FeedbackProcessor(mock_storage, feedback_config)
-        summary = await processor.get_feedback_summary(
-            user_id="user123",
-            days=30,
-        )
+        summary = await processor.get_feedback_summary(entity_id="metric:arr")
 
         assert isinstance(summary, FeedbackSummary)
 
     @pytest.mark.asyncio
     async def test_apply_to_path_scoring(self, mock_storage, feedback_config):
-        """Test applying feedback to path scoring."""
+        """Test applying feedback to path scoring via apply_learning."""
         processor = FeedbackProcessor(mock_storage, feedback_config)
 
-        path_scores = {
-            "path1": 0.8,
-            "path2": 0.7,
-        }
+        results = await processor.apply_learning()
 
-        adjusted = await processor.apply_to_path_scoring(
-            path_scores=path_scores,
-            user_id="user123",
-            user_role="sales",
-        )
-
-        assert isinstance(adjusted, dict)
-        assert len(adjusted) == len(path_scores)
+        assert isinstance(results, dict)
 
 
 # ============================================================================
@@ -293,45 +251,41 @@ class TestPathExperiments:
 
         experiment = await experiments.create_experiment(
             name="Path Algorithm Test",
-            variants=[
-                ExperimentVariant(
-                    variant_id="control",
-                    name="Standard Path",
-                    description="Default pathfinding",
-                    weight=0.5,
-                ),
-                ExperimentVariant(
-                    variant_id="treatment",
-                    name="Bidirectional Path",
-                    description="New bidirectional algorithm",
-                    weight=0.5,
-                ),
-            ],
+            description="Test bidirectional vs standard",
+            hypothesis="Bidirectional will be faster",
+            metric_name="latency_ms",
+            control_config={"algorithm": "standard"},
+            treatment_config={"algorithm": "bidirectional"},
         )
 
         assert experiment.experiment_id is not None
-        assert len(experiment.variants) == 2
+        assert experiment.control is not None
+        assert experiment.treatment is not None
 
     @pytest.mark.asyncio
     async def test_get_variant_for_user(self, mock_storage, experiment_config):
         """Test getting experiment variant for a user."""
         experiments = PathExperiments(mock_storage, experiment_config)
 
-        # Create experiment first
         experiment = await experiments.create_experiment(
             name="Test",
-            variants=[
-                ExperimentVariant("a", "A", "", 0.5),
-                ExperimentVariant("b", "B", "", 0.5),
-            ],
+            description="Test",
+            hypothesis="Test",
+            metric_name="latency",
+            control_config={},
+            treatment_config={},
         )
 
-        variant = await experiments.get_variant_for_user(
-            experiment_id=experiment.experiment_id,
+        await experiments.start_experiment(experiment.experiment_id)
+
+        config, tracking_id = await experiments.suggest_path(
+            source_id="source",
+            target_id="target",
             user_id="user123",
         )
 
-        assert variant in ["a", "b"]
+        assert isinstance(config, dict)
+        assert tracking_id is not None
 
     @pytest.mark.asyncio
     async def test_record_outcome(self, mock_storage, experiment_config):
@@ -340,18 +294,26 @@ class TestPathExperiments:
 
         experiment = await experiments.create_experiment(
             name="Test",
-            variants=[
-                ExperimentVariant("a", "A", "", 0.5),
-                ExperimentVariant("b", "B", "", 0.5),
-            ],
+            description="Test",
+            hypothesis="Test",
+            metric_name="latency",
+            control_config={},
+            treatment_config={},
         )
 
-        await experiments.record_outcome(
-            experiment_id=experiment.experiment_id,
-            variant_id="a",
-            success=True,
-            metric_value=0.85,
+        await experiments.start_experiment(experiment.experiment_id)
+
+        config, tracking_id = await experiments.suggest_path(
+            source_id="source",
+            target_id="target",
         )
+
+        if tracking_id:
+            await experiments.record_outcome(
+                experiment_tracking_id=tracking_id,
+                success=True,
+                latency_ms=100,
+            )
 
         assert True
 
@@ -362,43 +324,47 @@ class TestPathExperiments:
 
         experiment = await experiments.create_experiment(
             name="Test",
-            variants=[
-                ExperimentVariant("a", "A", "", 0.5),
-                ExperimentVariant("b", "B", "", 0.5),
-            ],
+            description="Test",
+            hypothesis="Test",
+            metric_name="latency",
+            control_config={},
+            treatment_config={},
         )
 
-        results = await experiments.get_experiment_results(experiment.experiment_id)
+        await experiments.start_experiment(experiment.experiment_id)
 
-        assert isinstance(results, ExperimentResult)
+        result = await experiments.evaluate_experiment(experiment.experiment_id)
+
+        assert isinstance(result, ExperimentResult)
 
     @pytest.mark.asyncio
     async def test_is_statistically_significant(self, mock_storage, experiment_config):
         """Test statistical significance calculation."""
         experiments = PathExperiments(mock_storage, experiment_config)
 
-        # With enough samples
-        is_significant = experiments._is_statistically_significant(
-            control_successes=45,
-            control_total=100,
-            treatment_successes=60,
-            treatment_total=100,
+        experiment = await experiments.create_experiment(
+            name="Test",
+            description="Test",
+            hypothesis="Test",
+            metric_name="latency",
+            control_config={},
+            treatment_config={},
         )
 
-        assert isinstance(is_significant, bool)
+        assert experiment.has_sufficient_samples() is False
 
     @pytest.mark.asyncio
     async def test_suggest_path_exploration_mode(self, mock_storage, experiment_config):
-        """Test path suggestion in exploration mode."""
+        """Test path suggestion when no active experiments."""
         experiments = PathExperiments(mock_storage, experiment_config)
 
-        path, experiment_id = await experiments.suggest_path(
-            source="source_node",
-            target="target_node",
-            available_paths=["path1", "path2", "path3"],
+        config, tracking_id = await experiments.suggest_path(
+            source_id="source",
+            target_id="target",
         )
 
-        assert path in ["path1", "path2", "path3"]
+        assert isinstance(config, dict)
+        assert tracking_id is None
 
 
 # ============================================================================
@@ -412,12 +378,15 @@ class TestLearningModels:
         """Test TraversalRecord creation."""
         record = TraversalRecord(
             traversal_id="tr_123",
-            path=["a", "b", "c"],
+            timestamp=datetime.now(),
+            user_id="user123",
             source_id="a",
             target_id="c",
+            path=["a", "b", "c"],
+            relationship_types=["DEPENDS_ON", "MATERIALIZES"],
             success=True,
             latency_ms=100,
-            timestamp=datetime.now(),
+            nodes_explored=10,
         )
 
         assert record.traversal_id == "tr_123"
@@ -427,37 +396,42 @@ class TestLearningModels:
         """Test PathPattern creation."""
         pattern = PathPattern(
             pattern_id="pp_123",
-            path_template=["glossary:*", "table:*"],
-            occurrence_count=50,
+            path_signature="hash_abc",
+            entity_types=["GlossaryTerm", "Table"],
+            relationship_types=["IMPLEMENTS"],
+            usage_count=50,
+            success_count=46,
             avg_latency_ms=75.5,
-            success_rate=0.92,
         )
 
-        assert pattern.occurrence_count == 50
-        assert pattern.success_rate == 0.92
+        assert pattern.usage_count == 50
+        assert pattern.success_rate == 46 / 50
 
     def test_hot_path_stats_creation(self):
         """Test HotPathStats creation."""
         stats = HotPathStats(
-            path=["glossary:revenue", "table:subscriptions"],
-            usage_count=100,
-            avg_latency_ms=80,
-            success_rate=0.95,
-            last_used=datetime.now(),
-            unique_users=25,
+            total_traversals=1000,
+            unique_patterns=50,
+            hot_path_count=5,
+            hot_path_coverage=0.6,
+            top_patterns=[],
+            avg_hot_path_latency_ms=80,
+            avg_cold_path_latency_ms=200,
         )
 
-        assert stats.usage_count == 100
-        assert stats.unique_users == 25
+        assert stats.total_traversals == 1000
+        assert stats.hot_path_count == 5
 
     def test_disambiguation_choice_creation(self):
         """Test DisambiguationChoice creation."""
         choice = DisambiguationChoice(
+            feedback_id="fb_123",
+            timestamp=datetime.now(),
             user_id="user123",
             term="revenue",
+            options=["metric:arr", "metric:gaap"],
             chosen_entity_id="metric:arr",
             rejected_entity_ids=["metric:gaap"],
-            timestamp=datetime.now(),
         )
 
         assert choice.user_id == "user123"
@@ -466,56 +440,82 @@ class TestLearningModels:
     def test_query_correction_creation(self):
         """Test QueryCorrection creation."""
         correction = QueryCorrection(
-            user_id="user123",
-            original_path=["a", "b"],
-            corrected_path=["a", "c"],
-            correction_type="path_change",
+            feedback_id="fb_456",
             timestamp=datetime.now(),
+            user_id="user123",
+            original_query="SELECT * FROM orders",
+            original_tables=["orders"],
+            original_joins=[],
+            corrected_query="SELECT * FROM subscriptions",
+            corrected_tables=["subscriptions"],
+            corrected_joins=[],
         )
 
-        assert correction.original_path != correction.corrected_path
+        assert correction.original_tables != correction.corrected_tables
 
     def test_feedback_summary_creation(self):
         """Test FeedbackSummary creation."""
         summary = FeedbackSummary(
-            user_id="user123",
-            total_disambiguation_choices=50,
-            total_corrections=10,
-            most_common_corrections=[],
-            preference_strength={},
+            entity_id="metric:arr",
+            path_signature=None,
+            total_feedback=60,
+            positive_count=50,
+            negative_count=10,
+            neutral_count=0,
+            disambiguation_choices=50,
+            query_corrections=10,
+            explicit_ratings=0,
+            preference_score=0.67,
+            confidence=0.8,
         )
 
-        assert summary.total_disambiguation_choices == 50
+        assert summary.total_feedback == 60
 
     def test_experiment_creation(self):
         """Test Experiment creation."""
+        from knowledge_extraction.learning.models import ExperimentStatus
         experiment = Experiment(
             experiment_id="exp_123",
             name="Path Test",
-            variants=[
-                ExperimentVariant("a", "A", "", 0.5),
-            ],
-            start_date=datetime.now(),
-            status="running",
+            description="Testing path algorithms",
+            status=ExperimentStatus.RUNNING,
+            hypothesis="Bidirectional is faster",
+            metric_name="latency_ms",
+            control=ExperimentVariant(
+                variant_id="ctrl", name="control",
+                description="Standard", config={},
+                traffic_percentage=0.5,
+            ),
+            treatment=ExperimentVariant(
+                variant_id="treat", name="treatment",
+                description="Bidirectional", config={},
+                traffic_percentage=0.5,
+            ),
         )
 
-        assert experiment.status == "running"
+        assert experiment.is_active() is True
 
     def test_experiment_result_creation(self):
         """Test ExperimentResult creation."""
         result = ExperimentResult(
             experiment_id="exp_123",
-            variant_results={
-                "a": {"successes": 45, "total": 100, "success_rate": 0.45},
-                "b": {"successes": 55, "total": 100, "success_rate": 0.55},
-            },
+            evaluated_at=datetime.now(),
+            control_samples=100,
+            treatment_samples=100,
+            control_success_rate=0.45,
+            treatment_success_rate=0.55,
+            control_avg_latency=200.0,
+            treatment_avg_latency=150.0,
+            p_value=0.03,
             is_significant=True,
-            winner="b",
-            confidence=0.95,
+            confidence_interval=(0.02, 0.18),
+            relative_improvement=22.2,
+            winner="treatment",
+            recommendation="Deploy treatment",
         )
 
         assert result.is_significant is True
-        assert result.winner == "b"
+        assert result.winner == "treatment"
 
 
 # ============================================================================
@@ -529,30 +529,28 @@ class TestLearningConfig:
         """Test PatternTrackerConfig default values."""
         config = PatternTrackerConfig()
 
-        assert config.min_occurrences_for_hot_path == 5
-        assert config.max_patterns_to_track == 1000
+        assert config.hot_path_threshold == 100
+        assert config.max_patterns_to_track == 10000
 
     def test_feedback_config_defaults(self):
         """Test FeedbackConfig default values."""
         config = FeedbackConfig()
 
-        assert config.learning_rate == 0.1
-        assert config.decay_factor == 0.95
+        assert config.recent_feedback_weight == 0.7
+        assert config.old_feedback_weight == 0.3
 
     def test_experiment_config_defaults(self):
         """Test ExperimentConfig default values."""
         config = ExperimentConfig()
 
         assert config.exploration_rate == 0.1
-        assert config.confidence_level == 0.95
+        assert config.default_significance_level == 0.05
 
     def test_learning_config_defaults(self):
         """Test LearningConfig default values."""
         config = LearningConfig()
 
-        assert config.enable_pattern_tracking is True
-        assert config.enable_feedback_learning is True
-        assert config.enable_experiments is True
+        assert config.enabled is True
 
 
 # ============================================================================
@@ -567,51 +565,41 @@ class TestLearningSystemIntegration:
         """Test that feedback adjusts path scoring."""
         processor = FeedbackProcessor(mock_storage, feedback_config)
 
-        # Record some feedback
         for i in range(10):
-            choice = DisambiguationChoice(
+            await processor.record_disambiguation_choice(
                 user_id="user123",
                 term="revenue",
                 chosen_entity_id="metric:arr",
                 rejected_entity_ids=["metric:gaap"],
-                timestamp=datetime.now(),
             )
-            await processor.record_disambiguation_choice(choice)
 
-        # Check that preferences are updated
-        preferences = await processor.get_user_preferences("user123")
-        assert isinstance(preferences, dict)
+        preferred = await processor.get_preferred_entity("revenue", user_id="user123")
+        assert preferred == "metric:arr"
 
     @pytest.mark.asyncio
     async def test_experiment_lifecycle(self, mock_storage, experiment_config):
         """Test full experiment lifecycle."""
         experiments = PathExperiments(mock_storage, experiment_config)
 
-        # 1. Create experiment
         experiment = await experiments.create_experiment(
             name="Algorithm Test",
-            variants=[
-                ExperimentVariant("control", "Control", "", 0.5),
-                ExperimentVariant("treatment", "Treatment", "", 0.5),
-            ],
+            description="Test algorithms",
+            hypothesis="Bidirectional faster",
+            metric_name="latency_ms",
+            control_config={"algo": "standard"},
+            treatment_config={"algo": "bidirectional"},
         )
 
-        # 2. Assign users to variants
-        variant1 = await experiments.get_variant_for_user(
-            experiment.experiment_id, "user1"
-        )
-        variant2 = await experiments.get_variant_for_user(
-            experiment.experiment_id, "user2"
+        await experiments.start_experiment(experiment.experiment_id)
+
+        config, tracking_id = await experiments.suggest_path(
+            source_id="src",
+            target_id="tgt",
+            user_id="user1",
         )
 
-        # 3. Record outcomes
-        await experiments.record_outcome(
-            experiment.experiment_id, variant1, success=True
-        )
-        await experiments.record_outcome(
-            experiment.experiment_id, variant2, success=False
-        )
+        if tracking_id:
+            await experiments.record_outcome(tracking_id, success=True, latency_ms=100)
 
-        # 4. Get results
-        results = await experiments.get_experiment_results(experiment.experiment_id)
-        assert results is not None
+        result = await experiments.evaluate_experiment(experiment.experiment_id)
+        assert result is not None

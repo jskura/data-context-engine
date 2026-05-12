@@ -15,15 +15,15 @@ function renderRail() {
 }
 
 describe('WorkspaceRail', () => {
-  it('renders all 14 nav items as buttons', () => {
+  it('renders all 18 nav items as buttons', () => {
     renderRail();
     const buttons = screen.getAllByRole('button');
-    // 14 nav items + theme toggle + role selector = 16
+    // Nav items have title with ⌘ shortcut or label for items without shortcut
     const navButtons = buttons.filter(b => {
       const title = b.getAttribute('title') || '';
-      return title.includes('⌘') || title.includes('Coming soon') || title.includes('Benchmarks') || title.includes('NL2SQL') || title.includes('SQL Assistant') || title.includes('NL2 Metadata');
+      return title.includes('⌘') || title.includes('Coming soon') || title.includes('Benchmarks') || title.includes('NL2SQL') || title.includes('SQL Assistant') || title.includes('NL2 Metadata') || title.includes('MCP') || title.includes('Wizard') || title.includes('BQ Agent') || title.includes('Admin');
     });
-    expect(navButtons.length).toBe(14);
+    expect(navButtons.length).toBe(18);
   });
 
   it('marks disabled items with Coming soon', () => {

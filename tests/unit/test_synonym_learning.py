@@ -24,6 +24,7 @@ def mock_neo4j_adapter():
     adapter = MagicMock()
     adapter.execute_read = AsyncMock()
     adapter.execute_write = AsyncMock()
+    adapter.query = MagicMock()
     return adapter
 
 
@@ -158,7 +159,8 @@ async def test_learn_synonym_confidence_increases_with_users(
 async def test_get_learned_synonyms(behavioral_store, mock_neo4j_adapter):
     """Test retrieving all learned synonyms."""
     # Setup mock response with multiple synonyms and ISO dates
-    mock_neo4j_adapter.execute_read.return_value = [
+    # get_learned_synonyms uses neo4j.query() (sync), not execute_read
+    mock_neo4j_adapter.query.return_value = [
         {
             "s": {
                 "id": "synonym:sales:revenue",
@@ -201,8 +203,8 @@ async def test_get_learned_synonyms(behavioral_store, mock_neo4j_adapter):
 @pytest.mark.asyncio
 async def test_get_specific_synonym(behavioral_store, mock_neo4j_adapter):
     """Test retrieving a specific learned synonym."""
-    # Setup mock response
-    mock_neo4j_adapter.execute_read.return_value = [
+    # Setup mock response - get_synonym calls get_learned_synonyms which uses neo4j.query() (sync)
+    mock_neo4j_adapter.query.return_value = [
         {
             "s": {
                 "id": "synonym:sales:revenue",
@@ -262,26 +264,24 @@ async def test_load_ontology_with_learned_synonyms(
     ontology_loader, mock_neo4j_adapter, behavioral_store, simple_canonical_ontology
 ):
     """Test loading ontology with learned synonyms merged in."""
-    # Setup mock for canonical ontology
-    mock_neo4j_adapter.execute_read.side_effect = [
-        # First call: load canonical ontology
-        simple_canonical_ontology,
-        # Second call: get learned synonyms
-        [
-            {
-                "s": {
-                    "id": "synonym:sales:revenue",
-                    "entity_type": "learned_synonym",
-                    "from_term": "sales",
-                    "to_term": "revenue",
-                    "confidence": 0.85,
-                    "user_count": 3,
-                    "is_approved": True,
-                    "created_at": datetime.now().isoformat(),
-                    "last_confirmed": datetime.now().isoformat(),
-                }
+    # _load_canonical_ontology uses execute_read
+    mock_neo4j_adapter.execute_read.return_value = simple_canonical_ontology
+    # _merge_learned_synonyms calls behavioral_store.get_learned_synonyms()
+    # which uses neo4j.query() (sync)
+    mock_neo4j_adapter.query.return_value = [
+        {
+            "s": {
+                "id": "synonym:sales:revenue",
+                "entity_type": "learned_synonym",
+                "from_term": "sales",
+                "to_term": "revenue",
+                "confidence": 0.85,
+                "user_count": 3,
+                "is_approved": True,
+                "created_at": datetime.now().isoformat(),
+                "last_confirmed": datetime.now().isoformat(),
             }
-        ],
+        }
     ]
 
     # Load ontology with learned synonyms
@@ -298,39 +298,37 @@ async def test_filter_low_confidence_synonyms(
     ontology_loader, mock_neo4j_adapter, behavioral_store, simple_canonical_ontology
 ):
     """Test that low-confidence synonyms are filtered out."""
-    # Setup mock responses
-    mock_neo4j_adapter.execute_read.side_effect = [
-        # Canonical ontology
-        simple_canonical_ontology,
-        # Learned synonyms with varying confidence
-        [
-            {
-                "s": {
-                    "id": "synonym:sales:revenue",
-                    "entity_type": "learned_synonym",
-                    "from_term": "sales",
-                    "to_term": "revenue",
-                    "confidence": 0.85,  # Above threshold
-                    "user_count": 3,
-                    "is_approved": True,
-                    "created_at": datetime.now().isoformat(),
-                    "last_confirmed": datetime.now().isoformat(),
-                }
-            },
-            {
-                "s": {
-                    "id": "synonym:monies:revenue",
-                    "entity_type": "learned_synonym",
-                    "from_term": "monies",
-                    "to_term": "revenue",
-                    "confidence": 0.55,  # Below threshold (0.60)
-                    "user_count": 1,
-                    "is_approved": True,
-                    "created_at": datetime.now().isoformat(),
-                    "last_confirmed": datetime.now().isoformat(),
-                }
-            },
-        ],
+    # _load_canonical_ontology uses execute_read
+    mock_neo4j_adapter.execute_read.return_value = simple_canonical_ontology
+    # _merge_learned_synonyms calls behavioral_store.get_learned_synonyms()
+    # which uses neo4j.query() (sync)
+    mock_neo4j_adapter.query.return_value = [
+        {
+            "s": {
+                "id": "synonym:sales:revenue",
+                "entity_type": "learned_synonym",
+                "from_term": "sales",
+                "to_term": "revenue",
+                "confidence": 0.85,  # Above threshold
+                "user_count": 3,
+                "is_approved": True,
+                "created_at": datetime.now().isoformat(),
+                "last_confirmed": datetime.now().isoformat(),
+            }
+        },
+        {
+            "s": {
+                "id": "synonym:monies:revenue",
+                "entity_type": "learned_synonym",
+                "from_term": "monies",
+                "to_term": "revenue",
+                "confidence": 0.55,  # Below threshold (0.60)
+                "user_count": 1,
+                "is_approved": True,
+                "created_at": datetime.now().isoformat(),
+                "last_confirmed": datetime.now().isoformat(),
+            }
+        },
     ]
 
     # Load ontology with default min_confidence (0.60)
@@ -347,39 +345,37 @@ async def test_skip_synonyms_for_missing_canonical_terms(
     ontology_loader, mock_neo4j_adapter, behavioral_store, simple_canonical_ontology
 ):
     """Test that synonyms for non-existent canonical terms are skipped."""
-    # Setup mock responses
-    mock_neo4j_adapter.execute_read.side_effect = [
-        # Canonical ontology
-        simple_canonical_ontology,
-        # Learned synonyms including one for non-existent term
-        [
-            {
-                "s": {
-                    "id": "synonym:sales:revenue",
-                    "entity_type": "learned_synonym",
-                    "from_term": "sales",
-                    "to_term": "revenue",  # Exists
-                    "confidence": 0.85,
-                    "user_count": 3,
-                    "is_approved": True,
-                    "created_at": datetime.now().isoformat(),
-                    "last_confirmed": datetime.now().isoformat(),
-                }
-            },
-            {
-                "s": {
-                    "id": "synonym:earnings:unknown_term",
-                    "entity_type": "learned_synonym",
-                    "from_term": "earnings",
-                    "to_term": "unknown_term",  # Does not exist
-                    "confidence": 0.90,
-                    "user_count": 4,
-                    "is_approved": True,
-                    "created_at": datetime.now().isoformat(),
-                    "last_confirmed": datetime.now().isoformat(),
-                }
-            },
-        ],
+    # _load_canonical_ontology uses execute_read
+    mock_neo4j_adapter.execute_read.return_value = simple_canonical_ontology
+    # _merge_learned_synonyms calls behavioral_store.get_learned_synonyms()
+    # which uses neo4j.query() (sync)
+    mock_neo4j_adapter.query.return_value = [
+        {
+            "s": {
+                "id": "synonym:sales:revenue",
+                "entity_type": "learned_synonym",
+                "from_term": "sales",
+                "to_term": "revenue",  # Exists
+                "confidence": 0.85,
+                "user_count": 3,
+                "is_approved": True,
+                "created_at": datetime.now().isoformat(),
+                "last_confirmed": datetime.now().isoformat(),
+            }
+        },
+        {
+            "s": {
+                "id": "synonym:earnings:unknown_term",
+                "entity_type": "learned_synonym",
+                "from_term": "earnings",
+                "to_term": "unknown_term",  # Does not exist
+                "confidence": 0.90,
+                "user_count": 4,
+                "is_approved": True,
+                "created_at": datetime.now().isoformat(),
+                "last_confirmed": datetime.now().isoformat(),
+            }
+        },
     ]
 
     # Load ontology
@@ -395,26 +391,24 @@ async def test_no_duplicate_synonyms(
     ontology_loader, mock_neo4j_adapter, behavioral_store, simple_canonical_ontology
 ):
     """Test that synonyms aren't added if already present."""
-    # Setup mock responses
-    mock_neo4j_adapter.execute_read.side_effect = [
-        # Canonical ontology
-        simple_canonical_ontology,
-        # Learned synonym that matches existing explicit synonym
-        [
-            {
-                "s": {
-                    "id": "synonym:income:revenue",
-                    "entity_type": "learned_synonym",
-                    "from_term": "income",  # Already explicit synonym
-                    "to_term": "revenue",
-                    "confidence": 0.85,
-                    "user_count": 3,
-                    "is_approved": True,
-                    "created_at": datetime.now().isoformat(),
-                    "last_confirmed": datetime.now().isoformat(),
-                }
+    # _load_canonical_ontology uses execute_read
+    mock_neo4j_adapter.execute_read.return_value = simple_canonical_ontology
+    # _merge_learned_synonyms calls behavioral_store.get_learned_synonyms()
+    # which uses neo4j.query() (sync)
+    mock_neo4j_adapter.query.return_value = [
+        {
+            "s": {
+                "id": "synonym:income:revenue",
+                "entity_type": "learned_synonym",
+                "from_term": "income",  # Already explicit synonym
+                "to_term": "revenue",
+                "confidence": 0.85,
+                "user_count": 3,
+                "is_approved": True,
+                "created_at": datetime.now().isoformat(),
+                "last_confirmed": datetime.now().isoformat(),
             }
-        ],
+        }
     ]
 
     # Load ontology
@@ -438,8 +432,9 @@ async def test_get_term_definition(
     ontology_loader, mock_neo4j_adapter, simple_canonical_ontology
 ):
     """Test getting definition for a specific term."""
-    # Setup mock response
+    # Setup mock response - execute_read for canonical ontology, query for learned synonyms
     mock_neo4j_adapter.execute_read.return_value = simple_canonical_ontology
+    mock_neo4j_adapter.query.return_value = []  # No learned synonyms
 
     # Get term definition
     definition = await ontology_loader.get_term_definition("revenue")
@@ -489,26 +484,24 @@ async def test_get_all_synonyms_with_learned(
     ontology_loader, mock_neo4j_adapter, behavioral_store, simple_canonical_ontology
 ):
     """Test getting synonym mapping with learned synonyms."""
-    # Setup mock responses
-    mock_neo4j_adapter.execute_read.side_effect = [
-        # Canonical ontology
-        simple_canonical_ontology,
-        # Learned synonyms
-        [
-            {
-                "s": {
-                    "id": "synonym:sales:revenue",
-                    "entity_type": "learned_synonym",
-                    "from_term": "sales",
-                    "to_term": "revenue",
-                    "confidence": 0.85,
-                    "user_count": 3,
-                    "is_approved": True,
-                    "created_at": datetime.now().isoformat(),
-                    "last_confirmed": datetime.now().isoformat(),
-                }
+    # _load_canonical_ontology uses execute_read
+    mock_neo4j_adapter.execute_read.return_value = simple_canonical_ontology
+    # _merge_learned_synonyms calls behavioral_store.get_learned_synonyms()
+    # which uses neo4j.query() (sync)
+    mock_neo4j_adapter.query.return_value = [
+        {
+            "s": {
+                "id": "synonym:sales:revenue",
+                "entity_type": "learned_synonym",
+                "from_term": "sales",
+                "to_term": "revenue",
+                "confidence": 0.85,
+                "user_count": 3,
+                "is_approved": True,
+                "created_at": datetime.now().isoformat(),
+                "last_confirmed": datetime.now().isoformat(),
             }
-        ],
+        }
     ]
 
     # Get synonym mapping
@@ -545,16 +538,11 @@ async def test_merge_synonyms_handles_error_gracefully(
 ):
     """Test that synonym merging fails gracefully on error."""
 
-    # Setup mock responses
-    async def mock_execute_read_side_effect(*args, **kwargs):
-        # First call succeeds (canonical ontology)
-        if mock_neo4j_adapter.execute_read.call_count == 1:
-            return simple_canonical_ontology
-        # Second call fails (learned synonyms)
-        else:
-            raise Exception("Error fetching learned synonyms")
-
-    mock_neo4j_adapter.execute_read.side_effect = mock_execute_read_side_effect
+    # _load_canonical_ontology uses execute_read (succeeds)
+    mock_neo4j_adapter.execute_read.return_value = simple_canonical_ontology
+    # _merge_learned_synonyms calls behavioral_store.get_learned_synonyms()
+    # which uses neo4j.query() (sync) -- make it fail
+    mock_neo4j_adapter.query.side_effect = Exception("Error fetching learned synonyms")
 
     # Load ontology (should not raise, just skip learned synonyms)
     ontology = await ontology_loader.load_ontology(include_learned_synonyms=True)

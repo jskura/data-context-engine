@@ -166,7 +166,7 @@ async def test_browse_glossary_list_glossaries():
         ])
         result = await browse_glossary("list_glossaries")
         assert result[0]["glossary_id"] == "g1"
-        assert mock_api.get.call_args[0][0] == "glossary"
+        assert mock_api.get.call_args[0][0] == "ontology/glossaries"
 
 
 @pytest.mark.asyncio
@@ -177,7 +177,7 @@ async def test_browse_glossary_list_categories():
         ])
         result = await browse_glossary("list_categories", glossary_id="g1")
         assert result[0]["name"] == "Financial"
-        assert "glossary/g1/categories" in mock_api.get.call_args[0][0]
+        assert "ontology/glossaries/g1/categories" in mock_api.get.call_args[0][0]
 
 
 @pytest.mark.asyncio
@@ -188,7 +188,7 @@ async def test_browse_glossary_list_terms():
         ])
         result = await browse_glossary("list_terms", glossary_id="g1")
         assert result[0]["term_id"] == "t1"
-        assert "glossary/g1/terms" in mock_api.get.call_args[0][0]
+        assert "ontology/glossaries/g1/terms" in mock_api.get.call_args[0][0]
 
 
 @pytest.mark.asyncio
@@ -203,7 +203,7 @@ async def test_browse_glossary_get_term():
         assert result["name"] == "Revenue"
         assert len(result["synonyms"]) == 2
         call_args = mock_api.get.call_args
-        assert "glossary/terms/t1" in call_args[0][0]
+        assert "ontology/terms/t1" in call_args[0][0]
         assert call_args[1]["params"]["include_synonyms"] is True
 
 

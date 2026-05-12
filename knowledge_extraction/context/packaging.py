@@ -927,7 +927,10 @@ class ContextPackager:
         if tables:
             table_sections = []
             for t in tables:
-                table_lines = [f"## {t.name}"]
+                # Use fully qualified name (canonical_id) so LLMs generate
+                # valid BigQuery SQL with `project.dataset.table` references.
+                fqn = t.canonical_id if t.canonical_id and "." in t.canonical_id else t.name
+                table_lines = [f"## {t.name} (`{fqn}`)"]
                 if t.description:
                     table_lines.append(f"Description: {t.description}")
                 table_lines.append(f"Relevance: {t.relevance_score:.0%} ({t.relevance_reason})")
@@ -1061,6 +1064,15 @@ class ContextPackager:
                     sq_lines.append(f"Filter: {'; '.join(sq.where)}")
             if sq_lines:
                 sections.append("# Query Templates\n" + "\n".join(sq_lines))
+
+        # SQL rules section — always present to ensure correct table references
+        rules = [
+            "# SQL Rules",
+            "- ALWAYS use fully qualified table names in backticks: `project.dataset.table`",
+            "- Use the exact table references shown in parentheses in the Available Tables section above",
+            "- Never use bare table names like `dim_customers` — always qualify with dataset",
+        ]
+        sections.append("\n".join(rules))
 
         return "\n\n".join(sections)
 

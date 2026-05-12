@@ -87,9 +87,6 @@ python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = [
     "-v",
-    "--cov=knowledge_extraction",
-    "--cov-report=term-missing",
-    "--cov-report=html",
 ]
 
 [tool.black]

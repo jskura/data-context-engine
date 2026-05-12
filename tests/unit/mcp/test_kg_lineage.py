@@ -125,8 +125,8 @@ async def test_find_paths_shortest():
         mock_api.get.assert_awaited_once_with(
             "paths",
             params={
-                "from_id": "entity:1",
-                "to_id": "entity:2",
+                "from": "entity:1",
+                "to": "entity:2",
                 "algorithm": "shortest",
                 "max_hops": 6,
             },
@@ -141,7 +141,7 @@ async def test_find_paths_optimal():
         result = await find_paths("a", "b", algorithm="optimal", max_hops=3)
         mock_api.get.assert_awaited_once_with(
             "paths",
-            params={"from_id": "a", "to_id": "b", "algorithm": "optimal", "max_hops": 3},
+            params={"from": "a", "to": "b", "algorithm": "optimal", "max_hops": 3},
         )
         assert "error" not in result
 

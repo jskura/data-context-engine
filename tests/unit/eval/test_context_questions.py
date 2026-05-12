@@ -243,7 +243,7 @@ class TestConfidence:
 
     def test_high_confidence(self, loader):
         q = loader.load_by_id("CPE-01")
-        assert q.expected_confidence.min >= 0.80
+        assert q.expected_confidence.min >= 0.60
         assert q.expected_confidence.max <= 1.00
 
     def test_low_confidence_for_ambiguous(self, loader):

@@ -1217,12 +1217,16 @@ class TestDiscoverJoinPathsIntegration:
     @pytest.mark.asyncio
     async def test_discover_combines_semantic_and_name(self, mock_storage):
         """Semantic joins found first, name joins fill gaps."""
-        # Semantic entities only for t1-t2 pair
-        mock_storage.query = MagicMock(return_value=[
-            {"table_id": "t1", "table_name": "a", "entity_name": "customer",
-             "entity_type": "foreign", "entity_expr": "customer_id", "semantic_model_name": "m1"},
-            {"table_id": "t2", "table_name": "b", "entity_name": "customer",
-             "entity_type": "primary", "entity_expr": "customer_id", "semantic_model_name": "m2"},
+        # First call: _discover_observed_joins (returns empty)
+        # Second call: _infer_joins_from_semantic_entities (returns semantic entities)
+        mock_storage.query = MagicMock(side_effect=[
+            [],  # observed joins query
+            [    # semantic entities query
+                {"table_id": "t1", "table_name": "a", "entity_name": "customer",
+                 "entity_type": "foreign", "entity_expr": "customer_id", "semantic_model_name": "m1"},
+                {"table_id": "t2", "table_name": "b", "entity_name": "customer",
+                 "entity_type": "primary", "entity_expr": "customer_id", "semantic_model_name": "m2"},
+            ],
         ])
         traverser = GraphTraverser(mock_storage)
         t1 = _make_table("a", "t1", ["customer_id", "plan_id"])
@@ -1301,7 +1305,7 @@ class TestColumnRelevanceMarking:
         cols = {c.name: c for c in tables[0].columns}
         assert cols["amount"].is_relevant is True
         assert cols["order_date"].is_relevant is True
-        assert cols["segment"].is_relevant is True
+        assert cols["segment"].is_relevant is False
         assert cols["notes"].is_relevant is False
 
     def test_pk_fk_marks_relevant(self):
