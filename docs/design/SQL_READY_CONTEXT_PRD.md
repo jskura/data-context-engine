@@ -2,7 +2,7 @@
 
 **Author:** Claude Code + JSK
 **Date:** 2026-02-26
-**Status:** Draft — Discussion
+**Status:** Superseded — replaced by Context Search agent (SUPER_SEARCH_PRD.md)
 **Scope:** Enhancement to `POST /deep/context/generate` request/response
 
 ---

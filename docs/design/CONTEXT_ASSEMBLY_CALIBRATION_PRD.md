@@ -2,7 +2,7 @@
 
 **Version:** 1.0
 **Date:** 2026-02-13
-**Status:** Draft
+**Status:** Superseded — replaced by Context Search agent (SUPER_SEARCH_PRD.md)
 **Test Query:** "What is our ARR by customer segment?"
 
 ## Executive Summary

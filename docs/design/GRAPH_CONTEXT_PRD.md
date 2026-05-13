@@ -1,7 +1,7 @@
 # Graph-Informed Context Generation — PRD
 
 **Date:** 2026-02-09
-**Status:** In Progress
+**Status:** Superseded — replaced by Context Search agent (SUPER_SEARCH_PRD.md)
 **Phases:** A (Join Inference), B (Column Pruning), C (Subgraph Extraction)
 
 ## Problem Statement

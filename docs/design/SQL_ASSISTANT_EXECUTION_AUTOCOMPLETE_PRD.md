@@ -1,6 +1,6 @@
 # SQL Assistant: SQL Execution & Live Autocomplete
 
-**Status:** PRD v1
+**Status:** Archived — outside strategic focus (see CLAUDE.md guardrail)
 **Date:** 2026-03-31
 **Author:** Claude Code
 **Scope:** Backend execution endpoint + UI enhancements to SQL Assistant demo

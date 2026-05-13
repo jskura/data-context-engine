@@ -2,7 +2,7 @@
 
 **Version**: 1.0
 **Date**: 2026-03-05
-**Status**: Draft
+**Status:** Implemented
 **Phase**: 22.6
 **Amends**: `docs/design/GRAPH_EXPLORER_UI_PRD.md` (Phase 22)
 **Author**: Planning Session

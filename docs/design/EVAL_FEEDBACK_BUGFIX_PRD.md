@@ -1,5 +1,7 @@
 # PRD: Eval Loop Feedback 404 Bugfix
 
+**Status:** Implemented
+
 ## Problem Statement
 
 When running `scripts/eval_loop.py` for NL2SQL evaluation, the feedback submission step produces repeated `POST /api/v1/feedback HTTP/1.1 404 Not Found` errors. This prevents evaluation results from being fed back into the learning loop, degrading the system's ability to improve over time.

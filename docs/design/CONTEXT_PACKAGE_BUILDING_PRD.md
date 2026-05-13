@@ -1,6 +1,6 @@
 # Context Package Building — Product Requirements Document
 
-**Status:** Current Implementation (as-built)
+**Status:** Superseded — replaced by Context Search agent (SUPER_SEARCH_PRD.md)
 **Last Updated:** 2026-02-11
 **Scope:** Documents the complete process of building a `ContextPackage` from a natural language question, covering concept extraction, graph traversal, packaging, formatting, and delivery via API. Covers all files in `knowledge_extraction/context/`.
 

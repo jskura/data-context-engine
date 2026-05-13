@@ -2,7 +2,7 @@
 
 **Version**: 1.0
 **Date**: 2026-03-30
-**Status**: Ready for Implementation
+**Status:** Superseded — replaced by Context Search agent (SUPER_SEARCH_PRD.md)
 **Priority**: HIGH
 **Related**: `docs/design/CONTEXT_RECALL_IMPROVEMENT_PRD.md`, Pipeline Debugger (F76-F85)
 

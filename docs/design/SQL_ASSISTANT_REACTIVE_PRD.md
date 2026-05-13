@@ -1,6 +1,6 @@
 # SQL Assistant: Reactive Real-Time Redesign
 
-**Status:** PRD v2 (post-critical analysis)
+**Status:** Archived — outside strategic focus (see CLAUDE.md guardrail)
 **Date:** 2026-02-09
 **Author:** Claude Code
 **Scope:** UI-only redesign of `ui/src/pages/DemoSqlAssistant.tsx` and child components

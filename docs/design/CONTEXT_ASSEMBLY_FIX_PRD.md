@@ -1,7 +1,7 @@
 # Context Assembly Pipeline Fix -- PRD
 
 **Date:** 2026-02-11
-**Status:** Implementation Complete, Verification Pending
+**Status:** Superseded — replaced by Context Search agent (SUPER_SEARCH_PRD.md)
 **Issue:** #20 -- Context not complete for abbreviation-based queries
 
 ## Problem Statement

@@ -2,7 +2,7 @@
 
 **Version**: 1.0
 **Date**: 2026-02-08
-**Status**: Planning
+**Status:** Archived — outside strategic focus (see CLAUDE.md guardrail)
 **Phase**: 23
 **Author**: Phase 23 Planning Session
 **Depends On**: Phase 21 (Learning Loop), Phase 22 (Graph Explorer UI — optional)

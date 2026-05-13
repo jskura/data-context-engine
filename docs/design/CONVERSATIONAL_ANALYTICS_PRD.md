@@ -2,7 +2,7 @@
 
 **Version**: 1.0
 **Date**: 2026-02-17
-**Status**: Planning
+**Status:** Archived — outside strategic focus (see CLAUDE.md guardrail)
 **Phase**: 26
 **Author**: Phase 26 Planning Session
 

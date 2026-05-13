@@ -1,7 +1,7 @@
 # Context Assembly Recall Improvement -- PRD
 
 **Date:** 2026-02-12
-**Status:** Ready for Implementation
+**Status:** Superseded — replaced by Context Search agent (SUPER_SEARCH_PRD.md)
 **Author:** Claude Code
 **Affects:** `knowledge_extraction/context/traversal.py`, `knowledge_extraction/context/generator.py`, `knowledge_extraction/context/models.py`
 

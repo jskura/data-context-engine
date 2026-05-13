@@ -1,6 +1,6 @@
 # Schema Vocabulary Enrichment — Product Requirements Document
 
-**Status:** Proposed
+**Status:** Implemented
 **Last Updated:** 2026-03-08
 **Scope:** Offline LLM-based enrichment of graph entities with searchable aliases, business names, and synthetic questions. Bridges the vocabulary gap between user queries and schema metadata.
 
