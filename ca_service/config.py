@@ -39,7 +39,7 @@ class BigQueryConfig:
     """BigQuery target dataset settings."""
     project_id: str = ""
     datasets: list[str] = field(default_factory=lambda: ["analytics"])
-    location: str = "US"
+    location: str = "us-central1"
 
 
 @dataclass
@@ -92,7 +92,7 @@ def get_config() -> CAServiceConfig:
         bigquery=BigQueryConfig(
             project_id=gcp_project,
             datasets=datasets,
-            location=os.getenv("BIGQUERY_LOCATION", "US"),
+            location=os.getenv("BIGQUERY_LOCATION", "us-central1"),
         ),
         graph_api=GraphAPIConfig(
             base_url=os.getenv("GRAPH_API_URL", "http://localhost:8000"),

@@ -140,7 +140,12 @@ async def validate_sql(
 
         # Add specific suggestions based on error type
         for error in dry_run_result.errors:
-            if "not found" in error.lower():
+            if "must be qualified with a dataset" in error:
+                suggestions.append(
+                    "Use fully qualified table names: `project.dataset.table` "
+                    "or at minimum `dataset.table`"
+                )
+            elif "not found" in error.lower():
                 suggestions.append("Check that all referenced tables and columns exist")
             if "syntax" in error.lower():
                 suggestions.append("Review SQL syntax, especially near the error location")
@@ -162,6 +167,8 @@ def _check_table_error(errors: list[str]) -> bool:
     """Check if errors indicate table exists."""
     for error in errors:
         if "table" in error.lower() and "not found" in error.lower():
+            return False
+        if "must be qualified with a dataset" in error:
             return False
     return True
 

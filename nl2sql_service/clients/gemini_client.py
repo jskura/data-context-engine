@@ -239,7 +239,10 @@ class GeminiClient:
 {question}
 
 ## Task
-Generate a SQL query that answers this question. Use the schema and context provided above.
+Generate a BigQuery SQL query that answers this question. Use the schema and context provided above.
+
+IMPORTANT: Always use fully qualified table names in backticks (e.g. `project.dataset.table`).
+Use the exact table references shown in the Available Tables section. Never use bare table names.
 
 Provide:
 1. The SQL query
@@ -287,8 +290,9 @@ Format your response as:
 Check for:
 1. **Correctness**: Does it answer the question accurately?
 2. **Completeness**: Are all required filters, joins, and aggregations included?
-3. **Performance**: Are there any performance concerns (missing partition filters, expensive operations)?
-4. **Edge cases**: What happens with NULL values or empty results?
+3. **Table references**: Are ALL table names fully qualified with backticks (`project.dataset.table`)? Bare table names like `dim_customers` will fail in BigQuery.
+4. **Performance**: Are there any performance concerns (missing partition filters, expensive operations)?
+5. **Edge cases**: What happens with NULL values or empty results?
 
 List any issues found, or say "No issues found" if the query is correct.
 """
@@ -318,7 +322,8 @@ List any issues found, or say "No issues found" if the query is correct.
         # Turn 3: Refinement
         refine_prompt = f"""Based on the issues you identified, generate an improved SQL query.
 
-Apply the necessary fixes and improvements. Provide the corrected query in the same format:
+Apply the necessary fixes and improvements. Ensure all table names are fully qualified with backticks (`project.dataset.table`).
+Provide the corrected query in the same format:
 
 ```sql
 <improved SQL here>

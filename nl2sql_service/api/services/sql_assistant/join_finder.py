@@ -330,9 +330,9 @@ class JoinFinderService:
         explanation: str,
     ) -> JoinSuggestion:
         """Build a JoinSuggestion object."""
-        # Use aliases if available
-        from_ref = from_table.alias or from_table.name
-        to_ref = to_table.alias or to_table.name
+        # Use aliases if available, fall back to fully qualified name, then bare name
+        from_ref = from_table.alias or from_table.fully_qualified or from_table.name
+        to_ref = to_table.alias or to_table.fully_qualified or to_table.name
 
         # Handle case where columns might be None
         if not from_column or not to_column:

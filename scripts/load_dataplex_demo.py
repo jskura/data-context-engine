@@ -47,8 +47,8 @@ FIXTURES_DIR = Path(__file__).parent.parent / "tests" / "fixtures" / "dataplex"
 GLOSSARY_FILE = FIXTURES_DIR / "demo_glossary.json"
 CATALOG_FILE = FIXTURES_DIR / "demo_catalog_entries.json"
 
-PROJECT = "jsk-dataplex-demo-380508"
-LOCATION = "us-central1"
+PROJECT = os.environ.get("GCP_PROJECT_ID", "jsk-dataplex-demo-380508")
+LOCATION = os.environ.get("DATAPLEX_LOCATION", "us-central1")
 
 GLOSSARY_SOURCE_PLUGIN = "DataplexGlossaryExtractor"
 CATALOG_SOURCE_PLUGIN = "DataplexCatalogExtractor"

@@ -25,7 +25,7 @@ from google.api_core.exceptions import Conflict
 # ---------------------------------------------------------------------------
 
 PROJECT_ID = os.getenv("GCP_PROJECT_ID", "jsk-dataplex-demo-380508")
-LOCATION = "us-central1"
+LOCATION = os.getenv("BIGQUERY_LOCATION", "us-central1")
 
 # Table schemas: dataset -> table -> list of (column_name, bq_type)
 # All types are STRING unless otherwise specified (schema-only, no row data).

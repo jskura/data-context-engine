@@ -65,7 +65,6 @@ class SessionConfig:
     """Session and memory settings."""
     session_timeout_hours: int = 24
     max_queries_per_session: int = 100
-    max_clarification_rounds: int = 3
 
 
 @dataclass
@@ -84,7 +83,6 @@ class NL2SQLConfig:
     session: SessionConfig = field(default_factory=SessionConfig)
 
     # Feature flags
-    enable_clarifying_questions: bool = True
     enable_behavioral_learning: bool = True
     enable_user_profiles: bool = True
     enable_proactive_suggestions: bool = True
@@ -133,10 +131,8 @@ def get_config() -> NL2SQLConfig:
 
         session=SessionConfig(
             session_timeout_hours=int(os.getenv("SESSION_TIMEOUT_HOURS", "24")),
-            max_clarification_rounds=int(os.getenv("MAX_CLARIFICATION_ROUNDS", "3")),
         ),
 
-        enable_clarifying_questions=os.getenv("ENABLE_CLARIFICATIONS", "true").lower() == "true",
         enable_behavioral_learning=os.getenv("ENABLE_LEARNING", "true").lower() == "true",
         enable_user_profiles=os.getenv("ENABLE_PROFILES", "true").lower() == "true",
         enable_proactive_suggestions=os.getenv("ENABLE_SUGGESTIONS", "true").lower() == "true",

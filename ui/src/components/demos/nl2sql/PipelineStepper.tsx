@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react';
 
-export type PipelinePhase = 'parse' | 'traverse' | 'context' | 'generate' | 'validate';
+export type PipelinePhase = 'parse' | 'context_search' | 'generate';
 export type PhaseStatus = 'pending' | 'active' | 'complete' | 'error';
 
 interface PipelineStepperProps {
@@ -9,7 +9,7 @@ interface PipelineStepperProps {
   activePhase?: PipelinePhase;
 }
 
-const PHASE_ORDER: PipelinePhase[] = ['parse', 'traverse', 'context', 'generate', 'validate'];
+const PHASE_ORDER: PipelinePhase[] = ['parse', 'context_search', 'generate'];
 
 export default function PipelineStepper({ phases, onPhaseClick, activePhase }: PipelineStepperProps) {
   return (

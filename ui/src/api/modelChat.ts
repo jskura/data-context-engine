@@ -5,8 +5,11 @@
  * intent detection (keyword-based). No dependency on the NL2SQL service.
  */
 
-import client from './client.ts';
+import { createApiClient } from './client.ts';
 import type { ModelChatResponse } from './types.ts';
+
+// Use a dedicated client with longer timeout for chat queries
+const client = createApiClient(30000);
 
 // ─── Intent detection (simple keyword routing) ──────────────────────
 
@@ -73,28 +76,28 @@ async function graphSearch(query: string, limit = 10): Promise<FastSearchResult[
   try {
     const { data } = await client.get('/fast/search', { params: { q: query, limit } });
     return data?.results ?? [];
-  } catch { return []; }
+  } catch (err) { console.error('[modelChat] graphSearch failed:', err); return []; }
 }
 
 async function tableSearch(query: string, limit = 10): Promise<FastSearchResult[]> {
   try {
     const { data } = await client.get('/fast/tables/search', { params: { q: query, limit } });
     return data?.results ?? [];
-  } catch { return []; }
+  } catch (err) { console.error('[modelChat] tableSearch failed:', err); return []; }
 }
 
 async function resolveGlossary(term: string): Promise<Record<string, unknown>> {
   try {
     const { data } = await client.get('/fast/terms/resolve', { params: { term } });
     return data ?? {};
-  } catch { return {}; }
+  } catch (err) { console.error('[modelChat] resolveGlossary failed:', err); return {}; }
 }
 
 async function glossarySearch(query: string): Promise<Record<string, unknown>[]> {
   try {
     const { data } = await client.get('/glossary/search', { params: { q: query } });
     return data?.entities ?? data?.results ?? data?.terms ?? [];
-  } catch { return []; }
+  } catch (err) { console.error('[modelChat] glossarySearch failed:', err); return []; }
 }
 
 async function getJoins(tableName: string): Promise<Record<string, unknown>[]> {
@@ -162,11 +165,14 @@ function buildResponse(
 async function handleSearch(question: string): Promise<ModelChatResponse> {
   const terms = extractSearchTerms(question);
   const query = terms[0] ?? question;
+  console.log('[modelChat] handleSearch query:', query, 'all terms:', terms);
 
   const [searchResults, tableResults] = await Promise.all([
     graphSearch(query),
     tableSearch(query),
   ]);
+
+  console.log('[modelChat] graphSearch returned:', searchResults.length, 'tableSearch returned:', tableResults.length);
 
   // Merge, deduplicate
   const seen = new Set<string>();
@@ -177,10 +183,32 @@ async function handleSearch(question: string): Promise<ModelChatResponse> {
   }
 
   if (!all.length) {
+    // If both searches returned nothing, it's likely an API connectivity issue
+    // Try a direct fetch as a diagnostic
+    try {
+      const resp = await fetch(`/api/v1/fast/search?q=${encodeURIComponent(query)}&limit=5`);
+      const directData = await resp.json();
+      const directResults: FastSearchResult[] = directData?.results ?? [];
+      if (directResults.length > 0) {
+        console.warn('[modelChat] Direct fetch worked but axios client failed — possible client config issue');
+        // Use direct results
+        const lines = [`Found ${directResults.length} entities matching "${query}":\n`];
+        for (const e of directResults.slice(0, 10)) {
+          const desc = e.description ? ` — ${(e.description as string).slice(0, 80)}` : '';
+          lines.push(`- **${e.name}** (${e.entity_type})${desc}`);
+        }
+        return buildResponse(lines.join('\n'), directResults, {
+          follow_ups: [`What columns does ${directResults[0].name} have?`, `What joins to ${directResults[0].name}?`],
+        });
+      }
+    } catch (fetchErr) {
+      console.error('[modelChat] Direct fetch also failed:', fetchErr);
+    }
+
     return buildResponse(
-      `No entities found matching "${query}". Try a different search term.`,
+      `No entities found matching "${query}". The Graph API may be unreachable — check that the backend is running on port 8000.`,
       [],
-      { query_type: 'not_found', follow_ups: ['Show all tables', 'Search for a different term'] },
+      { query_type: 'not_found', follow_ups: ['Show graph stats', 'Search for a different term'] },
     );
   }
 

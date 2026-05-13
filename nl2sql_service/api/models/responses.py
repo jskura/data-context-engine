@@ -474,6 +474,9 @@ class PipelineResponse(BaseModel):
     generate_result: Optional[GenerateResponse] = None
     validate_result: Optional[ValidateResponse] = None
 
+    # Context Search agent result (Super Search)
+    context_search_result: Optional[Dict[str, Any]] = None
+
     # Clarification (if needed mid-pipeline)
     clarification: Optional[ClarificationNeeded] = None
 

@@ -1,113 +1,120 @@
 import client, { createApiClient } from './client.ts';
 import type {
   ParseResponse,
-  TraverseResponse,
-  NL2SQLContextResponse,
   GenerateResponse,
-  ValidateResponse,
-  Clarification,
+  ContextSearchResultData,
 } from './types.ts';
 
-// LLM-backed endpoints (generate, validate) can take 30-60s — use a dedicated
-// client with a longer timeout so the browser doesn't abort before Gemini responds.
-const slowClient = createApiClient(90000);
+// LLM-backed endpoints (generate, context search) can take 30-90s — use a
+// dedicated client with a longer timeout so the browser doesn't abort.
+const slowClient = createApiClient(120000);
 
 export async function parsQuestion(
   question: string,
   role?: string,
-  clarifications?: Clarification[],
 ): Promise<ParseResponse> {
   const { data } = await client.post('/nl2sql/parse', {
     question,
     user_role: role,
-    clarifications: clarifications?.length ? clarifications : undefined,
   });
   return data;
 }
 
-/** Submit a clarification response via the dedicated /parse/clarify endpoint. */
-export async function submitClarification(
-  originalQuestion: string,
-  concept: string,
-  selectedValue: string,
-  role?: string,
-  sessionId?: string,
-  userId?: string,
-  previousClarifications?: Clarification[],
-): Promise<ParseResponse> {
-  const { data } = await client.post('/nl2sql/parse/clarify', {
-    original_question: originalQuestion,
-    concept,
-    selected_value: selectedValue,
-    session_id: sessionId,
-    user_id: userId,
-    user_role: role,
-    previous_clarifications: previousClarifications,
-  });
-  return data;
-}
-
-export async function traverseGraph(
-  requestId: string,
+/**
+ * Call the Context Search (Super Search) agent to find relevant tables,
+ * joins, columns, and concepts for the given question.
+ */
+export async function contextSearch(
   question: string,
-  concepts: ParseResponse['concepts'],
   role?: string,
-  confidenceScores?: Record<string, unknown>,
-): Promise<TraverseResponse> {
-  const { data } = await client.post('/nl2sql/traverse', {
-    request_id: requestId,
+  maxTables?: number,
+): Promise<ContextSearchResultData> {
+  const { data } = await slowClient.post('/deep/context-search', {
     question,
-    concepts,
     user_role: role,
-    confidence_scores: confidenceScores,
+    max_tables: maxTables ?? 10,
+    timeout: 60,
   });
-  return data;
-}
-
-export async function assembleContext(
-  requestId: string,
-  traversal: TraverseResponse,
-  role?: string,
-): Promise<NL2SQLContextResponse> {
-  const { data } = await client.post('/nl2sql/context', {
-    request_id: requestId,
-    tables: traversal.tables_found.map(t => ({
-      id: t.id,
-      name: t.name,
-      relevance_score: t.relevance_score,
-      columns: t.columns,
-    })),
-    join_paths: traversal.join_paths.map(j => ({
-      tables: j.tables,
-      condition: j.condition,
-      type: j.type,
-      confidence: j.confidence,
-    })),
-  });
-  return data;
+  // The endpoint returns { success, result, processing_time_ms, error }
+  if (!data.success) {
+    throw new Error(data.error || 'Context Search failed');
+  }
+  return data.result as ContextSearchResultData;
 }
 
 export async function generateSql(
   requestId: string,
   question: string,
-  context: NL2SQLContextResponse,
-  role?: string,
+  contextResult: ContextSearchResultData,
 ): Promise<GenerateResponse> {
+  // Build prompt_context from the Context Search result for the generate endpoint
   const { data } = await slowClient.post('/nl2sql/generate', {
     request_id: requestId,
     question,
-    context_package: context.context_package,
+    context_package: { prompt_context: buildPromptContext(question, contextResult) },
   });
   return data;
 }
 
-export async function validateSql(
-  requestId: string,
-  sql: string,
-): Promise<ValidateResponse> {
-  const { data } = await slowClient.post('/nl2sql/validate', {
-    request_id: requestId,
-    sql,
-  });
-  return data;
+/**
+ * Build a text prompt context from Context Search results for Gemini.
+ */
+function buildPromptContext(question: string, result: ContextSearchResultData): string {
+  const sections: string[] = [];
+
+  sections.push(`## Question\n${question}`);
+
+  if (result.reasoning) {
+    sections.push(`## Search Reasoning\n${result.reasoning}`);
+  }
+
+  if (result.concepts?.length) {
+    const lines = result.concepts.map(c => {
+      let line = `- **${c.concept}** → ${c.resolved_name || c.concept}`;
+      if (c.definition) line += `: ${c.definition}`;
+      return line;
+    });
+    sections.push('## Business Concepts\n' + lines.join('\n'));
+  }
+
+  if (result.tables?.length) {
+    const tableBlocks = result.tables.map(t => {
+      const fqn = t.dataset ? `${t.dataset}.${t.name}` : t.name;
+      let block = `### \`${fqn}\``;
+      if (t.description) block += `\n${t.description}`;
+      if (t.relevance_reasoning) block += `\n_Relevance: ${t.relevance_reasoning}_`;
+      if (t.columns?.length) {
+        const colLines = t.columns.map(c => {
+          let s = `  - \`${c.name}\` (${c.data_type || 'STRING'})`;
+          if (c.description) s += ` — ${c.description}`;
+          if (c.is_key) s += ' [KEY]';
+          return s;
+        });
+        block += '\n' + colLines.join('\n');
+      }
+      return block;
+    });
+    sections.push('## Tables\n' + tableBlocks.join('\n\n'));
+  }
+
+  if (result.joins?.length) {
+    const lines = result.joins.map(j =>
+      `- \`${j.from_table}\` ↔ \`${j.to_table}\`: \`${j.join_condition}\``
+    );
+    sections.push('## Join Paths\n' + lines.join('\n'));
+  }
+
+  if (result.sql_guidance && Object.keys(result.sql_guidance).length) {
+    const lines = Object.entries(result.sql_guidance).map(([k, v]) => `- ${k}: ${v}`);
+    sections.push('## SQL Guidance\n' + lines.join('\n'));
+  }
+
+  if (result.example_queries?.length) {
+    const eqLines = result.example_queries.slice(0, 3).map(eq =>
+      `**Q:** ${eq.natural_language}\n\`\`\`sql\n${eq.sql}\n\`\`\``
+    );
+    sections.push('## Example Queries\n' + eqLines.join('\n\n'));
+  }
+
+  return sections.join('\n\n');
 }

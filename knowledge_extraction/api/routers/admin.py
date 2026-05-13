@@ -260,9 +260,10 @@ def _step_extract_usage(job: PipelineJob):
         raise RuntimeError("GCP_PROJECT_ID / GOOGLE_CLOUD_PROJECT not set")
 
     job.output.append(f"Extracting BigQuery usage data from project {project_id}...")
+    bq_region = os.environ.get("BIGQUERY_LOCATION", "us-central1")
     config = BigQueryUsageConfig(
         project_id=project_id,
-        regions=["us-central1"],
+        regions=[bq_region],
         window_days=90,
         parse_query_text=True,
         extract_column_usage=True,
@@ -367,9 +368,10 @@ def _step_extract_dataplex(job: PipelineJob):
         raise RuntimeError("GCP_PROJECT_ID / GOOGLE_CLOUD_PROJECT not set")
 
     job.output.append(f"Extracting Dataplex catalog from project {project_id}...")
+    dataplex_region = os.environ.get("DATAPLEX_LOCATION", "us-central1")
     config = DataplexCatalogExtractorConfig(
         project_id=project_id,
-        locations=["us-central1"],
+        locations=[dataplex_region],
         auth_method=AuthenticationMethod.ADC,
         extract_aspects=True,
         extract_schema=True,

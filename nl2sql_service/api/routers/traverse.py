@@ -45,53 +45,6 @@ async def traverse_graph(
 
     traversal_path, tables, joins = await _traverse_via_graph_api(request, graph_client)
 
-    # Phase 16.6: Confidence scoring with table context (optional enhancement)
-    refined_confidence_scores = {}
-    decision_changes = []
-
-    if request.confidence_scores and request.user_id:
-        try:
-            from .parse import _get_confidence_scorer
-            from tests.fixtures.confidence_scoring import QueryContext
-
-            confidence_scorer = await _get_confidence_scorer(user_id=request.user_id)
-            referenced_tables = [t.name for t in tables]
-            active_filters = _extract_filters_from_request(request)
-
-            query_context = QueryContext(
-                query=request.question,
-                user_id=request.user_id,
-                user_role=request.user_role,
-                session_id=request.session_id,
-                referenced_tables=referenced_tables,
-                active_filters=active_filters,
-                previous_queries=0,
-            )
-
-            for term, phase1_score_dict in request.confidence_scores.items():
-                phase2_score = confidence_scorer.score_term(
-                    term=term,
-                    context=query_context,
-                    threshold=0.60,
-                    skip_context_scorer=False,
-                )
-                refined_confidence_scores[term] = phase2_score.to_dict()
-
-                phase1_should_clarify = phase1_score_dict.get("should_clarify", False)
-                phase2_should_clarify = phase2_score.should_clarify
-
-                if phase1_should_clarify != phase2_should_clarify:
-                    decision_changes.append({
-                        "term": term,
-                        "phase1_confidence": phase1_score_dict.get("overall_confidence", 0.0),
-                        "phase2_confidence": phase2_score.overall_confidence,
-                        "decision_changed": True,
-                        "phase1_should_clarify": phase1_should_clarify,
-                        "phase2_should_clarify": phase2_should_clarify,
-                    })
-        except Exception:
-            pass  # Confidence scoring is optional
-
     processing_time = int((time.time() - start_time) * 1000)
 
     return TraverseResponse(
@@ -100,8 +53,8 @@ async def traverse_graph(
         traversal_path=traversal_path,
         tables_found=tables,
         join_paths=joins,
-        refined_confidence_scores=refined_confidence_scores if refined_confidence_scores else None,
-        decision_changes=decision_changes if decision_changes else None,
+        refined_confidence_scores=None,
+        decision_changes=None,
         processing_time_ms=processing_time,
     )
 

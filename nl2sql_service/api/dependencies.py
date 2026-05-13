@@ -172,6 +172,38 @@ class GraphAPIClient:
         response.raise_for_status()
         return response.json()
 
+    async def context_search(
+        self,
+        question: str,
+        user_role: str = None,
+        max_tables: int = 10,
+        timeout: float = 60.0,
+    ) -> dict:
+        """
+        Call the Context Search (Super Search) agent endpoint.
+
+        Calls POST /api/v1/deep/context-search which runs an ADK agent
+        that dynamically queries graph primitives to find relevant tables,
+        joins, columns, concepts, and example queries.
+
+        Returns:
+            ContextSearchResponse dict with 'success', 'result', 'processing_time_ms'.
+        """
+        await self._ensure_client()
+        payload = {"question": question, "max_tables": max_tables}
+        if user_role:
+            payload["user_role"] = user_role
+        if timeout:
+            payload["timeout"] = timeout
+
+        response = await self._client.post(
+            "/api/v1/deep/context-search",
+            json=payload,
+            timeout=max(timeout + 10, self.timeout),  # Give HTTP client extra buffer
+        )
+        response.raise_for_status()
+        return response.json()
+
     async def emit_reasoning_events(self, events: list[dict]) -> None:
         """Fire-and-forget: emit reasoning events to the Graph API."""
         if not self._reasoning_enabled or not events:
