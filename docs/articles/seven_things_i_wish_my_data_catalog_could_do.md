@@ -1,10 +1,10 @@
-# 6 Things I Wish My Data Catalog Could Do
+# 7 Things I Wish My Data Catalog Could Do
 
 Every data catalog I've used is a very good librarian and a very bad research assistant.
 
 It can tell me a table exists, who owns it, when it last refreshed, and which 47 columns it has. What it can't do is answer the question I actually walked up with: *which* table, *which* join, *which* filter, for *this* question, asked by *this* person. So I close the catalog tab and Slack a data engineer instead — which is the exact workflow the catalog was supposed to replace.
 
-We spent the last few months building a knowledge graph on top of our existing metadata to close that gap. Not a new catalog — an enrichment layer that connects what BigQuery, dbt, and Dataplex already know into something you can traverse and reason over. Along the way it grew into six capabilities that, every time I use them, make me think *this is what I always wanted the catalog to do.*
+We spent the last few months building a knowledge graph on top of our existing metadata to close that gap. Not a new catalog — an enrichment layer that connects what BigQuery, dbt, and Dataplex already know into something you can traverse and reason over. Along the way it grew into seven capabilities that, every time I use them, make me think *this is what I always wanted the catalog to do.*
 
 Here they are, in the order I wished for them.
 
@@ -12,9 +12,9 @@ The examples all come from one dbt project — `modern_saas_analytics`, a SaaS r
 
 ---
 
-## 1. Tell me *which* table to use — not all 400 of them
+## 1. Let me *talk to* my metadata
 
-**The wish:** I type "what's our ARR by customer segment?" and get an answer, not a search result.
+**The wish:** I want to ask my catalog a question in plain English — "what's our ARR by customer segment?" — and get an answer, not a search result. I want to talk to my metadata the way I'd talk to the data engineer who built it.
 
 **Why the catalog can't:** Our project has six tables with "revenue" in the name — `fct_revenue`, `fct_mrr`, `fct_arr`, `fct_net_revenue`, `int_revenue__pivoted`, `rpt_revenue_waterfall`. The catalog lists all six. It even has a glossary term for ARR that says, in plain English, **"Always use fct_arr, NOT mrr × 12."** It stores that sentence. It just can't *act* on it. Metadata sits in one box, the question sits in another, and nothing connects them.
 
@@ -23,6 +23,8 @@ The examples all come from one dbt project — `modern_saas_analytics`, a SaaS r
 What comes back isn't a list of tables. It's a **context package**: the right table, the three columns that matter, the join, the metric SQL, and the glossary warning that kept it off `fct_mrr`. The catalog had every one of those facts already. It just never assembled them into an answer.
 
 The key move is that an *agent reads the glossary and does what it says.* A fixed retrieval pipeline with similarity thresholds can't follow "NOT mrr × 12" — it sees numbers and cutoffs, and `"annual recurring revenue"` isn't a substring of `"fct_arr"`, so the right table gets dropped. Reasoning over the graph beats scoring over it.
+
+And because it's a conversation, not a search box, I can keep going — "which of these is fresher?", "how do I filter out refunds?", "who owns it?" The catalog stops being a place I look things up and becomes something I *interrogate*. Simple questions take two or three tool calls; a gnarly one ("revenue impact of churn on enterprise accounts by region this quarter") takes ten to fifteen with backtracking. It adapts its depth to the question — which a static catalog fundamentally can't do.
 
 ---
 
@@ -72,7 +74,22 @@ The result: ask for a path between two tables and the answer bridges systems tra
 
 ---
 
-## 5. Answer the same question differently for Finance and for Sales
+## 5. Build context on the fly for my conversational agents
+
+**The wish:** When I point Google Conversational Analytics (or any chat-with-your-data agent) at my warehouse, it should get exactly the context it needs for *this* question — not the entire schema, and not a hand-maintained YAML that's three sprints out of date.
+
+**Why the catalog can't:** Modern conversational agents are only as good as the context you feed them. Dump all 400 tables into the prompt and the model drowns; hand-write a static semantic layer and you're back to maintaining a second catalog by hand, one that rots the moment the warehouse changes. The catalog has the raw material — schemas, joins, definitions, sample queries — but no way to *project* the right subset into an agent's context window at query time.
+
+**What we built:** The graph is the context layer. A conversational agent sends the user's question to a single endpoint (`POST /deep/context/generate`) and gets back a **context package** assembled fresh — the relevant tables, the columns that matter, the join paths, the metric expressions, the business rules, and example queries — everything section 1 assembles, but shaped for a machine instead of a human. Two things make it work for real agents:
+
+- **Projection, not a data dump.** A projector (`context/projector.py`) lets each consumer request only the components it wants — the Conversational Analytics service takes schema + semantic layer + sample queries; NL2SQL takes join paths + filters. Same graph, consumer-specific slices, so nobody's prompt gets buried under metadata it can't use.
+- **Semantic discovery, in parallel.** Context assembly runs graph traversal *and* embedding similarity at the same time (`asyncio.gather`), then merges and de-dupes — so the package includes tables a keyword walk would miss, each tagged with how it was found (keyword / embedding / both) for provenance.
+
+The payoff: the semantic model your agent reasons over is generated *per question*, from live metadata, instead of frozen into a file someone has to remember to update. Point a new agent at it and it inherits the whole graph's intelligence through one HTTP call — and there's an MCP playground in the UI where you can watch an agent call the same graph tools live before you wire it into production. This is the difference between a catalog that *describes* your data and one that actively *feeds* the AI tools sitting on top of it.
+
+---
+
+## 6. Answer the same question differently for Finance and for Sales
 
 **The wish:** "Top performing products last month" should return *revenue* to a Finance director and *units sold in the Northeast* to a regional Sales manager — without either of them having to spell it out.
 
@@ -84,7 +101,7 @@ This is the capability that most clearly separates a *catalog* (a map everyone s
 
 ---
 
-## 6. Write — and publish — its own documentation
+## 7. Generate good descriptions — and publish them
 
 **The wish:** Stop asking me to document the 200 tables an automated pipeline just created. Draft the descriptions yourself, from what you already know, and let me approve them.
 
@@ -98,13 +115,13 @@ That last step is the one that matters. The documentation doesn't live in a four
 
 ## Where this is heading
 
-Notice the through-line: every one of these is the catalog *connecting things it already stored but couldn't relate.* The glossary warning and the table. The transformation and the sensitivity tag. The two tables and the join nobody documented. The question and the person asking it.
+Notice the through-line: every one of these is the catalog *connecting things it already stored but couldn't relate.* The glossary warning and the table. The transformation and the sensitivity tag. The two tables and the join nobody documented. The question and the person asking it — and the question and the AI agent that needs feeding.
 
 That's the whole thesis. A catalog stores metadata. What we actually needed was something that assembles **context** — the specific slice of the graph that answers a specific question for a specific person, built fresh each time instead of frozen into a static semantic layer.
 
-None of the six pieces is exotic on its own. Knowledge graphs, entity resolution, embeddings, tag propagation — all established. The wish that took real work was getting them to operate *together*: extraction plugins that yield into a shared graph, resolution that bridges systems without merging them, usage patterns materialized as traversable edges, and an agent that can read what the graph holds and reason about what matters.
+None of the seven pieces is exotic on its own. Knowledge graphs, entity resolution, embeddings, tag propagation — all established. The wish that took real work was getting them to operate *together*: extraction plugins that yield into a shared graph, resolution that bridges systems without merging them, usage patterns materialized as traversable edges, and an agent that can read what the graph holds and reason about what matters — so a human can talk to it and a conversational agent can be fed by it, from the same source of truth.
 
-Where we're heading next is closing the loop — the graph learns from which answers people actually use, so the context it assembles tomorrow is sharper than the context it assembled today. A catalog that gets smarter every time someone asks it a question. That's the seventh thing I wish my data catalog could do, and it's the one we're building now.
+Where we're heading next is closing the loop — the graph learns from which answers people actually use, so the context it assembles tomorrow is sharper than the context it assembled today. A catalog that gets smarter every time someone asks it a question. That's the eighth thing I wish my data catalog could do, and it's the one we're building now.
 
 ---
 
