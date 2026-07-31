@@ -1,159 +1,153 @@
 # 10 Things I Wish My Data Catalog Could Do
 
-Every data catalog I've used is a very good librarian and a very bad research assistant.
+Every data catalog I've used is good at telling me what exists and bad at telling me what to use.
 
-It can tell me a table exists, who owns it, when it last refreshed, and which 47 columns it has. What it can't do is answer the question I actually walked up with: *which* table, *which* join, *which* filter, for *this* question, asked by *this* person. So I close the catalog tab and Slack a data engineer instead — which is the exact workflow the catalog was supposed to replace.
+It knows a table exists, who owns it, when it last refreshed, which 47 columns it has. It can't answer the question I actually arrived with: which table, which join, which filter, for this question, asked by this person. So I close the catalog tab and message a data engineer instead, which is the workflow the catalog was supposed to replace.
 
-We spent the last few months building a knowledge graph on top of our existing metadata to close that gap. Not a new catalog — an enrichment layer that connects what BigQuery, dbt, and Dataplex already know into something you can traverse and reason over. It stitches four kinds of metadata that normally live in four different tools — **technical** (schemas, transformations), **storage** (size, partitioning, freshness), **qualitative** (tests, quality scores, popularity), and **business** (glossary terms, owners, domains) — into one graph you can walk across. Along the way it grew into ten capabilities that, every time I use them, make me think *this is what I always wanted the catalog to do.*
+Over the winter I built a knowledge graph on top of that existing metadata to close the gap. It started as an experiment in vibe engineering. I set the direction, made the architectural calls and reviewed what came back, but a coding agent wrote essentially all of the code - 200-odd modules, six extraction plugins, a REST API, a React explorer and a couple of thousand tests. I wanted to see how far that way of working holds up on a system with real moving parts rather than a weekend toy.
 
-The examples all come from one dbt project — `modern_saas_analytics`, a SaaS revenue warehouse with the usual sprawl: six tables with "revenue" in the name, a customer entity that exists three times in three systems, and a glossary nobody reads.
+What came out is not a new catalog. It's an enrichment layer that connects what BigQuery, dbt and Dataplex already know into something you can traverse. It joins four kinds of metadata that normally sit in four separate tools: technical (schemas, transformations), storage (size, partitioning, freshness), qualitative (tests, quality scores, popularity) and business (glossary terms, owners, domains).
 
----
+Ten things it does that I always wanted from a catalog.
 
-## 1. Let me *talk to* my metadata
-
-**The wish:** I want to ask my catalog a question in plain English — "what's our ARR by customer segment?" — and get an answer, not a search result. I want to talk to my metadata the way I'd talk to the data engineer who built it.
-
-**Why the catalog can't:** Our project has six tables with "revenue" in the name — `fct_revenue`, `fct_mrr`, `fct_arr`, `fct_net_revenue`, `int_revenue__pivoted`, `rpt_revenue_waterfall`. The catalog lists all six. It even has a glossary term for ARR that says, in plain English, **"Always use fct_arr, NOT mrr × 12."** It stores that sentence. It just can't *act* on it. Metadata sits in one box, the question sits in another, and nothing connects them.
-
-**What we built:** A context-assembly agent (Gemini 2.5 Flash) with ten graph tools — `search_tables`, `resolve_business_term`, `discover_joins`, `find_graph_path`, `get_sql_guidance`, and friends. Ask it "what's our ARR by customer segment?" and its first turn fires three lookups in parallel: search the tables, read the glossary, resolve the business term for the Finance role. The glossary says "always use fct_arr" — so it picks `fct_arr`, not `fct_mrr`. Second turn: it pulls the columns it actually needs (`arr_amount`, `customer_id`, `segment` — not all 47), finds the join to `dim_customers`, and grabs the metric expression `SUM(arr_amount)`.
-
-What comes back isn't a list of tables. It's a **context package**: the right table, the three columns that matter, the join, the metric SQL, and the glossary warning that kept it off `fct_mrr`. The catalog had every one of those facts already. It just never assembled them into an answer.
-
-The key move is that an *agent reads the glossary and does what it says.* A fixed retrieval pipeline with similarity thresholds can't follow "NOT mrr × 12" — it sees numbers and cutoffs, and `"annual recurring revenue"` isn't a substring of `"fct_arr"`, so the right table gets dropped. And because it's a conversation, not a search box, I can keep going — "which of these is fresher?", "how do I filter out refunds?", "who owns it?" The catalog stops being a place I look things up and becomes something I *interrogate*.
+The examples come from one dbt project, `modern_saas_analytics`: a SaaS revenue warehouse with six tables that have "revenue" in the name, a customer entity that exists three times in three systems, and a glossary nobody reads.
 
 ---
 
-## 2. Turn my question into an actual SQL query
+## 1. Let me talk to my metadata
 
-**The wish:** Don't just tell me *which* table — hand me the query. The `SELECT`, the `JOIN ... ON`, the `WHERE`, the metric expression, ready to run.
+**The wish:** "Talk to your data" tools let you ask questions of rows. I want the same thing one level up, against the metadata. Not "what was ARR last quarter" but "where does ARR live, what is it called, how do I compute it, and what should I avoid".
 
-**Why the catalog can't:** A catalog gives you a schema and wishes you luck. You still hand-write the SQL, guessing which column joins to which, whether to filter refunds, and what "ARR" is supposed to sum. Every analyst re-derives the same joins the last analyst already figured out, because that knowledge never made it back into the catalog.
+**Why the catalog can't:** Search returns a ranked list of names. My project has six tables with "revenue" in the name and the catalog lists all six. It even stores a glossary entry for ARR that says *"Always use fct_arr, NOT mrr × 12."* It holds that sentence but can't act on it. The question sits in one box and the metadata in another.
 
-**What we built:** A dedicated NL2SQL context service (`kg_nl2sql_server`, with `generate_sql_context` and `batch_table_context`) that takes the context package from #1 and shapes it into everything a query generator needs: join conditions as literal `ON` clauses, metric expressions (`SUM(arr_amount)`), role-appropriate filters (`is_refunded = false`), and a handful of historical example queries to pattern-match against. The join keys come from `JOINED_ON` edges mined from real query logs, so `fct_arr.customer_id = dim_customers.customer_id` isn't a guess — it's the join people actually run, hundreds of times.
+**What I built:** An agent that collects metadata from the graph the way an analyst would. It searches, reads the glossary, checks how tables connect and looks at what people actually query. What it returns is a **context package**, which is the central idea of the whole system: not a search result and not a document, but the slice of the graph that answers one question, assembled at the moment you ask it.
 
-The result (you can watch it in the `demo-nl2sql` walkthrough) is that the SQL comes out right on the first try, because the graph handed the generator the joins, the metric math, and the gotchas instead of making it infer them from column names. The catalog stops being a schema reference and becomes a query co-author.
+For the ARR question the package comes back with the right table, the three columns that matter out of 47, the join to `dim_customers`, the metric expression, and the glossary warning that kept it off `fct_mrr`. Every one of those facts was already in the catalog. Nothing had ever assembled them.
 
----
-
-## 3. Feed my conversational agents the right context — on the fly
-
-**The wish:** When I point Google Conversational Analytics (or any chat-with-your-data agent) at my warehouse, it should get exactly the context it needs for *this* question — not the entire schema, and not a hand-maintained YAML that's three sprints out of date.
-
-**Why the catalog can't:** Modern conversational agents are only as good as the context you feed them. Dump all 400 tables into the prompt and the model drowns; hand-write a static semantic layer and you're back to maintaining a second catalog by hand, one that rots the moment the warehouse changes. The catalog has the raw material — schemas, joins, definitions, sample queries — but no way to *project* the right subset into an agent's context window at query time.
-
-**What we built:** The graph is the context layer. A conversational agent sends the user's question to one endpoint (`POST /deep/context/generate`) and gets back a context package assembled fresh — relevant tables, the columns that matter, join paths, metric expressions, business rules, example queries. Two things make it work for real agents:
-
-- **Projection, not a data dump.** A projector lets each consumer request only the components it wants — Conversational Analytics takes schema + semantic layer + sample queries; another agent takes just join paths + filters. Same graph, consumer-specific slices, so nobody's prompt gets buried under metadata it can't use.
-- **Semantic discovery, in parallel.** Context assembly runs graph traversal *and* embedding similarity at the same time, then merges and de-dupes — so the package includes tables a keyword walk would miss, each tagged with how it was found (keyword / embedding / both) for provenance.
-
-The payoff: the semantic model your agent reasons over is generated *per question*, from live metadata, instead of frozen into a file someone has to remember to update. Point a new agent at it and it inherits the whole graph's intelligence through one HTTP call.
+The reason this needs an agent rather than a scoring function is that a threshold can't follow "NOT mrr × 12". It sees numbers, applies cutoffs, and drops the right table because "annual recurring revenue" isn't a substring of `fct_arr`. An agent reads the instruction and does what it says. And because it's a conversation, I can keep going: which of these is fresher, how do I exclude refunds, who owns this.
 
 ---
 
-## 4. Plug my catalog into any AI tool — without building glue every time
+## 2. Turn my question into an actual query
 
-**The wish:** I want to connect the graph to whatever agent I'm already using — Claude, Cursor, an internal copilot — as *native tools it can call*, not a bespoke integration I write from scratch each time.
+**The wish:** Don't stop at which table. Hand me the SQL.
 
-**Why the catalog can't:** Catalogs ship a web UI and a REST API. Wiring either into an LLM agent means custom glue — translating endpoints into tool schemas, handling auth, shaping responses — redone for every new agent and every new catalog. The knowledge is reachable, but only by code someone has to write.
+**Why the catalog can't:** A catalog gives you a schema and wishes you luck. You still guess which column joins to which and what ARR is supposed to sum. Every analyst re-derives the joins the last analyst already worked out, because that knowledge never goes back into the catalog.
 
-**What we built:** Three [Model Context Protocol](https://modelcontextprotocol.io) servers that expose the graph's capabilities as standard tools any MCP-speaking client picks up automatically — a context server (`generate_context`, `resolve_business_term`, `traverse_graph`), a lineage server (`trace_lineage`, `analyze_impact`, `find_paths`, `find_duplicates`), and an NL2SQL server (`generate_sql_context`, `discover_joins`, `suggest_columns`). Drop them into Claude Desktop or any agent runtime and the model can call your metadata graph the way it calls any other tool.
+**What I built:** A projection of the context package shaped for query generation: join conditions as literal `ON` clauses, metric expressions, role-appropriate filters like `is_refunded = false`, and a few historical queries to pattern-match against.
 
-There's also an **MCP Playground** built into the Explorer UI — a live catalog of every tool with an executor, so you can fire `analyze_impact` or `discover_joins` against the real graph, watch the JSON come back, and confirm the shape before you wire it into production. The catalog stops being a destination a human visits and becomes a set of tools any AI can hold.
-
----
-
-## 5. Stop me before I build a table that already exists
-
-**The wish:** Before I write a new dbt model, warn me that someone already built it.
-
-**Why the catalog can't:** A keyword search for "churn" finds tables with "churn" in the name. It does not find `customer_retention_monthly` — which is exactly the model I was about to rebuild under a different name. Duplicate work hides behind vocabulary. Two engineers, two words for the same idea, two models, and now a third analyst has to figure out which one is right.
-
-**What we built:** Semantic duplicate detection over the graph (`find_duplicates`, `find_similar_entities`). Every entity carries a vector embedding (real Vertex AI `text-embedding-005`), so "I need a customer churn model with monthly cohorts" matches `customer_retention_monthly` at 85% even with zero shared keywords. The similarity view (see the `demo-similarity` demo) surfaces the near-duplicate, its owner, its grain ("this one is weekly, you want monthly"), and a recommendation: *extend the existing model instead of forking it.*
-
-This is the use case that pays for the whole system. Every duplicate model you *don't* build is a maintenance burden you never take on and a "which one is correct?" Slack thread that never happens.
+The joins are the part worth explaining. They come from query log analysis, stored as graph edges with a frequency count, so `fct_arr.customer_id = dim_customers.customer_id` isn't inferred from matching column names. It's the join people run, hundreds of times. Handing a generator the joins and the metric math instead of making it infer them from a schema dump is most of the difference between SQL that runs and SQL that looks plausible.
 
 ---
 
-## 6. Find me the join path between two tables — even across systems
+## 3. Feed my conversational agents on the fly
 
-**The wish:** "How do I connect orders to support tickets?" and get the actual join, not a lineage diagram I have to read like a subway map.
+**The wish:** When I point Google Conversational Analytics, or any chat-with-your-data agent, at my warehouse, it should get exactly the context it needs for this question. Not the entire schema, and not a hand-written YAML that's three sprints stale.
 
-**Why the catalog can't:** Lineage graphs show you `A → B → C`. They don't tell you the *join key*, they don't rank paths by whether anyone actually uses them, and they fall apart the moment the two tables live in different systems — a dbt model here, a BigQuery table there, the "same" customer entity split across three catalogs with three different IDs.
+**Why the catalog can't:** These agents are only as good as the context you give them. Dump 400 tables into the prompt and the model drowns. Hand-maintain a semantic layer and you're keeping a second catalog by hand, one that rots as soon as the warehouse moves. The raw material is all in the catalog, but there's no way to project the right subset into a context window at query time.
 
-**What we built two things for:**
+**What I built:** One endpoint that returns the context package for a question, plus a projector so each consumer takes only the parts it needs. Conversational Analytics asks for schema, semantic layer and sample queries. A different agent asks for join paths and filters. Same graph, different slices, so nobody's prompt fills up with metadata they can't use.
 
-First, **join paths materialized from real usage.** We mine the query logs and store `JOINED_ON` and `QUERIED_TOGETHER` as first-class graph relationships, each carrying frequency and confidence. So the graph doesn't just know a join is *possible* — it knows it's been run hundreds of times, a far stronger signal than "these columns share a name."
+Assembly runs graph traversal and embedding similarity at the same time and merges the results, which catches tables a keyword walk would miss. Each entry records how it was found, so you can see why something ended up in the package.
 
-Second, **cross-system pathfinding.** Entity resolution links the same real-world thing across sources with `SAME_AS` edges (link, not merge — each system keeps its own record). The customer that appears as a BigQuery table, a dbt model, and a Dataplex catalog entry becomes one traversable cluster. The pathfinder expands through those links and skips the noise (containment, `HAS_COLUMN`), so you get a *meaningful* path — `dim_customers → glossary:customer → RELATED_TO → glossary:account → dim_accounts` — instead of a walk through structural plumbing.
+The point is that the semantic model the agent reasons over is generated per question from live metadata, rather than frozen in a file someone has to remember to update.
 
-A lineage diagram shows you the pipes. This shows you the route — ranked by what people really query, complete with join keys.
+---
+
+## 4. Plug into any AI tool without writing glue
+
+**The wish:** Connect the graph to whatever agent I'm already using, as tools it can call natively.
+
+**Why the catalog can't:** Catalogs ship a UI and a REST API. Wiring either into an LLM agent means custom glue - translating endpoints into tool schemas, handling auth, reshaping responses - rewritten for every new agent.
+
+**What I built:** Three MCP servers covering context assembly, lineage and query context. Any MCP-speaking client picks them up as standard tools, so the model can call the metadata graph the way it calls anything else.
+
+There's also a playground in the explorer UI that lists every tool with a live executor, so I can fire one against the real graph and see the response before wiring it into anything. The catalog stops being a place a human visits and becomes a set of tools an agent can hold.
+
+---
+
+## 5. Stop me before I build something that exists
+
+**The wish:** Before I write a new dbt model, tell me somebody already built it.
+
+**Why the catalog can't:** Keyword search for "churn" finds tables with "churn" in the name. It doesn't find `customer_retention_monthly`, which is the model I was about to rebuild under a different name. Duplicate work hides behind vocabulary.
+
+**What I built:** Every entity carries a vector embedding, so "customer churn model with monthly cohorts" matches `customer_retention_monthly` at 85% with no shared keywords. The result shows the near-duplicate, its owner and how it differs, along with the obvious recommendation: extend it rather than fork it.
+
+Each duplicate model not built is a maintenance burden not taken on, and a "which of these is correct" thread that never happens.
+
+---
+
+## 6. Find the join path, even across systems
+
+**The wish:** "How do I connect orders to support tickets" should return the join, not a lineage diagram I read like a subway map.
+
+**Why the catalog can't:** Lineage shows you A to B to C. It doesn't give you the join key, doesn't rank paths by whether anyone uses them, and falls apart when the two tables live in different systems - a dbt model here, a BigQuery table there, the same customer split across three catalogs under three IDs.
+
+**What I built:** Two things. Joins mined from query logs and stored as first-class edges with frequency and confidence, so the graph knows not just that a join is possible but that it's the one people run.
+
+And cross-system pathfinding. Entity resolution links the same real thing across sources without merging the records, so each system keeps its own. The customer that appears as a BigQuery table, a dbt model and a Dataplex entry becomes one cluster you can walk through. The pathfinder expands through those links and skips structural noise like containment, so you get a path with meaning in it - `dim_customers` to the customer term to the account term to `dim_accounts` - instead of a walk through plumbing.
 
 ---
 
 ## 7. Tell me where a business term actually lives
 
-**The wish:** Someone says "pull the Annual Recurring Revenue." Where *is* that? Which table, which column, in a warehouse with six revenue tables and forty-some columns?
+**The wish:** Someone asks for Annual Recurring Revenue. Where is that, exactly, in a warehouse with six revenue tables?
 
-**Why the catalog can't:** The glossary lives in one tool (Dataplex, Collibra, a wiki) and the tables live in another. The glossary entry tells you what ARR *means* — it never tells you which physical column *implements* it. Business metadata and technical metadata are two islands with no bridge, so "where does this concept live?" is still a Slack question.
+**Why the catalog can't:** The glossary lives in one tool and the tables in another. The glossary says what ARR means. It never says which column implements it. Business and technical metadata are two islands with no bridge.
 
-**What we built:** The graph connects business terms straight to physical data with `DEFINES` and `APPLIES_TO` edges. Call `resolve_business_term("ARR")` and it walks from the glossary term down to `fct_arr.arr_amount` — the actual column — with role-based disambiguation when a term maps to different tables for different teams. Synonym extraction means "recurring revenue," "ARR," and "annual recurring revenue" all resolve to the same place, even though none of them is a substring of the table name.
+**What I built:** Edges from glossary terms down to the physical columns that implement them. Resolving "ARR" walks from the term to `fct_arr.arr_amount`, with disambiguation when a term maps to different tables for different teams. Synonym extraction means "recurring revenue", "ARR" and the full phrase all land in the same place even though none of them appears in the table name.
 
-This is the bridge between the business layer and the physical layer, and it runs both directions: from a term to its columns, and from a mystery column back to the business concept it represents. The glossary stops being a dictionary nobody opens and becomes a map *into* the warehouse.
-
----
-
-## 8. Recommend the right table on quality and cost — not just name
-
-**The wish:** Don't just list the six tables with "revenue" in the name. Tell me which one is fresh, tested, trustworthy, and cheap to query — and warn me off the one that looks right but isn't.
-
-**Why the catalog can't:** Catalog search ranks by name match. It has no opinion on the fact that `fct_revenue` hasn't refreshed since Tuesday, `int_revenue__pivoted` has two failing tests, and querying the raw fact table scans 2 TB when a partitioned daily aggregate would answer the same question for a fraction of the cost. All of that metadata exists — in four different places — and none of it touches the ranking.
-
-**What we built:** A recommender that scores tables across all four metadata layers at once:
-
-- **Storage:** `freshness` / `last_modified`, `size_bytes`, `partition` and `clustering` — is it current, and is it cheap to scan?
-- **Qualitative:** test and assertion status, quality score, `usage_count` — is it trustworthy, and does anyone actually rely on it?
-- **Business:** does it carry an owner and a glossary term, or is it an orphan nobody vouches for?
-- **Technical:** does its schema actually cover the dimensions you asked for?
-
-So for "daily revenue by product and region," it prefers the pre-aggregated, partitioned, well-tested, frequently-queried table — and flags when the obvious keyword match is stale or untested (surfaced on the Health page). This is the "smart" in *smart catalog*: a ranking that knows the difference between a table that matches your keyword and a table you should actually build on. No single metadata layer can make that call. Joining all four can.
+It runs both directions: from a term to its columns, and from an unfamiliar column back to the concept it represents. The glossary stops being a dictionary and becomes a map into the warehouse.
 
 ---
 
-## 9. Generate good descriptions — and publish them
+## 8. Rank tables by quality and cost, not by name
 
-**The wish:** Stop asking me to document the 200 tables an automated pipeline just created. Draft the descriptions yourself, from what you already know, and let me approve them.
+**The wish:** Don't just list the six tables with "revenue" in the name. Tell me which is fresh, tested and cheap to query, and warn me off the one that looks right but isn't.
 
-**Why the catalog can't:** Every catalog has a "description" field and a permanent guilt trip about how empty it is. It can't fill the field because it has no idea what the table *means* — only what columns it has. So documentation is forever a manual backlog, and the backlog always loses to shipping.
+**Why the catalog can't:** Catalog search ranks by name match. It has no opinion on the fact that one candidate hasn't refreshed since Tuesday, another has two failing tests, and querying the raw fact table scans 2 TB when a partitioned daily aggregate answers the same question for a fraction of the cost. That metadata exists, in four different places, and none of it reaches the ranking.
 
-**What we built:** A Metadata Wizard that generates descriptions *from cross-layer graph context* — the table's lineage (technical), the glossary terms it connects to (business), its usage patterns (qualitative), and the columns it shares with resolved siblings. Right-click a node in the graph explorer → "Generate description," and the wizard assembles that context and drafts a description an LLM grounds in real relationships, not hallucinated guesses. You review the draft (with a confidence breakdown showing *why* it said what it said), accept in bulk, and it **publishes straight back to BigQuery and Dataplex.**
+**What I built:** Scoring that reads all four metadata types at once. Storage gives freshness, size, partitioning and clustering. Quality signals give test status and how many people rely on the table. Business metadata says whether anyone owns it or it's an orphan. Technical metadata says whether the schema actually covers the dimensions asked for.
 
-That last step is the one that matters. The documentation doesn't live in a fourth silo nobody checks — it flows back into the systems your team already uses. The graph reads context out of your catalog and writes documentation back into it. The catalog gets better by being *used*, which is the only kind of documentation effort that ever survives contact with a deadline.
+So for "daily revenue by product and region" it prefers the pre-aggregated, partitioned, well-tested table that other people already query, and flags when the obvious keyword match is stale. No single metadata layer supports that judgement. Joining all four does.
 
 ---
 
-## 10. Answer the same question differently for Finance and for Sales
+## 9. Write its own descriptions, and publish them
 
-**The wish:** "Top performing products last month" should return *revenue* to a Finance director and *units sold in the Northeast* to a regional Sales manager — without either of them having to spell it out.
+**The wish:** Stop asking me to document the 200 tables a pipeline just created. Draft them from what you already know and let me approve.
 
-**Why the catalog can't:** A catalog has one description per table for everyone. But "revenue" means net margin to Finance, closed-won pipeline to Sales, and campaign ROI to Marketing. A single canonical answer is wrong for five of your six teams. Personalization isn't a nice-to-have here; it's the difference between a right answer and a plausible wrong one.
+**Why the catalog can't:** Every catalog has a description field and a standing guilt trip about how empty it is. It can't fill the field because it doesn't know what the table means, only what columns it has. Documentation stays a manual backlog, and the backlog loses to shipping.
 
-**What we built:** A role-aware scorer wired into context assembly. Six roles (Sales, Marketing, Finance, Engineering, Data, Executive), each with its own vocabulary, boost the entities that matter to them. Ask about ARR as Finance and the revenue tables surface first, along with a Finance-specific default filter (`is_refunded = false`). Ask the same words as Sales and you get a different primary table and `is_closed_won = true`. Same question, same graph, different context, different correct answer — decided by who's asking.
+**What I built:** Description generation from cross-layer context: the table's lineage, the glossary terms it connects to, how it gets used, and the columns it shares with its resolved siblings. Right-click a node in the graph, generate, review the draft with a breakdown of what it was based on, accept in bulk.
 
-And it threads through everything above: the conversation in #1, the SQL in #2, the agent context in #3 — all of it bends to the role of whoever's asking. This is the capability that most clearly separates a *catalog* (a map everyone shares) from a *context engine* (directions personalized to where you're standing).
+Then it publishes back to BigQuery and Dataplex. That last step is the one that matters. The documentation doesn't land in a fourth silo nobody reads, it flows back into the systems the team already uses. The graph reads context out of the catalog and writes documentation back into it.
+
+---
+
+## 10. Answer differently for Finance and for Sales
+
+**The wish:** "Top performing products last month" should return revenue to a Finance director and units sold in their region to a Sales manager, without either having to spell it out.
+
+**Why the catalog can't:** A catalog has one description per table for everyone. But revenue means net margin to Finance, closed-won pipeline to Sales and campaign ROI to Marketing. One canonical answer is wrong for most of your teams.
+
+**What I built:** Role-aware scoring inside context assembly. Six roles, each with its own vocabulary, boost the entities that matter to them. Ask about ARR as Finance and the revenue tables surface first with `is_refunded = false` attached. Ask the same words as Sales and you get a different primary table and a different default filter.
+
+It threads through everything above, since the conversation, the SQL and the agent context all come from the same assembly step. Same question, same graph, different package, decided by who's asking.
 
 ---
 
 ## Where this is heading
 
-Notice the through-line: every one of these is the catalog *connecting things it already stored but couldn't relate.* The glossary warning and the table. The business term and the column that implements it. The two tables and the join nobody documented. The stale table and the fresh one that should outrank it. The question and the person asking it — and the question and the AI tool that needs feeding.
+The through-line is that each of these is the catalog connecting something it already stored but couldn't relate. The glossary warning and the table. The business term and the column implementing it. The two tables and the join nobody wrote down. The stale table and the fresh one that should outrank it. The question and the person asking it.
 
-That's the whole thesis. A catalog stores metadata in four separate boxes — technical, storage, qualitative, business. What we actually needed was something that *joins across all four* to assemble **context** — the specific slice of the graph that answers a specific question for a specific person, built fresh each time instead of frozen into a static semantic layer.
+A catalog stores metadata in four separate boxes. What I wanted was something that joins across all four and assembles context: the slice of the graph that answers a specific question for a specific person, built fresh each time instead of frozen into a static semantic layer.
 
-None of the ten pieces is exotic on its own. Knowledge graphs, entity resolution, embeddings, MCP servers — all established. The wish that took real work was getting them to operate *together*: extraction plugins that yield into a shared graph, resolution that bridges systems without merging them, usage patterns materialized as traversable edges, and an agent that can read what the graph holds and reason about what matters — so a human can talk to it and any AI tool can be fed by it, from the same source of truth.
+None of the individual pieces is exotic. Knowledge graphs, entity resolution, embeddings, MCP servers are all established. The work was in getting them to operate together, and that's also what made it a decent test of vibe engineering. A coding agent is very good at writing an extraction plugin or a traversal algorithm to spec. The part that stayed mine was deciding that entities should be linked rather than merged, that usage patterns belong in the graph as edges rather than scores, and that the output should be a context package rather than a ranked list. The agent wrote the system. The architecture is where the leverage was.
 
-Where we're heading next is closing the loop — the graph learns from which answers people actually use, so the context it assembles tomorrow is sharper than the context it assembled today. A catalog that gets smarter every time someone asks it a question. That's the eleventh thing I wish my data catalog could do, and it's the one we're building now.
+Next is closing the loop, so the graph learns from which answers people actually use and assembles sharper context tomorrow than it did today. That's the eleventh thing I wish my data catalog could do, and it's the one I'm building now.
 
 ---
 
-*The code is at [github.com/jskura/data-context-engine](https://github.com/jskura/data-context-engine). For a deeper dive on how the context-assembly agent actually works, see [Episode 1: Why Your Data Catalog Can't Answer Questions](./episode_1_why_your_catalog_cant_answer_questions.md).*
+*The code is at [github.com/jskura/data-context-engine](https://github.com/jskura/data-context-engine). For more on how the context assembly agent works, see [Episode 1: Why Your Data Catalog Can't Answer Questions](./episode_1_why_your_catalog_cant_answer_questions.md).*
