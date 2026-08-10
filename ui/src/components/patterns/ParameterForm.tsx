@@ -136,7 +136,7 @@ export default function ParameterForm({ parameters, suggestions, onSubmit, loadi
 
   const getSuggestionList = (p: PatternParameter): string[] => {
     if (!suggestions || !p.suggestions_key) return [];
-    return (suggestions as Record<string, string[]>)[p.suggestions_key] ?? [];
+    return (suggestions as unknown as Record<string, string[]>)[p.suggestions_key] ?? [];
   };
 
   return (

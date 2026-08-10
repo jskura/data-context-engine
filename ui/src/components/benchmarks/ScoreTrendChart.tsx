@@ -100,12 +100,13 @@ export default function ScoreTrendChart({ data, baselines, days, onDaysChange }:
               const commit = payload?.[0]?.payload?.commit;
               return commit ? `${label} (${commit})` : String(label);
             }}
-            formatter={(value: number, name: string) => {
+            formatter={(value, name) => {
+              const num = Number(value ?? 0);
               const series = SERIES.find(s => s.key === name);
-              if (!series) return [value, name];
-              if (series.format === 'pct') return [`${value.toFixed(1)}%`, series.label];
-              if (series.format === 'ms') return [`${value.toFixed(0)}ms`, series.label];
-              return [value.toFixed(2), series.label];
+              if (!series) return [num, String(name)];
+              if (series.format === 'pct') return [`${num.toFixed(1)}%`, series.label];
+              if (series.format === 'ms') return [`${num.toFixed(0)}ms`, series.label];
+              return [num.toFixed(2), series.label];
             }}
           />
 

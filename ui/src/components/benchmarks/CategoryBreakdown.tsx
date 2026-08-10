@@ -58,7 +58,7 @@ export default function CategoryBreakdown({ data }: CategoryBreakdownProps) {
               borderRadius: 8,
               fontSize: 12,
             }}
-            formatter={(value: number, name: string) => [`${value.toFixed(1)}%`, name]}
+            formatter={(value, name) => [`${Number(value ?? 0).toFixed(1)}%`, String(name)]}
           />
           <Legend
             wrapperStyle={{ fontSize: 11 }}
