@@ -1,50 +1,45 @@
 import { test, expect } from '@playwright/test';
 
-// Mock in the RAW backend format (sendChatMessage in modelChat.ts transforms this)
-const MOCK_CHAT_RAW = {
-  conversation_id: 'conv-test-1',
-  message: {
-    content: 'Found 12 tables with customer-related data:\n\nCore:\n* dim_customers -- Primary customer dimension (dbt, 0.95)\n* fct_customer_orders -- Customer order facts (dbt, 0.91)\n* stg_customers -- Customer staging table (BigQuery, 0.88)',
-    type: 'schema_discovery',
-    suggestions: [
-      'How does dim_customers get populated?',
-      'What joins to dim_customers?',
-      'Show lineage for dim_customers',
-    ],
-    technical_details: 'Query type: Schema Discovery\nEntities found: 12\nTraversal depth: 2\nProcessing time: 145ms',
-    graph_result: {
-      entities: [
-        { id: 'table_dim_customers', confidence: 0.92 },
-      ],
-      citations: [
-        { text: 'dbt', entity_id: 'table_dim_customers', confidence: 0.95 },
-        { text: 'dbt', entity_id: 'table_fct_customer_orders', confidence: 0.91 },
-        { text: 'BigQuery', entity_id: 'table_stg_customers', confidence: 0.88 },
-      ],
-      visualization: {
-        nodes: [
-          { id: 'n1', label: 'dim_customers', type: 'Table' },
-          { id: 'n2', label: 'fct_customer_orders', type: 'Table' },
-        ],
-        edges: [
-          { source: 'n1', target: 'n2', type: 'JOINS', label: 'JOINS' },
-        ],
-      },
-    },
-  },
+// modelChat.ts calls the Graph API directly — mock the fast endpoints it uses.
+const SEARCH_RESULTS = {
+  results: [
+    { entity_id: 'table_dim_customers', name: 'dim_customers', entity_type: 'table', combined_confidence: 0.95, description: 'Primary customer dimension' },
+    { entity_id: 'table_fct_customer_orders', name: 'fct_customer_orders', entity_type: 'table', combined_confidence: 0.91, description: 'Customer order facts' },
+    { entity_id: 'table_stg_customers', name: 'stg_customers', entity_type: 'table', combined_confidence: 0.88, description: 'Customer staging table' },
+  ],
+  total_found: 3,
+};
+
+const COLUMN_SUGGESTIONS = {
+  suggestions: [
+    { name: 'customer_id', data_type: 'STRING', description: 'Unique customer identifier' },
+    { name: 'customer_name', data_type: 'STRING', description: 'Full customer name' },
+  ],
 };
 
 // Matches OnboardingCard STARTER_QUESTIONS[0]
 const STARTER_QUESTION = 'What tables contain customer data across Stripe and Salesforce?';
 
 function setupMockRoutes(page: import('@playwright/test').Page) {
-  page.route('**/api/v1/nl2sql/model/chat', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_CHAT_RAW) })
+  page.route('**/api/v1/fast/search**', route =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(SEARCH_RESULTS) })
   );
-  page.route('**/api/v1/nl2sql/model/stats', route =>
+  page.route('**/api/v1/fast/tables/search**', route =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(SEARCH_RESULTS) })
+  );
+  page.route('**/api/v1/fast/columns/suggest**', route =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(COLUMN_SUGGESTIONS) })
+  );
+  page.route('**/api/v1/paths/**/reachable**', route =>
     route.fulfill({
       status: 200, contentType: 'application/json',
-      body: JSON.stringify({ total_entities: 417, total_relationships: 900, entity_types: {}, relationship_types: {} }),
+      body: JSON.stringify({
+        source_id: 'table_dim_customers', hops: 4, direction: 'incoming',
+        reachable_entities: [
+          { entity: { name: 'stg_customers', entity_type: 'table' }, distance: 1, path: [] },
+        ],
+        total_found: 1, truncated: false, took_ms: 3,
+      }),
     })
   );
   page.route('**/api/v1/reasoning/events', route =>
@@ -87,8 +82,8 @@ test.describe('NL2 Metadata Demo Page', () => {
     await page.getByRole('button', { name: STARTER_QUESTION }).click();
 
     // System response should appear
-    await expect(page.getByText('Found 12 tables with customer-related data:')).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText('dim_customers -- Primary customer dimension')).toBeVisible();
+    await expect(page.getByText('Found 3 entities matching "customer":')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Primary customer dimension')).toBeVisible();
   });
 
   test('typing and sending a message works', async ({ page }) => {
@@ -102,7 +97,7 @@ test.describe('NL2 Metadata Demo Page', () => {
     await input.press('Enter');
 
     // Response should appear
-    await expect(page.getByText('Found 12 tables with customer-related data:')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Found 3 entities matching "customer":')).toBeVisible({ timeout: 10000 });
   });
 
   test('citations are displayed in response', async ({ page }) => {
@@ -111,11 +106,11 @@ test.describe('NL2 Metadata Demo Page', () => {
     await page.getByRole('button', { name: STARTER_QUESTION }).click();
 
     // Wait for response
-    await expect(page.getByText('Found 12 tables')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Found 3 entities')).toBeVisible({ timeout: 10000 });
 
     // Citations should be visible as badge spans with source and confidence
-    await expect(page.getByText('(dbt, 0.95)', { exact: true })).toBeVisible();
-    await expect(page.getByText('(BigQuery, 0.88)', { exact: true })).toBeVisible();
+    await expect(page.getByText('(table: dim_customers, 0.95)', { exact: true })).toBeVisible();
+    await expect(page.getByText('(table: stg_customers, 0.88)', { exact: true })).toBeVisible();
   });
 
   test('follow-up suggestions are displayed and clickable', async ({ page }) => {
@@ -124,17 +119,34 @@ test.describe('NL2 Metadata Demo Page', () => {
     await page.getByRole('button', { name: STARTER_QUESTION }).click();
 
     // Wait for response
-    await expect(page.getByText('Found 12 tables')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Found 3 entities')).toBeVisible({ timeout: 10000 });
 
     // Follow-up chips
-    await expect(page.getByText('How does dim_customers get populated?')).toBeVisible();
+    await expect(page.getByText('What columns does dim_customers have?')).toBeVisible();
     await expect(page.getByText('What joins to dim_customers?')).toBeVisible();
 
     // Click a follow-up
-    await page.getByText('How does dim_customers get populated?').click();
+    await page.getByText('What columns does dim_customers have?').click();
 
-    // Should send as new message
-    await expect(page.getByText('How does dim_customers get populated?').last()).toBeVisible();
+    // Should send as new message and answer from the columns endpoint
+    await expect(page.getByText('dim_customers').first()).toBeVisible();
+    await expect(page.getByText('customer_id')).toBeVisible({ timeout: 10000 });
+  });
+
+  test('referential follow-up resolves against previous entity', async ({ page }) => {
+    await page.goto('/demo/nl2metadata');
+
+    // First question establishes conversation context
+    await page.getByRole('button', { name: STARTER_QUESTION }).click();
+    await expect(page.getByText('Found 3 entities')).toBeVisible({ timeout: 10000 });
+
+    // Follow-up refers to "it" — should resolve to dim_customers from context
+    const input = page.getByPlaceholder('Ask about your data model...');
+    await input.fill('What columns does it have?');
+    await input.press('Enter');
+
+    await expect(page.getByText('customer_id')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(/dim_customers.*has 2 columns/)).toBeVisible();
   });
 
   test('thumbs up/down feedback works', async ({ page }) => {
@@ -147,7 +159,7 @@ test.describe('NL2 Metadata Demo Page', () => {
     await page.goto('/demo/nl2metadata');
 
     await page.getByRole('button', { name: STARTER_QUESTION }).click();
-    await expect(page.getByText('Found 12 tables')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Found 3 entities')).toBeVisible({ timeout: 10000 });
 
     // Click thumbs up (use exact title to avoid matching "Not helpful")
     const thumbsUp = page.getByTitle('Helpful', { exact: true });
@@ -167,7 +179,7 @@ test.describe('NL2 Metadata Demo Page', () => {
     await page.goto('/demo/nl2metadata');
 
     await page.getByRole('button', { name: STARTER_QUESTION }).click();
-    await expect(page.getByText('Found 12 tables')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Found 3 entities')).toBeVisible({ timeout: 10000 });
 
     // Click thumbs down
     const thumbsDown = page.getByTitle('Not helpful');
@@ -180,24 +192,23 @@ test.describe('NL2 Metadata Demo Page', () => {
     await page.goto('/demo/nl2metadata');
 
     await page.getByRole('button', { name: STARTER_QUESTION }).click();
-    await expect(page.getByText('Found 12 tables')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Found 3 entities')).toBeVisible({ timeout: 10000 });
 
     // Click Technical Details toggle
     await page.getByText('Technical Details').click();
 
-    // Should show technical details
-    await expect(page.getByText('Query type: Schema Discovery')).toBeVisible();
-    await expect(page.getByText('Entities found: 12')).toBeVisible();
+    // Should show the routing metadata
+    await expect(page.getByText('"intent": "search"')).toBeVisible();
   });
 
   test('confidence score is displayed', async ({ page }) => {
     await page.goto('/demo/nl2metadata');
 
     await page.getByRole('button', { name: STARTER_QUESTION }).click();
-    await expect(page.getByText('Found 12 tables')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Found 3 entities')).toBeVisible({ timeout: 10000 });
 
-    // Confidence badge
-    await expect(page.getByText('92%')).toBeVisible();
+    // Confidence badge: mean of (0.95, 0.91, 0.88) → 91%
+    await expect(page.getByText('91%')).toBeVisible();
   });
 
   test('multiple messages create a conversation', async ({ page }) => {
@@ -205,7 +216,7 @@ test.describe('NL2 Metadata Demo Page', () => {
 
     // Send first message
     await page.getByRole('button', { name: STARTER_QUESTION }).click();
-    await expect(page.getByText('Found 12 tables')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Found 3 entities')).toBeVisible({ timeout: 10000 });
 
     // Send second message
     const input = page.getByPlaceholder('Ask about your data model...');
@@ -215,15 +226,17 @@ test.describe('NL2 Metadata Demo Page', () => {
     // Both messages should be in the chat
     await expect(page.locator(`text=${STARTER_QUESTION}`).first()).toBeVisible();
     await expect(page.locator('text=Show lineage for dim_customers').first()).toBeVisible();
+    // Lineage answer resolves via /paths/{id}/reachable
+    await expect(page.getByText(/stg_customers.*1 hop/)).toBeVisible({ timeout: 10000 });
   });
 
   test('loading indicator shown while waiting for response', async ({ page }) => {
     // Add a delay to the mock to observe loading state
-    await page.route('**/api/v1/nl2sql/model/chat', async route => {
+    await page.route('**/api/v1/fast/search**', async route => {
       await new Promise(r => setTimeout(r, 500));
       return route.fulfill({
         status: 200, contentType: 'application/json',
-        body: JSON.stringify(MOCK_CHAT_RAW),
+        body: JSON.stringify(SEARCH_RESULTS),
       });
     });
 
@@ -235,6 +248,6 @@ test.describe('NL2 Metadata Demo Page', () => {
     await expect(page.getByText('Thinking...')).toBeVisible({ timeout: 5000 });
 
     // Then response should replace it
-    await expect(page.getByText('Found 12 tables')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Found 3 entities')).toBeVisible({ timeout: 10000 });
   });
 });

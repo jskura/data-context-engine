@@ -1,15 +1,43 @@
 /**
  * Model Chat API — calls the Graph API directly for metadata exploration.
  *
- * Routes user questions to the appropriate Graph API endpoints based on
- * intent detection (keyword-based). No dependency on the NL2SQL service.
+ * Routes user questions to Graph API endpoints based on keyword intent
+ * detection, with conversation state so follow-up questions ("what columns
+ * does it have?") resolve against previously discussed entities. When a
+ * question is ambiguous between several entities, returns a clarification
+ * prompt instead of guessing.
  */
 
 import { createApiClient } from './client.ts';
-import type { ModelChatResponse } from './types.ts';
+import { getEntity } from './entities.ts';
+import type { ModelChatResponse, ModelClarification } from './types.ts';
 
 // Use a dedicated client with longer timeout for chat queries
 const client = createApiClient(30000);
+
+// ─── Conversation state (per conversation_id, in-memory) ────────────
+
+interface ConversationState {
+  /** Entities from the last answer, focus entity first */
+  entities: FastSearchResult[];
+  /** Candidates offered in the last clarification, keyed by option id */
+  candidates: Map<string, FastSearchResult>;
+}
+
+const conversations = new Map<string, ConversationState>();
+
+function getConversation(id: string): ConversationState {
+  let state = conversations.get(id);
+  if (!state) {
+    state = { entities: [], candidates: new Map() };
+    conversations.set(id, state);
+  }
+  return state;
+}
+
+/** Words that refer back to something already discussed */
+const REFERENTIAL_PATTERN =
+  /\b(it|its|this|that|these|those|them|they|the (?:same|one|table|entity|model|term|column))\b/i;
 
 // ─── Intent detection (simple keyword routing) ──────────────────────
 
@@ -53,6 +81,8 @@ function extractSearchTerms(question: string): string[] {
     'of', 'in', 'to', 'by', 'on', 'at', 'it', 'its', 'be', 'been',
     'get', 'give', 'would', 'could', 'should', 'there', 'their',
     'what\'s', 'difference', 'compare', 'vs',
+    // referential words — follow-ups resolve via conversation state instead
+    'them', 'they', 'these', 'those', 'same', 'one', 'more',
   ]);
   const words = question.toLowerCase().replace(/[?.,!]/g, '').split(/\s+/);
   const terms = words.filter(w => !stopWords.has(w) && w.length > 2);
@@ -121,6 +151,100 @@ async function getGraphHealth(): Promise<Record<string, unknown>> {
   } catch { return {}; }
 }
 
+// ─── Focus-entity resolution (shared across intent handlers) ────────
+
+interface FocusResolution {
+  entity: FastSearchResult | null;
+  candidates: FastSearchResult[];
+  query: string;
+  /** True when the entity came from conversation state, not a fresh search */
+  usedContext: boolean;
+}
+
+/**
+ * Resolve which entity a question is about:
+ * 1. An explicitly clarified entity (user picked from a disambiguation prompt)
+ * 2. The previously discussed entity, when the question is a follow-up
+ *    ("what columns does it have?") or contains no searchable terms
+ * 3. A fresh graph search on the extracted terms
+ */
+async function resolveFocusEntity(
+  question: string,
+  state: ConversationState,
+  clarifiedEntityId?: string,
+): Promise<FocusResolution> {
+  const terms = extractSearchTerms(question);
+  const query = terms[0] ?? question;
+
+  if (clarifiedEntityId) {
+    let entity = state.candidates.get(clarifiedEntityId) ?? null;
+    if (!entity) {
+      try {
+        const e = await getEntity(clarifiedEntityId);
+        entity = { entity_id: e.canonical_id, name: e.name, entity_type: e.entity_type, combined_confidence: 1 };
+      } catch { /* fall through to search */ }
+    }
+    if (entity) return { entity, candidates: [entity], query, usedContext: false };
+  }
+
+  const isFollowUp = REFERENTIAL_PATTERN.test(question) || terms.length === 0;
+  if (isFollowUp && state.entities.length > 0) {
+    return { entity: state.entities[0], candidates: [state.entities[0]], query, usedContext: true };
+  }
+
+  const results = await graphSearch(query, 5);
+  if (results.length === 0 && state.entities.length > 0) {
+    // Nothing matched — assume the user is still talking about the last entity
+    return { entity: state.entities[0], candidates: [state.entities[0]], query, usedContext: true };
+  }
+  return { entity: results[0] ?? null, candidates: results, query, usedContext: false };
+}
+
+const entityKey = (e: FastSearchResult): string => e.entity_id ?? e.name ?? '';
+
+/**
+ * When a fresh search is ambiguous (several distinct entities with nearly
+ * equal confidence), ask the user which one they meant instead of guessing.
+ */
+function maybeClarify(
+  question: string,
+  resolution: FocusResolution,
+  state: ConversationState,
+): ModelChatResponse | null {
+  const { candidates, usedContext } = resolution;
+  if (usedContext || candidates.length < 2) return null;
+  // An exact name match is not ambiguous, even if other results score closely
+  if ((candidates[0].name ?? '').toLowerCase() === resolution.query.toLowerCase()) return null;
+
+  const topConf = candidates[0].combined_confidence ?? 0.7;
+  const ambiguous = candidates.filter(c =>
+    Math.abs((c.combined_confidence ?? 0.7) - topConf) <= 0.05
+  );
+  const distinctNames = new Set(ambiguous.map(c => (c.name ?? '').toLowerCase()));
+  if (ambiguous.length < 2 || distinctNames.size < 2) return null;
+
+  state.candidates = new Map(ambiguous.map(c => [entityKey(c), c]));
+  const clarification: ModelClarification = {
+    question: `I found several entities that could match — which one did you mean?`,
+    options: ambiguous.slice(0, 4).map(c => ({
+      id: entityKey(c),
+      label: c.name ?? '',
+      description: c.description?.slice(0, 80),
+      entity_type: c.entity_type,
+    })),
+    reason: 'Multiple entities matched with similar confidence.',
+  };
+  return {
+    answer: '',
+    confidence: topConf,
+    citations: [],
+    follow_ups: [],
+    query_type: 'clarification',
+    entities_referenced: [],
+    clarification,
+  };
+}
+
 // ─── Response builders ──────────────────────────────────────────────
 
 function entitiesToGraphData(entities: FastSearchResult[]) {
@@ -162,17 +286,15 @@ function buildResponse(
 
 // ─── Intent handlers ────────────────────────────────────────────────
 
-async function handleSearch(question: string): Promise<ModelChatResponse> {
+async function handleSearch(question: string, state: ConversationState): Promise<ModelChatResponse> {
   const terms = extractSearchTerms(question);
-  const query = terms[0] ?? question;
-  console.log('[modelChat] handleSearch query:', query, 'all terms:', terms);
+  const isFollowUp = (REFERENTIAL_PATTERN.test(question) || terms.length === 0) && state.entities.length > 0;
+  const query = isFollowUp ? (state.entities[0].name ?? '') : (terms[0] ?? question);
 
   const [searchResults, tableResults] = await Promise.all([
     graphSearch(query),
     tableSearch(query),
   ]);
-
-  console.log('[modelChat] graphSearch returned:', searchResults.length, 'tableSearch returned:', tableResults.length);
 
   // Merge, deduplicate
   const seen = new Set<string>();
@@ -183,28 +305,6 @@ async function handleSearch(question: string): Promise<ModelChatResponse> {
   }
 
   if (!all.length) {
-    // If both searches returned nothing, it's likely an API connectivity issue
-    // Try a direct fetch as a diagnostic
-    try {
-      const resp = await fetch(`/api/v1/fast/search?q=${encodeURIComponent(query)}&limit=5`);
-      const directData = await resp.json();
-      const directResults: FastSearchResult[] = directData?.results ?? [];
-      if (directResults.length > 0) {
-        console.warn('[modelChat] Direct fetch worked but axios client failed — possible client config issue');
-        // Use direct results
-        const lines = [`Found ${directResults.length} entities matching "${query}":\n`];
-        for (const e of directResults.slice(0, 10)) {
-          const desc = e.description ? ` — ${(e.description as string).slice(0, 80)}` : '';
-          lines.push(`- **${e.name}** (${e.entity_type})${desc}`);
-        }
-        return buildResponse(lines.join('\n'), directResults, {
-          follow_ups: [`What columns does ${directResults[0].name} have?`, `What joins to ${directResults[0].name}?`],
-        });
-      }
-    } catch (fetchErr) {
-      console.error('[modelChat] Direct fetch also failed:', fetchErr);
-    }
-
     return buildResponse(
       `No entities found matching "${query}". The Graph API may be unreachable — check that the backend is running on port 8000.`,
       [],
@@ -219,15 +319,13 @@ async function handleSearch(question: string): Promise<ModelChatResponse> {
   }
 
   return buildResponse(lines.join('\n'), all, {
-    follow_ups: all.length > 0
-      ? [`What columns does ${all[0].name} have?`, `What joins to ${all[0].name}?`, `Show lineage for ${all[0].name}`]
-      : [],
+    follow_ups: [`What columns does ${all[0].name} have?`, `What joins to ${all[0].name}?`, `Show lineage for ${all[0].name}`],
   });
 }
 
-async function handleDefinition(question: string): Promise<ModelChatResponse> {
+async function handleDefinition(question: string, state: ConversationState): Promise<ModelChatResponse> {
   const terms = extractSearchTerms(question);
-  const query = terms[0] ?? question;
+  const query = terms[0] ?? (state.entities[0]?.name ?? question);
 
   const [resolved, glossaryResults] = await Promise.all([
     resolveGlossary(query),
@@ -259,7 +357,7 @@ async function handleDefinition(question: string): Promise<ModelChatResponse> {
 
   if (!lines.length) {
     // Fall back to search
-    return handleSearch(question);
+    return handleSearch(question, state);
   }
 
   return buildResponse(lines.join('\n'), entities, {
@@ -267,17 +365,20 @@ async function handleDefinition(question: string): Promise<ModelChatResponse> {
   });
 }
 
-async function handleRelationship(question: string): Promise<ModelChatResponse> {
-  const terms = extractSearchTerms(question);
-  const query = terms[0] ?? question;
-
-  const searchResults = await graphSearch(query, 3);
-  if (!searchResults.length) {
-    return buildResponse(`Could not find entity "${query}".`, [], { query_type: 'not_found' });
+async function handleRelationship(
+  question: string,
+  state: ConversationState,
+  clarifiedEntityId?: string,
+): Promise<ModelChatResponse> {
+  const resolution = await resolveFocusEntity(question, state, clarifiedEntityId);
+  if (!resolution.entity) {
+    return buildResponse(`Could not find entity "${resolution.query}".`, [], { query_type: 'not_found' });
   }
+  const clarify = maybeClarify(question, resolution, state);
+  if (clarify) return clarify;
 
-  const entity = searchResults[0];
-  const joins = await getJoins(entity.name ?? query);
+  const entity = resolution.entity;
+  const joins = await getJoins(entity.name ?? resolution.query);
 
   const lines = [`**${entity.name}** (${entity.entity_type}) has ${joins.length} join relationships:\n`];
   for (const j of joins.slice(0, 10)) {
@@ -311,21 +412,24 @@ async function handleRelationship(question: string): Promise<ModelChatResponse> 
     graph_data: graphData,
     follow_ups: joins.length > 0
       ? [`What columns does ${entity.name} have?`, `Show lineage for ${entity.name}`]
-      : [`Search for ${query}`, `Show all tables`],
+      : [`Search for ${resolution.query}`, `Show all tables`],
   });
 }
 
-async function handleColumns(question: string): Promise<ModelChatResponse> {
-  const terms = extractSearchTerms(question);
-  const query = terms[0] ?? question;
-
-  const searchResults = await graphSearch(query, 3);
-  if (!searchResults.length) {
-    return buildResponse(`Could not find entity "${query}".`, [], { query_type: 'not_found' });
+async function handleColumns(
+  question: string,
+  state: ConversationState,
+  clarifiedEntityId?: string,
+): Promise<ModelChatResponse> {
+  const resolution = await resolveFocusEntity(question, state, clarifiedEntityId);
+  if (!resolution.entity) {
+    return buildResponse(`Could not find entity "${resolution.query}".`, [], { query_type: 'not_found' });
   }
+  const clarify = maybeClarify(question, resolution, state);
+  if (clarify) return clarify;
 
-  const entity = searchResults[0];
-  const columns = await getColumns(entity.name ?? query);
+  const entity = resolution.entity;
+  const columns = await getColumns(entity.name ?? resolution.query);
 
   const lines = [`**${entity.name}** has ${columns.length} columns:\n`];
   for (const col of columns.slice(0, 25)) {
@@ -442,32 +546,40 @@ async function handleStats(): Promise<ModelChatResponse> {
   });
 }
 
-async function handleLineage(question: string): Promise<ModelChatResponse> {
-  const terms = extractSearchTerms(question);
-  const query = terms[0] ?? question;
-
-  const searchResults = await graphSearch(query, 3);
-  if (!searchResults.length) {
-    return buildResponse(`Could not find entity "${query}".`, [], { query_type: 'not_found' });
+async function handleLineage(
+  question: string,
+  state: ConversationState,
+  clarifiedEntityId?: string,
+): Promise<ModelChatResponse> {
+  const resolution = await resolveFocusEntity(question, state, clarifiedEntityId);
+  if (!resolution.entity) {
+    return buildResponse(`Could not find entity "${resolution.query}".`, [], { query_type: 'not_found' });
   }
+  const clarify = maybeClarify(question, resolution, state);
+  if (clarify) return clarify;
 
-  const entity = searchResults[0];
+  const entity = resolution.entity;
   const entityId = entity.entity_id ?? entity.name ?? '';
 
   // Use reachability to find connected entities
   const direction = question.toLowerCase().includes('downstream') ? 'outgoing' : 'incoming';
   let reachable: Record<string, unknown>[] = [];
+  let lineageError: string | null = null;
   try {
-    const { data } = await client.get('/paths/reachable', {
-      params: { source: entityId, max_hops: 4, direction, limit: 15 },
+    const { data } = await client.get(`/paths/${encodeURIComponent(entityId)}/reachable`, {
+      params: { hops: 4, direction, limit: 15 },
     });
-    reachable = data?.reachable ?? [];
-  } catch { /* ignore */ }
+    reachable = data?.reachable_entities ?? [];
+  } catch (err) {
+    lineageError = err instanceof Error ? err.message : 'Lineage lookup failed';
+  }
 
   const lines = [`**${entity.name}** ${direction === 'incoming' ? 'upstream' : 'downstream'} lineage:\n`];
   const lineageEntities: FastSearchResult[] = [entity];
 
-  if (reachable.length > 0) {
+  if (lineageError) {
+    lines.push(`Lineage lookup failed: ${lineageError}`);
+  } else if (reachable.length > 0) {
     for (const item of reachable) {
       const e = (item.entity ?? item) as Record<string, unknown>;
       const name = (e.name ?? '') as string;
@@ -494,33 +606,61 @@ async function handleLineage(question: string): Promise<ModelChatResponse> {
 
 export async function sendChatMessage(
   question: string,
-  _conversation_id?: string,
+  conversation_id?: string,
   _role?: string,
-  _clarification_response?: string,
+  clarification_response?: string,
 ): Promise<ModelChatResponse> {
+  const convId = conversation_id ?? crypto.randomUUID();
+  const state = getConversation(convId);
   const intent = detectIntent(question);
 
+  let response: ModelChatResponse;
   switch (intent) {
-    case 'search': return handleSearch(question);
-    case 'definition': return handleDefinition(question);
-    case 'relationship': return handleRelationship(question);
-    case 'columns': return handleColumns(question);
-    case 'comparison': return handleComparison(question);
-    case 'stats': return handleStats();
-    case 'lineage': return handleLineage(question);
-    case 'path': return handleSearch(question); // paths use search for now
-    default: return handleSearch(question);
+    case 'definition': response = await handleDefinition(question, state); break;
+    case 'relationship': response = await handleRelationship(question, state, clarification_response); break;
+    case 'columns': response = await handleColumns(question, state, clarification_response); break;
+    case 'comparison': response = await handleComparison(question); break;
+    case 'stats': response = await handleStats(); break;
+    case 'lineage': response = await handleLineage(question, state, clarification_response); break;
+    case 'search':
+    case 'path': // paths use search for now
+    default: response = await handleSearch(question, state); break;
   }
+
+  // Remember what this turn was about so follow-ups can refer back to it
+  if (!response.clarification) {
+    const cited = response.citations
+      .filter(c => c.entity_id || c.source)
+      .map(c => ({
+        entity_id: c.entity_id,
+        name: c.source?.split(': ').pop(),
+        combined_confidence: c.confidence,
+      }));
+    if (cited.length > 0) state.entities = cited;
+  }
+
+  response.conversation_id = convId;
+  response.technical_details = JSON.stringify(
+    {
+      intent,
+      search_terms: extractSearchTerms(question),
+      clarification_response: clarification_response ?? null,
+      context_entities: state.entities.slice(0, 3).map(e => e.name),
+    },
+    null,
+    2,
+  );
+  return response;
 }
 
 export async function streamChatMessage(
   question: string,
-  _conversation_id?: string,
-  _role?: string,
+  conversation_id?: string,
+  role?: string,
   _onChunk?: (chunk: string) => void,
 ): Promise<ModelChatResponse> {
   // Stream not needed — Graph API calls are fast
-  return sendChatMessage(question);
+  return sendChatMessage(question, conversation_id, role);
 }
 
 export async function getModelStats(): Promise<Record<string, unknown>> {
