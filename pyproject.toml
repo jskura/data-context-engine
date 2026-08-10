@@ -41,6 +41,9 @@ dependencies = [
     "fastapi>=0.104.0",
     "uvicorn>=0.24.0",
     "httpx>=0.25.0",
+    # ADK agents (context_search, nl2metadata) — imported by the Graph API
+    "google-adk>=1.0.0",
+    "google-genai>=1.0.0",
 ]
 
 [project.optional-dependencies]

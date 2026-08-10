@@ -10,7 +10,7 @@ from datetime import datetime
 import time
 import json
 
-from neo4j import GraphDatabase, Driver, Session, Transaction
+from neo4j import GraphDatabase, Driver, Query, Session, Transaction
 from neo4j.exceptions import (
     ServiceUnavailable,
     TransientError,
@@ -663,6 +663,7 @@ class Neo4jAdapter(GraphStorageAdapter):
         self,
         query: str,
         parameters: Optional[Dict[str, Any]] = None,
+        timeout: Optional[float] = None,
     ) -> List[Dict[str, Any]]:
         """
         Execute a Cypher query against the graph database.
@@ -670,6 +671,8 @@ class Neo4jAdapter(GraphStorageAdapter):
         Args:
             query: Cypher query string
             parameters: Optional query parameters
+            timeout: Optional server-side transaction timeout in seconds;
+                the query is aborted by Neo4j when it exceeds this
 
         Returns:
             List[Dict[str, Any]]: Query results as list of dictionaries
@@ -689,6 +692,9 @@ class Neo4jAdapter(GraphStorageAdapter):
 
         parameters = parameters or {}
         start_time = time.time()
+
+        if timeout is not None:
+            query = Query(query, timeout=timeout)
 
         try:
             with self._driver.session(database=self.config.database) as session:
