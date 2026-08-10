@@ -1,9 +1,9 @@
 # PRD: LLM-Driven NL2Metadata Agent
 
-**Status:** Approved
+**Status:** Implemented (all 4 phases, including `POST /api/v1/nl2metadata/ask`)
 **Author:** Claude Code
 **Date:** 2026-04-07
-**Updated:** 2026-04-23
+**Updated:** 2026-08-10
 
 ---
 
@@ -59,6 +59,8 @@ Resolved via stakeholder interview (2026-04-23):
 knowledge_extraction/nl2metadata/
 ├── __init__.py
 ├── agent.py          # ADK agent definition + instruction
+├── config.py         # NL2MetadataConfig (model, timeouts, Graph API URL)
+├── output_schema.py  # Structured output schema for the agent
 ├── tools.py          # Tool functions (Graph API + Cypher)
 └── runner.py         # NL2MetadataAgentRunner — thin orchestrator
 ```
@@ -87,12 +89,12 @@ The instruction emphasizes:
 |------|----------|----------|
 | `search_entities(query, entity_types?, limit?)` | GET /fast/search | General entity discovery |
 | `search_tables(query, limit?)` | GET /fast/tables/search | Table-specific search |
-| `find_similar(text, entity_types?, limit?)` | POST /similarity/search | Semantic/embedding search |
+| `find_similar_entities(text, entity_types?, limit?)` | POST /similarity/search | Semantic/embedding search |
 | `get_entity_detail(entity_id)` | GET /entities/{id} | Any attribute of a node |
 | `get_entity_relationships(entity_id)` | GET /entities/{id}/relationships | Relationships of a node |
 | `get_table_columns(table_id, keyword?)` | GET /fast/columns/suggest | Column discovery |
 | `discover_joins(table_id, limit?)` | GET /fast/tables/{id}/joins | Join relationships |
-| `find_path(source_id, target_id, max_hops?)` | GET /paths/exists | Path between entities |
+| `find_path(source_id, target_id, max_hops?)` | GET /paths (shortest) | Path between entities |
 | `get_upstream_lineage(entity_id, max_hops?)` | GET /lineage/{id}/upstream | Upstream lineage |
 | `get_downstream_lineage(entity_id, max_hops?)` | GET /lineage/{id}/downstream | Downstream lineage |
 | `resolve_term(term, role?)` | GET /fast/terms/resolve | Business term → definition |
@@ -100,7 +102,7 @@ The instruction emphasizes:
 | `get_graph_health()` | GET /graph/health | Graph statistics |
 | `list_entities(entity_type?, limit?, offset?)` | GET /entities/ | Browse/count entities |
 | `advanced_search(query, filters?)` | POST /search/advanced | Filtered search |
-| `get_reachable(source_id, max_hops?, direction?)` | GET /paths/{id}/reachable | Reachability queries |
+| `get_reachable(entity_id, max_hops?, direction?, limit?)` | GET /paths/{id}/reachable | Reachability queries |
 | **`run_cypher(query, params?)`** | **POST /query/cypher** | **Complex counting, filtering, property queries** |
 
 ### 4.4 Cypher Endpoint Design
@@ -216,9 +218,9 @@ The existing 85 questions remain unchanged for this scope. Future expansion (att
 9. Run eval, compare against baseline (63.5% success / 67.9% composite)
 10. Tune agent instruction based on failure analysis
 
-### Phase 4: API Exposure
-11. Add `POST /api/v1/nl2metadata/ask` endpoint to the Graph API
-12. Return structured answer + tool call trace for transparency
+### Phase 4: API Exposure ✅
+11. `POST /api/v1/nl2metadata/ask` endpoint (`knowledge_extraction/api/routers/nl2metadata.py`)
+12. Returns structured answer + tool call trace; multi-turn follow-ups supported via `conversation_id`
 
 ## 8. Success Criteria
 

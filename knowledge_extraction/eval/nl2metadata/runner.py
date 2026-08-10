@@ -33,15 +33,11 @@ class NL2MetadataRunner(BaseRunner):
     def __init__(
         self,
         graph_base_url: str = "http://localhost:8000/api/v1",
-        nl2sql_base_url: str | None = None,
         timeout: float = 60.0,
-        concurrency: int = 1,
         request_delay: float = 1.0,
-        max_retries: int = 3,
     ):
         self.graph_base_url = graph_base_url
         self.timeout = timeout
-        self.concurrency = concurrency
         self.request_delay = request_delay
         self._agent_runner: Optional[NL2MetadataAgentRunner] = None
         self._health_client: Optional[httpx.AsyncClient] = None

@@ -2,9 +2,18 @@
 
 **Version**: 1.0
 **Date**: 2026-03-31
-**Status**: Implementation
+**Status**: Implemented (see revision note)
 **Phase**: 23.7
 **PRD**: `docs/design/NL2METADATA_EVAL_PRD.md`
+
+> **Revision note (2026-08-10):** This document describes the original
+> architecture that targeted `POST /api/v1/nl2sql/model/chat`. The eval runner
+> was since migrated to the LLM-driven agent
+> (`knowledge_extraction/nl2metadata/`, see
+> `docs/design/NL2METADATA_AGENT_PRD.md`) and now calls the Graph API directly.
+> Sections describing the Model Chat request/response mapping, semaphore
+> concurrency, and `has_visualization` are historical. The question set,
+> scoring formula, and category taxonomy remain accurate.
 
 ---
 

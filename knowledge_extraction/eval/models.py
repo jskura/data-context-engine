@@ -12,7 +12,7 @@ class EvalType(str, Enum):
     GRAPH_TRAVERSAL = "graph_traversal"
     CONTEXT_ASSEMBLY = "context_assembly"
     CONVERSATIONAL_ANALYTICS = "conversational_analytics"
-    NL2METADATA = "nl2metadata"  # Deferred to future phase
+    NL2METADATA = "nl2metadata"
 
 
 class QuestionCategory(str, Enum):

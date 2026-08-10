@@ -14,9 +14,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 **Architecture Principle:** Modularity and pluggability are paramount. Every knowledge source is a plugin, allowing the system to grow incrementally without modifying core components.
 
 **Current Status:** Core platform (Phases 1-19) ✅ | Graph intelligence (Phase 21) ✅ | Graph Explorer UI (Phase 22.1-22.6) ✅ | Chrome Plugin V1 ✅ | Graph viz redesign ✅ | Cross-system pathfinding ✅ | Dual-mode graph + on-graph pathfinding ✅.
-- **200+ production files** in `knowledge_extraction/`, **81 files** in `ui/src/`, **77 files** in `nl2sql_service/`, **33 files** in `chrome-plugin/`, **2,300+ tests**
+- **200+ production files** in `knowledge_extraction/`, **220+ files** in `ui/src/`, **80 files** in `nl2sql_service/`, **33 files** in `chrome-plugin/`, **3,200+ tests**
 - 6 extraction plugins (BigQuery, dbt, Dataform, Dataplex x3) -- all production quality
-- 18 REST API routers, Neo4j storage, entity resolution, relationship discovery, traversal algorithms
+- 30 REST API routers, Neo4j storage, entity resolution, relationship discovery, traversal algorithms
 - Confidence scoring, tag propagation, personalization, usage-based learning, graph health metrics -- all operational
 - NL2SQL, Chat, Model Chat, SQL Assistant -- complete but **frozen** (use cases, not core product)
 - **Phase 22 complete (22.1-22.6):** Graph Explorer UI -- 10 pages, 38+ components, 17 API services + Wizard ↔ Graph integration
@@ -49,7 +49,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ### Completed: Graph Explorer UI (Phase 22.1-22.6)
 
-A standalone React application in `ui/` with 10 pages, 38+ components, 17 API service modules:
+A standalone React application in `ui/` with 10 pages, 38+ components, 27 API service modules:
 - **22.1** ✅: Core Shell + Overview + Explore (WorkspaceRail, CommandPalette, RoleSelector, EntityDetailPanel, 4 chart components)
 - **22.2** ✅: Graph Explorer + Lineage + Glossary (shared GraphCanvas with Cytoscape.js, 5 layout algorithms, EdgeDetail, GlossaryTreeNav)
 - **22.3** ✅: Paths & Similarity (PathVisualizer, PathScoreBreakdown, SimilarityResults, EntityComparison, DuplicatesList)
@@ -66,7 +66,7 @@ A standalone React application in `ui/` with 10 pages, 38+ components, 17 API se
 - All 11 pages implemented and routed: Overview, Explore, Graph, Lineage, Glossary, Paths, Governance, Patterns, Health, Benchmarks, MCP Playground (tool catalog, live executor, setup guide)
 - Shell: WorkspaceRail (collapsible sidebar, Ctrl+1-9 nav), CommandPalette (Cmd+K), RoleSelector (6 roles), dark/light theme
 - Shared GraphCanvas component (Cytoscape.js) reused by Graph, Lineage, and Governance pages
-- 17 API service modules in `ui/src/api/` with TypeScript types matching backend Pydantic models
+- 27 API service modules in `ui/src/api/` with TypeScript types matching backend Pydantic models
 - Global EntityDetailPanel (right slide-out) via EntityDetailContext
 - RoleContext injects role into all API requests via axios interceptor
 - Frontend tests in `ui/src/test/` (vitest + testing-library)
@@ -96,8 +96,8 @@ A standalone React application in `ui/` with 10 pages, 38+ components, 17 API se
 ## Architecture Quick Reference
 
 ### Two-Service Architecture
-- **Graph API** (`knowledge_extraction/api/main.py`) -- port 8000, 18 REST routers
-- **NL2SQL Service** (`nl2sql_service/main.py`) -- port 8001, 11 REST routers
+- **Graph API** (`knowledge_extraction/api/main.py`) -- port 8000, 30 REST routers
+- **NL2SQL Service** (`nl2sql_service/main.py`) -- port 8001, 12 REST routers
 - NL2SQL connects to Graph API via HTTP (`GraphAPIClient`), not direct imports
 - Only 5 direct imports from `knowledge_extraction` (behavioral storage) -- see `docs/AUDIT.md`
 
@@ -112,7 +112,8 @@ A standalone React application in `ui/` with 10 pages, 38+ components, 17 API se
 - `context/` -- 7-step context assembly (concept extraction → graph traversal → packaging) + multi-strategy extraction (`extraction_strategies/` subpackage)
 - `ontology/` -- Ontology CRUD + exporters (YAML, SKOS, Dataplex). See `docs/design/ONTOLOGY_EDITOR_PRD.md`, `knowledge_extraction/ontology/README.md`
 - `layers/` -- 4-layer architecture (Business, Semantic, Logical, Physical)
-- `api/` -- FastAPI routers, services, repositories (full CRUD + traversal + search)
+- `nl2metadata/` -- LLM-driven metadata Q&A agent (ADK + Gemini, 17 Graph API tools); exposed via `POST /api/v1/nl2metadata/ask`, multi-turn via `conversation_id`
+- `api/` -- FastAPI routers, services, repositories (full CRUD + traversal + search); includes guarded read-only `POST /api/v1/query/cypher` (write/procedure blocking, 1000-row cap, 10s timeout)
 
 ### Neo4j Setup (Required for Running the Platform)
 

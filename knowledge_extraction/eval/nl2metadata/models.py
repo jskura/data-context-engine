@@ -109,7 +109,6 @@ class NL2MetadataResult(BaseModel):
         description="Message type returned (graph_result, comparison, stats, etc.)",
     )
     has_citations: bool = Field(default=False)
-    has_visualization: bool = Field(default=False)
     has_lineage: bool = Field(default=False)
     has_path: bool = Field(default=False)
     has_stats: bool = Field(default=False)
