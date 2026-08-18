@@ -155,55 +155,40 @@ class ContextSearchRunner:
                             session_id=session.id,
                             new_message=user_msg,
                         ):
-                            # Tool call events
-                            if (
-                                hasattr(event, "actions")
-                                and event.actions
-                                and hasattr(event.actions, "tool_calls")
-                                and event.actions.tool_calls
-                            ):
-                                for tc in event.actions.tool_calls:
-                                    await queue.put(
-                                        SSEEvent(
-                                            event_type=SSEEventType.TOOL_CALL,
-                                            data={
-                                                "tool": getattr(tc, "name", str(tc)),
-                                                "args": getattr(tc, "args", {}),
-                                            },
-                                            timestamp=time.time(),
-                                        )
+                            # Tool call events (ADK exposes via get_function_calls)
+                            for fc in event.get_function_calls():
+                                await queue.put(
+                                    SSEEvent(
+                                        event_type=SSEEventType.TOOL_CALL,
+                                        data={
+                                            "tool": fc.name or "",
+                                            "args": dict(fc.args) if fc.args else {},
+                                        },
+                                        timestamp=time.time(),
                                     )
+                                )
 
                             # Tool result events
-                            if (
-                                hasattr(event, "actions")
-                                and event.actions
-                                and hasattr(event.actions, "tool_results")
-                                and event.actions.tool_results
-                            ):
-                                for tr in event.actions.tool_results:
-                                    await queue.put(
-                                        SSEEvent(
-                                            event_type=SSEEventType.TOOL_RESULT,
-                                            data={
-                                                "tool": getattr(tr, "tool_name", ""),
-                                                "duration_ms": 0,
-                                            },
-                                            timestamp=time.time(),
-                                        )
+                            for fr in event.get_function_responses():
+                                await queue.put(
+                                    SSEEvent(
+                                        event_type=SSEEventType.TOOL_RESULT,
+                                        data={
+                                            "tool": fr.name or "",
+                                            "duration_ms": 0,
+                                        },
+                                        timestamp=time.time(),
                                     )
+                                )
 
                             # Agent text output (reasoning + structured)
                             if (
-                                hasattr(event, "content")
-                                and event.content
-                                and hasattr(event.content, "parts")
+                                event.content
                                 and event.content.parts
                             ):
                                 for part in event.content.parts:
                                     text = getattr(part, "text", None)
                                     if text:
-                                        # Try to parse as structured output
                                         structured_output = text
                                         await queue.put(
                                             SSEEvent(
