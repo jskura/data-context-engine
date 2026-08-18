@@ -41,19 +41,29 @@ class NL2MetadataAgentResult:
     error: Optional[str] = None
     processing_time_ms: float = 0.0
     model_used: str = ""
+    conversation_id: Optional[str] = None
 
 
 class NL2MetadataAgentRunner:
     def __init__(self, config: NL2MetadataConfig | None = None):
         self._config = config or NL2MetadataConfig()
+        # Shared across ask() calls so a conversation_id resumes its session
+        # (prior turns stay in the agent's context)
+        self._session_service = InMemorySessionService()
 
     async def ask(
         self,
         question: str,
         model: str | None = None,
         timeout: float | None = None,
+        conversation_id: str | None = None,
     ) -> NL2MetadataAgentResult:
-        """Answer a natural language metadata question."""
+        """Answer a natural language metadata question.
+
+        Pass the ``conversation_id`` returned by a previous call to continue
+        that conversation — follow-up questions then resolve against earlier
+        turns.
+        """
         start_ns = time.monotonic_ns()
         timeout = timeout or self._config.timeout_seconds
         used_model = model or self._config.model
@@ -66,16 +76,25 @@ class NL2MetadataAgentRunner:
             tools = create_tools(http_client)
             agent = create_metadata_agent(self._config, tools, model)
 
-            session_service = InMemorySessionService()
+            session_service = self._session_service
             runner = Runner(
                 agent=agent,
                 app_name=self._config.app_name,
                 session_service=session_service,
             )
-            session = await session_service.create_session(
-                app_name=self._config.app_name,
-                user_id="nl2metadata_user",
-            )
+            session = None
+            if conversation_id:
+                session = await session_service.get_session(
+                    app_name=self._config.app_name,
+                    user_id="nl2metadata_user",
+                    session_id=conversation_id,
+                )
+            if session is None:
+                session = await session_service.create_session(
+                    app_name=self._config.app_name,
+                    user_id="nl2metadata_user",
+                    session_id=conversation_id,
+                )
 
             user_msg = genai_types.Content(
                 role="user",
@@ -124,6 +143,7 @@ class NL2MetadataAgentRunner:
                     processing_time_ms=elapsed,
                     model_used=used_model,
                     tool_calls=tool_calls,
+                    conversation_id=session.id,
                 )
             except Exception as e:
                 elapsed = (time.monotonic_ns() - start_ns) / 1_000_000
@@ -135,6 +155,7 @@ class NL2MetadataAgentRunner:
                     processing_time_ms=elapsed,
                     model_used=used_model,
                     tool_calls=tool_calls,
+                    conversation_id=session.id,
                 )
 
             elapsed = (time.monotonic_ns() - start_ns) / 1_000_000
@@ -147,6 +168,7 @@ class NL2MetadataAgentRunner:
                     processing_time_ms=elapsed,
                     model_used=used_model,
                     tool_calls=tool_calls,
+                    conversation_id=session.id,
                 )
 
             try:
@@ -155,10 +177,11 @@ class NL2MetadataAgentRunner:
                 return NL2MetadataAgentResult(
                     question=question,
                     status="ERROR",
-                    error=f"Failed to parse agent output as JSON",
+                    error="Failed to parse agent output as JSON",
                     processing_time_ms=elapsed,
                     model_used=used_model,
                     tool_calls=tool_calls,
+                    conversation_id=session.id,
                 )
 
             entity_names = data.get("entity_names", [])
@@ -180,4 +203,5 @@ class NL2MetadataAgentRunner:
                 status=status,
                 processing_time_ms=elapsed,
                 model_used=used_model,
+                conversation_id=session.id,
             )

@@ -55,6 +55,7 @@ from .wizard import router as wizard_router
 from .ontology import router as ontology_router
 from .admin import router as admin_router
 from .cypher import router as cypher_router
+from .nl2metadata import router as nl2metadata_router
 
 __all__ = [
     "entities_router",
@@ -86,4 +87,5 @@ __all__ = [
     "ontology_router",
     "admin_router",
     "cypher_router",
+    "nl2metadata_router",
 ]

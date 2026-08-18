@@ -127,6 +127,351 @@ function getLayerColor(el: cytoscape.NodeSingular): string {
   return LAYER_COLORS[entityTypeToLayer(eType)] || '#7E8A9A';
 }
 
+interface StyleOptions {
+  isJoins: boolean;
+  stageMode: boolean;
+  sizeField: string;
+  maxSizeVal: number;
+  maxF: number;
+  isDark: boolean;
+}
+
+function computeMaxSizeVal(elements: cytoscape.ElementDefinition[], sizeField: string): number {
+  return Math.max(
+    1,
+    ...elements
+      .filter(el => el.group === 'nodes' || !el.data.source)
+      .map(el => (el.data as Record<string, unknown>)[sizeField] as number || 0)
+  );
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function buildStylesheet({ isJoins, stageMode, sizeField, maxSizeVal, maxF, isDark }: StyleOptions): any[] {
+  const labelColor = isDark ? '#CBD5E1' : '#334155';
+  const labelOutlineColor = isDark ? '#0F172A' : '#F8FAFC';
+
+  const nodeSize = (el: cytoscape.NodeSingular) => {
+    const val = (el.data(sizeField) as number) || 0;
+    return 16 + (val / maxSizeVal) * 12;
+  };
+
+  const baseEdgeStyle = {
+    width: (el: cytoscape.EdgeSingular) => {
+      const c = (el.data('confidence') as number) ?? 0.5;
+      return 0.75 + c * 1.25;
+    },
+    'line-color': isJoins ? PHYSICAL_EDGE_COLOR : GRAPH_EDGE_COLOR,
+    opacity: isJoins
+      ? (el: cytoscape.EdgeSingular) => {
+          const freq = (el.data('frequency') as number)
+            ?? (el.data('co_occurrence_count') as number)
+            ?? 0;
+          return 0.08 + (Math.log(freq + 1) / Math.log(maxF + 1)) * 0.77;
+        }
+      : 0.35,
+    'target-arrow-shape': 'triangle',
+    'target-arrow-color': isJoins ? PHYSICAL_EDGE_COLOR : GRAPH_EDGE_COLOR,
+    'arrow-scale': 0.6,
+    'curve-style': 'bezier',
+    label: '',
+    'transition-property': 'opacity, width',
+    'transition-duration': '200ms',
+  };
+
+  return [
+    // --- Base node: ring style ---
+    {
+      selector: 'node',
+      style: {
+        'background-color': (el: cytoscape.NodeSingular) => getLayerColor(el),
+        'background-opacity': 0.12,
+        'border-width': 2.5,
+        'border-color': (el: cytoscape.NodeSingular) => getLayerColor(el),
+        'border-opacity': 0.85,
+        shape: (el: cytoscape.NodeSingular) => {
+          const eType = el.data('entity_type') as string;
+          return layerToShape(entityTypeToLayer(eType)) as cytoscape.Css.NodeShape;
+        },
+        width: nodeSize,
+        height: nodeSize,
+        label: 'data(label)',
+        'text-valign': 'bottom',
+        'text-halign': 'center',
+        'font-size': '9px',
+        color: labelColor,
+        'text-margin-y': 4,
+        'text-max-width': '140px',
+        'text-wrap': 'ellipsis',
+        'text-outline-width': 2,
+        'text-outline-color': labelOutlineColor,
+        'text-outline-opacity': 0.6,
+        'transition-property': 'background-opacity, border-opacity, opacity, text-opacity, width, height',
+        'transition-duration': '200ms',
+      },
+    },
+    // --- Dimmed ---
+    {
+      selector: 'node.dimmed',
+      style: {
+        'background-opacity': 0.03,
+        'border-opacity': 0.06,
+        'text-opacity': 0.06,
+        'z-index': 0,
+        events: 'no',
+      },
+    },
+    // --- Highlighted ---
+    {
+      selector: 'node.highlighted',
+      style: {
+        'background-opacity': 0.28,
+        'border-opacity': 1,
+        'border-width': 3.5,
+        'text-opacity': 1,
+        'overlay-color': (el: cytoscape.NodeSingular) => getLayerColor(el),
+        'overlay-opacity': 0.12,
+        'overlay-padding': 8,
+        'z-index': 999,
+        width: (el: cytoscape.NodeSingular) => nodeSize(el) * 1.15,
+        height: (el: cytoscape.NodeSingular) => nodeSize(el) * 1.15,
+      },
+    },
+    // --- Neighborhood ---
+    {
+      selector: 'node.neighborhood',
+      style: {
+        'background-opacity': 0.18,
+        'border-opacity': 0.9,
+        'text-opacity': 1,
+        'z-index': 10,
+      },
+    },
+    // --- SAME_AS sibling ---
+    {
+      selector: 'node.sibling',
+      style: {
+        'border-width': 3,
+        'border-color': GRAPH_SAME_AS_COLOR,
+        'border-style': 'dashed',
+        'background-opacity': 0.18,
+        'border-opacity': 1,
+        'overlay-color': GRAPH_SAME_AS_COLOR,
+        'overlay-opacity': 0.1,
+        'overlay-padding': 5,
+        'text-opacity': 1,
+        'z-index': 20,
+      },
+    },
+    // --- Discovery source borders ---
+    {
+      selector: 'node[discovery_source="embedding"]',
+      style: {
+        'border-width': 3,
+        'border-color': '#8F7EB8',
+        'border-style': 'dashed',
+      },
+    },
+    {
+      selector: 'node[discovery_source="hybrid"]',
+      style: {
+        'border-width': 3,
+        'border-color': '#6FA585',
+        'border-style': 'solid',
+      },
+    },
+    // --- Filtered: hidden ---
+    { selector: 'node.filtered', style: { display: 'none' } as cytoscape.Css.Node },
+
+    // --- Path highlight styles ---
+    {
+      selector: 'node.path-source, node.path-target',
+      style: {
+        'border-width': 3.5,
+        'border-opacity': 1,
+        'background-opacity': 0.25,
+        'text-opacity': 1,
+        'overlay-color': (el: cytoscape.NodeSingular) => getLayerColor(el),
+        'overlay-opacity': 0.12,
+        'overlay-padding': 8,
+        'z-index': 999,
+      },
+    },
+    {
+      selector: 'node.path-waypoint',
+      style: {
+        'border-opacity': 0.9,
+        'border-width': 2.5,
+        'background-opacity': 0.18,
+        'text-opacity': 1,
+        'z-index': 100,
+      },
+    },
+    {
+      selector: 'node.path-dimmed',
+      style: {
+        'background-opacity': 0.03,
+        'border-opacity': 0.06,
+        'text-opacity': 0.06,
+        'z-index': 0,
+        events: 'no',
+      },
+    },
+    {
+      selector: 'node.path-source-pending',
+      style: {
+        'border-width': 3,
+        'border-opacity': 0.8,
+        'overlay-color': (el: cytoscape.NodeSingular) => getLayerColor(el),
+        'overlay-opacity': 0.1,
+        'overlay-padding': 6,
+        'z-index': 500,
+      },
+    },
+    {
+      selector: 'edge.path-active',
+      style: {
+        'line-color': PATH_HIGHLIGHT_COLOR,
+        'target-arrow-color': PATH_HIGHLIGHT_COLOR,
+        width: 3,
+        opacity: 0.85,
+        'z-index': 999,
+      },
+    },
+    {
+      selector: 'edge.path-dimmed',
+      style: {
+        opacity: 0.03,
+        'z-index': 0,
+        events: 'no',
+      },
+    },
+
+    // --- Base edge ---
+    { selector: 'edge', style: baseEdgeStyle },
+    ...(isJoins ? [
+      // QUERIED_TOGETHER: dashed in joins mode
+      {
+        selector: 'edge[relationship_type="QUERIED_TOGETHER"]',
+        style: {
+          'line-style': 'dashed',
+          'line-dash-pattern': [6, 4],
+        },
+      },
+    ] : [
+      // SAME_AS: dashed amber (full mode only)
+      {
+        selector: 'edge[relationship_type="SAME_AS"]',
+        style: {
+          'line-style': 'dashed',
+          'line-dash-pattern': [6, 4],
+          'line-color': GRAPH_SAME_AS_COLOR,
+          'target-arrow-color': GRAPH_SAME_AS_COLOR,
+          'target-arrow-shape': 'diamond',
+          width: 1.5,
+          opacity: 0.5,
+        },
+      },
+    ]),
+    // --- Dimmed edge ---
+    {
+      selector: 'edge.dimmed',
+      style: { opacity: 0.03, 'z-index': 0, events: 'no' },
+    },
+    // --- Neighborhood edge ---
+    {
+      selector: 'edge.neighborhood',
+      style: {
+        opacity: 0.65,
+        width: (el: cytoscape.EdgeSingular) => {
+          const c = (el.data('confidence') as number) ?? 0.5;
+          return 1 + c * 1.5;
+        },
+        'z-index': 10,
+      },
+    },
+    // --- SAME_AS sibling edge highlight ---
+    {
+      selector: 'edge.sibling-edge',
+      style: {
+        'line-color': GRAPH_SAME_AS_COLOR,
+        'target-arrow-color': GRAPH_SAME_AS_COLOR,
+        width: 2.5,
+        opacity: 0.9,
+        'z-index': 20,
+      },
+    },
+    // --- Edge hover: show type label (full mode) ---
+    ...(!isJoins ? [{
+      selector: 'edge.hover',
+      style: {
+        label: 'data(relationship_type)',
+        'font-size': '8px',
+        color: labelColor,
+        'text-outline-width': 1.5,
+        'text-outline-color': labelOutlineColor,
+        'text-outline-opacity': 0.5,
+        'text-rotation': 'autorotate',
+        opacity: 0.7,
+      },
+    }] : []),
+    // --- Filtered edge: hidden ---
+    { selector: 'edge.filtered', style: { display: 'none' } as cytoscape.Css.Edge },
+    // --- Stage glow styles (Package Builder) ---
+    ...(stageMode ? [
+      {
+        selector: 'node.stage-active',
+        style: {
+          'border-width': 5,
+          'border-opacity': 1,
+          'background-opacity': 0.4,
+          'text-opacity': 1,
+          'overlay-opacity': 0.2,
+          'overlay-padding': 10,
+          'z-index': 999,
+          width: 28,
+          height: 28,
+        },
+      },
+      {
+        selector: 'node.stage-settled',
+        style: {
+          'border-width': 3,
+          'border-opacity': 0.8,
+          'background-opacity': 0.2,
+          'text-opacity': 0.9,
+          'z-index': 100,
+          width: 24,
+          height: 24,
+        },
+      },
+      {
+        selector: 'edge.stage-active',
+        style: { opacity: 0.9, width: 3, 'z-index': 999 },
+      },
+      {
+        selector: 'edge.stage-settled',
+        style: { opacity: 0.5, width: 2, 'z-index': 100 },
+      },
+      // --- Package dimmed: ghostly but visible background graph ---
+      {
+        selector: 'node.pkg-dimmed',
+        style: {
+          'background-opacity': 0.06,
+          'border-opacity': 0.15,
+          'text-opacity': 0.2,
+          'z-index': 0,
+        },
+      },
+      {
+        selector: 'edge.pkg-dimmed',
+        style: { opacity: 0.08, 'z-index': 0 },
+      },
+    ] : []),
+    // --- Suppress default :selected overlay ---
+    { selector: ':selected', style: { 'overlay-opacity': 0 } as cytoscape.Css.Node },
+  ];
+}
+
 export default function GraphCanvas({
   elements,
   layout = 'cose-bilkent',
@@ -153,15 +498,29 @@ export default function GraphCanvas({
   const [tooltip, setTooltip] = useState<TooltipData | null>(null);
   const [edgeTooltip, setEdgeTooltip] = useState<EdgeTooltipData | null>(null);
 
+  // Latest-value refs: the Cytoscape instance is expensive to rebuild, so event
+  // handlers and filters read through refs instead of the instance depending on
+  // (frequently changing) prop identities. This keeps the graph stable across
+  // parent re-renders — no destroy/recreate, no layout re-run, no flicker.
+  const callbacksRef = useRef({ onNodeClick, onEdgeClick, onNodeRightClick, onBackgroundClick, onInit });
+  callbacksRef.current = { onNodeClick, onEdgeClick, onNodeRightClick, onBackgroundClick, onInit };
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  // Layout already applied to the current instance (skip redundant re-runs)
+  const appliedLayoutRef = useRef<string | null>(null);
+  const filterConfigRef = useRef(filterConfig);
+  filterConfigRef.current = filterConfig;
+
   const applyFilter = useCallback((cy: cytoscape.Core) => {
-    if (!filterConfig) {
+    const config = filterConfigRef.current;
+    if (!config) {
       cy.elements().removeClass('filtered');
       return;
     }
     cy.nodes().forEach(node => {
       const eType = node.data('entity_type') as string;
       const hidden =
-        (filterConfig.entityTypes && filterConfig.entityTypes.length > 0 && !filterConfig.entityTypes.includes(eType));
+        (config.entityTypes && config.entityTypes.length > 0 && !config.entityTypes.includes(eType));
       if (hidden) node.addClass('filtered');
       else node.removeClass('filtered');
     });
@@ -169,19 +528,19 @@ export default function GraphCanvas({
       const rType = edge.data('relationship_type') as string;
       const conf = edge.data('confidence') as number;
       let hidden =
-        (filterConfig.relationshipTypes && filterConfig.relationshipTypes.length > 0 && !filterConfig.relationshipTypes.includes(rType)) ||
-        (filterConfig.minConfidence != null && conf < filterConfig.minConfidence);
+        (config.relationshipTypes && config.relationshipTypes.length > 0 && !config.relationshipTypes.includes(rType)) ||
+        (config.minConfidence != null && conf < config.minConfidence);
       // Frequency filter for joins mode
-      if (!hidden && filterConfig.minFrequency != null && filterConfig.minFrequency > 0) {
+      if (!hidden && config.minFrequency != null && config.minFrequency > 0) {
         const freq = (edge.data('frequency') as number)
           ?? (edge.data('co_occurrence_count') as number)
           ?? 0;
-        if (freq < filterConfig.minFrequency) hidden = true;
+        if (freq < config.minFrequency) hidden = true;
       }
       if (hidden) edge.addClass('filtered');
       else edge.removeClass('filtered');
     });
-  }, [filterConfig]);
+  }, []);
 
   const highlightNeighborhood = useCallback((cy: cytoscape.Core, nodeId: string) => {
     const node = cy.$id(nodeId);
@@ -234,379 +593,88 @@ export default function GraphCanvas({
     }
   }, []);
 
+  // Destroy the instance when mode/stageMode change (event wiring and style
+  // branches differ per mode) and on unmount. The sync effect below rebuilds it.
   useEffect(() => {
-    if (!containerRef.current || elements.length === 0) return;
-    setInitError(null);
+    return () => {
+      cyRef.current?.destroy();
+      cyRef.current = null;
+    };
+  }, [mode, stageMode]);
+
+  // Create the instance on first data, then sync incrementally on element
+  // changes — preserving node positions, zoom, and pan.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || elements.length === 0) return;
 
     const isJoins = mode === 'joins';
     const sizeField = isJoins ? 'total_join_frequency' : 'relationship_count';
-    const maxSizeVal = Math.max(
-      1,
-      ...elements
-        .filter(el => el.group === 'nodes' || !el.data.source)
-        .map(el => (el.data as Record<string, unknown>)[sizeField] as number || 0)
-    );
-    const maxF = Math.max(1, maxFrequency);
+    const styleOpts: StyleOptions = {
+      isJoins,
+      stageMode,
+      sizeField,
+      maxSizeVal: computeMaxSizeVal(elements, sizeField),
+      maxF: Math.max(1, maxFrequency),
+      isDark: document.documentElement.classList.contains('dark'),
+    };
 
-    const isDark = document.documentElement.classList.contains('dark');
-    const labelColor = isDark ? '#CBD5E1' : '#334155';
-    const labelOutlineColor = isDark ? '#0F172A' : '#F8FAFC';
+    const existing = cyRef.current;
+    if (existing) {
+      // Incremental sync. Requires stable ids on every element; if any are
+      // missing, fall back to wholesale replacement.
+      const allHaveIds = elements.every(el => el.data.id != null);
+      if (allHaveIds) {
+        const incoming = new Map(elements.map(el => [el.data.id as string, el]));
+        const toRemove = existing.elements().filter(el => !incoming.has(el.id()));
+        const existingIds = new Set<string>();
+        existing.elements().forEach(el => {
+          existingIds.add(el.id());
+          const def = incoming.get(el.id());
+          if (def) {
+            // id/source/target are immutable in Cytoscape — update the rest
+            const { id: _id, source: _s, target: _t, ...rest } = def.data as Record<string, unknown>;
+            el.data(rest);
+          }
+        });
+        const toAdd = elements.filter(el => !existingIds.has(el.data.id as string));
 
+        if (toRemove.length > 0) existing.remove(toRemove);
+        if (toAdd.length > 0) existing.add(toAdd);
+        existing.style(buildStylesheet(styleOpts));
+
+        if (toAdd.length > 0 || toRemove.length > 0) {
+          // randomize:false keeps existing positions as the starting point
+          // (cose-bilkent) so the graph doesn't jump when nodes are added.
+          const config = LAYOUT_CONFIGS[layoutRef.current] || LAYOUT_CONFIGS['cose-bilkent'];
+          existing.layout({ ...config, randomize: false } as cytoscape.LayoutOptions).run();
+        }
+      } else {
+        existing.elements().remove();
+        existing.add(elements);
+        existing.style(buildStylesheet(styleOpts));
+        const config = LAYOUT_CONFIGS[layoutRef.current] || LAYOUT_CONFIGS['cose-bilkent'];
+        existing.layout(config).run();
+      }
+      applyFilter(existing);
+      return;
+    }
+
+    setInitError(null);
     let cy: cytoscape.Core;
     try {
-
-    // --- Build base edge style based on mode ---
-    const baseEdgeStyle: cytoscape.Css.Edge = isJoins
-      ? {
-          width: (el: cytoscape.EdgeSingular) => {
-            const c = (el.data('confidence') as number) ?? 0.5;
-            return 0.75 + c * 1.25;
-          },
-          'line-color': PHYSICAL_EDGE_COLOR,
-          opacity: (el: cytoscape.EdgeSingular) => {
-            const freq = (el.data('frequency') as number)
-              ?? (el.data('co_occurrence_count') as number)
-              ?? 0;
-            return 0.08 + (Math.log(freq + 1) / Math.log(maxF + 1)) * 0.77;
-          },
-          'target-arrow-shape': 'triangle',
-          'target-arrow-color': PHYSICAL_EDGE_COLOR,
-          'arrow-scale': 0.6,
-          'curve-style': 'bezier',
-          label: '',
-          'transition-property': 'opacity, width',
-          'transition-duration': '200ms',
-        } as cytoscape.Css.Edge
-      : {
-          width: (el: cytoscape.EdgeSingular) => {
-            const c = (el.data('confidence') as number) ?? 0.5;
-            return 0.75 + c * 1.25;
-          },
-          'line-color': GRAPH_EDGE_COLOR,
-          opacity: 0.35,
-          'target-arrow-shape': 'triangle',
-          'target-arrow-color': GRAPH_EDGE_COLOR,
-          'arrow-scale': 0.6,
-          'curve-style': 'bezier',
-          label: '',
-          'transition-property': 'opacity, width',
-          'transition-duration': '200ms',
-        } as cytoscape.Css.Edge;
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const styleSheet: any[] = [
-      // --- Base node: ring style ---
-      {
-        selector: 'node',
-        style: {
-          'background-color': (el: cytoscape.NodeSingular) => getLayerColor(el),
-          'background-opacity': 0.12,
-          'border-width': 2.5,
-          'border-color': (el: cytoscape.NodeSingular) => getLayerColor(el),
-          'border-opacity': 0.85,
-          shape: (el: cytoscape.NodeSingular) => {
-            const eType = el.data('entity_type') as string;
-            return layerToShape(entityTypeToLayer(eType)) as cytoscape.Css.NodeShape;
-          },
-          width: (el: cytoscape.NodeSingular) => {
-            const val = (el.data(sizeField) as number) || 0;
-            return 16 + (val / maxSizeVal) * 12;
-          },
-          height: (el: cytoscape.NodeSingular) => {
-            const val = (el.data(sizeField) as number) || 0;
-            return 16 + (val / maxSizeVal) * 12;
-          },
-          label: 'data(label)',
-          'text-valign': 'bottom',
-          'text-halign': 'center',
-          'font-size': '9px',
-          color: labelColor,
-          'text-margin-y': 4,
-          'text-max-width': '140px',
-          'text-wrap': 'ellipsis',
-          'text-outline-width': 2,
-          'text-outline-color': labelOutlineColor,
-          'text-outline-opacity': 0.6,
-          'transition-property': 'background-opacity, border-opacity, opacity, text-opacity, width, height',
-          'transition-duration': '200ms',
-        } as cytoscape.Css.Node,
-      },
-      // --- Dimmed ---
-      {
-        selector: 'node.dimmed',
-        style: {
-          'background-opacity': 0.03,
-          'border-opacity': 0.06,
-          'text-opacity': 0.06,
-          'z-index': 0,
-          events: 'no',
-        } as cytoscape.Css.Node,
-      },
-      // --- Highlighted ---
-      {
-        selector: 'node.highlighted',
-        style: {
-          'background-opacity': 0.28,
-          'border-opacity': 1,
-          'border-width': 3.5,
-          'text-opacity': 1,
-          'overlay-color': (el: cytoscape.NodeSingular) => getLayerColor(el),
-          'overlay-opacity': 0.12,
-          'overlay-padding': 8,
-          'z-index': 999,
-          width: (el: cytoscape.NodeSingular) => {
-            const val = (el.data(sizeField) as number) || 0;
-            return (16 + (val / maxSizeVal) * 12) * 1.15;
-          },
-          height: (el: cytoscape.NodeSingular) => {
-            const val = (el.data(sizeField) as number) || 0;
-            return (16 + (val / maxSizeVal) * 12) * 1.15;
-          },
-        } as cytoscape.Css.Node,
-      },
-      // --- Neighborhood ---
-      {
-        selector: 'node.neighborhood',
-        style: {
-          'background-opacity': 0.18,
-          'border-opacity': 0.9,
-          'text-opacity': 1,
-          'z-index': 10,
-        } as cytoscape.Css.Node,
-      },
-      // --- SAME_AS sibling ---
-      {
-        selector: 'node.sibling',
-        style: {
-          'border-width': 3,
-          'border-color': GRAPH_SAME_AS_COLOR,
-          'border-style': 'dashed',
-          'background-opacity': 0.18,
-          'border-opacity': 1,
-          'overlay-color': GRAPH_SAME_AS_COLOR,
-          'overlay-opacity': 0.1,
-          'overlay-padding': 5,
-          'text-opacity': 1,
-          'z-index': 20,
-        } as cytoscape.Css.Node,
-      },
-      // --- Discovery source borders ---
-      {
-        selector: 'node[discovery_source="embedding"]',
-        style: {
-          'border-width': 3,
-          'border-color': '#8F7EB8',
-          'border-style': 'dashed',
-        } as cytoscape.Css.Node,
-      },
-      {
-        selector: 'node[discovery_source="hybrid"]',
-        style: {
-          'border-width': 3,
-          'border-color': '#6FA585',
-          'border-style': 'solid',
-        } as cytoscape.Css.Node,
-      },
-      // --- Filtered: hidden ---
-      { selector: 'node.filtered', style: { display: 'none' } as cytoscape.Css.Node },
-
-      // --- Path highlight styles ---
-      {
-        selector: 'node.path-source, node.path-target',
-        style: {
-          'border-width': 3.5,
-          'border-opacity': 1,
-          'background-opacity': 0.25,
-          'text-opacity': 1,
-          'overlay-color': (el: cytoscape.NodeSingular) => getLayerColor(el),
-          'overlay-opacity': 0.12,
-          'overlay-padding': 8,
-          'z-index': 999,
-        } as cytoscape.Css.Node,
-      },
-      {
-        selector: 'node.path-waypoint',
-        style: {
-          'border-opacity': 0.9,
-          'border-width': 2.5,
-          'background-opacity': 0.18,
-          'text-opacity': 1,
-          'z-index': 100,
-        } as cytoscape.Css.Node,
-      },
-      {
-        selector: 'node.path-dimmed',
-        style: {
-          'background-opacity': 0.03,
-          'border-opacity': 0.06,
-          'text-opacity': 0.06,
-          'z-index': 0,
-          events: 'no',
-        } as cytoscape.Css.Node,
-      },
-      {
-        selector: 'node.path-source-pending',
-        style: {
-          'border-width': 3,
-          'border-opacity': 0.8,
-          'overlay-color': (el: cytoscape.NodeSingular) => getLayerColor(el),
-          'overlay-opacity': 0.1,
-          'overlay-padding': 6,
-          'z-index': 500,
-        } as cytoscape.Css.Node,
-      },
-      {
-        selector: 'edge.path-active',
-        style: {
-          'line-color': PATH_HIGHLIGHT_COLOR,
-          'target-arrow-color': PATH_HIGHLIGHT_COLOR,
-          width: 3,
-          opacity: 0.85,
-          'z-index': 999,
-        } as cytoscape.Css.Edge,
-      },
-      {
-        selector: 'edge.path-dimmed',
-        style: {
-          opacity: 0.03,
-          'z-index': 0,
-          events: 'no',
-        } as cytoscape.Css.Edge,
-      },
-
-      // --- Base edge ---
-      { selector: 'edge', style: baseEdgeStyle },
-      // --- SAME_AS: dashed amber (full mode only) ---
-      ...(isJoins ? [
-        // QUERIED_TOGETHER: dashed in joins mode
-        {
-          selector: 'edge[relationship_type="QUERIED_TOGETHER"]',
-          style: {
-            'line-style': 'dashed',
-            'line-dash-pattern': [6, 4],
-          } as cytoscape.Css.Edge,
-        },
-      ] : [
-        {
-          selector: 'edge[relationship_type="SAME_AS"]',
-          style: {
-            'line-style': 'dashed',
-            'line-dash-pattern': [6, 4],
-            'line-color': GRAPH_SAME_AS_COLOR,
-            'target-arrow-color': GRAPH_SAME_AS_COLOR,
-            'target-arrow-shape': 'diamond',
-            width: 1.5,
-            opacity: 0.5,
-          } as cytoscape.Css.Edge,
-        },
-      ]),
-      // --- Dimmed edge ---
-      {
-        selector: 'edge.dimmed',
-        style: { opacity: 0.03, 'z-index': 0, events: 'no' } as cytoscape.Css.Edge,
-      },
-      // --- Neighborhood edge ---
-      {
-        selector: 'edge.neighborhood',
-        style: {
-          opacity: 0.65,
-          width: (el: cytoscape.EdgeSingular) => {
-            const c = (el.data('confidence') as number) ?? 0.5;
-            return 1 + c * 1.5;
-          },
-          'z-index': 10,
-        } as cytoscape.Css.Edge,
-      },
-      // --- SAME_AS sibling edge highlight ---
-      {
-        selector: 'edge.sibling-edge',
-        style: {
-          'line-color': GRAPH_SAME_AS_COLOR,
-          'target-arrow-color': GRAPH_SAME_AS_COLOR,
-          width: 2.5,
-          opacity: 0.9,
-          'z-index': 20,
-        } as cytoscape.Css.Edge,
-      },
-      // --- Edge hover: show type label (full mode) ---
-      ...(!isJoins ? [{
-        selector: 'edge.hover',
-        style: {
-          label: 'data(relationship_type)',
-          'font-size': '8px',
-          color: labelColor,
-          'text-outline-width': 1.5,
-          'text-outline-color': labelOutlineColor,
-          'text-outline-opacity': 0.5,
-          'text-rotation': 'autorotate',
-          opacity: 0.7,
-        } as cytoscape.Css.Edge,
-      }] : []),
-      // --- Filtered edge: hidden ---
-      { selector: 'edge.filtered', style: { display: 'none' } as cytoscape.Css.Edge },
-      // --- Stage glow styles (Package Builder) ---
-      ...(stageMode ? [
-        {
-          selector: 'node.stage-active',
-          style: {
-            'border-width': 5,
-            'border-opacity': 1,
-            'background-opacity': 0.4,
-            'text-opacity': 1,
-            'overlay-opacity': 0.2,
-            'overlay-padding': 10,
-            'z-index': 999,
-            width: 28,
-            height: 28,
-          } as cytoscape.Css.Node,
-        },
-        {
-          selector: 'node.stage-settled',
-          style: {
-            'border-width': 3,
-            'border-opacity': 0.8,
-            'background-opacity': 0.2,
-            'text-opacity': 0.9,
-            'z-index': 100,
-            width: 24,
-            height: 24,
-          } as cytoscape.Css.Node,
-        },
-        {
-          selector: 'edge.stage-active',
-          style: { opacity: 0.9, width: 3, 'z-index': 999 } as cytoscape.Css.Edge,
-        },
-        {
-          selector: 'edge.stage-settled',
-          style: { opacity: 0.5, width: 2, 'z-index': 100 } as cytoscape.Css.Edge,
-        },
-        // --- Package dimmed: ghostly but visible background graph ---
-        {
-          selector: 'node.pkg-dimmed',
-          style: {
-            'background-opacity': 0.06,
-            'border-opacity': 0.15,
-            'text-opacity': 0.2,
-            'z-index': 0,
-          } as cytoscape.Css.Node,
-        },
-        {
-          selector: 'edge.pkg-dimmed',
-          style: { opacity: 0.08, 'z-index': 0 } as cytoscape.Css.Edge,
-        },
-      ] : []),
-      // --- Suppress default :selected overlay ---
-      { selector: ':selected', style: { 'overlay-opacity': 0 } as cytoscape.Css.Node },
-    ];
-
-    cy = cytoscape({
-      container: containerRef.current,
-      elements,
-      style: styleSheet,
-      layout: LAYOUT_CONFIGS[layout] || LAYOUT_CONFIGS['cose-bilkent'],
-      minZoom: 0.1,
-      maxZoom: 5,
-    });
+      cy = cytoscape({
+        container,
+        elements,
+        style: buildStylesheet(styleOpts),
+        layout: LAYOUT_CONFIGS[layoutRef.current] || LAYOUT_CONFIGS['cose-bilkent'],
+        minZoom: 0.1,
+        maxZoom: 5,
+      });
+    } catch (err) {
+      setInitError(err instanceof Error ? err.message : 'Failed to initialize graph');
+      return;
+    }
 
     // --- Node click ---
     cy.on('tap', 'node', (evt) => {
@@ -614,27 +682,27 @@ export default function GraphCanvas({
       if (!suppressNeighborhoodRef.current) {
         highlightNeighborhood(cy, node.id());
       }
-      onNodeClick?.(node.id());
+      callbacksRef.current.onNodeClick?.(node.id());
     });
 
     // --- Edge click ---
     cy.on('tap', 'edge', (evt) => {
       const edge = evt.target;
-      onEdgeClick?.(edge.id(), edge.data());
+      callbacksRef.current.onEdgeClick?.(edge.id(), edge.data());
     });
 
     // --- Right-click ---
     cy.on('cxttap', 'node', (evt) => {
       const nodeId = evt.target.id();
       const pos = evt.renderedPosition || evt.position;
-      onNodeRightClick?.(nodeId, { x: pos.x, y: pos.y });
+      callbacksRef.current.onNodeRightClick?.(nodeId, { x: pos.x, y: pos.y });
     });
 
     // --- Background click ---
     cy.on('tap', (evt) => {
       if (evt.target === cy) {
         cy.elements().removeClass('dimmed highlighted neighborhood sibling sibling-edge path-source path-target path-waypoint path-active path-dimmed path-source-pending');
-        onBackgroundClick?.();
+        callbacksRef.current.onBackgroundClick?.();
       }
     });
 
@@ -708,18 +776,39 @@ export default function GraphCanvas({
     cy.on('viewport', () => { setTooltip(null); setEdgeTooltip(null); });
 
     cyRef.current = cy;
-    onInit?.(cy);
+    appliedLayoutRef.current = layoutRef.current;
+    callbacksRef.current.onInit?.(cy);
     applyFilter(cy);
-    } catch (err) {
-      setInitError(err instanceof Error ? err.message : 'Failed to initialize graph');
-      return;
-    }
+  }, [elements, mode, maxFrequency, stageMode, applyFilter, highlightNeighborhood]);
 
-    return () => {
-      cy.destroy();
-      cyRef.current = null;
-    };
-  }, [elements, layout, mode, maxFrequency, stageMode, onNodeClick, onEdgeClick, onNodeRightClick, onBackgroundClick, onInit, applyFilter, highlightNeighborhood, applyPathHighlight]);
+  // Layout change: re-run layout on the existing instance
+  useEffect(() => {
+    const cy = cyRef.current;
+    if (!cy || appliedLayoutRef.current === layout) return;
+    appliedLayoutRef.current = layout;
+    const config = LAYOUT_CONFIGS[layout] || LAYOUT_CONFIGS['cose-bilkent'];
+    cy.layout(config).run();
+  }, [layout]);
+
+  // Theme change: recompute label colors without rebuilding the instance
+  useEffect(() => {
+    const observer = new MutationObserver(() => {
+      const cy = cyRef.current;
+      if (!cy) return;
+      const isJoins = mode === 'joins';
+      const sizeField = isJoins ? 'total_join_frequency' : 'relationship_count';
+      cy.style(buildStylesheet({
+        isJoins,
+        stageMode,
+        sizeField,
+        maxSizeVal: computeMaxSizeVal(elements, sizeField),
+        maxF: Math.max(1, maxFrequency),
+        isDark: document.documentElement.classList.contains('dark'),
+      }));
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, [elements, mode, maxFrequency, stageMode]);
 
   // External selection (URL param, etc.)
   useEffect(() => {
@@ -745,7 +834,13 @@ export default function GraphCanvas({
     }
   }, [pathHighlight, applyPathHighlight]);
 
+  // Filter changes: skip re-application when the config is deep-equal (parents
+  // often rebuild the object each render)
+  const lastFilterJsonRef = useRef<string | undefined>(undefined);
   useEffect(() => {
+    const json = filterConfig ? JSON.stringify(filterConfig) : undefined;
+    if (json === lastFilterJsonRef.current) return;
+    lastFilterJsonRef.current = json;
     const cy = cyRef.current;
     if (cy) applyFilter(cy);
   }, [filterConfig, applyFilter]);

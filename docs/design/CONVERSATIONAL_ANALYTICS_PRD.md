@@ -2,7 +2,7 @@
 
 **Version**: 1.0
 **Date**: 2026-02-17
-**Status:** Archived — outside strategic focus (see CLAUDE.md guardrail)
+**Status:** Implemented (Phases 26.1–26.5 shipped: `ca_service/`, Chat UI, eval loop) — feature-frozen per CLAUDE.md guardrail
 **Phase**: 26
 **Author**: Phase 26 Planning Session
 

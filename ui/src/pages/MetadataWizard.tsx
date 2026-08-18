@@ -383,7 +383,7 @@ export default function MetadataWizard() {
         const job = await getJobStatus(jobId);
 
         // Update batch progress if available
-        if (job.progress && 'total' in job.progress && job.progress.total > 1) {
+        if (job.progress && 'total' in job.progress && Number(job.progress.total) > 1) {
           setBatchProgress({
             total: job.progress.total as number,
             completed: (job.progress.completed as number) ?? 0,

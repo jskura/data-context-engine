@@ -166,18 +166,27 @@ def run(
             )
         )
     elif et == EvalType.GRAPH_TRAVERSAL:
-        click.echo("Graph traversal eval not yet implemented (Phase 23.5)")
-        sys.exit(1)
+        asyncio.run(
+            _run_graph_traversal_eval(
+                category=category,
+                question_id=question,
+                concurrency=concurrency,
+                graph_url=graph_url,
+                output_dir=output_dir,
+                timeout=timeout,
+            )
+        )
     elif et == EvalType.CONTEXT_ASSEMBLY:
-        click.echo("Context assembly eval not yet implemented (Phase 23.6)")
+        click.echo(
+            "Context assembly eval has a dedicated CLI: "
+            "python3 scripts/context_eval.py run"
+        )
         sys.exit(1)
     elif et == EvalType.NL2METADATA:
         asyncio.run(
             _run_nl2metadata_eval(
                 category=category,
                 question_id=question,
-                concurrency=concurrency,
-                nl2sql_url=nl2sql_url,
                 graph_url=graph_url,
                 output_dir=output_dir,
                 timeout=timeout,
@@ -301,6 +310,79 @@ async def _run_nl2sql_eval(**kwargs):
     click.echo(f"{'=' * 60}")
 
 
+async def _run_graph_traversal_eval(**kwargs):
+    """Run graph traversal evaluation against the Graph API."""
+    from knowledge_extraction.eval.graph_traversal import (
+        GraphTraversalEvaluator,
+        GraphTraversalQuestionLoader,
+        GraphTraversalRunner,
+    )
+
+    logger = logging.getLogger("eval_loop")
+
+    # 1. Load questions
+    loader = GraphTraversalQuestionLoader()
+    questions = loader.load_all()
+
+    if kwargs.get("category"):
+        questions = [q for q in questions if q.category.value == kwargs["category"]]
+    if kwargs.get("question_id"):
+        questions = [q for q in questions if q.id == kwargs["question_id"]]
+
+    if not questions:
+        logger.error("No questions matched filters")
+        sys.exit(1)
+
+    logger.info(f"Starting graph traversal evaluation: {len(questions)} questions")
+
+    # 2. Try to connect to Neo4j eval storage
+    eval_storage = None
+    try:
+        from knowledge_extraction.eval.storage import EvalStorageAdapter
+        eval_storage = EvalStorageAdapter()
+        eval_storage.connect()
+        logger.info("Connected to Neo4j eval storage")
+    except Exception as e:
+        logger.warning(f"Neo4j eval storage unavailable (non-fatal): {e}")
+        eval_storage = None
+
+    # 3. Run against the Graph API
+    graph_url = kwargs.get("graph_url", "http://localhost:8000/api/v1")
+    async with GraphTraversalRunner(
+        graph_api_base_url=graph_url,
+        timeout=kwargs["timeout"],
+        concurrency=kwargs["concurrency"],
+    ) as runner:
+        if not await runner.health_check():
+            logger.error(f"Graph API not reachable at {graph_url}")
+            sys.exit(1)
+
+        def progress(done, total, qid, cat):
+            logger.info(f"[{done}/{total}] {qid} ({cat})")
+
+        results = await runner.run_all(questions, progress_callback=progress)
+
+    # 4. Evaluate + report
+    evaluator = GraphTraversalEvaluator()
+    report = evaluator.evaluate(results, questions)
+
+    reporter = ReportGenerator(output_dir=kwargs["output_dir"])
+    json_path, md_path = reporter.generate(report, storage=eval_storage)
+    logger.info(f"Reports written to:\n  JSON: {json_path}\n  Markdown: {md_path}")
+
+    if eval_storage:
+        try:
+            eval_storage.close()
+        except Exception:
+            pass
+
+    s = report.summary
+    click.echo(f"\n{'=' * 60}")
+    click.echo(f"Graph Traversal Evaluation Complete: {s['total_runs']} runs")
+    click.echo(f"  Success: {s.get('success_rate', 0):.1%}")
+    click.echo(f"{'=' * 60}")
+
+
 async def _run_nl2metadata_eval(**kwargs):
     """Run NL2Metadata evaluation."""
     from datetime import datetime, timezone
@@ -346,7 +428,6 @@ async def _run_nl2metadata_eval(**kwargs):
     async with NL2MetadataRunner(
         graph_base_url=graph_url,
         timeout=kwargs["timeout"],
-        concurrency=kwargs["concurrency"],
     ) as runner:
         if not await runner.health_check():
             logger.error(

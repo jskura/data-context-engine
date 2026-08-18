@@ -94,7 +94,7 @@ function ResourceRow({ resource }: { resource: McpResource }) {
           {error && (
             <div className="text-xs text-red-400 py-2">{error}</div>
           )}
-          {previewData && <JsonPreview data={previewData} />}
+          {previewData != null && <JsonPreview data={previewData} />}
           {!previewData && !loading && !error && (
             <div className="text-xs text-[var(--text-muted)] py-2">No data available</div>
           )}
